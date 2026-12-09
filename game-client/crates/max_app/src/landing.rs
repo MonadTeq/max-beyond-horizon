@@ -17,19 +17,20 @@
 //!   via `Gfx_DecodeMapTile` (`gfx.cpp:125`) — the 64×64 pixels of a tile
 //!   are reduced to 4×4 screen pixels (zoom 4). The grid is off by default
 //!   (`GameManager_DisplayButtonGrid = false`), so there are no cell lines.
-//! * `DrawMap_RenderUnits` draws only **visible** units
-//!   (`UnitInfoGroup::IsRelevant`: `IsVisibleToTeam(PlayerTeam)`). At this
-//!   phase there are no armies yet: they land after all points are chosen
-//!   (`GameManager_ProcessTeamMissionSupplyUnits`), and the temporary `MASTER`
-//!   is spawned only in the proximity check branch — not in the interactive loop.
-//! * `GameManager_DrawUnitSelector`/`GameManager_RenderScanRangeIndicators`/
-//!   `DrawMap_RenderBuildMarker` **are not drawn in normal selection**: `MASTER`
-//!   is spawned only in the `GameManager_SelectSite` branch for the proximity
-//!   check (`proximity_alert_ack` 1/2/3), and the interactive loop
-//!   `GameManager_ProgressTurn` runs before it. Therefore `MASTER` has neither
-//!   a 3×3 marker, nor a yellow scan circle, nor `BLDMRK*`; the point is selected
-//!   by the mouse cursor only. (The oracle frame `build/tmp/oracle-MAX0002.png` of the C++ port
-//!   confirms this: only the green `CURSOR_UNIT_GO` is on the map.)
+//! * The left panel is **covered**: `MenuLandingSequence::Init` loads the blank
+//!   `PANELTOP`/`PANELBTM` plates over the panel windows
+//!   (`menulandingsequence.cpp:60-97`) and they are uncovered only when the match
+//!   starts (`OpenPanel`, `game_manager.cpp:1907`).
+//! * The temporary `MASTER` site marker: `GameManager_SelectSite` spawns it and
+//!   makes it the `GameManager_SelectedUnit` (`game_manager.cpp:1366-1398`), so
+//!   the chosen cell carries the selection frame. `MASTER` has no body sprite in
+//!   the game data, so the port draws the team marker of that type inside the
+//!   frame ([`LandingScreen::draw_site_marker`]).
+//! * `GameManager_DrawUnitSelector` is the blinking 3×3 corner frame around the
+//!   selected cell; the scan/range rings stay off — the oracle draws them only
+//!   for a unit in `ORDER_STATE_EXECUTING_ORDER`/`MOVE_GETTING_PATH`/
+//!   `READY_TO_EXECUTE_ORDER` or `ORDER_BUILD` (`:936-941`), while the temporary
+//!   `MASTER` is spawned in `ORDER_IDLE`.
 //! * The message — `MessageManager_DrawMessage` (`_(dfe1)` =
 //!   "Select starting location."): a window in the top-left corner of the map area
 //!   (`+0,+10`), the background is a darkening of the map pixels by palette
@@ -43,6 +44,8 @@
 //!
 //! * Real `.WRL` tiles ([`max_render::terrain::TerrainAtlas`]) with the exact
 //!   `Gfx_DecodeMapTile` sampling ([`TerrainAtlas::render_tile_cpp_into`]).
+//! * The covered left panel: the same two blank plates the in-game cover uses.
+//! * The `MASTER` site marker and its selection frame at the chosen cell.
 //! * The C++ message window (one line, palette darkening).
 //! * The cursor `CURSOR_UNIT_GO`/`NO_GO`/`HAND` — both in the SDL layer (`main.rs`) and in
 //!   the frame (for headless QA shots, like `Cursor_RenderToBuffer` in
@@ -58,8 +61,7 @@
 //!   driver `landing grid` moves the point without a click, to take a shot.
 //! * The `Cancel`/`Done` buttons of the bottom row are removed — they are not in C++.
 //! * `GameManager_HandleProximityOverlaps`/`GameManager_CheckLandingZones` are not
-//!   ported (together with them the `MASTER` marker, the scan circle and
-//!   `BLDMRK*` are not needed).
+//!   ported (together with them, the proximity warning zones are not drawn).
 //! * If there is no `.WRL` data (headless tests), the map is drawn in a simplified way
 //!   with [`TileStyle`] colors — the only remaining fallback.
 
@@ -306,13 +308,26 @@ impl LandingScreen {
 
         if let Some(chrome) = chrome.filter(|chrome| chrome.is_ready()) {
             painted += chrome.draw(frame);
+            // The site select runs with the left panel covered: the oracle loads
+            // the two blank plates `PANELTOP`/`PANELBTM` over the panel windows
+            // (`MenuLandingSequence::Init`, `menulandingsequence.cpp:60-97`) and
+            // opens the panel only when the match starts (`OpenPanel`,
+            // `game_manager.cpp:1907`).
+            painted += self.draw_panel_cover(frame, chrome);
         }
 
         painted += self.draw_map(frame);
 
-        // `MessageManager_DrawMessage` is the only element over the map in
-        // normal point selection (MASTER/markers appear only in the proximity
-        // check branch, which we did not port).
+        // The temporary `MASTER` site marker over the chosen cell
+        // (`GameManager_SelectSite`, `game_manager.cpp:1366-1398`).
+        if let Some(chrome) = chrome.filter(|chrome| chrome.is_ready()) {
+            painted += self.draw_site_marker(frame, chrome);
+        }
+
+        // `MessageManager_DrawMessage` is the last element over the map in
+        // normal point selection (`MASTER` has no scan/range rings in the
+        // interactive loop: its order state does not satisfy
+        // `GameManager_RenderScanRangeIndicators`, `game_manager.cpp:936-941`).
         painted += self.draw_message(frame, palette);
 
         // C++ cursor (`Cursor_RenderToBuffer` in `screendump.cpp`): in the live UI it
@@ -356,6 +371,57 @@ impl LandingScreen {
             Some(terrain) if !terrain.is_empty() => draw_terrain(frame, terrain),
             _ => self.draw_flat_map(frame),
         }
+    }
+
+    /// The two blank plates over the left panel — the covered interface of the
+    /// site select (`MenuLandingSequence::Init`, `menulandingsequence.cpp:60-97`).
+    ///
+    /// They are blitted at offset `0` (the closed position, `AnimateStep(0)`), so
+    /// the panel area shows plain metal instead of the `FRAMEPIC` buttons,
+    /// portrait and minimap. The plates use the window palette of `FRAMEPIC`,
+    /// exactly like the in-game cover ([`crate::render::App::draw_panel_cover`]).
+    fn draw_panel_cover(&self, frame: &mut RgbaBuffer, chrome: &crate::chrome::Chrome) -> u32 {
+        let (Some(top), Some(bottom)) = (chrome.panel_top.as_ref(), chrome.panel_bottom.as_ref())
+        else {
+            return 0;
+        };
+        let palette = crate::panels::UiPalette::from_big_image(&chrome.frame);
+
+        crate::panels::draw_panel_cover(frame, &palette, top, bottom, 0)
+    }
+
+    /// The temporary `MASTER` site marker — `GameManager_SelectSite`
+    /// (`game_manager.cpp:1366-1398`).
+    ///
+    /// The oracle spawns a `MASTER` unit for the selecting team, makes it the
+    /// `GameManager_SelectedUnit` and moves it onto the chosen cell, so the map
+    /// draws the selected-unit indicator around it. `MASTER` has no body resource
+    /// in the game data (`UNIT_TYPES_WITHOUT_SPRITE_DATA`), and the port draws
+    /// such a unit as its team marker; the marker plus the blinking selection
+    /// frame is therefore the visible pointer over the cell the player chooses.
+    ///
+    /// The scan/range rings stay off: the oracle draws them only for a unit in
+    /// `ORDER_STATE_EXECUTING_ORDER`/`MOVE_GETTING_PATH`/`READY_TO_EXECUTE_ORDER`
+    /// or `ORDER_BUILD` (`game_manager.cpp:936-941`), while the temporary `MASTER`
+    /// is spawned in `ORDER_IDLE`.
+    fn draw_site_marker(&self, frame: &mut RgbaBuffer, chrome: &crate::chrome::Chrome) -> u32 {
+        let palette = crate::panels::UiPalette::from_big_image(&chrome.frame);
+        let half = LANDING_CELL / 2;
+        let cx = LANDING_AREA.ulx + i32::from(self.cursor.x) * LANDING_CELL + half;
+        let cy = LANDING_AREA.uly + i32::from(self.cursor.y) * LANDING_CELL + half;
+        let zoom = LANDING_CELL as u32;
+
+        let mut painted = crate::render::draw_marker(frame, (cx, cy), self.team.0, zoom);
+        painted += crate::render::draw_unit_selector(
+            frame,
+            &palette.palette_rgba(),
+            (cx, cy),
+            false,
+            zoom,
+            0xFF,
+        );
+
+        painted
     }
 
     /// Simplified map with surface colors — only without `.WRL` data.

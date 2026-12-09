@@ -1474,9 +1474,11 @@ fn both_ready_and_start_enter_the_ordinary_network_loop_from_the_screen() {
 
     assert_eq!(host_report.desyncs, 0);
     assert_eq!(guest_report.desyncs, 0);
-    assert_eq!(
-        host_report.shared, guest_report.shared,
-        "host and guest must share the final state digest"
+    assert!(
+        host_report.shared.agrees(&guest_report.shared),
+        "host and guest must share the final state digest: host {} guest {}",
+        host_report.shared.to_line(),
+        guest_report.shared.to_line()
     );
     assert!(host_report.turns_finished >= 1);
     assert!(guest_report.turns_finished >= 1);

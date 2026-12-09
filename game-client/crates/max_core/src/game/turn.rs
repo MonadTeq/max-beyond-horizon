@@ -134,12 +134,34 @@ impl GameState {
             return self.start_team(team, TeamTurnEntry::RoundStart);
         }
     }
+    /// Starts the next playing team of the current round — the network Turn Based
+    /// loop advances the teams one by one and keeps the round close
+    /// (`finish_turn`) for the barrier phase, exactly as
+    /// `GameManager_TeamTurnTurnBased` walks `PLAYER_TEAM_RED` → `GRAY`
+    /// (`game_manager.cpp:451-498`).
+    ///
+    /// The difference from [`Self::next_team`] is the round close: this call stops
+    /// after the last team (`None`), while `next_team` then runs
+    /// `GameManager_TeamTurnFinish` (`finish_turn` + `begin_round`). A lockstep
+    /// round closes only after the 52/54/45 barriers, so the caller owns that
+    /// close.
+    ///
+    /// A started team runs `GameManager_ManageEconomy` and
+    /// `GameManager_ProgressBuildState` for its own turn start
+    /// (`TeamTurnEntry::RoundStart`, `:462-464`) and, for a computer team, its
+    /// `Ai_BeginTurn` (`:2478`) — the only place a full AI turn starts.
+    pub(crate) fn start_next_team(&mut self) -> Option<TurnEvent> {
+        let team = self.upcoming_team()?;
+
+        Some(self.start_team(team, TeamTurnEntry::RoundStart))
+    }
     /// One started team of the loop body: `finished_turn` reset, the start-of-turn
     /// work selected by `entry`, `GameManager_ActiveTurnTeam`/phase, the round
     /// cursor moved past the team and the AI start.
     ///
     /// The caller owns the slot selection ([`Self::next_team`] scans a whole round,
-    /// [`Self::resume_round`] starts exactly one saved slot).
+    /// [`Self::start_next_team`] starts one team of a round, [`Self::resume_round`]
+    /// starts exactly one saved slot).
     pub(crate) fn start_team(&mut self, team: TeamId, entry: TeamTurnEntry) -> TurnEvent {
         let slot = team.0 as usize;
         let kind = self.teams[slot].team_type;
@@ -439,16 +461,19 @@ impl GameState {
         // `GameManager_TeamTurnFinish` → the next round's `GameManager_UpdateGui`:
         // in a **sequential** (local/hot-seat) match each team's
         // `ManageEconomy`/`ProgressBuildState` pair runs at its own turn start
-        // ([`Self::start_team_turn`] from `start_team`). A **concurrent/network**
-        // match closes the round through the barrier FSM and never starts a team
+        // ([`Self::start_team_turn`] from `start_team`). The network **Turn Based**
+        // loop does the same: it starts every team of the round through
+        // [`Self::start_next_team`], so its round close only runs the turn finish.
+        // A **concurrent** network round (`SimultaneousMoves`) never starts a team
         // individually, so the C++ `TeamTurnConcurrent` pass is expanded here:
         // `ManageEconomy` for every team, then `ProgressBuildState` for every team
-        // (`game_manager.cpp:507-522`, `Leader`/`UpdateGui`).
+        // (`game_manager.cpp:507-522`, `Leader`/`UpdateGui`); every computer team
+        // also starts its `Ai_BeginTurn` (`:524-528`).
         self.production_events.clear();
         self.research_events.clear();
         self.industry_message = None;
 
-        if self.network_game {
+        if self.network_game && self.play_mode != PlayMode::TurnBased {
             for team in 0..PLAYER_TEAM_COUNT {
                 let kind = self.teams[team].team_type;
                 if kind == TeamKind::None || kind == TeamKind::Eliminated {
@@ -457,10 +482,6 @@ impl GameState {
 
                 let team_id = TeamId(team as u8);
                 self.start_team_turn(team_id);
-                // `GameManager_TeamTurnConcurrent` starts the builtin AI of every
-                // computer team of the round (`game_manager.cpp:524-528`): a
-                // lockstep round never enters the team through `next_team`, so the
-                // round close re-arms them here.
                 if kind == TeamKind::Computer {
                     self.ai_begin_turn(team_id);
                 }

@@ -156,6 +156,7 @@ mod landing;
 mod lobby;
 mod reconnect;
 mod run;
+mod turn_loop;
 
 // Re-exports of the moved items keep the crate paths unchanged.
 pub use self::digest::PacketHistogram;

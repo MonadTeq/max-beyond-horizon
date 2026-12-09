@@ -128,6 +128,7 @@ impl<D: Dispatcher> App<D> {
             portrait: None,
             portrait_playing: false,
             panel_anim: panel_anim::PanelAnimation::new(),
+            landing_anim: landing_anim::LandingAnimation::new(),
             preferences: Preferences::default(),
             campaign_mission_count: None,
             campaign_mission_index: None,

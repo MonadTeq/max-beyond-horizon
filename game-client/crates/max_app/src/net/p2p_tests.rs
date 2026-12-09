@@ -501,6 +501,10 @@ fn gate_app_for(nodes: [u16; PLAYER_TEAM_COUNT], local_team: TeamId) -> App<Netw
     }
     universe.set_player_team(local_team);
     universe.set_play_mode(PlayMode::TurnBased);
+    // The round entry of the real install (`App::initialize_game`): the Turn Based
+    // loop plays the teams the round cursor points at, one per iteration.
+    universe.begin_round();
+    let _ = universe.start_next_team();
     app.universe = universe;
     app
 }
@@ -632,7 +636,12 @@ fn gate_smoke_two_clients_three_turns() {
         assert_eq!(guest.0.turns_finished, 3);
         assert_eq!(host.0.desyncs, 0);
         assert_eq!(guest.0.desyncs, 0);
-        assert_eq!(host.1, guest.1);
+        assert!(
+            host.1.agrees(&guest.1),
+            "host {} != guest {}",
+            host.1.to_line(),
+            guest.1.to_line()
+        );
     });
 }
 
@@ -732,7 +741,12 @@ fn gate_h5_guest_standalone_reconnect_resumes_with_resume54() {
         );
         assert_eq!(host.0.migrations, 0, "the authority never changed");
         assert_eq!(guest.0.migrations, 0, "a live host must not be taken over");
-        assert_eq!(host.1, guest.1, "the resumed match stays bit-identical");
+        assert!(
+            host.1.agrees(&guest.1),
+            "the resumed match stays bit-identical: host {} guest {}",
+            host.1.to_line(),
+            guest.1.to_line()
+        );
     });
 }
 
@@ -820,9 +834,11 @@ fn gate_v_killed_host_successor_plays_to_ten_turns() {
             guest1.0.eliminations >= 1 && guest2.0.eliminations >= 1,
             "the departed host team is eliminated with quorum"
         );
-        assert_eq!(
-            guest1.1, guest2.1,
-            "gate (в): survivors share the final state"
+        assert!(
+            guest1.1.agrees(&guest2.1),
+            "gate: survivors share the final state: g1 {} g2 {}",
+            guest1.1.to_line(),
+            guest2.1.to_line()
         );
     });
 }
@@ -851,9 +867,11 @@ fn gate_d_three_players_eliminate_the_silent_guest_with_quorum() {
         assert_eq!(guest1.0.eliminations, 1, "TeamEliminated on guest 11");
         assert_eq!(host.0.desyncs, 0);
         assert_eq!(guest1.0.desyncs, 0);
-        assert_eq!(
-            host.1, guest1.1,
-            "gate (d): quorum survivors share the final state"
+        assert!(
+            host.1.agrees(&guest1.1),
+            "gate (d): quorum survivors share the final state: host {} guest {}",
+            host.1.to_line(),
+            guest1.1.to_line()
         );
     });
 }
@@ -987,8 +1005,18 @@ fn gate_g_split_brain_pauses_both_sides_and_resumes_after_merge() {
         assert_eq!(host.0.desyncs, 0, "gate (г): no divergence");
         assert_eq!(guest1.0.desyncs, 0);
         assert_eq!(guest2.0.desyncs, 0);
-        assert_eq!(host.1, guest1.1, "gate (г): host and guest 11 agree");
-        assert_eq!(guest1.1, guest2.1, "gate (г): survivors agree");
+        assert!(
+            host.1.agrees(&guest1.1),
+            "gate: host and guest 11 agree: host {} guest {}",
+            host.1.to_line(),
+            guest1.1.to_line()
+        );
+        assert!(
+            guest1.1.agrees(&guest2.1),
+            "gate: survivors agree: g1 {} g2 {}",
+            guest1.1.to_line(),
+            guest2.1.to_line()
+        );
         assert_eq!(
             guest1.0.migrations, 0,
             "a healed relay must not create a second authority"

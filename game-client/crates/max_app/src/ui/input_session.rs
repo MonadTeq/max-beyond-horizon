@@ -347,8 +347,9 @@ where
 
     // While the computer moves/a transition runs, orders and selection are impossible:
     // in C++ the map is not redrawn at this time (`game_manager.cpp:1179`),
-    // and orders are discarded by `GameManager_ActiveTurnTeam`.
-    let blocked = app.local_active() && app.local_input_blocked();
+    // and orders are discarded by `GameManager_ActiveTurnTeam`. A Turn Based
+    // network match adds the oracle's per-team law (`App::network_foreign_turn`).
+    let blocked = (app.local_active() && app.local_input_blocked()) || app.network_foreign_turn();
 
     // While the chat line is open (M4.4), the keyboard belongs to it: printable
     // ASCII characters go into the buffer, Backspace/Enter/Esc control the input. The mouse

@@ -60,6 +60,7 @@ pub mod hotseat;
 pub mod hud;
 pub mod intro;
 pub mod landing;
+pub mod landing_anim;
 pub mod layout;
 pub mod llm;
 pub mod local;
@@ -170,6 +171,7 @@ pub use hud::{
     unit_at_screen, HudButton, HudLayout, HudState, HudView, MessageLog, MoveOrder, PathPreview,
 };
 pub use landing::{LandingAction, LandingScreen};
+pub use landing_anim::LandingAnimation;
 pub use layout::{Catalog, MISSIONS_DIR_NAME, SAVES_DIR_NAME};
 pub use local::{
     LocalGame, LocalOutcome, LocalPhase, LocalSetup, LocalUpdate, SessionChannel, LOCAL_TEAM_COUNT,
@@ -539,6 +541,10 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// by the real frame time ([`App::advance_panel_animation`]). Frame-only: not
     /// part of the snapshot/CRC, and `dt = 0` leaves it frozen.
     panel_anim: panel_anim::PanelAnimation,
+    /// Arrival zoom of the match start ([`landing_anim::LandingAnimation`],
+    /// `GameManager_GameSetup`): started by [`App::begin_match_landing_sequence`],
+    /// advanced by [`App::advance_landing_animation`]. Frame-only, not in the CRC.
+    landing_anim: landing_anim::LandingAnimation,
     /// User settings (`SETUP`/`PREFERENCES`/`OPTIONS` from
     /// `settings.cpp`). Not part of the snapshot/CRC: only `effects` (frames)
     /// and sound affect the simulation.

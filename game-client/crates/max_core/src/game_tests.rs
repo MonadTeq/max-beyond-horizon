@@ -1134,31 +1134,35 @@ fn a_foreign_projectile_is_not_frozen_while_the_foreign_team_is() {
     );
 }
 
-/// A **network** Turn Based match executes every team's orders (the concurrent
-/// round), while a local/hot-seat one keeps the freeze.
-///
-/// `GameManager_TeamTurnConcurrent` sets `GameManager_PlayMode =
-/// PLAY_MODE_SIMULTANEOUS_MOVES` before every network round
-/// (`game_manager.cpp:570`), so `GameManager_IsActiveTurn` is true for every team
-/// (`:8296-8297`) and every client simulates every unit list. Freezing the peer's
-/// units left them standing on the last `54` cell for the whole match вЂ” the defect
-/// "the players see the units in different places".
+/// A **Turn Based network** match keeps the freeze law of the oracle: only the
+/// active team's orders execute, a foreign team waits for its own turn — the round
+/// advances the active team through `GameState::start_next_team`
+/// (`GameManager_TeamTurnTurnBased`, `game_manager.cpp:451-498`). A **simultaneous**
+/// network round executes every team's orders (`GameManager_TeamTurnConcurrent`,
+/// `game_manager.cpp:500-570`).
 #[test]
-fn a_network_round_executes_every_teams_orders() {
+fn a_turn_based_network_round_freezes_foreign_orders() {
     let (mut state, red_tank, _green_tank) = tank_state();
     state.play_mode = PlayMode::TurnBased;
     state.active_turn_team = TeamId::GREEN;
 
     assert!(state.network_game, "the fixture is a network state");
     assert!(
-        !state.order_pass_frozen(state.unit(red_tank).expect("red tank")),
-        "a network round is concurrent: a foreign team's order is not frozen"
+        state.order_pass_frozen(state.unit(red_tank).expect("red tank")),
+        "a Turn Based network round freezes the foreign team until its own turn"
     );
 
     state.network_game = false;
     assert!(
         state.order_pass_frozen(state.unit(red_tank).expect("red tank")),
-        "a local Turn Based match keeps the freeze law (owner decision 2026-12-04)"
+        "a local Turn Based match keeps the same freeze law (owner decision 2026-12-04)"
+    );
+
+    // The concurrent (simultaneous) round has no freeze at all.
+    state.play_mode = PlayMode::SimultaneousMoves;
+    assert!(
+        !state.order_pass_frozen(state.unit(red_tank).expect("red tank")),
+        "a simultaneous round executes every team's orders"
     );
 }
 

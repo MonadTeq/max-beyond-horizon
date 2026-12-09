@@ -514,6 +514,8 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
         // presentation clock: `dt` is the real frame time, and `dt = 0` keeps its
         // frame, so no static 1:1 frame ever shows a half-open panel.
         app.advance_panel_animation(frame_dt);
+        // The arrival zoom of the match start (`game_manager.cpp:1909-1927`).
+        app.advance_landing_animation(frame_dt);
 
         // `MenuLandingSequence::ClosePanel` is the last frame of a match: the leave
         // requested on the session screen (`Transition::LeaveSession`) happens here,

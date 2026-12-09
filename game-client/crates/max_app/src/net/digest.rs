@@ -73,7 +73,8 @@ impl PacketHistogram {
 /// client of the match must share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SharedDigest {
-    /// Simulation ticks of the run.
+    /// Simulation ticks of the run — a per-client metric of the report, not part
+    /// of the shared state ([`Self::agrees`] ignores it).
     pub ticks: u64,
     /// `GameManager_TurnCounter`.
     pub turn_counter: i32,
@@ -111,5 +112,22 @@ impl SharedDigest {
             self.state_checksum,
             self.snapshot_len
         )
+    }
+
+    /// Whether two clients reached the same simulation state — the gate
+    /// comparison.
+    ///
+    /// The local tick counter is **not** compared. A Turn Based network round plays
+    /// its teams one after another (`GameManager_TeamTurnTurnBased`), so the
+    /// observer of a peer's turn waits for its packet 06 while the owner plays, and
+    /// the turn boundary lands on a different frame on each client. The shared
+    /// facts — the turn counter, the phase, the units, the packet-45 CRC and the
+    /// snapshot size — are what the `54`/`45` barriers synchronize.
+    pub fn agrees(&self, other: &Self) -> bool {
+        self.turn_counter == other.turn_counter
+            && self.game_state == other.game_state
+            && self.units == other.units
+            && self.state_checksum == other.state_checksum
+            && self.snapshot_len == other.snapshot_len
     }
 }

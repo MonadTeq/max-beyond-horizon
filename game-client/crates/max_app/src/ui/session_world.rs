@@ -653,10 +653,10 @@ where
 {
     if app.local_active() {
         app.local_end_turn();
-    } else if app.session_channel().is_lockstep() {
+    } else if app.session_channel().is_lockstep() && !app.network_foreign_turn() {
         app.hud_mut().request_end_turn();
         app.hud_mut().push_log("End Turn requested");
-    } else {
+    } else if !app.session_channel().is_lockstep() {
         app.end_turn();
     }
 }

@@ -116,7 +116,7 @@ impl UiSessionSink<'_> {
         self.screen = Screen::InSession {
             request: self.request.clone(),
         };
-        app.open_panel();
+        app.begin_match_landing_sequence();
     }
 
     /// Remembers the pointer of one event — the source of the window cursor.
@@ -263,6 +263,9 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
         // The panel opening/closing animation (`MenuLandingSequence`) on the fixed
         // 1/60 s frame clock of the network session.
         app.advance_panel_animation(1.0 / 60.0);
+        // The arrival zoom of the same `GameManager_GameSetup`
+        // (`game_manager.cpp:1909-1927`).
+        app.advance_landing_animation(1.0 / 60.0);
 
         // 1. This frame's input → HUD (selection, orders, buttons).
         if let Some(recorder) = self.recorder.as_deref_mut() {
@@ -597,6 +600,7 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
         app.update_visual_units(1.0 / 60.0);
         self.begin_match_frame(app);
         app.advance_panel_animation(1.0 / 60.0);
+        app.advance_landing_animation(1.0 / 60.0);
 
         let (running, events) = self.presentation.window.poll_input();
         // The pointer still moves while the remote team plays, and the cursor is

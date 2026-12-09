@@ -122,19 +122,24 @@ pub(crate) fn render_resources(
 }
 
 /// 6×6 unit marker at the `anchor` point (cell center), scaled with
-/// the map (`zoom`, 64 — 1:1).
-pub(crate) fn draw_marker(frame: &mut RgbaBuffer, anchor: (i32, i32), team: u8, zoom: u32) {
+/// the map (`zoom`, 64 — 1:1). Returns the number of painted pixels.
+pub(crate) fn draw_marker(frame: &mut RgbaBuffer, anchor: (i32, i32), team: u8, zoom: u32) -> u32 {
     let color = MARKER_COLORS
         .get(usize::from(team))
         .copied()
         .unwrap_or(MARKER_COLORS[4]);
     let radius = ((6 * i64::from(zoom.max(1))) / 64).max(2) as i32;
+    let mut painted = 0;
 
     for y in -radius..=radius {
         for x in -radius..=radius {
-            frame.set(anchor.0 + x, anchor.1 + y, color);
+            if frame.set(anchor.0 + x, anchor.1 + y, color) {
+                painted += 1;
+            }
         }
     }
+
+    painted
 }
 
 /// Writes a [`RgbaBuffer`] into a binary PPM (`P6`) — viewing a frame without SDL.

@@ -125,7 +125,7 @@ fn network_app() -> App<NetworkDispatcher> {
     ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
-fn the_world_install_arms_the_local_team_as_the_active_one() {
+fn the_world_install_opens_the_round_on_its_first_team() {
     if original_data::original_data_missing() {
         return;
     }
@@ -144,21 +144,20 @@ fn the_world_install_arms_the_local_team_as_the_active_one() {
         Some(TeamKind::Remote),
         "the host's node is a remote team"
     );
-    // `GameManager_TeamTurnConcurrent` -> `UpdateGui(GameManager_PlayerTeam)` sets
-    // `GameManager_ActiveTurnTeam` (`game_manager.cpp:530,2411`). The write must
-    // happen after `install_world`, which replaces the universe: a value armed in
-    // `App::new_network` was lost with the empty pre-lobby world, so the GREEN
-    // guest kept the RED default for the whole match.
+    // `GameManager_TeamTurnTurnBased` starts its loop at `PLAYER_TEAM_RED`
+    // (`game_manager.cpp:458`): a Turn Based round opens on the RED host, not on
+    // the local player of a concurrent round. The round entry runs after
+    // `install_world`, which replaces the universe.
     assert_eq!(
         state.active_turn_team(),
-        TeamId::GREEN,
-        "the lobby's local team is the active turn team"
+        TeamId::RED,
+        "the round's first playing team is the active turn team"
     );
     assert!(
         !max_app::panels::end_turn_turn_passed(state),
         "the local turn is not passed"
     );
-    // Turn 1 of a lockstep round has every team's `finished_turn` false. The button
+    // Turn 1 of the round has every team's `finished_turn` false. The button
     // reports the first playing team of the round — the RED host — so the GREEN
     // guest sees the host's pressed button with the RED caption, not its own
     // released one. This observer gate must work from the very first turn.
@@ -264,13 +263,13 @@ fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
         app.chrome_active(),
         "640x480 + FRAMEPIC: the 1:1 panel is drawn"
     );
-    // `GameManager_TeamTurnConcurrent` -> `UpdateGui(GameManager_PlayerTeam)` sets
-    // `GameManager_ActiveTurnTeam` (`game_manager.cpp:540,2411`): the local team,
-    // not the RED default of a fresh world.
+    // `GameManager_TeamTurnTurnBased` starts the round on RED
+    // (`game_manager.cpp:458`): the local GREEN team is not the active one while
+    // the host opens the round.
     assert_eq!(
         app.state_ref().active_turn_team(),
-        TeamId::GREEN,
-        "the local team is the active one of the network client"
+        TeamId::RED,
+        "the round opens on the RED host"
     );
 
     let palette = UiPalette::from_assets(app.assets().expect("assets")).expect("FRAMEPIC palette");
@@ -300,6 +299,17 @@ fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
     // --- The host closes its turn: the local turn is now the shown one --------
     app.universe_mut()
         .apply_now(command_finished_turn(TeamId::RED));
+    // The team-turn machine advances to the local GREEN team of the same round
+    // (`GameManager_TeamTurnTurnBased`): from this point the local player commands
+    // its units and may close the turn.
+    app.universe_mut()
+        .start_next_team()
+        .expect("the local team follows the host");
+    assert_eq!(
+        app.state_ref().active_turn_team(),
+        TeamId::GREEN,
+        "the host has passed: the local team is the acting one"
+    );
     assert_eq!(
         max_app::panels::end_turn_shown_team(app.state_ref()),
         TeamId::GREEN,

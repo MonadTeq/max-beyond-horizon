@@ -192,28 +192,18 @@ impl App<NetworkDispatcher> {
         // and writes fields of the simulation instead of routing commands.
         let universe = &mut self.universe;
         universe.set_player_team(local_team);
-        // `GameManager_TeamTurnConcurrent` sets `PLAY_MODE_SIMULTANEOUS_MOVES`
-        // before every network round (`game_manager.cpp:570`): the concurrent round
-        // executes every team's orders and starts the builtin AI of every computer
-        // team (`:524-528`). The port keeps the party's `Turn Based` label in the
-        // dispatcher/FSM, but the simulation of a party with computer seats must run
-        // concurrently, or the AI teams would never act. The AI closes its own turn
-        // in a network match (`AiPlayer::CheckEndTurn`, `network_game`).
-        let simulation_play_mode = if kinds.contains(&TeamKind::Computer) {
-            PlayMode::SimultaneousMoves
-        } else {
-            play_mode
-        };
-        universe.set_play_mode(simulation_play_mode);
-        // `GameManager_TeamTurnConcurrent` enters the round through
-        // `GameManager_UpdateGui(GameManager_PlayerTeam, ...)` (`game_manager.cpp:530`),
-        // which sets `GameManager_ActiveTurnTeam = team` (`:2411`). The network loop
-        // advances the match through the barrier FSM and never calls `next_team`, so
-        // the local team stays the active one for the whole match. This runs AFTER
-        // `install_world`, which replaces the universe: the same write in
-        // `App::new_network` was lost with the empty pre-lobby world, so a GREEN
-        // guest kept the RED default — its End Turn button was drawn in the remote
-        // pressed state and the unit menus refused its own units.
+        // `GameManager_PlayMode` is the party's `play_mode` setting
+        // (`game_manager.cpp:3026`); the network flag does not override it. The
+        // game loop branches on it (`:651-665`): `SimultaneousMoves` runs
+        // `GameManager_TeamTurnConcurrent`, every other mode —
+        // `GameManager_TeamTurnTurnBased`. The lockstep loop follows the same
+        // split: only a simultaneous round executes every team's orders at once,
+        // a Turn Based round advances the active team between the barrier rounds.
+        universe.set_play_mode(play_mode);
+        // `GameManager_UpdateGui` sets `GameManager_ActiveTurnTeam` (`:2411`).
+        // A simultaneous round enters through the local player's team
+        // (`TeamTurnConcurrent`, `:530`); a Turn Based round replaces this value
+        // with the first playing team below.
         universe.set_active_turn_team(local_team);
         universe.set_mission_category(settings.mission_category);
         if let Ok(victory_type) =
@@ -236,18 +226,29 @@ impl App<NetworkDispatcher> {
                 }
             }
         }
-        // `GameManager_TeamTurnConcurrent` starts the builtin AI of every computer
-        // team before the round (`game_manager.cpp:524-528`: `Ai_BeginTurn` for every
-        // `TEAM_TYPE_COMPUTER` team except the local player's). A lockstep round never
-        // calls `next_team`/`start_team`, so this install tail is the only place the
-        // computer teams of a network match begin their first turn. The further
-        // rounds re-arm them in `GameState::finish_turn`.
-        for team in 0..PLAYER_TEAM_COUNT {
-            if kinds[team] == TeamKind::Computer {
-                universe.ai_begin_turn(TeamId(team as u8));
+        universe.set_mission_supplies(supplies);
+        // Round entry of the match.
+        //
+        // A Turn Based round opens on its first playing team, whose economy runs
+        // inside the entry (`GameManager_ManageEconomy`, `game_manager.cpp:462-464`)
+        // and, for a computer team, whose `Ai_BeginTurn` starts there too
+        // (`GameManager_UpdateGui`, `:2478`). No computer team is armed at install:
+        // `Ai_BeginTurn` is the full AI turn and must run only for the team whose
+        // turn it is.
+        //
+        // A simultaneous round is `GameManager_TeamTurnConcurrent`: it starts the
+        // builtin AI of every computer team before the round
+        // (`game_manager.cpp:524-528`) and the round close re-arms them.
+        if play_mode == PlayMode::TurnBased {
+            universe.begin_round();
+            let _ = universe.start_next_team();
+        } else {
+            for team in 0..PLAYER_TEAM_COUNT {
+                if kinds[team] == TeamKind::Computer {
+                    universe.ai_begin_turn(TeamId(team as u8));
+                }
             }
         }
-        universe.set_mission_supplies(supplies);
         let victory_limit = universe.snapshot().victory_limit();
         // The camera anchor is the local team's own base: `adopt_universe` ran
         // `focus_player` while the fresh world still reported `TeamId::RED`, so a

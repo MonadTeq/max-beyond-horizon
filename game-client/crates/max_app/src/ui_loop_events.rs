@@ -238,8 +238,9 @@ pub(crate) fn handle_window_events(
                         };
                         // `GameManager_LandingSequence.OpenPanel()`
                         // (`game_manager.cpp:1907`): the first frame of the match
-                        // uncovers the left panel with `IOPEN0`.
-                        app.open_panel();
+                        // uncovers the left panel with `IOPEN0` and starts the
+                        // arrival zoom 4 → 64.
+                        app.begin_match_landing_sequence();
                     }
                     Err(error) => {
                         eprintln!("maxgame: local game: {error}");
@@ -334,8 +335,9 @@ pub(crate) fn handle_window_events(
                                 };
                                 // `GameManager_LandingSequence.OpenPanel()`
                                 // (`game_manager.cpp:1907`): the first frame of
-                                // the loaded mission uncovers the left panel.
-                                app.open_panel();
+                                // the loaded mission uncovers the left panel and
+                                // starts the arrival zoom.
+                                app.begin_match_landing_sequence();
                             }
                         }
                     }

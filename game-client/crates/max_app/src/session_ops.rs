@@ -129,9 +129,10 @@ pub(crate) fn finish_story_screen(
                 },
             };
             // The scenario intro movie runs before the match interface in C++
-            // (`GameManager_PlayScenarioIntro` → `GameManager_LandingSequence.OpenPanel()`,
-            // `game_manager.cpp:1888-1907`), so the panel opens when the story ends.
-            app.open_panel();
+            // (`GameManager_PlayScenarioIntro` → `GameManager_LandingSequence.OpenPanel()`
+            // + the arrival zoom, `game_manager.cpp:1888-1927`), so the sequence
+            // starts when the story ends.
+            app.begin_match_landing_sequence();
             ctx.status.clear();
         }
         Some(StoryContinuation::LeaveSession) | None => {

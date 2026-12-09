@@ -3,14 +3,17 @@
 //! The owner scenario is a host party of one human and three computer jars on
 //! The Cooler (`world 3`, `SNOW_4`). The lobby reserves the clientless nodes
 //! `1..=4` for the computers (`CH_CMP_D`, `networkmenu.cpp:1150-1154`) and the
-//! match maps them to `TeamKind::Computer`; a lockstep round then runs
-//! `GameManager_TeamTurnConcurrent`, which starts the builtin AI of every
-//! computer team (`game_manager.cpp:500-528`) and lets it close its own turn.
+//! match maps them to `TeamKind::Computer`.
 //!
-//! This test drives the **real** install path (`App::initialize_game`, the same
-//! entry the host and the guest run after the lobby) and ticks the simulation
-//! until the three computer teams finish turn 1: the builtin AI must be able to
-//! act and close the round without a client of its own.
+//! A **Turn Based** network round is `GameManager_TeamTurnTurnBased`
+//! (`game_manager.cpp:451-498`): the teams play one after another,
+//! RED → GREEN → BLUE → GRAY, and each team's turn start is the only place its
+//! `Ai_BeginTurn` runs (`GameManager_UpdateGui`, `:2478`). The tests drive the
+//! **real** install path (`App::initialize_game`, the same entry the host and the
+//! guest run after the lobby) and the round's team advance
+//! (`GameUniverse::start_next_team`), so the fixture cannot drift from the loop:
+//! the builtin AI of GREEN/BLUE/GRAY must be silent during the human RED turn and
+//! act only inside its own turn.
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -21,6 +24,7 @@ use max_app::net::dispatcher::NetworkDispatcher;
 use max_app::net::LobbyInfo;
 use max_app::{App, AppConfig};
 use max_core::enums::PlayMode;
+use max_core::events::command_finished_turn;
 use max_core::team::{TeamId, TeamKind};
 
 fn repo_path(relative: &str) -> PathBuf {
@@ -67,7 +71,7 @@ fn network_app() -> App<NetworkDispatcher> {
     app
 }
 
-/// Position/order signature of every computer unit, to prove the AI acted.
+/// Position signature of every computer unit, to prove the AI acted (or did not).
 fn computer_signature(app: &App<NetworkDispatcher>) -> Vec<(u16, TeamKind, i16, i16)> {
     let state = app.state_ref();
     let mut signature = Vec::new();
@@ -92,6 +96,43 @@ fn computer_signature(app: &App<NetworkDispatcher>) -> Vec<(u16, TeamKind, i16, 
     signature.sort_by_key(|entry| entry.0);
 
     signature
+}
+
+/// Ticks until `team` closes its turn; returns the number of ticks spent.
+///
+/// A computer turn may legitimately run longer than its >120-tick end-turn
+/// counter: every unit action sets `tasks_pending` and resets the counter
+/// (`aiplayer.cpp:2882-2885`), and the 24-turn four-AI observation measured
+/// 388-1247 ticks per turn. 4000 ticks is the upper bound of one busy turn.
+fn tick_until_turn_closed(app: &mut App<NetworkDispatcher>, team: TeamId) -> Option<u32> {
+    for tick in 0..4000 {
+        app.universe_mut().tick();
+
+        if app
+            .state_ref()
+            .team(team)
+            .is_some_and(|info| info.finished_turn)
+        {
+            return Some(tick + 1);
+        }
+    }
+
+    None
+}
+
+/// Closes `team`'s turn the way the network loop does (packet 06 for a human team,
+/// the in-core close for a computer team) and starts the next playing team.
+fn advance_to_next_team(app: &mut App<NetworkDispatcher>, closing: TeamId) {
+    if app
+        .state_ref()
+        .team(closing)
+        .is_some_and(|info| info.team_type == TeamKind::Player)
+    {
+        app.universe_mut().apply_now(command_finished_turn(closing));
+    }
+
+    let next = app.universe_mut().start_next_team();
+    assert!(next.is_some(), "the round has another playing team");
 }
 
 #[cfg_attr(
@@ -125,6 +166,14 @@ fn the_host_and_three_computers_are_the_network_party() {
             .count();
         assert!(units > 0, "{team:?} must land its units");
     }
+    // The round opens on its first playing team (RED), not on the local player of
+    // the concurrent setup: the Turn Based law is a sequential team order.
+    assert_eq!(
+        state.active_turn_team(),
+        TeamId::RED,
+        "the round opens on the first playing team"
+    );
+    assert_eq!(state.play_mode(), PlayMode::TurnBased);
 }
 
 #[cfg_attr(
@@ -132,7 +181,45 @@ fn the_host_and_three_computers_are_the_network_party() {
     ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
-fn the_three_computer_teams_act_and_close_their_network_turn() {
+fn the_computer_teams_do_not_act_during_the_humans_turn() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let mut app = network_app();
+    assert_eq!(app.state_ref().active_turn_team(), TeamId::RED);
+    let before = computer_signature(&app);
+
+    // The whole human turn: the AI of GREEN/BLUE/GRAY must not begin or move.
+    for _ in 0..600 {
+        app.universe_mut().tick();
+    }
+
+    let state = app.state_ref();
+    for team in [TeamId::GREEN, TeamId::BLUE, TeamId::GRAY] {
+        assert!(
+            !state.team(team).expect("computer team").finished_turn,
+            "{team:?} closed a turn that has not started"
+        );
+        assert_eq!(
+            state.ai().players[team.0 as usize].end_turn_retry_counter,
+            0,
+            "{team:?}: AiPlayer::CheckEndTurn ran in the human's turn"
+        );
+    }
+    assert_eq!(
+        computer_signature(&app),
+        before,
+        "a computer unit moved during the human team's turn"
+    );
+}
+
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn every_computer_team_acts_and_closes_only_its_own_turn() {
     if original_data::original_data_missing() {
         return;
     }
@@ -146,41 +233,46 @@ fn the_three_computer_teams_act_and_close_their_network_turn() {
         "only the three computer teams are in the signature"
     );
 
-    // A computer turn may legitimately run longer than its >120-tick end-turn
-    // counter: every unit action sets `tasks_pending` and resets the counter
-    // (`aiplayer.cpp:2882-2885`), and the 24-turn four-AI observation measured
-    // 388-1247 ticks per turn. 4000 ticks is the upper bound of one busy round.
-    let mut acted = false;
-    for _ in 0..4000 {
-        app.universe_mut().tick();
+    // RED (human) closes; the next team is GREEN, and only GREEN's AI starts.
+    advance_to_next_team(&mut app, TeamId::RED);
+    assert_eq!(app.state_ref().active_turn_team(), TeamId::GREEN);
+    assert_eq!(
+        app.state_ref().ai().players[TeamId::GREEN.0 as usize].end_turn_retry_counter,
+        0,
+        "the AI of the started team begins at its turn start"
+    );
 
-        let state = app.state_ref();
-        let finished = [TeamId::GREEN, TeamId::BLUE, TeamId::GRAY]
-            .iter()
-            .all(|team| state.team(*team).is_some_and(|team| team.finished_turn));
-        if finished {
-            acted = computer_signature(&app) != before
-                || [TeamId::GREEN, TeamId::BLUE, TeamId::GRAY]
-                    .iter()
-                    .any(|team| state.ai().players[team.0 as usize].end_turn_retry_counter > 0);
-            break;
-        }
-    }
-
+    // GREEN's own turn: its AI closes the turn in-core.
+    let green_ticks = tick_until_turn_closed(&mut app, TeamId::GREEN)
+        .expect("GREEN closes its own turn: the network round runs its builtin AI");
+    assert!(green_ticks > 0);
     let state = app.state_ref();
-    for team in [TeamId::GREEN, TeamId::BLUE, TeamId::GRAY] {
-        let info = state.team(team).expect("computer team");
+    assert!(
+        state.ai().players[TeamId::GREEN.0 as usize].end_turn_retry_counter > 0,
+        "GREEN: AiPlayer::CheckEndTurn never ran"
+    );
+    assert!(
+        state.ai().players[TeamId::BLUE.0 as usize].end_turn_retry_counter == 0,
+        "BLUE's AI ran during GREEN's turn"
+    );
+    assert!(
+        state.ai().players[TeamId::GRAY.0 as usize].end_turn_retry_counter == 0,
+        "GRAY's AI ran during GREEN's turn"
+    );
+    let green_acted = computer_signature(&app) != before
+        || state.ai().players[TeamId::GREEN.0 as usize].end_turn_retry_counter > 0;
+    assert!(green_acted, "GREEN closed the turn but never began its AI");
+
+    // BLUE and GRAY follow their own turns, one at a time.
+    for team in [TeamId::BLUE, TeamId::GRAY] {
+        let closing = app.state_ref().active_turn_team();
+        advance_to_next_team(&mut app, closing);
+        assert_eq!(app.state_ref().active_turn_team(), team);
+        tick_until_turn_closed(&mut app, team)
+            .unwrap_or_else(|| panic!("{team:?} did not close its own turn"));
         assert!(
-            info.finished_turn,
-            "{team:?} did not close its turn: the network round does not run its builtin AI"
-        );
-        assert!(
-            state.ai().players[team.0 as usize].end_turn_retry_counter > 0,
+            app.state_ref().ai().players[team.0 as usize].end_turn_retry_counter > 0,
             "{team:?}: AiPlayer::CheckEndTurn never ran"
         );
     }
-    assert!(
-        acted,
-        "the computer teams closed the turn but changed no unit and never started their AI"
-    );
 }

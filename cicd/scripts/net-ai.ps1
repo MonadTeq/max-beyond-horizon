@@ -4,8 +4,14 @@
 # Owner task: test the network game with AI - one player plus three computers.
 # The host screen fills the free jars with Computer seats (the port extension of
 # the CH_CMP_D jars), sets the planet with the `Map` button, presses `Start` and
-# plays the human turn; the builtin AI of the three computer teams runs inside the
-# same lockstep round.
+# plays the human turn; the builtin AI of the three computer teams plays its own
+# turns afterwards.
+#
+# A Turn Based network round is sequential (`GameManager_TeamTurnTurnBased`):
+# RED (the human) plays, presses End Turn, then GREEN, BLUE and GRAY play and
+# close their own turns one after another (`network turn: team N` /
+# `network AI: team N closed its turn`), and the round closes. The AI must not
+# begin or move during the human's turn.
 #
 # Method:
 #   * one windowed client (game-client\target\release\maxgame.exe, --scale 1,
@@ -15,11 +21,11 @@
 #   * the menu flow is the real one: host -> Multiplayer Game -> Host Network
 #     Game -> Map x3 (The Cooler) -> three free jars (computers) -> Start;
 #   * the start phases are confirmed with Enter (CargoMenu Done, landing site);
-#   * per turn: wait for the three `AI team closed its turn` DEBUG lines, capture
-#     the player base and one AI base, capture the End Turn button state, press
-#     End Turn, wait for `turn closed`, capture again;
-#   * the run log records the AI turn closes, the turn counter, the End Turn
-#     caption colours and the per-frame hashes (the freeze check).
+#   * per turn: wait for the human's turn, check that no computer turn started,
+#     capture the player base and one AI base, press End Turn, wait for the three
+#     computer teams in RED's order (GREEN, BLUE, GRAY) and for the round close;
+#   * the run log records the turn order, the AI turn closes, the turn counter,
+#     the End Turn caption colours and the per-frame hashes (the freeze check).
 #
 # Usage:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\net-ai.ps1
@@ -27,8 +33,8 @@
 param(
     [string]$OutDir = '',
     [int]$Turns = 12,
-    # Seconds to wait for the three computer teams to close the round.
-    [int]$AiWait = 40,
+    # Seconds to wait for one computer team to start and close its turn.
+    [int]$AiWait = 120,
     [switch]$KeepProcess
 )
 
@@ -675,16 +681,27 @@ try {
     Write-Log '== 6. play the turns =='
     for ($turn = 1; $turn -le $Turns; $turn++) {
         Assert-ClientAlive
-        $aiBefore = Get-LogCount 'network AI: team'
-        $aiOk = Wait-LogCount 'network AI: team' ($aiBefore + 3) ($AiWait * 1000) 'AI closes'
-        $aiNow = Get-LogCount 'network AI: team'
-        $script:aiCloses += ($aiNow - $aiBefore)
-        if (-not $aiOk) {
-            Write-Log ("  WARNING turn {0}: only {1} of 3 computer teams closed the round in {2} s" -f `
-                $turn, ($aiNow - $aiBefore), $AiWait)
+
+        # The round opens on the human RED team: `network turn: team 0 turn=N`
+        # (`net/game_loop.rs`, the Turn Based team sequence RED -> GREEN -> BLUE ->
+        # GRAY). Nothing may start the AI before the player presses End Turn.
+        $playerTurn = Wait-LogMatch ("network turn: team 0 turn={0}" -f ($turn - 1)) 30000 "player turn $turn"
+        if (-not $playerTurn) {
+            throw "the human turn $turn did not start (no 'network turn: team 0 turn=$($turn - 1)' line)"
+        }
+        Write-Log "  $playerTurn"
+
+        # Freeze gate, in-window: no computer team may begin a turn while the
+        # human's turn is open. The AI turns can only follow the player's 06.
+        $aiStartsBefore = Get-LogCount 'network turn: team [123] '
+        Start-Sleep -Milliseconds 1500
+        $aiStartsDuring = Get-LogCount 'network turn: team [123] '
+        if ($aiStartsDuring -ne $aiStartsBefore) {
+            Write-Log ("  FAIL turn {0}: a computer turn started during the human turn ({1} -> {2})" -f `
+                $turn, $aiStartsBefore, $aiStartsDuring)
             $script:eventFailures++
         } else {
-            Write-Log ("  turn {0}: all 3 computer teams closed their turn" -f $turn)
+            Write-Log "  freeze gate: no computer turn started while the human turn is open"
         }
 
         # The player's base: the install frame already looks at the RED base on
@@ -695,9 +712,8 @@ try {
         }
         $frame = Capture ("turn-{0:D2}-player-base" -f $turn)
 
-        # One AI base per turn, rotating through GREEN/BLUE/GRAY. From turn 2 on
-        # the cells come from the previous round's `unit-positions` line, i.e.
-        # after the AI acted; turn 1 is captured after its first close below.
+        # One AI base per turn, rotating through GREEN/BLUE/GRAY. The cells come
+        # from the previous round's `unit-positions` line, i.e. after the AI acted.
         if ($lastPositions) {
             $ai = $aiTeams[($turn - 1) % $aiTeams.Count]
             $aiCenter = Get-TeamCenter $ai.Team $lastPositions
@@ -710,12 +726,46 @@ try {
         Write-Log ("  End Turn before the click: {0}" -f (Format-EndTurnLook $look))
 
         $crcBefore = Get-LogCount 'unit-positions turn='
+        # Baselines of the AI close lines, taken BEFORE the click: a line cannot
+        # slip in between the click and the first wait (the round close starts at
+        # the click), so every wait needs exactly one new line.
+        $aiCloseBefore = @{}
+        foreach ($ai in $aiTeams) {
+            $aiCloseBefore[$ai.Team] = Get-LogCount ("network AI: team {0} closed" -f $ai.Team)
+        }
         Click-Logical 426 12 'End Turn'
-        $closed = Wait-LogCount 'unit-positions turn=' ($crcBefore + 1) 20000 'turn close'
+
+        # After 06 the round plays the three computer teams one by one, RED's
+        # order GREEN -> BLUE -> GRAY: each one starts (`network turn: team N`) and
+        # closes its own turn (`network AI: team N closed its turn`). The start is
+        # matched by its round number, so a line of an earlier round cannot satisfy
+        # the wait.
+        foreach ($ai in $aiTeams) {
+            $started = Wait-LogMatch ("network turn: team {0} turn={1}" -f $ai.Team, ($turn - 1)) `
+                ($AiWait * 1000) "$($ai.Name) turn"
+            if (-not $started) {
+                Write-Log ("  WARNING turn {0}: {1} did not start its turn in {2} s" -f `
+                    $turn, $ai.Name, $AiWait)
+                $script:eventFailures++
+                continue
+            }
+            $closedTurn = Wait-LogCount ("network AI: team {0} closed" -f $ai.Team) `
+                ($aiCloseBefore[$ai.Team] + 1) ($AiWait * 1000) "$($ai.Name) close"
+            if (-not $closedTurn) {
+                Write-Log ("  WARNING turn {0}: {1} did not close its turn in {2} s" -f `
+                    $turn, $ai.Name, $AiWait)
+                $script:eventFailures++
+            } else {
+                $script:aiCloses++
+                Write-Log ("  turn {0}: {1} played and closed its own turn" -f $turn, $ai.Name)
+            }
+        }
+
+        $closed = Wait-LogCount 'unit-positions turn=' ($crcBefore + 1) 60000 'turn close'
         if (-not $closed) {
-            Write-Log "  FAIL turn ${turn}: the turn did not close within 20 s"
+            Write-Log "  FAIL turn ${turn}: the round did not close within 60 s"
             Capture 'failure-turn-not-closed' | Out-Null
-            throw "the turn did not close (turn $turn)"
+            throw "the round did not close (turn $turn)"
         }
         $script:turnsPlayed = $turn
         $lastPositions = Get-LastLogLine 'unit-positions turn='
@@ -754,6 +804,10 @@ try {
     }
     if ($script:aiCloses -lt 3 * $script:turnsPlayed) {
         Write-Log ("net-ai: FAIL: {0} AI turn closes for {1} turns" -f $script:aiCloses, $script:turnsPlayed)
+        $script:exitCode = 1
+    }
+    if ($script:eventFailures -gt 0) {
+        Write-Log ("net-ai: FAIL: {0} turn event failure(s)" -f $script:eventFailures)
         $script:exitCode = 1
     }
     if (-not $animates) {

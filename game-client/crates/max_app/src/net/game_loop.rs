@@ -104,90 +104,79 @@ impl App<NetworkDispatcher> {
             // `None` is "no deadline", the turn waits for End Turn only.
             let play_deadline = Instant::now().checked_add(options.turn_wait);
 
-            loop {
-                // Wait for the next frame (windowed) or one `event_wait` slice
-                // (headless) while draining the transport: the loop sleeps exactly
-                // until the frame is due instead of polling on a fixed 2 ms timer.
-                let pumped = if interactive {
-                    self.wait_next_frame(io, &mut stats, options, &mut frames)
-                        .await?
-                } else {
-                    match self.pump_events(io, &mut stats, options).await? {
-                        PumpOutcome::Continue => None,
-                        outcome => Some(outcome),
-                    }
-                };
-                match pumped {
-                    Some(PumpOutcome::Stop) => return Ok(stats),
-                    Some(PumpOutcome::ResendBarrier) => {
-                        // H5: a peer rejoined while the turn is in play; the last
-                        // closed barrier (53) is what a lagging peer still needs.
-                        if !last_closed.is_empty() {
-                            tracing::warn!(
-                                "игра: пир переподключён — повтор последнего барьера ({} пакет(ов))",
-                                last_closed.len()
-                            );
-                            Self::send_barrier(io, &last_closed).await?;
-                        }
-                    }
-                    Some(PumpOutcome::Continue) | None => {}
-                }
-                // The single session step (SDL/UI Stage C1): `poll input → order →
-                // tick → render`. The guest and the host run exactly this step; only
-                // the frame differs (a window/QA frame or the headless one). The
-                // dispatcher capability routes the orders: `session_orders` submits
-                // this frame's `hud.pending` (SDL/UI Stage C2), the tick queues them
-                // for the facade and the broadcast below sends them.
-                let outcome = {
-                    let mut frame = SinkFrame { sink: &mut *sink };
-                    crate::session::session_step(self, SESSION_FRAME_DT, &mut frame)
-                };
-
-                // Transport bookkeeping of the frame (not one of the four phases):
-                // the commands the order stage submitted go out first, then packet 01
-                // paces the peers.
-                self.broadcast_outgoing(io).await?;
-                self.send_frame_barrier(io, &mut frame_counter).await?;
-
-                if matches!(outcome, crate::session::StepOutcome::Leave) {
-                    tracing::info!("окно закрыто — завершаем сессию");
+            if self.state_ref().play_mode() == PlayMode::TurnBased {
+                // `GameManager_TeamTurnTurnBased` (`game_manager.cpp:451-498`):
+                // the teams of the round act one after another, RED -> GRAY (the
+                // sequence lives in `net::turn_loop`). The round close stays below,
+                // after the 52/54/45 barriers (`GameManager_TeamTurnFinish`,
+                // `:583`).
+                if self
+                    .play_turn_based_round(
+                        io,
+                        &mut stats,
+                        options,
+                        sink,
+                        &mut frames,
+                        &mut frame_counter,
+                        &last_closed,
+                        interactive,
+                        local_team,
+                    )
+                    .await?
+                {
                     return Ok(stats);
                 }
+            } else {
+                // `GameManager_TeamTurnConcurrent`: the whole round is one open turn
+                // and every team's orders execute while the local player plays.
+                loop {
+                    if self
+                        .play_network_frame(
+                            io,
+                            &mut stats,
+                            options,
+                            sink,
+                            &mut frames,
+                            &mut frame_counter,
+                            &last_closed,
+                            interactive,
+                        )
+                        .await?
+                        .is_some()
+                    {
+                        return Ok(stats);
+                    }
 
-                let end_requested = self.hud_mut().take_end_turn_request();
-                if end_requested {
-                    tracing::info!(
-                        "HUD: End Turn нажат — закрываем ход команды {} (06 + 52)",
-                        local_team.0
-                    );
+                    let end_requested = self.hud_mut().take_end_turn_request();
+                    if end_requested {
+                        tracing::info!(
+                            "HUD: End Turn нажат — закрываем ход команды {} (06 + 52)",
+                            local_team.0
+                        );
+                    }
+
+                    if !interactive
+                        || end_requested
+                        || play_deadline.is_some_and(|deadline| Instant::now() >= deadline)
+                    {
+                        break;
+                    }
+
+                    if interactive {
+                        // The next frame is due one period after this one; the wait
+                        // itself happens in `wait_next_frame` at the top of the
+                        // iteration, so the transport keeps being serviced.
+                        frames.advance();
+                    } else {
+                        tokio::time::sleep(options.tick_interval).await;
+                    }
                 }
 
-                if !interactive
-                    || end_requested
-                    || play_deadline.is_some_and(|deadline| Instant::now() >= deadline)
-                {
-                    break;
+                // 06 — exactly once per turn, when the local team has finished (A5:
+                // immediate `apply_now`, untracked send — not `submit`).
+                if !self.universe.dispatcher().local_finished_sent() {
+                    self.send_finished_turn(io, local_team).await?;
                 }
-
-                if interactive {
-                    // The next frame is due one period after this one; the wait
-                    // itself happens in `wait_next_frame` at the top of the
-                    // iteration, so the transport keeps being serviced.
-                    frames.advance();
-                } else {
-                    tokio::time::sleep(options.tick_interval).await;
-                }
-            }
-
-            // 06 — exactly once per turn, when the local team has finished (A5:
-            // immediate `apply_now`, untracked send — not `submit`).
-            if !self.universe.dispatcher().local_finished_sent() {
-                let finish = Command::FinishedTurn(Packet06FinishedTurn { team: local_team });
-                self.apply_immediate(finish.clone());
-                io.send_packet_untracked(Packet::Command(finish))
-                    .await
-                    .context("отправка пакета 06")?;
-                self.universe.dispatcher_mut().mark_local_finished();
             }
 
             // END (52).
@@ -329,6 +318,16 @@ impl App<NetworkDispatcher> {
                 break;
             }
 
+            // Turn Based: the next round opens on its first playing team, the
+            // counterpart of the round entry (`GameManager_TeamTurnTurnBased` starts
+            // its loop at `PLAYER_TEAM_RED`, `game_manager.cpp:458`). The team start
+            // runs its own economy/progress/AI, so the round never re-arms another
+            // team's AI — the defect "the AI drives in every team's turn".
+            if self.state_ref().play_mode() == PlayMode::TurnBased {
+                self.universe.begin_round();
+                let _ = self.universe.start_next_team();
+            }
+
             // 00 of the next turn — only in SimultaneousMoves.
             if self.universe.dispatcher().simultaneous() {
                 let packets = self.barrier_begin();
@@ -456,6 +455,22 @@ impl App<NetworkDispatcher> {
                             Self::send_barrier(io, &packets)
                                 .await
                                 .context("reconnect: публикация своего 54 после TP00")?;
+
+                            // A Turn Based round advances the teams on packet 06,
+                            // and a lost `06` is not part of the barrier retransmit:
+                            // a peer that already closed its turn in this round
+                            // re-publishes the signal, so an observer that waited
+                            // through the outage resumes the team sequence instead
+                            // of stalling on a packet the transport dropped.
+                            let local_team = self.universe.dispatcher().local_team();
+                            if self.universe.dispatcher().local_finished_sent() {
+                                let finish = Command::FinishedTurn(Packet06FinishedTurn {
+                                    team: local_team,
+                                });
+                                io.send_packet_untracked(Packet::Command(finish))
+                                    .await
+                                    .context("reconnect: повтор 06 своего хода")?;
+                            }
 
                             tracing::warn!(
                             "reconnect: транспорт восстановлен (ENet+TP00, попыток {attempts}, \

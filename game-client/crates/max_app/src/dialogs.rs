@@ -177,6 +177,43 @@ impl<D: Dispatcher> App<D> {
     pub fn advance_panel_animation(&mut self, dt: f32) -> bool {
         self.panel_anim.advance(dt)
     }
+    /// The landing sequence of a match start — `GameManager_GameSetup`
+    /// (`game_manager.cpp:1907-1927`): `GameManager_LandingSequence.OpenPanel()`
+    /// (the `IOPEN0` cover slide) and the arrival zoom 4 → 8 → 16 → 32 → 64.
+    ///
+    /// The deploy (`GAME_STATE_12_DEPLOYING_UNITS`) precedes it in the same
+    /// `GameSetup`: the network install lands the armies and the first in-game
+    /// frame starts this sequence, exactly as the oracle runs it after
+    /// `GameManager_ProcessTeamMissionSupplyUnits`.
+    ///
+    /// `false` — the sequence already ran for this match (a repeated trigger is
+    /// ignored).
+    pub fn begin_match_landing_sequence(&mut self) -> bool {
+        if self.panel_anim.phase() != panel_anim::PanelPhase::Rest {
+            return false;
+        }
+
+        self.open_panel();
+        self.landing_anim.start();
+
+        true
+    }
+    /// Advances the arrival zoom by the real frame time; `Some(level)` — the zoom
+    /// level applied this frame. `dt = 0` (QA/golden/headless frames) never moves
+    /// the camera.
+    ///
+    /// `Viewport::MIN_ZOOM` is 8 (the original's 4 is below the port's scale
+    /// range), so the first step of the oracle's series shows 8; `8 → 64` is exact.
+    pub fn advance_landing_animation(&mut self, dt: f32) -> Option<u32> {
+        let level = self.landing_anim.advance(dt)?;
+        self.viewport.set_zoom(level);
+
+        Some(self.viewport.zoom())
+    }
+    /// `true` while the arrival zoom runs.
+    pub fn landing_animation_running(&self) -> bool {
+        self.landing_anim.is_running()
+    }
     /// Offset of the panel cover halves in pixels, `None` — the plates are not on
     /// screen and the panel shows the interface.
     pub fn panel_cover_offset(&self) -> Option<i32> {
@@ -196,6 +233,18 @@ impl<D: Dispatcher> App<D> {
     /// the cover is back.
     pub fn panel_closing(&self) -> bool {
         self.panel_anim.phase() == panel_anim::PanelPhase::Closing
+    }
+    /// Whether the local player observes a peer's open turn in a **Turn Based**
+    /// network match — `GameManager_IsActiveTurn` (`game_manager.cpp:8296`) is
+    /// false for the local team then, so the map gives no orders and the End Turn
+    /// button does not queue a turn close. A simultaneous round keeps the local
+    /// interface (the active team stays the local one).
+    pub fn network_foreign_turn(&self) -> bool {
+        let state = self.state_ref();
+
+        state.network_game()
+            && state.play_mode() == max_core::enums::PlayMode::TurnBased
+            && state.active_turn_team() != state.player_team()
     }
     /// Whether the pause dialog is open.
     pub fn pause_dialog(&self) -> Option<&dialog::DialogMenu> {

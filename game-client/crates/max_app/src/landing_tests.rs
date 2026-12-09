@@ -1,5 +1,30 @@
 use super::*;
 
+#[path = "../tests/support/original_data.rs"]
+mod original_data;
+
+/// Game assets from the repository; `None` if the data is not nearby.
+fn real_assets() -> Option<crate::assets::Assets> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let max_res = root.join("origins/max-original/MAX.RES");
+    let color_pal = root.join("origins/max-original/COLOR.PAL");
+    let patches = root.join("tests/fixtures/assets/PATCHES.RES");
+
+    if !max_res.is_file() || !color_pal.is_file() || !patches.is_file() {
+        return None;
+    }
+
+    Some(
+        crate::assets::Assets::load(&crate::AppConfig {
+            max_res,
+            color_pal,
+            patches_res: patches,
+            ..Default::default()
+        })
+        .expect("game assets"),
+    )
+}
+
 /// Map: all land except a vertical water strip in columns 50..52.
 fn surface() -> SurfaceMap {
     let mut surface = SurfaceMap::new();
@@ -194,4 +219,65 @@ fn wait_message_is_two_lines_over_the_confirmed_site() {
         .filter(|&x| frame.get(x, second_line + 2) == Some(Rgba::rgb(255, 255, 255)))
         .count();
     assert!(text > 0, "the second message line is drawn");
+}
+
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn the_site_select_covers_the_panel_and_marks_the_chosen_cell() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let Some(assets) = real_assets() else {
+        return;
+    };
+    let chrome = assets.chrome.as_ref().expect("FRAMEPIC chrome");
+    assert!(chrome.is_ready());
+    assert!(
+        chrome.panel_top.is_some() && chrome.panel_bottom.is_some(),
+        "PANELTOP/PANELBTM are the cover plates"
+    );
+
+    let mut landing = LandingScreen::new(TeamId::RED, 0, surface());
+    landing.cursor = Point::new(30, 22);
+
+    // The panel cover: the plates replace the interface the `FRAMEPIC` chrome
+    // paints in the left column (`MenuLandingSequence::Init`). The minimap area
+    // (`(15,356) 112x112`) is interface the plates must hide.
+    let mut frame = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
+    chrome.draw(&mut frame);
+    let interface = frame.get(40, 400);
+    let painted = landing.draw_panel_cover(&mut frame, chrome);
+    assert!(painted > 0, "the cover plates are drawn");
+    assert_ne!(
+        frame.get(40, 400),
+        interface,
+        "the panel area no longer shows the open interface"
+    );
+
+    // The `MASTER` site marker: the team marker plus the selection frame at the
+    // chosen cell. The center pixel is the team colour; the frame corners are the
+    // 1-px selector lines.
+    let mut marker = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
+    let painted = landing.draw_site_marker(&mut marker, chrome);
+    assert!(painted > 0, "the site marker is drawn");
+
+    let half = LANDING_CELL / 2;
+    let cx = LANDING_AREA.ulx + i32::from(landing.cursor.x) * LANDING_CELL + half;
+    let cy = LANDING_AREA.uly + i32::from(landing.cursor.y) * LANDING_CELL + half;
+    // The selection frame draws its nested corners over the marker's centre; the
+    // marker's outer ring (radius 2 at the landing zoom) stays the team colour.
+    assert_eq!(
+        marker.get(cx + 2, cy + 2),
+        Some(crate::render::MARKER_COLORS[usize::from(TeamId::RED.0)]),
+        "the marker carries the selecting team's colour"
+    );
+    assert_eq!(
+        marker.get(cx + 40, cy),
+        Some(Rgba::rgb(1, 2, 3)),
+        "the marker stays on the chosen cell"
+    );
 }

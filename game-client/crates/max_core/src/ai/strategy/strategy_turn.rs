@@ -512,18 +512,22 @@ impl AiPlayer {
                     // (`aiplayer.cpp:2882-2885`), so the AI's turn could be extended
                     // with fresh attack orders — the owner's window in which a spent
                     // unit kept acting into the opponent's turn.
+                    //
+                    // A **concurrent** network round (`TeamTurnConcurrent`,
+                    // `SimultaneousMoves`) starts every computer team of the round
+                    // (`game_manager.cpp:524-528`), so the AI must still close its
+                    // own turn there: it has no client to send packet 06. A network
+                    // **Turn Based** round reaches this branch through the
+                    // `PlayMode::TurnBased` clause — the slot's own turn only.
                     if world.play_mode == crate::enums::PlayMode::TurnBased
                         || world.game_state == crate::enums::GameStateType::EndTurn
-                        || world.network_game
+                        || (world.network_game
+                            && world.play_mode == crate::enums::PlayMode::SimultaneousMoves)
                     {
-                        // A network round is concurrent (`GameManager_TeamTurnConcurrent`
-                        // sets `PLAY_MODE_SIMULTANEOUS_MOVES`, `game_manager.cpp:570`),
-                        // so the AI of a computer team must still close its own turn
-                        // there: it has no client to send packet 06.
                         world.refresh_orders(self.player_team);
                         world.teams[self.player_team.0 as usize].finished_turn = true;
 
-                        // DEBUG evidence of a network-vs-AI round: the AI team of a
+                        // DEBUG evidence of a network round: the AI team of a
                         // lockstep match has no client and no packet 06, so this is
                         // the only turn-close line the playtest harness can count.
                         if world.network_game {

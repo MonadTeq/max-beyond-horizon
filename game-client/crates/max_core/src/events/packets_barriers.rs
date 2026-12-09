@@ -27,11 +27,18 @@ pub(crate) fn apply_packet_06(
     // `GameManager_RefreshOrders` (`aiplayer.cpp:2845-2848`, `AiPlayer::CheckEndTurn`)
     // — has run that pass already. The remote `06` receiver only sets
     // `finished_turn` (`remote.cpp:1947`); a second refresh would credit and
-    // optimize the complexes twice. The flag is reset at the team's next turn start,
-    // so this branch is exactly "the sender has already refreshed".
-    if !state.teams[packet.team.0 as usize].finished_turn {
-        state.refresh_orders(packet.team);
+    // optimize the complexes twice.
+    //
+    // A **repeated** 06 (the reconnect/repeat path of the network loop, which keeps
+    // re-sending the one-shot signal while a peer's turn is awaited) is a no-op for
+    // a team that is already closed: the packet must not move the phase of the team
+    // that plays now (`GameState = END_TURN` would stop a computer team's
+    // `AiPlayer::CheckEndTurn` from closing its own turn).
+    if state.teams[packet.team.0 as usize].finished_turn {
+        return ApplyOutcome::Ignored;
     }
+
+    state.refresh_orders(packet.team);
 
     state.teams[packet.team.0 as usize].finished_turn = true;
 

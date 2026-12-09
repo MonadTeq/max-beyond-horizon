@@ -15,6 +15,15 @@ impl<D: Dispatcher> GameUniverse<D> {
     pub fn next_team(&mut self) -> TurnEvent {
         self.state.next_team()
     }
+    /// Starts the next playing team of the **current** round and leaves the round
+    /// close to the caller — the network Turn Based loop of a lockstep round.
+    ///
+    /// `None` — every playing team of the round has taken its turn; the round is
+    /// closed by [`Self::finish_turn`] after the 52/54/45 barriers
+    /// (`GameManager_TeamTurnTurnBased`, `game_manager.cpp:451-498`).
+    pub fn start_next_team(&mut self) -> Option<TurnEvent> {
+        self.state.start_next_team()
+    }
     /// Round entry `GameManager_TeamTurnTurnBased` (`game.rs:2336`).
     pub fn begin_round(&mut self) {
         self.state.begin_round();

@@ -73,6 +73,10 @@ fn pacing_app(local_team: TeamId) -> App<NetworkDispatcher> {
     }
     universe.set_player_team(local_team);
     universe.set_play_mode(PlayMode::TurnBased);
+    // The round entry of the real install (`App::initialize_game`): the Turn Based
+    // loop plays the teams the round cursor points at, one per iteration.
+    universe.begin_round();
+    let _ = universe.start_next_team();
     app.universe = universe;
     app
 }
@@ -107,6 +111,14 @@ impl PacingSink {
 
         if let Some(last) = self.last.replace(now) {
             self.intervals.push(now - last);
+        }
+
+        // A Turn Based round runs one team at a time; only the local team's own
+        // turn accumulates play frames and can be closed by the scripted player.
+        if app.state_ref().active_turn_team() != app.state_ref().player_team() {
+            self.played = 0;
+
+            return;
         }
 
         self.played += 1;

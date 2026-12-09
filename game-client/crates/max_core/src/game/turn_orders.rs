@@ -138,24 +138,18 @@ impl GameState {
     /// The team whose orders the current tick may execute, or `None` when every
     /// team acts.
     ///
-    /// * Turn Based: the closing team while its turn close drains, otherwise the
-    ///   active team ([`Self::closing_turn`] / [`Self::active_turn_team`]);
-    /// * every other mode (`SimultaneousMoves`, the real-time `Unknown` mode and a
-    ///   network lockstep match): all teams act — the oracle processes every unit
-    ///   list and `GameManager_IsActiveTurn` is true for all of them.
-    ///
-    /// A **network** match is the oracle's concurrent round
-    /// (`GameManager_TeamTurnConcurrent`, `game_manager.cpp:500`): it sets
-    /// `GameManager_PlayMode = PLAY_MODE_SIMULTANEOUS_MOVES` before every round
-    /// (`:570`), so `GameManager_IsActiveTurn` answers `true` for every team
-    /// (`:8296-8297`) and every client simulates every team's orders. Freezing the
-    /// peers' units here left them standing on the last `54` cell for the whole
-    /// match: the owner walked its unit, the peer drew it frozen вЂ” the defect "the
-    /// players see the units in different places". The owned slot the `54` uses is
-    /// per team, so the concurrent simulation stays authoritative: every team's own
-    /// client publishes its state each round.
+    /// * Turn Based — **local and network**: the closing team while its turn close
+    ///   drains, otherwise the active team ([`Self::closing_turn`] /
+    ///   [`Self::active_turn_team`]). A network round advances the active team
+    ///   through [`Self::start_next_team`], so a peer's orders execute during that
+    ///   peer's own turn only — the `GameManager_TeamTurnTurnBased` law of
+    ///   `game_manager.cpp:458-482`.
+    /// * every other mode (`SimultaneousMoves`, the real-time `Unknown` mode): all
+    ///   teams act — the oracle processes every unit list and
+    ///   `GameManager_IsActiveTurn` is true for all of them
+    ///   (`game_manager.cpp:8296-8297`).
     pub(crate) fn order_pass_team(&self) -> Option<TeamId> {
-        if self.play_mode != PlayMode::TurnBased || self.network_game {
+        if self.play_mode != PlayMode::TurnBased {
             return None;
         }
 

@@ -208,11 +208,13 @@ impl GameState {
     /// `BuiltinForTurn`): there the built-in AI **is** running, so it must be allowed
     /// to close the turn.
     pub fn ai_check_end_turn(&mut self) {
-        // A local turn-based match runs one team at a time: only the active team's
-        // AI may close its turn. A network round is `GameManager_TeamTurnConcurrent`
-        // (`game_manager.cpp:500`): the match install puts the simulation in
-        // `SimultaneousMoves` when the party has computer teams, so the concurrent
-        // branch below runs their `Ai_CheckEndTurn` exactly like C++.
+        // A turn-based match — local **and** network — runs one team at a time:
+        // only the active team's AI may close its turn. A network Turn Based round
+        // advances the active team through `GameState::start_next_team`, so the
+        // install no longer forces `SimultaneousMoves` for a party with computer
+        // seats. A simultaneous network round is `GameManager_TeamTurnConcurrent`
+        // (`game_manager.cpp:500`), where the concurrent branch below runs every
+        // computer team's `Ai_CheckEndTurn` exactly like C++.
         if self.play_mode == PlayMode::TurnBased {
             if self.game_state == crate::enums::GameStateType::InGame {
                 let team = self.active_turn_team;

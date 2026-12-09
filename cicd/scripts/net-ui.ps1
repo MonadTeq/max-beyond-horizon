@@ -1501,22 +1501,87 @@ try {
     Write-Log ("  landing sites: host=({0},{1}) guest=({2},{3})" -f `
         $teamStart[$hostTeam][0], $teamStart[$hostTeam][1], $teamStart[$joinTeam][0], $teamStart[$joinTeam][1])
 
-    # The play order of a turn is the observer order: the guest closes its turn
-    # FIRST, so while the host is still playing the guest is the observer of a
-    # foreign turn - the End Turn button must be pressed with the host's colour.
-    # `game_manager.cpp:3977-3983`: `CopyDown(R_ENDT_D + ActiveTurnTeam)`;
-    # `:7860-7883`: the caption is baked per team.
+    # A Turn Based round plays its teams one after another, RED -> GREEN
+    # (`GameManager_TeamTurnTurnBased`): the host (RED) opens the round, then the
+    # guest (GREEN). While a team plays, the other client is the observer; its End
+    # Turn button must be pressed with the acting team's colour
+    # (`game_manager.cpp:3977-3983`: `CopyDown(R_ENDT_D + ActiveTurnTeam)`;
+    # `:7860-7883`: the caption is baked per team).
     $observerChecks = @()
+    $hostTeamTurn = [int]$hostTeam
+    $joinTeamTurn = [int]$joinTeam
     for ($turn = 1; $turn -le $Turns; $turn++) {
         if ((Test-SessionOver 'host') -and (Test-SessionOver 'join')) { break }
 
-        # The turn closes when every peer has sent 06 and the 52/54/45 barriers
-        # complete: count the CRC-45 lines BEFORE anyone ends the turn.
+        # The round closes when every team has played, 06/52/54/45 complete: count
+        # the CRC-45 lines BEFORE the host opens the round.
         $hostBefore = Get-CrcTurns 'host'
         $joinBefore = Get-CrcTurns 'join'
 
+        # --- the host's team opens the round ---------------------------------
         Write-Log ''
-        Write-Log "== 8.$turn. guest plays turn $turn =="
+        Write-Log "== 8.$turn. host (RED) plays turn $turn =="
+        $redTurn = Wait-LogMatch 'host' ("network turn: team {0} turn={1}" -f $hostTeamTurn, ($turn - 1)) 30000 'host turn'
+        if (-not $redTurn) {
+            throw "the host's turn $turn did not start (no 'network turn: team $hostTeamTurn turn=$($turn - 1)' line)"
+        }
+        Write-Log "  $redTurn"
+        $joinRedTurn = Wait-LogMatch 'join' ("network turn: team {0} turn={1}" -f $hostTeamTurn, ($turn - 1)) 15000 'host turn on the guest'
+        if (-not $joinRedTurn) {
+            Write-Log "  WARNING: the guest did not log the host's turn start"
+        }
+
+        # The guest observes the host's open turn: pressed in RED.
+        Start-Sleep -Milliseconds 300
+        Capture-Step "guest observes the host turn $turn" "turn-$turn-observe-red" `
+            "host (RED) turn ${turn}: own turn, released End Turn" `
+            "guest (GREEN) observes the host (RED) turn ${turn} (End Turn pressed in RED)"
+        $observingRed = $script:lastFrame
+        $observerChecks += @{ Turn = $turn; Look = $observingRed.JoinLook; Acting = $hostTeamTurn; Observer = 'join' }
+
+        if ($SkipHostPlay) {
+            Write-Log '  host play skipped by -SkipHostPlay'
+        } elseif (-not (Test-SessionOver 'host')) {
+            $move = Invoke-UnitMove 'host' $teamStart[$hostTeam][0] $teamStart[$hostTeam][1]
+            Write-Log ("  host select: found={0} moved={1} id={2} detail={3}" -f `
+                $move.Found, $move.Moved, $move.SelectedId, $move.Detail)
+            $moveText = if ($move.Moved) {
+                "unit $($move.SelectedId) selected, move order given"
+            } elseif ($move.Found) {
+                "unit $($move.SelectedId) selected (the destination was not reachable)"
+            } else {
+                'map clicks after the selection scan: no own unit at the scanned cells'
+            }
+            Capture-Step "host turn $turn after select/move (guest observing)" "turn-$turn-host-select" `
+                "host (RED) turn ${turn}: $moveText" `
+                "guest (GREEN) window: observing the host (RED) turn ${turn}"
+        }
+        if (-not (Test-SessionOver 'host')) {
+            Click-Logical 'host' 426 12 'End Turn'
+            Start-Sleep -Milliseconds 500
+            Capture-Step "host turn $turn after End Turn" "turn-$turn-host-end" `
+                "host (RED) closed turn ${turn}" `
+                "guest (GREEN) turn ${turn} opens"
+        }
+
+        # --- the guest's team follows in the same round ----------------------
+        Write-Log ''
+        Write-Log "== 8.$turn. guest (GREEN) plays turn $turn =="
+        $greenTurn = Wait-LogMatch 'join' ("network turn: team {0} turn={1}" -f $joinTeamTurn, ($turn - 1)) 30000 'guest turn'
+        if (-not $greenTurn) {
+            Write-Log "  WARNING: the guest's turn $turn did not start (no 'network turn: team $joinTeamTurn turn=$($turn - 1)' line)"
+        } else {
+            Write-Log "  $greenTurn"
+        }
+
+        # The host observes the guest's open turn: pressed in GREEN.
+        Start-Sleep -Milliseconds 300
+        Capture-Step "host observes the guest turn $turn" "turn-$turn-observe-green" `
+            "host (RED) observes the guest (GREEN) turn ${turn} (End Turn pressed in GREEN)" `
+            "guest (GREEN) turn ${turn}: own turn, released End Turn"
+        $observingGreen = $script:lastFrame
+        $observerChecks += @{ Turn = $turn; Look = $observingGreen.HostLook; Acting = $joinTeamTurn; Observer = 'host' }
+
         if (-not (Test-SessionOver 'join')) {
             if ($SkipGuestPlay) {
                 Write-Log '  guest play skipped by -SkipGuestPlay'
@@ -1537,60 +1602,14 @@ try {
             }
             Click-Logical 'join' 426 12 'End Turn'
             Start-Sleep -Milliseconds 500
-            Capture-Step "guest turn $turn after End Turn (observing the host)" "turn-$turn-guest-end" `
-                "host (RED) turn ${turn} opens (the guest has already passed)" `
-                "guest turn ${turn} closed: the guest now observes the host (RED) turn"
-            $guestPassed = $script:lastFrame
-            $observerChecks += @{ Turn = $turn; Look = $guestPassed.JoinLook }
+            Capture-Step "guest turn $turn after End Turn" "turn-$turn-guest-end" `
+                "host (RED) turn ${turn} closes after the guest" `
+                "guest turn ${turn} closed"
         }
 
-        Write-Log ''
-        Write-Log "== 8.$turn. host plays turn $turn (the guest observes) =="
-        if ($SkipHostPlay) {
-            Write-Log '  host play skipped by -SkipHostPlay'
-            if (-not (Test-SessionOver 'host')) {
-                Start-Sleep -Milliseconds 400
-                Capture-Step "guest turn $turn observes the host's open turn" "turn-$turn-observe" `
-                    "host (RED) turn ${turn} (the host has not ended its turn yet)" `
-                    "guest (GREEN) observes the host's open turn (End Turn pressed in RED)"
-                Click-Logical 'host' 426 12 'End Turn'
-                Start-Sleep -Milliseconds 500
-                Capture-Step "host turn $turn after End Turn" "turn-$turn-host-end" `
-                    "host (RED) closed turn ${turn}" `
-                    "guest turn ${turn} continues"
-            }
-        } elseif (-not (Test-SessionOver 'host')) {
-            $move = Invoke-UnitMove 'host' $teamStart[$hostTeam][0] $teamStart[$hostTeam][1]
-            Write-Log ("  host select: found={0} moved={1} id={2} detail={3}" -f `
-                $move.Found, $move.Moved, $move.SelectedId, $move.Detail)
-            $moveText = if ($move.Moved) {
-                "unit $($move.SelectedId) selected, move order given"
-            } elseif ($move.Found) {
-                "unit $($move.SelectedId) selected (the destination was not reachable)"
-            } else {
-                'map clicks after the selection scan: no own unit at the scanned cells'
-            }
-            Capture-Step "host turn $turn after select/move (guest observing)" "turn-$turn-host-select" `
-                "host (RED) turn ${turn}: $moveText" `
-                "guest (GREEN) window: observing the host (RED) turn ${turn}"
-            # The guest has already passed: its button must be pressed in the host's
-            # colour (RED, palette index 1) while this jump happens.
-            Start-Sleep -Milliseconds 400
-            Capture-Step "guest turn $turn observes the host's open turn" "turn-$turn-observe" `
-                "host (RED) turn ${turn} still open" `
-                "guest (GREEN) observes the host's open turn (End Turn pressed in RED)"
-            $observing = $script:lastFrame
-            $observerChecks += @{ Turn = $turn; Look = $observing.JoinLook }
-            Click-Logical 'host' 426 12 'End Turn'
-            Start-Sleep -Milliseconds 500
-            Capture-Step "host turn $turn after End Turn" "turn-$turn-host-end" `
-                "host (RED) closed turn ${turn}" `
-                "guest turn ${turn} continues"
-        }
-
-        $advancedHost = Wait-LogCount 'host' 'CRC 0x[0-9A-F]+' ($hostBefore + 1) 20000 'host turn'
-        $advancedJoin = Wait-LogCount 'join' 'CRC 0x[0-9A-F]+' ($joinBefore + 1) 20000 'join turn'
-        Write-Log ("  turn $turn closed: host={0} join={1} (CRC lines host={2} join={3})" -f `
+        $advancedHost = Wait-LogCount 'host' 'CRC 0x[0-9A-F]+' ($hostBefore + 1) 30000 'host turn'
+        $advancedJoin = Wait-LogCount 'join' 'CRC 0x[0-9A-F]+' ($joinBefore + 1) 30000 'join turn'
+        Write-Log ("  round $turn closed: host={0} join={1} (CRC lines host={2} join={3})" -f `
             $advancedHost, $advancedJoin, (Get-CrcTurns 'host'), (Get-CrcTurns 'join'))
         if ((Test-SessionOver 'host') -and (Test-SessionOver 'join')) { break }
     }
@@ -1600,16 +1619,18 @@ try {
     Write-Log '== 9. observer End Turn button =='
     # The host is RED (team 0) and the guest GREEN (team 1) in the default lobby;
     # the pressed caption of the acting team is `team + 1` in the FRAMEPIC palette.
-    $hostCaption = if ($script:teamCaption.ContainsKey([int]$hostTeam + 1)) { $script:teamCaption[[int]$hostTeam + 1] } else { $null }
+    # Each check names the acting team and the client that observed it.
     $observerPressed = 0
     foreach ($check in $observerChecks) {
         $look = $check.Look
-        $pressed = if ($hostCaption.Name -eq 'RED') { $look.Red } else { $look.Green }
-        $ownPressed = if ([int]$joinTeam -eq 0) { $look.Red } else { $look.Green }
+        $acting = [int]$check.Acting
+        $ownTeam = if ($check.Observer -eq 'host') { [int]$hostTeam } else { [int]$joinTeam }
+        $pressed = if ($acting -eq 0) { $look.Red } else { $look.Green }
+        $ownPressed = if ($ownTeam -eq 0) { $look.Red } else { $look.Green }
         $ok = ($pressed -gt 20) -and ($look.Released -eq 0) -and ($ownPressed -eq 0)
         if ($ok) { $observerPressed++ }
-        Write-Log ("  turn {0}: observer caption {1} px, own-team {2} px, released {3} px -> {4}" -f `
-            $check.Turn, $pressed, $ownPressed, $look.Released, $(if ($ok) { 'PASS' } else { 'FAIL' }))
+        Write-Log ("  turn {0} ({1} observes team {2}): acting caption {3} px, own-team {4} px, released {5} px -> {6}" -f `
+            $check.Turn, $check.Observer, $acting, $pressed, $ownPressed, $look.Released, $(if ($ok) { 'PASS' } else { 'FAIL' }))
     }
     if ($observerChecks.Count -eq 0) {
         Write-Log '  WARNING: no observer frame was captured'
