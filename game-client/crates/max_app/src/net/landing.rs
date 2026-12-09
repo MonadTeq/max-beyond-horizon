@@ -419,5 +419,78 @@ pub(crate) async fn run_client_session<I: HostIo>(
     let supplies = run_mission_setup(game, io, lobby, config, sink).await?;
     game.initialize_game_with_supplies(lobby, supplies);
 
-    game.run_game_loop(io, options, sink).await
+    let stats = game.run_game_loop(io, options, sink).await?;
+
+    // A match that ended by its victory condition leaves the round's last barrier
+    // packets in the transport queue: every client stops the loop at the same barrier,
+    // but ENet only flushes while somebody pumps it. Without this drain the client that
+    // stopped first never delivers its `45`, the peer sits at the barrier until its host
+    // timeout (90 s) and the match reads as "won, then hung".
+    if stats.game_over {
+        drain_transport(io).await;
+    }
+
+    // The match is over (`check_end_game_conditions`): the result of the round that
+    // closed it is in the state, so every client can report its own place and a
+    // windowed one paints the oracle's game-over screen — the same result a local
+    // match shows, instead of dropping straight back to the menu.
+    log_match_result(game);
+    if let Some(frame_sink) = sink.as_deref_mut() {
+        if !frame_sink.session_over(game) {
+            tracing::info!("match over: the window was closed on the result screen");
+        }
+    }
+
+    Ok(stats)
+}
+
+/// How long the finished session keeps pumping the transport for the last barriers.
+///
+/// The peer needs one round trip to receive the queued `45` and close its own round;
+/// the drain is bounded so a peer that is already gone does not hold the result screen.
+const MATCH_END_DRAIN: Duration = Duration::from_secs(1);
+
+/// Pumps the transport of a finished session for [`MATCH_END_DRAIN`].
+///
+/// The loop stops pumping the moment it sees the end condition, so this is the only
+/// chance for the queued barrier packets to reach the peers (ENet flushes during the
+/// service loop). Events that arrive here belong to the finished match and are dropped.
+async fn drain_transport<I: HostIo>(io: &mut I) {
+    let deadline = Instant::now() + MATCH_END_DRAIN;
+    let mut events: u32 = 0;
+
+    while Instant::now() < deadline {
+        match io.next_io_event(MISSION_SETUP_POLL).await {
+            Ok(IoEvent::Idle) => {}
+            Ok(_) => events = events.saturating_add(1),
+            Err(error) => {
+                tracing::debug!("match over: the transport drain stopped: {error:#}");
+
+                return;
+            }
+        }
+    }
+
+    tracing::info!("match over: transport drained ({events} events)");
+}
+
+/// Logs the finished match from the local team's point of view.
+///
+/// One line per client, so the two-window playtest can check that both peers agree
+/// on the winner and on the places (`WinLoss_EvaluateStatus`, `winloss.cpp:53`).
+fn log_match_result(game: &App<NetworkDispatcher>) {
+    let state = game.state_ref();
+    let status = state.evaluate_status();
+    let local = game.universe.dispatcher().local_team();
+    let rank = status.team_rank[usize::from(local.0)];
+    let winner = (0..PLAYER_TEAM_COUNT).find(|team| status.team_rank[*team] == 1);
+
+    tracing::info!(
+        "match over: winner={} local={} rank={} turn={} teams={}",
+        winner.map_or(-1, |team| team as i32),
+        local.0,
+        rank,
+        state.turn_counter(),
+        status.teams_total
+    );
 }

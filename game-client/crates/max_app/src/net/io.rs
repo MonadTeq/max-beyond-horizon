@@ -267,6 +267,11 @@ pub(crate) struct GameLoopStats {
     /// The transport was restored, but the match state could not be restored
     /// (currently `false` after a successful resume-54; the field is kept for the report).
     pub(crate) reconnect_pending_state: bool,
+    /// The match ended by its victory condition (`check_end_game_conditions`), not by a
+    /// lost transport or a closed window. The final barrier packets of that round are
+    /// still queued in the transport, so the session drains them before the result
+    /// screen stops the loop's pumping (`net::landing::run_client_session`).
+    pub(crate) game_over: bool,
     /// Barrier packets the FSM produced in this run (gate (b)).
     pub(crate) sent: PacketHistogram,
     /// Barrier packets the transport delivered in this run (gate (b)).

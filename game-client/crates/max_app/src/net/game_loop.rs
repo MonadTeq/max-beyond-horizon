@@ -319,6 +319,8 @@ impl App<NetworkDispatcher> {
 
             if game_over {
                 tracing::info!("партия завершена (check_end_game_conditions)");
+                stats.game_over = true;
+
                 break;
             }
 

@@ -575,6 +575,21 @@ pub trait FrameSink {
         true
     }
 
+    /// The match is over: shows the victory/defeat screen and lets the player close it.
+    ///
+    /// Called once by `net::landing::run_client_session` after the game loop returns,
+    /// while the application still holds the final state (`WinLoss_EvaluateStatus` of
+    /// the round that closed the match). A windowed client paints the same
+    /// `menu_draw_game_over_screen` table a local match does, with its own team's
+    /// place: 1st is a victory, the other places are a defeat.
+    ///
+    /// The default (a headless run, a frame-count sink) shows nothing — those drivers
+    /// have no player to show it to. `false` — the window is gone; the caller returns
+    /// the report anyway.
+    fn session_over(&mut self, _app: &mut App<NetworkDispatcher>) -> bool {
+        true
+    }
+
     /// First-connection status (retry/fallback `data_hash`).
     ///
     /// Called before the first match frame, while `SessionHandle::start`

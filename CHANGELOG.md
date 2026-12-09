@@ -16,6 +16,23 @@
 
 ## [Unreleased]
 
+### Added
+
+- **A network match ends with the victory/defeat screen, and the result is the same on
+  both clients.** The lockstep loop stopped on `check_end_game_conditions` without
+  delivering the round's last barrier packets (ENet flushes only while the loop pumps
+  it), so the client that ended first left its peer at the `45` barrier until the 90 s
+  host timeout: the match read as "won, then hung". The finished session now drains the
+  transport for one second (`net/landing.rs::drain_transport`), and a windowed client
+  paints the oracle's `menu_draw_game_over_screen` table
+  (`FrameSink::session_over`, `winloss::draw_result`) — the same places, points and OK
+  button a local match shows, with this client's own place (1st — a victory). Each
+  client logs the result: `match over: winner=0 local=0 rank=1 turn=2 teams=2`. The
+  headless drivers keep the old behaviour (the default hook draws nothing). Verified on
+  the two-window playtest: green-first and red-first runs end at turn 2 with the same
+  winner on both clients, host 1st place and guest 2nd place, both screens captured,
+  0 lockstep position mismatches.
+
 ### Fixed
 
 - **The network landing phase no longer blacks out the window after a site is

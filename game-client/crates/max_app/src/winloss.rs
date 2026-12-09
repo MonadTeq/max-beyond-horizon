@@ -18,6 +18,7 @@
 use max_core::enums::{WinLossState, UNIT_END};
 use max_core::team::{TeamId, TeamKind};
 use max_core::universe::StateRef;
+use max_core::victory::WinLossStatus;
 // Explicit import of the classification extension type (`UnitTypeClassify` — sealed in
 // max_core); no glob re-exports (phase 5.2).
 use max_core::UnitTypeClassify;
@@ -46,8 +47,12 @@ pub const PLACES: [&str; 5] = [
     "4th place",
 ];
 
+/// `ENDGAME1..9` backgrounds (`menu_briefing_backgrounds`).
+pub const BACKGROUND_COUNT: usize = 9;
+
 /// Screen title.
 pub const TITLE_RECT: PixelRect = PixelRect::new(100, 10, 440, 16);
+
 /// Statistics rows: (label, y).
 pub const ROWS: [(&str, i32); 7] = [
     ("Points", 116),
@@ -97,7 +102,7 @@ pub fn background_index(local: &LocalGame) -> usize {
         .or_else(|| local.setup.human_team().map(|team| team.0 as usize))
         .unwrap_or(0);
 
-    (turn + team) % 9
+    (turn + team) % BACKGROUND_COUNT
 }
 
 /// How many buildings were lost (`LOST` buildings, as in C++: `flags & BUILDING` —
@@ -139,30 +144,45 @@ fn mobile_casualties(state: StateRef<'_>, team: TeamId) -> u32 {
     total
 }
 
-/// Draws the victory/defeat screen.
-pub fn draw_game_over(
-    frame: &mut RgbaBuffer,
-    menu: &MenuAssets,
-    state: StateRef<'_>,
-    local: &LocalGame,
-    _mouse: Option<(i32, i32)>,
-) -> u32 {
-    let palette = &menu.palette;
-    let font = GnwFontId::Font5.font();
+/// Data of one victory/defeat screen: the result plus what a driver knows about it.
+///
+/// A local match fills it from [`LocalOutcome`] ([`draw_game_over`]); a network
+/// session builds it from its own final state, so both drivers paint the same
+/// `menu_draw_game_over_screen` table.
+pub struct ResultView<'a> {
+    /// The local team (`GameManager_PlayerTeam`).
+    pub team: TeamId,
+    /// `WinLoss_EvaluateStatus` of the round that closed the match.
+    pub status: &'a WinLossStatus,
+    /// Team column names in slot order (`*_team_name`, or the player name in a
+    /// single game).
+    pub names: &'a [String; LOCAL_TEAM_COUNT],
+    /// `ENDGAME1..9` background index.
+    pub background: usize,
+}
 
-    // Background: ENDGAME1..9; if resources are missing — FRAMEPIC/MAINPIC (honest fallback).
-    let index = background_index(local);
-    let mut painted = if let Some(background) = menu.endgame_backgrounds.get(index) {
+/// Draws the `ENDGAME1..9` background (or the honest fallback).
+pub fn draw_background(frame: &mut RgbaBuffer, menu: &MenuAssets, index: usize) -> u32 {
+    if let Some(background) = menu.endgame_backgrounds.get(index) {
         draw_big_image(frame, background)
     } else if let Some(background) = menu.framepic.as_ref() {
         draw_big_image(frame, background)
     } else {
         draw_big_image(frame, &menu.mainpic)
-    };
+    }
+}
 
-    let Some(outcome) = local.outcome.as_ref() else {
-        return painted;
-    };
+/// Draws the victory/defeat screen from [`ResultView`].
+pub fn draw_result(
+    frame: &mut RgbaBuffer,
+    menu: &MenuAssets,
+    state: StateRef<'_>,
+    view: &ResultView<'_>,
+) -> u32 {
+    let palette = &menu.palette;
+    let font = GnwFontId::Font5.font();
+
+    let mut painted = draw_background(frame, menu, view.background);
 
     let silver = |frame: &mut RgbaBuffer, x: i32, y: i32, text: &str, align: i32, width: i32| {
         let text_width = font.text_width(text);
@@ -195,13 +215,8 @@ pub fn draw_game_over(
 
     // C++ passes the status of the **player's team** to `menu_draw_game_over_screen`
     // (`status.team_status[GameManager_PlayerTeam]`), not of each team.
-    let player_team = local
-        .outcome
-        .as_ref()
-        .map(|outcome| outcome.team)
-        .or_else(|| local.setup.human_team())
-        .unwrap_or(TeamId::RED);
-    let generic = outcome.status.team_status[player_team.0 as usize] == WinLossState::Generic;
+    let player_team = view.team;
+    let generic = view.status.team_status[player_team.0 as usize] == WinLossState::Generic;
 
     // Team columns: only `team_type != NONE`.
     let mut ulx = 80;
@@ -231,11 +246,11 @@ pub fn draw_game_over(
         );
 
         // Team name — `Text_TextBox(..., horizontal_align = true)`.
-        let name = display_name(local, team_id);
-        silver(frame, ulx, 61, &name, 2, lrx - ulx);
+        let name = view.names[team].as_str();
+        silver(frame, ulx, 61, name, 2, lrx - ulx);
 
         let info = &state.teams()[team];
-        let rank = outcome.status.team_rank[team];
+        let rank = view.status.team_rank[team];
 
         // Points, then the place (generic) or Mission Success/Failed (script).
         if generic {
@@ -244,7 +259,7 @@ pub fn draw_game_over(
             let place = rank.clamp(0, 4) as usize;
             silver(frame, ulx, 132, PLACES[place], 2, lrx - ulx);
         } else if team_id == TeamId::RED {
-            let text = if outcome.status.team_status[team] == WinLossState::Won {
+            let text = if view.status.team_status[team] == WinLossState::Won {
                 "Mission Success"
             } else {
                 "Mission Failed"
@@ -337,6 +352,31 @@ pub fn draw_game_over(
     }
 
     painted
+}
+
+/// Draws the victory/defeat screen of a local match.
+pub fn draw_game_over(
+    frame: &mut RgbaBuffer,
+    menu: &MenuAssets,
+    state: StateRef<'_>,
+    local: &LocalGame,
+    _mouse: Option<(i32, i32)>,
+) -> u32 {
+    let Some(outcome) = local.outcome.as_ref() else {
+        // No result yet: the background alone is what the oracle paints first.
+        return draw_background(frame, menu, background_index(local));
+    };
+
+    let names: [String; LOCAL_TEAM_COUNT] =
+        std::array::from_fn(|team| display_name(local, TeamId(team as u8)));
+    let view = ResultView {
+        team: outcome.team,
+        status: &outcome.status,
+        names: &names,
+        background: background_index(local),
+    };
+
+    draw_result(frame, menu, state, &view)
 }
 
 /// Hit on the OK button.

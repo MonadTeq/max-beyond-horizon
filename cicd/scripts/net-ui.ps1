@@ -55,7 +55,16 @@ param(
     # (the guest, team 1). The start phases must not depend on that order: the
     # owner's defect report is the green-first one.
     [ValidateSet('red', 'green')]
-    [string]$FirstChooser = 'red'
+    [string]$FirstChooser = 'red',
+    # How a client confirms its landing site: `click` - a click on the map cell (what
+    # a player does), `enter` - the `Enter` key (the deterministic path). A click only
+    # confirms a valid 4x4-land cell, exactly like the oracle.
+    [ValidateSet('click', 'enter')]
+    [string]$SiteConfirm = 'click',
+    # Duration victory limit typed into the host's `Options` screen: a positive value
+    # makes the match end on its own at that turn, so both clients paint the
+    # victory/defeat table. `0` keeps the lobby default (50 turns).
+    [int]$VictoryLimit = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -86,6 +95,9 @@ $script:phaseLiveness = $true
 # Start-phase screen gate (step 6): `$false` when a client showed a dark frame
 # where its own `CargoMenu`, landing map or wait screen must be.
 $script:startScreensOk = $true
+# Result gate (step 10.5): `$false` when the finished match did not report the same
+# winner on both clients, or a client showed no victory/defeat screen.
+$script:resultOk = $true
 
 function Write-Log([string]$text) {
     $line = "{0} {1}" -f (Get-Date -Format 'HH:mm:ss.fff'), $text
@@ -209,6 +221,15 @@ public static class Cap {
         POINT p = new POINT(); p.x = x; p.y = y;
         ClientToScreen(hwnd, ref p);
         return SetCursorPos(p.x, p.y);
+    }
+
+    // A key press (down + up) in the focused window: the `Options` victory-limit
+    // field takes digits/Backspace/Enter, the game-over screen takes Enter.
+    public static bool PressKey(int vk) {
+        INPUT[] a = new INPUT[2];
+        a[0].type = 1; a[0].ki.wVk = (ushort)vk;
+        a[1].type = 1; a[1].ki.wVk = (ushort)vk; a[1].ki.dwFlags = KEYUP;
+        return SendInput(2, a, Marshal.SizeOf(typeof(INPUT))) == 2;
     }
 
     public static bool PressEnter() {
@@ -452,6 +473,20 @@ function Press-Enter([string]$who, [string]$label) {
     Start-Sleep -Milliseconds 250
 }
 
+# A key in the focused game window. Virtual-key codes: 0x08 Backspace, 0x0D Enter,
+# 0x30..0x39 the digits (`Options` limit field, `GameConfigMenu::UpdateTextEdit`).
+function Press-Key([string]$who, [int]$vk, [string]$label) {
+    $instance = $script:inst[$who]
+    if (-not (Focus-Client $who)) {
+        throw ("[{0}] focus is not on the game window: key 0x{1:X2} [{2}] would be lost" -f $who, $vk, $label)
+    }
+    if (-not [Cap]::PressKey($vk)) {
+        throw ("[{0}] SendInput failed for key 0x{1:X2} [{2}]" -f $who, $vk, $label)
+    }
+    Write-Log ("  [{0}] key 0x{1:X2} {2}" -f $who, $vk, $label)
+    Start-Sleep -Milliseconds 200
+}
+
 # Screen name of the last [in] line (menus only: the session sink prints no [in]).
 #
 # The probe needs a FRESH line: the [in] line prints the screen before the event is
@@ -653,7 +688,7 @@ function Capture-Step([string]$label) {
 # --- start-phase screens ---------------------------------------------------
 # Map viewport of the landing screen (`MAIN_MAP`: 448x448 at 185,23 of the
 # 640x480 frame) - the same rectangle `Invoke-UnitMove` uses for the map.
-$script:mapView = @{ X = 185; Y = 23; W = 448; H = 448 }
+$script:mapView = @{ X = 180; Y = 18; W = 448; H = 448 }
 # A real start-phase picture (CargoMenu or the landing map) has tens of thousands
 # of bright pixels in that view; the dark fallback frame of the start-phase sink
 # has none (RGB 12..18, brightest channel 18).
@@ -709,11 +744,59 @@ function Invoke-LandingScreen([string]$who) {
     Start-Sleep -Milliseconds 400
     $landing = Capture-StartFrame $who 'landing site selection (own screen offered)'
     Assert-StartScreen $landing $who 'landing site'
-    Press-Enter $who 'landing site confirm'
+    Confirm-Site $who
 
     $sent = Wait-LogMatch $who 'mission-setup: supplies sent' 30000 "supplies sent ($who)"
     if (-not $sent) { throw "[$who] no 'mission-setup: supplies sent' line after the landing" }
     Write-Log "  [$who] $sent"
+}
+
+# The landing-site confirm of one client: a map click (the player's action) or `Enter`.
+#
+# A click confirms only a valid 4x4-land cell (`LandingScreen::click`): an invalid one
+# just moves the point, exactly like the oracle, so the scan walks candidate cells
+# until the client logs its packet 12. The team start cells are `START_POSITIONS`
+# (22,22 / 88,88 / 88,22 / 22,88); the map center and the rings around it cover land
+# when a start cell is water.
+function Confirm-Site([string]$who) {
+    if ($SiteConfirm -eq 'enter') {
+        Press-Enter $who 'landing site confirm'
+        return
+    }
+
+    $team = 0
+    $line = Get-LastLogLine $who 'mission-setup: landing \(team \d+'
+    if ($line -match 'landing \(team (\d+)') { $team = [int]$matches[1] }
+
+    $starts = @{ 0 = @(22, 22); 1 = @(88, 88); 2 = @(88, 22); 3 = @(22, 88) }
+    $start = $starts[$team]
+    $cells = New-Object System.Collections.ArrayList
+    [void]$cells.Add(@($start[0], $start[1]))
+    [void]$cells.Add(@(56, 56))
+    foreach ($radius in @(8, 16, 24)) {
+        for ($step = 0; $step -lt 16; $step++) {
+            $dx = [int][math]::Round($radius * [math]::Cos($step * [math]::PI / 8))
+            $dy = [int][math]::Round($radius * [math]::Sin($step * [math]::PI / 8))
+            [void]$cells.Add(@((56 + $dx), (56 + $dy)))
+        }
+    }
+
+    $before = Get-LogCount $who 'mission-setup: supplies sent'
+    foreach ($cell in $cells) {
+        $gx = [math]::Min([math]::Max($cell[0], 0), 111)
+        $gy = [math]::Min([math]::Max($cell[1], 0), 111)
+        # Grid cell → frame pixel (`LANDING_CELL` = 4 px, `LANDING_AREA` = MAIN_MAP).
+        $lx = 180 + $gx * 4 + 2
+        $ly = 18 + $gy * 4 + 2
+
+        Click-Logical $who $lx $ly "landing map click ($gx,$gy)"
+        if ((Get-LogCount $who 'mission-setup: supplies sent') -gt $before) {
+            Write-Log "  [$who] the map click confirmed cell ($gx,$gy)"
+            return
+        }
+    }
+
+    throw "[$who] no map cell confirmed the landing site (clicked $($cells.Count) cells)"
 }
 
 # --- lockstep positions ----------------------------------------------------
@@ -1070,6 +1153,31 @@ try {
     $hostLine = Get-LastLogLine 'host' 'host|Host|UDP|lobby|Lobby'
     Write-Log "  host lobby log: $hostLine"
 
+    # A short match ends on its own: the host types the Duration victory limit into
+    # the party `Options` (`GameConfigMenu`, `networkmenu/options.rs` — the field is
+    # `CONFIG_ITEMS[67]` at 447,370 60x20). `Done` (`OPTIONS_DONE` 514,438 109x40)
+    # accepts the typed value and commits the block to the live lobby (packet 37)
+    # before the guest reads it; `Enter` over the field only accepts the text and
+    # keeps the screen open (`ui/network.rs`). The limit is set before the guest
+    # joins, so both clients start with the same `ini_victory_*`.
+    if ($VictoryLimit -gt 0) {
+        Write-Log ''
+        Write-Log "== 2b. host: victory limit $VictoryLimit in the party options =="
+        Click-Logical 'host' 297 458 'Multiplayer Setup Menu: Options'
+        Start-Sleep -Milliseconds 600
+        Capture-Step 'host: party options screen' | Out-Null
+        Click-Logical 'host' 477 380 'Options: Duration victory limit field'
+        Start-Sleep -Milliseconds 250
+        # The field starts with the lobby value ("50"): clear it, then type the limit.
+        for ($i = 0; $i -lt 5; $i++) { Press-Key 'host' 0x08 'Options: clear limit' }
+        foreach ($digit in "$VictoryLimit".ToCharArray()) {
+            Press-Key 'host' ([int][char]$digit) "Options: type '$digit'"
+        }
+        Click-Logical 'host' 568 458 'Options: Done (apply the limit)'
+        Start-Sleep -Milliseconds 700
+        Capture-Step "host: lobby with the $VictoryLimit-turn victory limit" | Out-Null
+    }
+
     Write-Log ''
     Write-Log '== 3. guest: Multiplayer Game -> Join Network Game (host list) =='
     Click-Menu 'join' 485 259 'main menu: Multiplayer Game' -rejectScreens @('MainMenu') | Out-Null
@@ -1357,6 +1465,63 @@ try {
     foreach ($mismatch in $positions.Mismatches) { Write-Log "  POSITION MISMATCH: $mismatch" }
     Write-Log ("  position mismatches: {0}" -f $positions.Mismatches.Count)
 
+    # --- gate: the match result (victory/defeat) ------------------------------
+    # A finished match reports one line per client (`net/landing.rs`:
+    # `match over: winner=0 local=0 rank=1 turn=2 teams=2`) and paints the oracle's
+    # game-over table (`menu_draw_game_over_screen`). Both clients must agree on the
+    # winner; the client that is not the winner must see its own 2nd place (defeat).
+    if ($VictoryLimit -gt 0) {
+        Write-Log ''
+        Write-Log "== 10.5. match result (${VictoryLimit}-turn victory limit) =="
+        $hostResult = Wait-LogMatch 'host' 'match over:' 90000 'host result'
+        $joinResult = Wait-LogMatch 'join' 'match over:' 90000 'join result'
+        Write-Log "  host result: $hostResult"
+        Write-Log "  join result: $joinResult"
+
+        $hostParsed = $null
+        $joinParsed = $null
+        if ($hostResult -match 'match over: winner=(-?\d+) local=(\d+) rank=(\d+) turn=(\d+) teams=(\d+)') {
+            $hostParsed = @{ Winner = [int]$matches[1]; Local = [int]$matches[2]; Rank = [int]$matches[3]; Turn = [int]$matches[4]; Teams = [int]$matches[5] }
+        }
+        if ($joinResult -match 'match over: winner=(-?\d+) local=(\d+) rank=(\d+) turn=(\d+) teams=(\d+)') {
+            $joinParsed = @{ Winner = [int]$matches[1]; Local = [int]$matches[2]; Rank = [int]$matches[3]; Turn = [int]$matches[4]; Teams = [int]$matches[5] }
+        }
+
+        if (-not $hostParsed -or -not $joinParsed) {
+            $script:resultOk = $false
+            Write-Log '  RESULT GATE FAIL: a client did not report the finished match'
+        } elseif ($hostParsed.Winner -ne $joinParsed.Winner -or
+            $hostParsed.Winner -lt 0 -or $hostParsed.Turn -ne $joinParsed.Turn) {
+            $script:resultOk = $false
+            Write-Log ("  RESULT GATE FAIL: the clients disagree (host winner={0} turn={1}; join winner={2} turn={3})" -f `
+                $hostParsed.Winner, $hostParsed.Turn, $joinParsed.Winner, $joinParsed.Turn)
+        } elseif ($hostParsed.Rank -eq $joinParsed.Rank) {
+            $script:resultOk = $false
+            Write-Log ("  RESULT GATE FAIL: both clients report place {0}" -f $hostParsed.Rank)
+        } else {
+            $winnerWho = if ($hostParsed.Winner -eq $hostParsed.Local) { 'host' } else { 'join' }
+            $loserWho = if ($winnerWho -eq 'host') { 'join' } else { 'host' }
+            Write-Log ("  winner: {0} (team {1}); places: host {2}, join {3}; turn {4} of {5} teams" -f `
+                $winnerWho, $hostParsed.Winner, $hostParsed.Rank, $joinParsed.Rank, $hostParsed.Turn, $hostParsed.Teams)
+            if (($hostParsed.Rank -ne 1) -and ($joinParsed.Rank -ne 1)) {
+                $script:resultOk = $false
+                Write-Log '  RESULT GATE FAIL: no 1st place on either client'
+            }
+            Write-Log ("  result: {0} wins, {1} loses" -f $winnerWho, $loserWho)
+        }
+
+        # A screenshot of each player's own result screen (the owner's check).
+        $hostFrame = Capture-StartFrame 'host' 'victory/defeat screen (host)'
+        Assert-StartScreen $hostFrame 'host' 'result screen'
+        $joinFrame = Capture-StartFrame 'join' 'victory/defeat screen (guest)'
+        Assert-StartScreen $joinFrame 'join' 'result screen'
+
+        # Close the result screen on both clients (`session_over`: Enter/Esc/OK).
+        Press-Enter 'host' 'result screen: back to the menu'
+        Press-Enter 'join' 'result screen: back to the menu'
+        Start-Sleep -Milliseconds 800
+    }
+
     Start-Sleep -Milliseconds 1500
     Capture-Step 'final frames after the play loop' | Out-Null
     Write-Log ''
@@ -1371,6 +1536,9 @@ try {
     Write-Log ("  start-phase screens: {0}; phase liveness: {1}" -f `
         $(if ($script:startScreensOk) { 'PASS' } else { 'FAIL' }), `
         $(if ($script:phaseLiveness) { 'PASS' } else { 'FAIL' }))
+    if ($VictoryLimit -gt 0) {
+        Write-Log ("  match result: {0}" -f $(if ($script:resultOk) { 'PASS' } else { 'FAIL' }))
+    }
     $script:exitCode = 0
 
     # A live match must pass both gates: the observer's button (at least one
@@ -1399,6 +1567,10 @@ try {
     }
     if (-not $script:startScreensOk) {
         Write-Log 'net-ui: FAIL: a start-phase screen was not drawn - a black CargoMenu/landing/wait window'
+        $script:exitCode = 1
+    }
+    if (-not $script:resultOk) {
+        Write-Log 'net-ui: FAIL: the finished match has no agreed victory/defeat result'
         $script:exitCode = 1
     }
 }

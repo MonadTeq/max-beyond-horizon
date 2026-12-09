@@ -502,6 +502,81 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
         true
     }
 
+    /// Victory/defeat frame of a finished network match.
+    ///
+    /// The session loop has returned, so the result of the round that closed the match
+    /// is in the state: this frame paints the same `menu_draw_game_over_screen` table a
+    /// local match paints, with this client's own place (1st — a victory, the other
+    /// places — a defeat), and stays until `OK`/`Enter`/`Esc` — exactly like the local
+    /// `GameOver` screen. Without the menu assets there is nothing to paint.
+    fn session_over(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
+        let Some(menu) = app.assets().and_then(|assets| assets.menu.clone()) else {
+            return true;
+        };
+
+        let local = app.state_ref().player_team();
+        let status = app.state_ref().evaluate_status();
+        let names: [String; max_app::LOCAL_TEAM_COUNT] = std::array::from_fn(|team| {
+            max_app::hotseat::team_display_name(max_core::team::TeamId(team as u8)).to_string()
+        });
+        let view = max_app::winloss::ResultView {
+            team: local,
+            status: &status,
+            names: &names,
+            // `background_index`: the same deterministic pick a local match uses.
+            background: (app.state_ref().turn_counter().max(0) as usize + usize::from(local.0))
+                % max_app::winloss::BACKGROUND_COUNT,
+        };
+
+        loop {
+            let (running, events) = self.presentation.window.poll_input();
+
+            if !running {
+                return false;
+            }
+
+            for event in events {
+                let input = input_event(event);
+                self.track_mouse(input);
+
+                match input {
+                    InputEvent::Key(Key::Enter) | InputEvent::Key(Key::Escape) => return true,
+                    InputEvent::MouseClick(x, y) if max_app::winloss::ok_at(x, y) => return true,
+                    _ => {}
+                }
+            }
+
+            self.presentation.sync_auto_scale(app.assets());
+            self.presentation.begin_ui_capture();
+            max_app::winloss::draw_result(&mut self.buffer, &menu, app.state_ref(), &view);
+            self.presentation.end_ui_capture();
+
+            let frame_view = ScreenView {
+                width: self.buffer.width(),
+                height: self.buffer.height(),
+                status: "Game over - Enter/Esc returns to the menu",
+                mouse: self.mouse.map(|(x, y)| max_render::ui::Point::new(x, y)),
+                focus: 0,
+                app: Some(app),
+                missions: None,
+            };
+            self.presentation
+                .render_hd(&self.screen, frame_view, &self.buffer);
+
+            if self.presentation.window.should_present() {
+                if let Err(error) = self
+                    .presentation
+                    .present(&self.buffer, max_render::BloomRegions::none())
+                {
+                    eprintln!("SDL: {error}");
+                    return false;
+                }
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(16));
+        }
+    }
+
     /// Presentation while the lockstep driver waits at a barrier (F3).
     ///
     /// The window keeps its message queue running and its presentation clock
