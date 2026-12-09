@@ -27,7 +27,17 @@ impl App<NetworkDispatcher> {
         self.universe.dispatcher_mut().record_end(counter)
     }
     /// 54: `++Remote_StateSyncIndex` and the owner's authoritative team state.
+    ///
+    /// The receive-order queue is drained **before** the sync: a peer command sent
+    /// during its turn is delivered before its `52` (the transport is ordered), and
+    /// a client that ended its own turn first does not tick through the `52`/`54`
+    /// waits. Without this flush the command stayed queued until the next round:
+    /// the sender had already applied it (a build order raises the site's
+    /// cones/tape/slab synchronously, `events::apply_packet_08`), while the receiver
+    /// entered `54`/`45` without those units — packet 54 updates existing units only,
+    /// so the CRC 45 diverged (`desync-turn20.txt`: units 15/16/17 missing).
     pub(crate) fn barrier_sync(&mut self) -> Vec<Packet> {
+        self.universe.flush_commands();
         let team = self.universe.dispatcher().local_team();
         let index = self.universe.dispatcher_mut().record_sync();
         state_sync_for(self.universe.snapshot(), team, index)
@@ -36,7 +46,12 @@ impl App<NetworkDispatcher> {
             .collect()
     }
     /// 45: `++Remote_NextTurnIndices[own]` and the own CRC of the 45 round.
+    ///
+    /// Drains the receive-order queue once more: a command delivered while the
+    /// `54` barrier was open must be part of the state both peers hash, otherwise
+    /// the CRC would depend on the packet arrival order of the round.
     pub(crate) fn barrier_crc(&mut self) -> Vec<Packet> {
+        self.universe.flush_commands();
         let team = self.universe.dispatcher().local_team();
         let index = self.universe.step_crc_barrier(team);
         let checksum = self.universe.snapshot().state_checksum();

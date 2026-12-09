@@ -1200,6 +1200,155 @@ impl HostIo for ScriptedIo {
     }
 }
 
+/// Two-client fixture of the late-command gate: RED starts with a Constructor,
+/// GREEN with a Tank. Both clients build the same world in the same spawn order,
+/// so every unit id is equal before the first order.
+fn late_order_client(local: TeamId, remotes: &[TeamId]) -> (App<NetworkDispatcher>, UnitId) {
+    use max_core::geo::Point;
+    use max_core::universe::GameUniverse;
+
+    let mut universe =
+        GameUniverse::with_dispatcher(NetworkDispatcher::new(local, PlayMode::TurnBased));
+    for team in 0..PLAYER_TEAM_COUNT {
+        universe
+            .team_mut(TeamId(team as u8))
+            .expect("team slot")
+            .team_type = TeamKind::None;
+    }
+    *universe.team_units_table_mut() =
+        std::array::from_fn(|_| TeamUnits::with_clan(TeamClan::Random));
+
+    if let Some(info) = universe.team_mut(local) {
+        info.team_type = TeamKind::Player;
+    }
+    for team in remotes {
+        if let Some(info) = universe.team_mut(*team) {
+            info.team_type = TeamKind::Remote;
+        }
+    }
+
+    let builder = universe
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(20, 20), 0)
+        .expect("the RED constructor spawns");
+    universe
+        .spawn_unit(UnitType::Tank, TeamId::GREEN, Point::new(60, 20), 0)
+        .expect("the GREEN tank spawns");
+
+    universe.set_player_team(local);
+    universe.set_play_mode(PlayMode::TurnBased);
+    universe.set_active_turn_team(local);
+
+    let mut app =
+        App::<NetworkDispatcher>::new_network(AppConfig::default(), local, PlayMode::TurnBased);
+    app.universe = universe;
+    (app, builder)
+}
+
+/// A peer order that arrived after the own play phase ended must be applied
+/// before packet 54/45, not on the next turn's first tick.
+///
+/// Live defect (`desync-turn20.txt`): the guest pressed End Turn first, the host
+/// kept playing and confirmed a construction site. The host applied the build
+/// order (three site units, ids 15/16/17) while the guest waited at 52; the guest
+/// only queued the packet, so its 54/45 world lacked those units and the CRCs
+/// diverged. This test replays that order on the barrier path.
+#[test]
+fn order_received_after_the_own_turn_ends_reaches_the_state_sync_and_crc() {
+    use max_core::geo::Point;
+
+    let (mut red, builder) = late_order_client(TeamId::RED, &[TeamId::GREEN]);
+    let (mut green, _) = late_order_client(TeamId::GREEN, &[TeamId::RED]);
+
+    let ids = |app: &App<NetworkDispatcher>| app.state_ref().unit_ids_in_order();
+    assert_eq!(ids(&red), ids(&green), "the two worlds start identical");
+
+    // RED confirms a construction site: the same packet 08/P4 the build menu
+    // submits. The sender applies it on its next tick (as the frame does).
+    let command = crate::buildmenu::build_order_command(
+        red.state_ref(),
+        builder,
+        Point::new(20, 20),
+        &[UnitType::TrainingHall],
+        false,
+        1,
+    )
+    .expect("the build order is constructible");
+    assert_eq!(red.submit(command), SubmitOutcome::Accepted);
+    let outgoing = red.drain_outgoing();
+    red.tick();
+
+    let red_units = ids(&red);
+    assert!(
+        red_units.len() >= 5,
+        "the site raised its units on the sender: {red_units:?}"
+    );
+
+    // GREEN already sent 06/52: its play phase is over, so the packet is only
+    // queued (receive-order replay) when it arrives.
+    let mut stats = GameLoopStats::default();
+    for packet in outgoing {
+        if let NetworkCommand::Command(command) = packet {
+            green
+                .handle_session_event(relayed(&Packet::Command(command)), &mut stats)
+                .expect("the build order arrives");
+        }
+    }
+    assert_eq!(
+        green.state_ref().commands().len(),
+        1,
+        "the late order waits in the receive-order queue"
+    );
+    assert_eq!(
+        ids(&green).len(),
+        2,
+        "the receiver has not raised the site yet"
+    );
+
+    // 52: both teams close their play phase.
+    let red_end = red.barrier_end();
+    let green_end = green.barrier_end();
+    red.handle_session_event(relayed(&green_end[0]), &mut stats)
+        .expect("RED receives GREEN's 52");
+    green
+        .handle_session_event(relayed(&red_end[0]), &mut stats)
+        .expect("GREEN receives RED's 52");
+
+    // 54: the barrier flushes the receive-order queue before the sync, so the
+    // receiver raises the site on the same state the sender has.
+    let red_sync = red.barrier_sync();
+    let green_sync = green.barrier_sync();
+    for packet in &green_sync {
+        red.handle_session_event(relayed(packet), &mut stats)
+            .expect("RED applies GREEN's 54");
+    }
+    for packet in &red_sync {
+        green
+            .handle_session_event(relayed(packet), &mut stats)
+            .expect("GREEN applies RED's 54");
+    }
+    assert_eq!(
+        ids(&green),
+        red_units,
+        "the site units exist on both clients before the 45 barrier"
+    );
+
+    // 45: the CRCs cover the same units on both clients.
+    let red_crc = red.barrier_crc();
+    let green_crc = green.barrier_crc();
+    red.handle_session_event(relayed(&green_crc[0]), &mut stats)
+        .expect("RED receives GREEN's 45");
+    green
+        .handle_session_event(relayed(&red_crc[0]), &mut stats)
+        .expect("GREEN receives RED's 45");
+    assert!(red.crc_matches(), "the host CRC matches the guest");
+    assert!(green.crc_matches(), "the guest CRC matches the host");
+    assert_eq!(
+        red.state_ref().state_checksum(),
+        green.state_ref().state_checksum(),
+        "CRC 45 is equal"
+    );
+}
+
 fn temp_audit_dir(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "max-brh-audit-{name}-{}-{}",
