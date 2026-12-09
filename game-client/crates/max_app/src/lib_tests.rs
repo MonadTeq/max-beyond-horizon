@@ -254,3 +254,51 @@ fn data_hash_uses_handshake_patches_and_leaves_the_patches_part_empty_when_missi
 
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// P1-4 of the two-client diagnosis (`docs/qa/network-diagnosis-2026-12-09.md`
+/// §4.4): a lockstep session takes the palette phase from the shared turn, not
+/// from the number of drawn frames — the host draws thousands of frames more than
+/// the guest and still paints the same water/mine/beacon phase at the same turn.
+#[test]
+fn the_lockstep_palette_phase_is_a_function_of_the_turn() {
+    let mut host = App::new(AppConfig::default());
+    let mut guest = App::new(AppConfig::default());
+
+    host.lock_presentation_to_turn();
+    guest.lock_presentation_to_turn();
+    assert!(host.palette_locked_to_turn());
+
+    for turn in 0..4 {
+        host.universe_mut().set_turn_counter(turn);
+        guest.universe_mut().set_turn_counter(turn);
+
+        // The host has played this turn for a while, the guest has just arrived.
+        for _ in 0..200 {
+            host.update_visual_units(1.0 / 60.0);
+        }
+        guest.update_visual_units(1.0 / 60.0);
+
+        assert_eq!(
+            host.color_cycles().step_signature(),
+            guest.color_cycles().step_signature(),
+            "turn {turn}: the two clients draw the same palette phase"
+        );
+        assert_eq!(
+            host.color_cycles().step_signature(),
+            max_render::palette::turn_steps(turn),
+            "turn {turn}: the phase is the turn's, not the frame count's"
+        );
+    }
+
+    // A local match (no lock) keeps the oracle's real-time palette animation.
+    let mut local = App::new(AppConfig::default());
+
+    for _ in 0..120 {
+        local.update_visual_units(1.0 / 60.0);
+    }
+
+    assert!(
+        !local.color_cycles().is_static(),
+        "a local match still animates the palette with frame time"
+    );
+}

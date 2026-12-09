@@ -18,6 +18,11 @@ impl App<NetworkDispatcher> {
         sink: &mut Option<&mut dyn FrameSink>,
     ) -> Result<GameLoopStats> {
         let local_team = self.universe.dispatcher().local_team();
+        // A lockstep match has no shared frame clock: the palette cycles of this
+        // session follow the turn counter both clients see, so the same turn is
+        // painted with the same water/mine/beacon phase on the host and the guest
+        // (`P1-4` of the two-client diagnosis, `docs/qa/network-diagnosis-2026-12-09.md`).
+        self.lock_presentation_to_turn();
         let mut stats = GameLoopStats::default();
         let mut frame_counter: u8 = 0;
         // H5: the last closed barrier batch, re-published when a peer reconnects.

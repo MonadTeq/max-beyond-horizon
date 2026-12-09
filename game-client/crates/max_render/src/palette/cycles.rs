@@ -290,6 +290,19 @@ impl ColorCycles {
     }
 }
 
+/// Palette-cycle step counts of a lockstep turn — the palette phase of a turn.
+///
+/// The two clients of a match draw the same turn with independent frame counts
+/// (one plays while the other waits at the barrier), so a palette phase derived
+/// from local frame time paints the same water and mine differently on them
+/// (measured: 96 % of the map pixels). The turn counter is the clock both
+/// clients share, so every cycle advances exactly **one step per turn**: the
+/// phase of a turn is identical on every client, and the picture stays alive
+/// from turn to turn.
+pub fn turn_steps(turn: i32) -> [u64; COLOR_CYCLES.len()] {
+    [turn.max(0) as u64; COLOR_CYCLES.len()]
+}
+
 /// Palette snapshot with the ranges rotated — a port of `UpdateColorAnimations`.
 ///
 /// The 6-bit palette rotates (`WindowManager_ColorPalette`), the 8-bit

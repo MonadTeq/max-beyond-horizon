@@ -275,7 +275,15 @@ impl<D: Dispatcher> App<D> {
     /// rotates its slot range when `time_limit` ms have accumulated. `dt <= 0`
     /// (QA/headless) resets the clock — the palette is original again, golden frames
     /// are deterministic.
+    ///
+    /// In a lockstep match the phase is **not** frame time but the shared turn
+    /// counter ([`App::lock_presentation_to_turn`]): see [`Self::sync_palette_to_turn`].
     pub(crate) fn update_color_cycles(&mut self, dt: f32) {
+        if self.palette_locked_to_turn {
+            self.sync_palette_to_turn();
+            return;
+        }
+
         // Clamp to 0.5 s: a real frame is ~16 ms, while a big jump (window pause)
         // must not rotate the palette by hundreds of steps.
         let dt = dt.clamp(0.0, 0.5);
@@ -295,6 +303,40 @@ impl<D: Dispatcher> App<D> {
         });
 
         self.cycle_palette = palette;
+    }
+    /// Puts the palette cycle clock at the phase of the current lockstep turn.
+    ///
+    /// A pure function of `GameState::turn_counter`, so the two clients of the
+    /// match paint the same phase of the water, the mine drill indicator and the
+    /// beacons at the same turn, whatever their frame counts are. The step
+    /// signature is compared first: the rotated palette is only rebuilt when the
+    /// phase really changed (once per turn, not once per frame).
+    fn sync_palette_to_turn(&mut self) {
+        let turn = self.state_ref().turn_counter();
+        let steps = max_render::palette::turn_steps(turn);
+
+        if self.color_cycles.step_signature() == steps {
+            return;
+        }
+
+        self.color_cycles = max_render::palette::ColorCycles::from_step_counts(&steps);
+        self.cycle_palette = self.assets.as_ref().map(|assets| {
+            max_render::palette::rotate_palette(&assets.system_palette, &self.color_cycles)
+        });
+    }
+    /// Switches the palette cycle clock from the local frame clock to the lockstep
+    /// **turn** ([`Self::sync_palette_to_turn`]).
+    ///
+    /// Called once by the lockstep driver (`net::App::run_game_loop`): a match has
+    /// no shared frame clock, so the presentation phase must come from the one
+    /// clock the clients share. A local match never calls this and keeps the
+    /// oracle's real-time palette animation.
+    pub fn lock_presentation_to_turn(&mut self) {
+        self.palette_locked_to_turn = true;
+    }
+    /// Whether the palette cycle clock follows the lockstep turn.
+    pub fn palette_locked_to_turn(&self) -> bool {
+        self.palette_locked_to_turn
     }
     /// Visual unit scale (`1.0` — full size).
     /// `2^-scaler_adjust`: `1/16 … 1` as `UnitsManager_ProcessOrderAwaitScaling` runs.

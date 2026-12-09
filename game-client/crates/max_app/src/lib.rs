@@ -485,6 +485,16 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// (`origins/max-original-dasm/formats/unit-animation.md` §7.3). They are not part of the
     /// snapshot/CRC; `dt = 0` (QA/headless) leaves the palette original.
     color_cycles: max_render::palette::ColorCycles,
+    /// Whether the palette cycle clock follows the lockstep **turn** instead of
+    /// the local frame clock ([`App::lock_presentation_to_turn`]).
+    ///
+    /// A lockstep match has no shared frame clock: the two clients draw a
+    /// different number of frames of the same turn, so a frame-driven palette
+    /// phase paints the same water/mine differently on them. The turn counter is
+    /// the clock they do share, so the phase of a turn is one step per cycle for
+    /// every client (see [`max_render::palette::turn_steps`]). Off for a local
+    /// match, where the palette keeps animating with real time as in the oracle.
+    palette_locked_to_turn: bool,
     /// Snapshot of the system palette with rotated ranges (frame cache).
     ///
     /// `None` — the cycles have not stepped yet (or `dt = 0`): the unchanged

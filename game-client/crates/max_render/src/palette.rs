@@ -66,8 +66,8 @@ mod team;
 
 // Re-exports of the moved items keep the crate paths unchanged.
 pub use self::cycles::{
-    is_cycled_index, rotate_palette, rotate_palette_rgba, single_slot_value, ColorCycle,
-    ColorCycles, RotateDirection, COLOR_CYCLES, SINGLE_SLOT_START,
+    is_cycled_index, rotate_palette, rotate_palette_rgba, single_slot_value, turn_steps,
+    ColorCycle, ColorCycles, RotateDirection, COLOR_CYCLES, SINGLE_SLOT_START,
 };
 pub use self::team::{
     command_slots, ColorLut, TeamColors, TEAM_BLUE_COLORS, TEAM_DERELICT_COLORS, TEAM_GRAY_COLORS,
