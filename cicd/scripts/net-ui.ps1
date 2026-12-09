@@ -18,11 +18,14 @@
 # Usage:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File build\net-ui.ps1
 #   powershell -NoProfile -ExecutionPolicy Bypass -File build\net-ui.ps1 -TurnWait 15
+#   powershell -NoProfile -ExecutionPolicy Bypass -File build\net-ui.ps1 -FirstChooser green
 #
 # Parameters:
 #   -OutDir    output directory (default qa\out\net-ui)
 #   -TurnWait  --turn-wait seconds passed to both clients (default 0 = the plain
 #              launch, exactly what a player gets from the menu)
+#   -FirstChooser  who confirms the landing site first: `red` (host) or `green`
+#              (guest)
 #   -KeepProcess  keep both clients running after the run (debug)
 param(
     [string]$OutDir = '',
@@ -47,7 +50,12 @@ param(
     [switch]$FpsStats,
     [switch]$Telemetry,
     # Unique Prometheus `instance` suffix for this run (default: the output dir name).
-    [string]$RunTag = ''
+    [string]$RunTag = '',
+    # Who confirms the landing site first: `red` (the host, team 0) or `green`
+    # (the guest, team 1). The start phases must not depend on that order: the
+    # owner's defect report is the green-first one.
+    [ValidateSet('red', 'green')]
+    [string]$FirstChooser = 'red'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -75,6 +83,9 @@ $script:probeToggle = 0
 # Start-phase freeze gate (step 6): `$true` while every client that waited for the
 # peer's packet 12 kept drawing its window.
 $script:phaseLiveness = $true
+# Start-phase screen gate (step 6): `$false` when a client showed a dark frame
+# where its own `CargoMenu`, landing map or wait screen must be.
+$script:startScreensOk = $true
 
 function Write-Log([string]$text) {
     $line = "{0} {1}" -f (Get-Date -Format 'HH:mm:ss.fff'), $text
@@ -256,6 +267,33 @@ public static class Cap {
                     for (int x = 0; x < bmp.Width; x++) {
                         int i = y * data.Stride + x * 4;
                         if (bytes[i] != 0 || bytes[i + 1] != 0 || bytes[i + 2] != 0) { count++; }
+                    }
+                }
+                return count;
+            } finally { bmp.UnlockBits(data); }
+        }
+    }
+
+    // Pixels of a rectangle whose brightest channel is above `threshold`.
+    //
+    // The start-phase screens (`CargoMenu`, the landing map) are bright pictures;
+    // the dark fallback frame of the start-phase sink is RGB 12..18 everywhere, so
+    // it counts zero here. That is the "black screen at the landing site" gate.
+    public static int CountBright(string path, int x0, int y0, int w, int h, int threshold) {
+        using (Bitmap bmp = new Bitmap(path)) {
+            Rectangle rect = new Rectangle(0, 0, bmp.Width, bmp.Height);
+            BitmapData data = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try {
+                byte[] bytes = new byte[data.Stride * bmp.Height];
+                Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+                int count = 0;
+                int maxY = Math.Min(y0 + h, bmp.Height);
+                int maxX = Math.Min(x0 + w, bmp.Width);
+                for (int y = Math.Max(0, y0); y < maxY; y++) {
+                    for (int x = Math.Max(0, x0); x < maxX; x++) {
+                        int i = y * data.Stride + x * 4;
+                        int brightest = Math.Max(bytes[i], Math.Max(bytes[i + 1], bytes[i + 2]));
+                        if (brightest > threshold) { count++; }
                     }
                 }
                 return count;
@@ -612,6 +650,72 @@ function Capture-Step([string]$label) {
     }
 }
 
+# --- start-phase screens ---------------------------------------------------
+# Map viewport of the landing screen (`MAIN_MAP`: 448x448 at 185,23 of the
+# 640x480 frame) - the same rectangle `Invoke-UnitMove` uses for the map.
+$script:mapView = @{ X = 185; Y = 23; W = 448; H = 448 }
+# A real start-phase picture (CargoMenu or the landing map) has tens of thousands
+# of bright pixels in that view; the dark fallback frame of the start-phase sink
+# has none (RGB 12..18, brightest channel 18).
+$script:startScreenBrightMin = 20000
+
+# Captures one client's start-phase frame and counts its bright pixels.
+function Capture-StartFrame([string]$who, [string]$label) {
+    $script:step++
+    $n = $script:step.ToString('00')
+    $path = Join-Path $OutDir "step-$n-$who.png"
+    [Cap]::Shot($script:inst[$who].Hwnd, $path) | Out-Null
+    $instance = $script:inst[$who]
+    $view = $script:mapView
+    $bright = [Cap]::CountBright($path,
+        [int][math]::Round($view.X * $instance.Sx), [int][math]::Round($view.Y * $instance.Sy),
+        [int][math]::Round($view.W * $instance.Sx), [int][math]::Round($view.H * $instance.Sy), 90)
+    Write-Log ("STEP {0}: [{1}] {2} -> {3} (bright={4})" -f $n, $who, $label, $path, $bright)
+    return @{ Step = $n; Path = $path; Bright = $bright }
+}
+
+# Gate: a start-phase screen the player is offered (or the wait screen after the
+# confirmation) must be a drawn picture, not the sink's dark fallback frame.
+function Assert-StartScreen($frame, [string]$who, [string]$what) {
+    if ($frame.Bright -lt $script:startScreenBrightMin) {
+        $script:startScreensOk = $false
+        Write-Log ("  START-SCREEN GATE FAIL [{0}] {1}: {2} bright px (step-{3}: a black start-phase window)" -f `
+            $who, $what, $frame.Bright, $frame.Step)
+    } else {
+        Write-Log ("  start screen [{0}] {1}: {2} bright px -> PASS" -f $who, $what, $frame.Bright)
+    }
+}
+
+# Drives one client from its CargoMenu to the confirmed landing site.
+#
+# The player buys the loadout on `CargoMenu` (`Enter` = Done, `ui/pre_game.rs`
+# `Screen::handle_pregame`) and then confirms the landing point on the map. The
+# landing map of a click is the same `commit_landing` the `Enter` confirm runs, so
+# the deterministic key drives the phase; the screen itself is captured and gated
+# before the confirmation, so "the client was never offered the site" fails here.
+function Invoke-LandingScreen([string]$who) {
+    $stage = Get-LastLogLine $who 'mission-setup: (mobilize|landing|finished)'
+    if ($stage -match 'mission-setup: mobilize') {
+        $cargo = Capture-StartFrame $who 'pre-landing purchases (CargoMenu)'
+        Assert-StartScreen $cargo $who 'CargoMenu'
+        Press-Enter $who 'CargoMenu Done'
+        $stage = Wait-LogMatch $who 'mission-setup: landing' 20000 "landing ($who)"
+        if (-not $stage) { throw "[$who] no landing screen after the CargoMenu" }
+        Write-Log "  [$who] start phase: $stage"
+    }
+
+    # A zero-credit lobby has no CargoMenu (`Mobilization::needed`): the phase plan
+    # goes straight to the landing site, and that screen is gated below as well.
+    Start-Sleep -Milliseconds 400
+    $landing = Capture-StartFrame $who 'landing site selection (own screen offered)'
+    Assert-StartScreen $landing $who 'landing site'
+    Press-Enter $who 'landing site confirm'
+
+    $sent = Wait-LogMatch $who 'mission-setup: supplies sent' 30000 "supplies sent ($who)"
+    if (-not $sent) { throw "[$who] no 'mission-setup: supplies sent' line after the landing" }
+    Write-Log "  [$who] $sent"
+}
+
 # --- lockstep positions ----------------------------------------------------
 # Every turn close logs `unit-positions turn=N units=<id>:<team>:<x>:<y>:<px>:<py> ...`
 # on both clients (`net/game_loop.rs::log_round_positions`). The cells of every unit
@@ -933,6 +1037,7 @@ Write-Log "  exe:   $exe"
 Write-Log "  data:  $dataDir"
 Write-Log "  out:   $OutDir"
 Write-Log "  turn-wait: $TurnWait"
+Write-Log "  first chooser: $FirstChooser"
 Write-Log ""
 
 Get-Process maxgame -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -1039,44 +1144,62 @@ try {
     # logged once per screen ("mission-setup: mobilize/landing"), so the keys go to
     # the right screen.
     #
+    # The order of the two clients is a user choice, not a protocol step: the owner
+    # buys on both windows, and WHOEVER confirms the landing site first must keep
+    # seeing it while the other one is still choosing. `-FirstChooser green` is the
+    # owner's report: after the green click its window went black and the red one was
+    # never offered the site.
+    #
+    # Screen gate: every screen a client is offered (CargoMenu, landing map) and the
+    # wait screen after its own confirmation must be a drawn picture; the dark
+    # fallback frame of the start-phase sink fails the step (Assert-StartScreen).
+    #
     # Freeze gate: a client that confirmed its own site waits for the peer's packet
     # 12 in the same loop, and that loop draws (one "mission-setup: waiting" line per
     # second) and polls the transport. A client that stops drawing there freezes on
     # the landing screen until the peer confirms - the "everything hung at the
-    # landing site" report. The gate runs while the NEXT client's phase has not
-    # started yet, so the wait is real.
+    # landing site" report. The wait of the first chooser is real: the second client
+    # is still on its CargoMenu.
+    $firstPlayer = if ($FirstChooser -eq 'green') { 'join' } else { 'host' }
+    $secondPlayer = if ($firstPlayer -eq 'host') { 'join' } else { 'host' }
+    Write-Log ("  order: {0} chooses first ({1}), then {2}" -f `
+        $firstPlayer, $(if ($firstPlayer -eq 'join') { 'GREEN' } else { 'RED' }), $secondPlayer)
+
+    # Both clients buy first: the owner's repro has both CargoMenu windows open
+    # before anybody picks a site.
     foreach ($who in @('host', 'join')) {
         $stage = Wait-LogMatch $who 'mission-setup: (mobilize|landing|finished)' 30000 "start phase ($who)"
         if (-not $stage) { throw "[$who] the start phases did not begin (no 'mission-setup:' line)" }
         Write-Log "  [$who] start phase: $stage"
+    }
+    Capture-Step 'both clients in their start phase (loadouts)' | Out-Null
 
-        if ($stage -match 'mission-setup: mobilize') {
-            Capture-Step "${who}: pre-landing purchases (CargoMenu)" | Out-Null
-            Press-Enter $who 'CargoMenu Done'
-            $stage = Wait-LogMatch $who 'mission-setup: landing' 20000 "landing ($who)"
-            if (-not $stage) { throw "[$who] no landing screen after the CargoMenu" }
-            Write-Log "  [$who] start phase: $stage"
-        }
+    # 6a. The first chooser: its own screens, then the wait for the peer.
+    Invoke-LandingScreen $firstPlayer
 
-        if ($stage -match 'mission-setup: landing') {
-            Capture-Step "${who}: landing site selection" | Out-Null
-            Start-Sleep -Milliseconds 350
-            Press-Enter $who 'landing site confirm'
-        }
+    # The wait screen of the client that confirmed first: the peer is still on its
+    # CargoMenu, so this frame is the "phase keeps drawing" evidence - and the
+    # "black screen after the landing click" defect if it is the dark fallback.
+    # The liveness line is written once per second, so two lines mean the phase has
+    # been drawing (and polling) for at least a second.
+    $alive = Wait-LogCount $firstPlayer 'mission-setup: waiting for packet 12' 2 8000 'phase liveness'
+    $waitFrame = Capture-StartFrame $firstPlayer 'wait screen while the peer is still choosing'
+    Assert-StartScreen $waitFrame $firstPlayer 'wait screen'
+    $script:phaseLiveness = $script:phaseLiveness -and $alive
+    if ($alive) {
+        Write-Log "  [$firstPlayer] $(Get-LastLogLine $firstPlayer 'mission-setup: waiting for packet 12')"
+        Write-Log "  [$firstPlayer] phase liveness: the window kept drawing while the peer's packet 12 was pending"
+    } else {
+        Write-Log "  [$firstPlayer] phase liveness: FAIL - no start-phase frame while the peer's packet 12 was pending (frozen window)"
+    }
 
-        $sent = Wait-LogMatch $who 'mission-setup: supplies sent' 30000 "supplies sent ($who)"
-        if (-not $sent) { throw "[$who] no 'mission-setup: supplies sent' line after the landing" }
-        Write-Log "  [$who] $sent"
+    # 6b. The second chooser: it must get its OWN landing screen, independent of
+    # the peer's packet 12 that is already in.
+    Invoke-LandingScreen $secondPlayer
 
-        $peer = if ($who -eq 'host') { 'join' } else { 'host' }
-        if ((Get-LogCount $peer 'mission-setup: supplies sent') -eq 0) {
-            $alive = Wait-LogCount $who 'mission-setup: waiting for packet 12' 2 8000 'phase liveness'
-            $script:phaseLiveness = $script:phaseLiveness -and $alive
-            if ($alive) {
-                Write-Log "  [$who] phase liveness: the window kept drawing while the peer's packet 12 was pending"
-            } else {
-                Write-Log "  [$who] phase liveness: FAIL - no start-phase frame while the peer's packet 12 was pending (frozen window)"
-            }
+    foreach ($who in @('host', 'join')) {
+        if ((Get-LogCount $who 'mission-setup: supplies sent') -eq 0) {
+            throw "[$who] no 'mission-setup: supplies sent' line after the start phases"
         }
     }
     Write-Log '  start phases: both clients sent their landing supplies'
@@ -1245,6 +1368,9 @@ try {
     $joinReport = Get-LastLogLine 'join' '(?m)^network:'
     Write-Log "  host report: $hostReport"
     Write-Log "  guest report: $joinReport"
+    Write-Log ("  start-phase screens: {0}; phase liveness: {1}" -f `
+        $(if ($script:startScreensOk) { 'PASS' } else { 'FAIL' }), `
+        $(if ($script:phaseLiveness) { 'PASS' } else { 'FAIL' }))
     $script:exitCode = 0
 
     # A live match must pass both gates: the observer's button (at least one
@@ -1269,6 +1395,10 @@ try {
     }
     if (-not $script:phaseLiveness) {
         Write-Log 'net-ui: FAIL: a client stopped drawing while the peer''s landing site was pending (start-phase freeze)'
+        $script:exitCode = 1
+    }
+    if (-not $script:startScreensOk) {
+        Write-Log 'net-ui: FAIL: a start-phase screen was not drawn - a black CargoMenu/landing/wait window'
         $script:exitCode = 1
     }
 }

@@ -140,20 +140,26 @@ impl UiSessionSink<'_> {
         update_window_cursor(&mut self.presentation.window, app, &self.screen, self.mouse);
     }
 
-    /// Draws one frame of a network start phase (`CargoMenu` or the landing map).
+    /// Caches and draws the start-phase screen of this frame.
     ///
-    /// The start phases run after the lobby and before the world exists, so this
-    /// path does **not** use `Screen::InSession` or the session HUD: it reproduces
-    /// the `Screen::PreGame` branch of the screen renderer (the same `CargoMenu`
-    /// and landing draws), then the usual 1:1 capture/HD/present tail.
+    /// `flow.stage` is advanced by the input of this very frame, so the frame that
+    /// confirms the landing site already sees `Finished` — a state with no screen of
+    /// its own. The picture the player is looking at is the one cached on the previous
+    /// frame, and it must stay on screen (with the wait status) until the peers'
+    /// packet 12 is in. Drawing the `Finished` stage instead would fill the dark
+    /// fallback frame, which is the "black screen right after the landing click".
     fn render_mission_setup(
         &mut self,
         app: &mut App<NetworkDispatcher>,
         flow: &max_app::PreGameFlow,
     ) {
+        if matches!(flow.stage, max_app::PreGameStage::Finished) {
+            self.draw_wait_screen(app);
+            return;
+        }
+
         // Remember the screen the player is looking at: the phase repaints it while
-        // it waits for the peers' packet 12, when the flow itself is already
-        // `Finished` (`mission_setup_wait_frame`). The landing screen owns the planet
+        // it waits for the peers' packet 12. The landing screen owns the planet
         // surface and the `.WRL` atlas, so it is cached only when the stage changes,
         // never per frame.
         let changed = self.last_stage.as_ref().is_none_or(|cached| {
@@ -163,15 +169,35 @@ impl UiSessionSink<'_> {
             self.last_stage = Some(flow.stage.clone());
         }
 
-        self.draw_mission_setup(app, &flow.stage, &flow.status);
+        self.draw_mission_setup(app, &flow.stage, &flow.status, false);
+    }
+
+    /// Repaints the confirmed start screen while the peers' packet 12 is pending.
+    ///
+    /// The cached screen is moved out and back so the wait frame never clones the
+    /// planet surface and the `.WRL` atlas. Without a cached screen (a phase plan with
+    /// no local screens: no planet data) nothing is presented — the window keeps its
+    /// last frame instead of falling back to a dark one.
+    fn draw_wait_screen(&mut self, app: &mut App<NetworkDispatcher>) {
+        let Some(stage) = self.last_stage.take() else {
+            return;
+        };
+
+        self.draw_mission_setup(app, &stage, MISSION_SETUP_WAITING_STATUS, true);
+        self.last_stage = Some(stage);
     }
 
     /// Draws and presents one start-phase screen.
+    ///
+    /// `waiting` is the state after the local screens are confirmed
+    /// ([`Self::draw_wait_screen`]): the landing screen keeps its picture and gets the
+    /// oracle's wait box (`WAITING_TEXT`, `Remote_SiteSelectMenu`).
     fn draw_mission_setup(
         &mut self,
         app: &mut App<NetworkDispatcher>,
         stage: &max_app::PreGameStage,
         status: &str,
+        waiting: bool,
     ) {
         self.presentation.begin_ui_capture();
 
@@ -189,6 +215,10 @@ impl UiSessionSink<'_> {
                         status,
                         self.mouse,
                     );
+
+                    if waiting {
+                        landing.draw_wait_message(&mut self.buffer, menu);
+                    }
                 }
                 None => self
                     .buffer
@@ -363,6 +393,13 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
     ) -> bool {
         let (running, events) = self.presentation.window.poll_input();
 
+        // The screen the frame started on: a queued event must never activate the
+        // screen that replaced it. One click is a press and a release, and a second
+        // press that the window queue delivers in the same frame would otherwise
+        // confirm the landing site before the player ever saw it (the landing point
+        // is under the `CargoMenu` Done button on the 640x480 frame).
+        let screen = flow.stage_label();
+
         for event in events {
             let input = input_event(event);
             self.track_mouse(input);
@@ -418,6 +455,11 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
                 }
                 _ => {}
             }
+
+            // The rest of the queue belongs to the screen this frame started on.
+            if flow.stage_label() != screen {
+                break;
+            }
         }
 
         self.presentation.sync_auto_scale(app.assets());
@@ -438,7 +480,7 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
     fn mission_setup_wait_frame(
         &mut self,
         app: &mut App<NetworkDispatcher>,
-        flow: &max_app::PreGameFlow,
+        _flow: &max_app::PreGameFlow,
     ) -> bool {
         let (running, events) = self.presentation.window.poll_input();
 
@@ -453,16 +495,9 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
 
         self.presentation.sync_auto_scale(app.assets());
 
-        // `flow` is `Finished` here: repaint the screen the player confirmed, not the
-        // dark fallback of the finished stage. The cached screen is moved out and back
-        // so the wait frame never clones the planet surface and the `.WRL` atlas.
-        match self.last_stage.take() {
-            Some(stage) => {
-                self.draw_mission_setup(app, &stage, MISSION_SETUP_WAITING_STATUS);
-                self.last_stage = Some(stage);
-            }
-            None => self.draw_mission_setup(app, &flow.stage, &flow.status),
-        }
+        // `_flow` is `Finished` here: repaint the screen the player confirmed, not a
+        // dark fallback (`draw_wait_screen`).
+        self.draw_wait_screen(app);
 
         true
     }

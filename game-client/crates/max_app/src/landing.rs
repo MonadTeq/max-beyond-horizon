@@ -101,6 +101,17 @@ pub const MESSAGE_TEXT_COLOR: u8 = 0xFF;
 /// The C++ message text (`_(dfe1)` in `GameManager_SelectSite`).
 pub const MESSAGE_TEXT: &str = "Select starting location.";
 
+/// The network wait message (`_(6da5)` in `Remote_SiteSelectMenu`, `remote.cpp:1677`).
+///
+/// The oracle draws this box over the confirmed selection while the remote teams'
+/// `TeamMissionSupplies` (packet 12) are still missing. The port keeps the landing
+/// screen visible in that state and draws the same two lines over it
+/// ([`LandingScreen::draw_wait_message`]).
+pub const WAITING_TEXT: [&str; 2] = [
+    "Waiting for remote player",
+    "to select starting location...",
+];
+
 /// Result of input on the landing screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LandingAction {
@@ -284,12 +295,7 @@ impl LandingScreen {
     ) -> u32 {
         // System window palette: 64…159 come from `.WRL`
         // (`World::Load`), the rest — from the menu palette (`MAINPIC`).
-        let palette = match &self.terrain {
-            Some(terrain) if !terrain.is_empty() => {
-                menu.palette.with_wrl_palette(terrain.palette())
-            }
-            _ => menu.palette,
-        };
+        let palette = self.palette(menu);
         let palette = &palette;
         let mut painted = 0;
 
@@ -384,9 +390,48 @@ impl LandingScreen {
     /// `MessageManager_DrawMessage` message window: map darkening by
     /// palette and one line `Select starting location.`
     fn draw_message(&self, frame: &mut RgbaBuffer, palette: &crate::panels::UiPalette) -> u32 {
+        self.draw_message_block(frame, palette, &[MESSAGE_TEXT])
+    }
+
+    /// The oracle's wait box over the confirmed selection (`_(6da5)`,
+    /// `Remote_SiteSelectMenu`, `remote.cpp:1677`).
+    ///
+    /// The network start phase leaves the first player on this screen until every
+    /// peer's packet 12 is in; without the message the confirmed screen is
+    /// indistinguishable from a live choice (and a player reads the window as hung).
+    pub fn draw_wait_message(&self, frame: &mut RgbaBuffer, menu: &MenuAssets) -> u32 {
+        let palette = self.palette(menu);
+
+        self.draw_message_block(frame, &palette, &WAITING_TEXT)
+    }
+
+    /// Palette of the landing screen: the `.WRL` system colors over the menu palette.
+    fn palette(&self, menu: &MenuAssets) -> crate::panels::UiPalette {
+        match &self.terrain {
+            Some(terrain) if !terrain.is_empty() => {
+                menu.palette.with_wrl_palette(terrain.palette())
+            }
+            _ => menu.palette,
+        }
+    }
+
+    /// `MessageManager_DrawMessageBox`: darken the window area by the palette and
+    /// draw the text lines (`_MessageManager_WrapText`: one `Text_GetHeight` per row
+    /// over the base height of 20, `message_manager.cpp:72,178`).
+    fn draw_message_block(
+        &self,
+        frame: &mut RgbaBuffer,
+        palette: &crate::panels::UiPalette,
+        lines: &[&str],
+    ) -> u32 {
         let font = GnwFontId::Font5.font();
-        let width = font.text_width(MESSAGE_TEXT) + MESSAGE_TEXT_LEFT * 2;
-        let height = MESSAGE_BASE_HEIGHT + MESSAGE_LINE_HEIGHT;
+        let width = lines
+            .iter()
+            .map(|line| font.text_width(line))
+            .max()
+            .unwrap_or(0)
+            + MESSAGE_TEXT_LEFT * 2;
+        let height = MESSAGE_BASE_HEIGHT + MESSAGE_LINE_HEIGHT * lines.len() as i32;
         let rect = PixelRect::new(
             LANDING_AREA.ulx,
             LANDING_AREA.uly + MESSAGE_TOP_OFFSET,
@@ -423,18 +468,23 @@ impl LandingScreen {
             }
         }
 
-        let drawn = draw_text_gnw_shadowed(
-            frame,
-            rect.ulx + MESSAGE_TEXT_LEFT,
-            rect.uly + MESSAGE_TEXT_TOP,
-            font,
-            MESSAGE_TEXT,
-            palette.rgba(MESSAGE_TEXT_COLOR),
-            Rgba::BLACK,
-            Rgba::BLACK,
-        );
+        let mut drawn = 0;
 
-        painted + drawn.max(0) as u32
+        for (index, line) in lines.iter().enumerate() {
+            drawn += draw_text_gnw_shadowed(
+                frame,
+                rect.ulx + MESSAGE_TEXT_LEFT,
+                rect.uly + MESSAGE_TEXT_TOP + MESSAGE_LINE_HEIGHT * index as i32,
+                font,
+                line,
+                palette.rgba(MESSAGE_TEXT_COLOR),
+                Rgba::BLACK,
+                Rgba::BLACK,
+            )
+            .max(0) as u32;
+        }
+
+        painted + drawn
     }
 
     /// `GameManager_GetWindowCursor` cursor in the frame (`Cursor_RenderToBuffer`).

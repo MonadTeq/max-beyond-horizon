@@ -154,3 +154,44 @@ fn message_box_is_one_line_and_darkens_the_map() {
         "за окном карта не тронута"
     );
 }
+
+#[test]
+fn wait_message_is_two_lines_over_the_confirmed_site() {
+    let landing = LandingScreen::new(TeamId::RED, 0, surface());
+    let mut colors = [[0u8, 0, 0]; 256];
+    colors[usize::from(MESSAGE_TEXT_COLOR)] = [255, 255, 255];
+    colors[1] = [52, 60, 72];
+    let palette = crate::panels::UiPalette::from_colors(colors);
+    let water = Rgba::rgb(80, 128, 164);
+    let mut frame = RgbaBuffer::filled(640, 480, water);
+
+    let painted = landing.draw_message_block(&mut frame, &palette, &WAITING_TEXT);
+
+    assert!(painted > 0);
+    // `_MessageManager_WrapText` adds one `Text_GetHeight` per row over the base 20
+    // (`message_manager.cpp:72,178`): the wait box is two lines, not one.
+    let width = WAITING_TEXT
+        .iter()
+        .map(|line| GnwFontId::Font5.font().text_width(line))
+        .max()
+        .unwrap()
+        + MESSAGE_TEXT_LEFT * 2;
+    let rect = PixelRect::new(
+        LANDING_AREA.ulx,
+        LANDING_AREA.uly + MESSAGE_TOP_OFFSET,
+        width,
+        MESSAGE_BASE_HEIGHT + 2 * MESSAGE_LINE_HEIGHT,
+    );
+    assert_ne!(
+        frame.get(rect.ulx, rect.lry() - 1),
+        Some(water),
+        "the bottom row of the two-line box is darkened"
+    );
+
+    // The second line carries text of the message color.
+    let second_line = rect.uly + MESSAGE_TEXT_TOP + MESSAGE_LINE_HEIGHT;
+    let text = (rect.ulx..rect.lrx())
+        .filter(|&x| frame.get(x, second_line + 2) == Some(Rgba::rgb(255, 255, 255)))
+        .count();
+    assert!(text > 0, "the second message line is drawn");
+}

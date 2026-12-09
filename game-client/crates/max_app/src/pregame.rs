@@ -181,6 +181,12 @@ impl PreGameFlow {
     /// Short machine-readable name of the current screen (`mobilize`, `landing`,
     /// `finished`) — the network start-phase handshake logs it once per stage, so
     /// the two-window playtest can press `Enter` at the right moment.
+    ///
+    /// It is also the screen identity of one input frame: the network start-phase
+    /// sink drops the rest of a frame's queued events as soon as this name changes,
+    /// so an event meant for one screen cannot activate the screen that replaced it
+    /// (a duplicate press would otherwise confirm the landing site before it was
+    /// ever drawn).
     pub fn stage_label(&self) -> &'static str {
         match self.stage {
             PreGameStage::Mobilize(_) => "mobilize",

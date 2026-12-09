@@ -18,6 +18,30 @@
 
 ### Fixed
 
+- **The network landing phase no longer blacks out the window after a site is
+  confirmed.** With two players the first one to confirm a landing site saw a black
+  window until the peer confirmed, and the other one went black the same way after its
+  own confirmation (the owner's report: a black screen right after the click). The UI
+  session sink cached the start-phase stage *after* the input of the frame had already
+  advanced `PreGameFlow` to `Finished`, so the wait frame repainted `Finished` with the
+  dark fallback fill (RGB 12, 14, 18) instead of the landing map the player had just
+  confirmed, and every following wait frame repeated it. The confirmed screen is now the
+  repaint source until the peers' packet 12 is in, and it carries the oracle's wait box
+  over the map (`_(6da5)` in `Remote_SiteSelectMenu`, `remote.cpp:1677`: "Waiting for
+  remote player / to select starting location..."), so the window shows the site the
+  player picked plus what the phase is waiting for. The queued input of one frame can
+  no longer activate the screen that replaced the one the frame started on (a duplicate
+  press would otherwise confirm the landing site before it was drawn). The local screens
+  were already drawn before the peer wait — the phase never held a player's own screen
+  back for the peer's packet 12 (verified: the host's landing screen appeared while its
+  log already held the guest's record). `cicd/scripts/net-ui.ps1` gains
+  `-FirstChooser red|green` (the owner's repro is green-first), drives both clients to
+  their own `CargoMenu` before anybody chooses, and gates every start screen — own
+  `CargoMenu`, own landing map, the wait screen — by the bright-pixel count of the map
+  viewport, so the dark fallback frame fails the run. Verified: green-first and
+  red-first runs both land, 0 black start-phase frames, 3 turns with 0 lockstep
+  position mismatches.
+
 - **The network start phase no longer freezes the client on the landing site.** A
   client that had confirmed its own landing site waited for the peers' packet 12 in a
   second loop that neither drew a frame nor polled the transport: the window stood
