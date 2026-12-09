@@ -18,6 +18,48 @@
 
 ### Fixed
 
+- **The two players of a network match now see the units in the same place.** The
+  owner walked a unit while the other window drew it standing still — measured up to
+  503 px (almost eight cells) apart — with 0 CRC-45 desyncs, because the CRC hashes
+  the cell and never the pixel. Three causes, all in the network round: (1)
+  `GameState::order_pass_team` froze every team but the local one in `TurnBased`, so
+  a peer's `38` arrived (`orders = Move`, the path installed) and its unit never
+  executed the order pass — the network round is the oracle's concurrent round
+  (`GameManager_TeamTurnConcurrent`, which sets
+  `GameManager_PlayMode = PLAY_MODE_SIMULTANEOUS_MOVES` so `GameManager_IsActiveTurn`
+  is true for every team, `game_manager.cpp:570`, `:8296-8297`), and a local
+  hot-seat match keeps the freeze; (2) the packet-54 apply wrote the synced grid and
+  left the sprite pixel on the old cell, so even the per-round cell sync drew the
+  unit where it was not (`apply_unit_state` now relocates the pixel with the grid,
+  `UnitInfo::SetPosition`); (3) a peer's packet `06` was replayed on the next tick,
+  so a client waiting at a barrier applied it in the **next** round, where the stale
+  `finished_turn` stopped that peer's units and made the observer's End Turn button
+  report the wrong team (`handle_incoming_packet` now applies `06` on receipt, after
+  the queued commands, like `Remote_ProcessNetPackets` inside every barrier wait).
+  Evidence: `net::game_loop::lockstep_tests::both_clients_draw_the_units_at_the_same_place`
+  (a real two-client loopback match, both peers playing real `38` orders: 309 stale
+  sprites and a 503 px gap on the pre-fix code, 0 and ≤ 1 cell after; 0 desyncs,
+  equal cells on every closed round), and the re-run of `build\net-ui.ps1`
+  (3 turns, 0 position mismatches between the two logged `unit-positions` lines).
+  Analysis: `docs/analysis/network-screens-oracle.md` §10.
+
+- **The End Turn button of an observer reports the acting team.** While the local
+  turn is open the button is released with the usual light caption; once the local
+  player has passed (packet `06`) it is pressed with the caption and the down image
+  of the team that is **still playing**, as the oracle copies
+  `R_ENDT_D + ActiveTurnTeam` and bakes the caption per team
+  (`game_manager.cpp:3977-3983`, `:7860-7883`); when every team has passed the local
+  state stays, like the `TEAM_TYPE_REMOTE` branch (`:2483-2487`).
+  `panels::end_turn_shown_team` is the single source of the shown team for the panel
+  and for `end_turn_shown_pressed`. Evidence:
+  `panels::tests::a_foreign_turn_is_reported_after_the_local_turn_is_passed`,
+  `network_end_turn.rs::the_observers_button_shows_the_playing_peers_colour` (a real
+  1:1 frame with the RED down image and caption), and the new
+  `build\net-ui.ps1` observer gate (the guest closes its turn first, then the host
+  plays: the guest's caption is RED, `149 px`, own colour and released caption
+  `0 px`, on every sampled turn). Analysis:
+  `docs/analysis/network-screens-oracle.md` §11.
+
 - **The turn now passes to the guest in a network match.** A `GREEN` guest kept
   the End Turn button pressed with the `RED` caption for the whole match, its unit
   menus refused its own units and its map cursor was the "no-go" one, so the host's

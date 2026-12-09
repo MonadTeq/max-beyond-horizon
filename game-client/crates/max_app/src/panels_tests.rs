@@ -196,6 +196,51 @@ fn a_peers_finished_turn_does_not_press_the_local_button() {
     );
 }
 
+/// The observer of a foreign turn draws the button for the **active** team.
+///
+/// `GameManager_MenuClickEndTurnButton` copies `R_ENDT_D + ActiveTurnTeam` and the
+/// caption is baked per team (`game_manager.cpp:3977-3983`, `:7860-7883`), so after
+/// the local team's packet 06 the pressed button reports the peer that is still
+/// playing, not the local team.
+#[test]
+fn a_foreign_turn_is_reported_after_the_local_turn_is_passed() {
+    use max_core::events::command_finished_turn;
+    use max_core::universe::GameUniverse;
+
+    let mut universe = GameUniverse::default();
+    universe.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Player;
+    universe.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Remote;
+    universe.set_player_team(TeamId::GREEN);
+    universe.set_active_turn_team(TeamId::GREEN);
+
+    // The local player closes GREEN's turn; RED is still playing.
+    universe.apply_now(command_finished_turn(TeamId::GREEN));
+
+    let state = StateRef::from(&universe);
+    assert!(end_turn_shown_pressed(state), "the local turn is passed");
+    assert_eq!(
+        end_turn_shown_team(state),
+        TeamId::RED,
+        "the peer that is still playing is the shown team"
+    );
+    assert_eq!(
+        end_turn_caption_color(end_turn_shown_team(state)),
+        end_turn_caption_color(TeamId::RED),
+        "the caption takes the acting team's colour, not the local one"
+    );
+
+    // RED closes its turn too: no team is playing, the local team stays shown.
+    universe.apply_now(command_finished_turn(TeamId::RED));
+
+    let state = StateRef::from(&universe);
+    assert_eq!(
+        end_turn_shown_team(state),
+        TeamId::GREEN,
+        "every team passed: the state the local 06 left stays"
+    );
+    assert!(end_turn_shown_pressed(state), "the button stays pressed");
+}
+
 /// Label color of the pressed button — `FontColor(team + 1, team + 1, 0x3F)`,
 /// for the gray team `0xFF` (`game_manager.cpp:7876-7882`).
 #[test]

@@ -84,8 +84,17 @@ pub(crate) fn apply_unit_state(
     state.set_order_data(unit_id, order_data);
 
     // `Remote_RelocateUnit`: at the receiver the unit stands on the owner's cell;
-    // `write_unit` moves it into `Hash_MapHash`.
-    unit.grid = Point::new(data.grid_x, data.grid_y);
+    // `write_unit` moves it into `Hash_MapHash`. The **pixel** follows the synced
+    // cell (`UnitInfo::SetPosition`, `unitinfo.cpp:1301`): `x/y` is a simulation
+    // field and the frame draws the sprite on it (`visual_target`), so a `54` that
+    // wrote only the grid left the peer's sprite on the old pixel — the unit was
+    // drawn several cells away from the cell its own grid reported and the two
+    // players saw it in different places.
+    let grid = Point::new(data.grid_x, data.grid_y);
+    if unit.grid != grid {
+        unit.grid = grid;
+        unit_order::update_grid_position(&mut unit);
+    }
 
     state.write_unit(unit_id, unit);
     ApplyOutcome::Applied

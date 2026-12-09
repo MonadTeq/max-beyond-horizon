@@ -136,7 +136,13 @@ impl Panels {
         // The pressed button label — `_(aeb0)` "End Turn", baked into the resource
         // in the team color: `FontColor(team + 1, team + 1, 0x3F)`
         // (`game_manager.cpp:7860-7883`; for GRAY — `0xFF`).
-        let active_team = state.active_turn_team();
+        //
+        // Both the down image and the caption follow the **shown** team
+        // (`end_turn_shown_team`): the active team while the local turn is open, and
+        // the still playing peer once the local team has passed — an observer of a
+        // foreign turn sees its button pressed in the acting team's colour
+        // (`:3977-3983`).
+        let active_team = end_turn_shown_team(state);
         let pressed = end_turn_shown_pressed(state)
             || crate::press::pressed(max_render::layout::END_TURN_BUTTON);
 

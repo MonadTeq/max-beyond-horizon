@@ -648,3 +648,117 @@ Turn):
 
 The gate asserts `median <= 20 ms` and `p90 <= 30 ms`; the pre-fix cadence fails it
 (≈ 41.6 fps → ≈ 59.5 fps), 0 desyncs on both peers and the same finished rounds.
+
+---
+
+## 10. The two windows show the units in different places (2026-12-09)
+
+**Symptom** — in a live two-window match the players see the units at different
+places: the owner walks a unit, the other client draws it standing still (or one
+to eight cells away), and the packet-45 CRC reports **0 desyncs**. The repro is
+`build\net-ui.ps1` with real `move` orders from both players.
+
+**Where the state diverges — two independent causes, neither visible to the CRC.**
+
+1. `GameState::order_pass_team` froze every team but the local active one in
+   `TurnBased` (`order_pass_frozen`, the law of owner decision 2026-12-04), and
+   `App::initialize_game` pins `active_turn_team` to the local team for the whole
+   network match (`net/game.rs`: the loop never calls `next_team`). A peer's unit
+   therefore never executed its order pass on the other client: the `38` arrived
+   (`orders = Move`, the path installed), but the unit stood still. Only the
+   per-round packet 54 moved it, and only on the grid.
+2. `apply_unit_state` (packet 54) wrote `unit.grid` from the packet and left the
+   pixel `x/y` untouched. The frame draws the sprite on `UnitInfo::x/y`
+   (`visual_target` = `x/64, y/64`), so even the per-round cell sync left the
+   peer's sprite on the pixel of the spawn cell: measured 503 px — almost eight
+   cells — between the two windows, while their grids were identical.
+
+The CRC is an honest witness of both gaps: `GameManager_CheckDesync`
+(`game_manager.cpp:2356`) hashes `grid_x/grid_y` and never the pixel
+(`crc::get_unit_list_checksum`), so a pixel-only divergence is invisible to it —
+exactly the difference the players see.
+
+**Root cause of the freeze is a misread oracle branch.** A network round is
+`GameManager_TeamTurnConcurrent` (`game_manager.cpp:500`), the barrier sequence
+the port implements verbatim (`00 → 53 → 06 → 52 → 54 → 45`). That function sets
+`GameManager_PlayMode = PLAY_MODE_SIMULTANEOUS_MOVES` before every round (`:570`),
+so `GameManager_IsActiveTurn` answers `true` for **every** team (`:8296-8297`) and
+every client processes every unit list. `order_pass_team` already documents that
+network case as "all teams act" — the code just did not implement it.
+
+**Fix.**
+
+* `order_pass_team` returns `None` for a network match (`self.network_game`): the
+  concurrent round executes every team's orders on every client. A local/hot-seat
+  `TurnBased` match keeps the 2026-12-04 law unchanged.
+* `apply_unit_state` relocates the sprite with the synced cell
+  (`unit_order::update_grid_position`, the port of `UnitInfo::SetPosition`,
+  `unitinfo.cpp:1301`) whenever the packet changes the grid.
+* The loop logs one `unit-positions turn=<n> units=<id>:<team>:<x>:<y>:<px>:<py>`
+  line at every turn close (`net/game_loop.rs::log_round_positions`, DEBUG), so a
+  live run can compare the two clients' cells turn by turn.
+
+**Evidence — parity gate.**
+`net::game_loop::lockstep_tests::both_clients_draw_the_units_at_the_same_place`
+drives a real two-client match over loopback (6 rounds, both clients windowed,
+real `38` orders through the HUD channel, both pressing End Turn). It records the
+canonical state of every unit on **every drawn frame** of both clients and asserts:
+0 CRC-45 desyncs; the same number of ticks per round (±2); every sprite inside the
+cell its own grid reports (no stale pixel); and, on the last frame of every closed
+round, the same grid, team and a pixel gap `<= 1` cell.
+
+| measurement | pre-fix | after |
+|---|---|---|
+| CRC-45 desyncs | 0 | 0 |
+| frames with a stale sprite | 309 | 0 |
+| worst pixel gap of the same unit | 503 px (7.9 cells) | ≤ 1 cell |
+| the two clients' cells on a closed round | differ (unit 1: host 28 vs guest 26) | equal |
+
+The walked-cell sequences of the two clients match from the second round on (the
+first round starts at different moments — the guest enters after its handshake —
+and the first `54` is what synchronizes it), and the remaining pixel difference is
+one movement tick (≤ 5 px): both clients walk the same route at their own frame
+phase, and the `54` relocates to the synced cell every round.
+
+---
+
+## 11. The observer's End Turn button reports the acting team (2026-12-09)
+
+**Symptom** — while player A plays, the other players' End Turn button did not show
+A's turn: it stayed released with the local caption, so the observer could not tell
+whether a peer was still playing.
+
+**Oracle.** `GameManager_MenuClickEndTurnButton` copies `R_ENDT_D +
+GameManager_ActiveTurnTeam` and the caption is baked per team
+(`game_manager.cpp:3977-3983`, `:7860-7883`), so **the press and its colour follow
+the active team**, not the local one. With every peer's turn open in the same
+round, the acting team of an observer is the team that has not closed its turn yet
+(`finished_turn`, `remote.cpp:1947`): the local team while its own turn is open,
+the still playing peer after the local packet `06`, and — when every team has
+passed — the local team the `06` left behind (`:2483-2487`, the `TEAM_TYPE_REMOTE`
+branch does not call the button).
+
+**Port.** `panels::end_turn_shown_team` (new) is the single source of the shown
+team: `active_turn_team` while the local turn is open, otherwise the first
+`Player`/`Remote` team whose `finished_turn` is not set, otherwise the local team.
+`end_turn_shown_pressed` and `Panels::draw` both read it, so the down image and the
+caption colour always describe the same team.
+
+**Evidence.**
+
+* `panels::tests::a_foreign_turn_is_reported_after_the_local_turn_is_passed`
+  (unit): the local GREEN `06` shows RED, RED's `06` returns the local team.
+* `network_end_turn.rs::the_observers_button_shows_the_playing_peers_colour`
+  (frame): the real 1:1 frame of a GREEN client whose own turn has passed while
+  the RED host still plays draws the RED down image and the RED caption (`255,0,0`)
+  with zero pixels of the released light caption and zero of the GREEN colour;
+  after the host's `06` the same frame keeps the press and shows the GREEN caption.
+  `end-turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed` covers
+  the my-turn → peer-plays → all-passed → next-round sequence.
+* `build\net-ui.ps1` gained two gates on the live match: the guest's own turn is
+  closed first, then the host plays while the guest observes — the observer frame
+  must show the host's caption in the End Turn rect (`red > 20`, released `0`,
+  own-team `0`); and the per-turn `unit-positions` lines of the two logs are
+  compared, with a non-zero mismatch count failing the run.
+
+

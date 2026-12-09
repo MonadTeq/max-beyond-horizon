@@ -166,6 +166,81 @@ fn the_world_install_arms_the_local_team_as_the_active_one() {
     ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
+fn the_observers_button_shows_the_playing_peers_colour() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    // The local turn closes; the peer is still playing.
+    let mut app = network_app();
+    assert_eq!(app.player_team(), TeamId::GREEN);
+    app.universe_mut()
+        .apply_now(command_finished_turn(TeamId::GREEN));
+
+    let state = app.state_ref();
+    assert!(
+        !state.team(TeamId::RED).expect("RED").finished_turn,
+        "the host's turn is still open"
+    );
+    assert_eq!(
+        max_app::panels::end_turn_shown_team(state),
+        TeamId::RED,
+        "the playing peer is the team the button reports"
+    );
+    assert!(
+        max_app::panels::end_turn_shown_pressed(state),
+        "my turn is passed: the button is pressed for the peer's turn"
+    );
+
+    let palette = UiPalette::from_assets(app.assets().expect("assets")).expect("FRAMEPIC palette");
+    let usual = palette.rgba(END_TURN_TEXT);
+    let red = palette.rgba(1);
+    let green = palette.rgba(2);
+
+    let (frame, _) = app.render_frame_with_stats();
+    save_frame(&frame, "end-turn-observing-the-host");
+
+    // `R_ENDT_D` — the RED down image — under the RED caption
+    // (`CopyDown(R_ENDT_D + ActiveTurnTeam)`, `game_manager.cpp:3977-3983`;
+    // `FontColor(team + 1, ...)`, `:7860-7883`).
+    assert!(
+        count_color(&frame, END_TURN_RECT, red) > 0,
+        "the pressed caption takes the playing (RED) team's colour"
+    );
+    assert_eq!(
+        count_color(&frame, END_TURN_RECT, usual),
+        0,
+        "the released light caption is not drawn"
+    );
+    assert_eq!(
+        count_color(&frame, END_TURN_RECT, green),
+        0,
+        "the local (GREEN) team's colour is not drawn while the peer plays"
+    );
+
+    // The peer closes its turn too: no team is playing, the local state stays and
+    // the button carries the local (GREEN) colour again.
+    app.universe_mut()
+        .apply_now(command_finished_turn(TeamId::RED));
+    let (after, _) = app.render_frame_with_stats();
+    save_frame(&after, "end-turn-every-team-passed");
+
+    assert!(
+        count_color(&after, END_TURN_RECT, green) > 0,
+        "every team passed: the caption returns to the local team's colour"
+    );
+    assert_eq!(
+        count_color(&after, END_TURN_RECT, red),
+        0,
+        "the peer's colour is not drawn any more"
+    );
+}
+
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
 fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
     if original_data::original_data_missing() {
         return;
@@ -188,6 +263,7 @@ fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
 
     let palette = UiPalette::from_assets(app.assets().expect("assets")).expect("FRAMEPIC palette");
     let usual = palette.rgba(END_TURN_TEXT);
+    let red = palette.rgba(1);
     let green = palette.rgba(2);
 
     // --- My turn: released, the usual light caption ---------------------------
@@ -237,21 +313,50 @@ fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
         "packet 06 enters the end-turn phase in TurnBased (`remote.cpp:1949`)"
     );
 
+    // The peer (RED) is still playing: the pressed button reports **its** turn
+    // (`CopyDown(R_ENDT_D + ActiveTurnTeam)`, `game_manager.cpp:3977-3983`).
     let (passed, _) = app.render_frame_with_stats();
     save_frame(&passed, "end-turn-passed");
 
     assert!(
-        count_color(&passed, END_TURN_RECT, green) > 0,
-        "turn passed: the pressed caption is the GREEN team colour (index 2)"
+        count_color(&passed, END_TURN_RECT, red) > 0,
+        "turn passed: the pressed caption is the playing (RED) team colour"
     );
     assert_eq!(
         count_color(&passed, END_TURN_RECT, usual),
         0,
         "turn passed: the usual light caption is not drawn"
     );
+    assert_eq!(
+        count_color(&passed, END_TURN_RECT, green),
+        0,
+        "turn passed: the local (GREEN) colour is not drawn while the peer plays"
+    );
     assert!(
         changed_pixels(&mine, &passed, END_TURN_RECT) > 100,
-        "the pressed down image `G_ENDT_D` replaces `ENDTRN_U`"
+        "the pressed down image `R_ENDT_D` replaces `ENDTRN_U`"
+    );
+
+    // The peer closes its turn too: no team is playing, the local state stays and
+    // the caption returns to the local (GREEN) colour (`:2483-2487`).
+    app.universe_mut()
+        .apply_now(command_finished_turn(TeamId::RED));
+
+    let (both_passed, _) = app.render_frame_with_stats();
+    save_frame(&both_passed, "end-turn-both-passed");
+
+    assert!(
+        count_color(&both_passed, END_TURN_RECT, green) > 0,
+        "every team passed: the pressed caption is the GREEN team colour (index 2)"
+    );
+    assert_eq!(
+        count_color(&both_passed, END_TURN_RECT, red),
+        0,
+        "every team passed: the peer's colour is not drawn"
+    );
+    assert!(
+        changed_pixels(&passed, &both_passed, END_TURN_RECT) > 100,
+        "the down image switches from `R_ENDT_D` to `G_ENDT_D`"
     );
 
     // --- The turn returns: the round clears `finished_turn` --------------------
@@ -262,6 +367,10 @@ fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
     app.universe_mut()
         .team_mut(TeamId::GREEN)
         .expect("GREEN")
+        .finished_turn = false;
+    app.universe_mut()
+        .team_mut(TeamId::RED)
+        .expect("RED")
         .finished_turn = false;
     app.universe_mut().set_game_state(GameStateType::InGame);
 

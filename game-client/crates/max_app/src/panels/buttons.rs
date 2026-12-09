@@ -471,11 +471,48 @@ pub fn end_turn_turn_passed(state: StateRef<'_>) -> bool {
     state.team(player).is_some_and(|team| team.finished_turn)
 }
 
+/// The team whose turn the End Turn button reports on this frame.
+///
+/// `GameManager_MenuClickEndTurnButton` copies the down image
+/// `R_ENDT_D + GameManager_ActiveTurnTeam` and bakes the caption in
+/// `FontColor(team + 1, …)` (`game_manager.cpp:3977-3983`, `:7860-7883`), so the
+/// **pressed look and its colour follow the active team**, not the local one.
+///
+/// In a lockstep match every peer's turn is open in the same round (the
+/// concurrent round of `GameManager_TeamTurnConcurrent`,
+/// `game_manager.cpp:500-570`): the local team is the active one while its turn is
+/// open, and once the local player has passed it (packet `06`,
+/// [`end_turn_turn_passed`]) the still playing team is a peer — its `finished_turn`
+/// is not set yet. The observer's button then shows that team's press and colour;
+/// when every team has passed, the state the local `06` left (the local team)
+/// stays, exactly like the oracle's `TEAM_TYPE_REMOTE` branch, which does not
+/// touch the button (`:2483-2487`).
+pub fn end_turn_shown_team(state: StateRef<'_>) -> TeamId {
+    let active = state.active_turn_team();
+
+    if !end_turn_turn_passed(state) {
+        return active;
+    }
+
+    let player = state.player_team();
+
+    (0..PLAYER_TEAM_COUNT)
+        .map(|team| TeamId(team as u8))
+        .find(|&team| {
+            team != player
+                && state.team(team).is_some_and(|info| {
+                    matches!(info.team_type, TeamKind::Player | TeamKind::Remote)
+                        && !info.finished_turn
+                })
+        })
+        .unwrap_or(player)
+}
+
 /// The look of the End Turn button for the current frame: pressed on a computer
 /// or remote team's turn and while the local turn is passed, with the caption in
 /// the active team's colour (the same predicate the panel draws with).
 pub fn end_turn_shown_pressed(state: StateRef<'_>) -> bool {
-    let active = state.active_turn_team();
+    let active = end_turn_shown_team(state);
     let kind = state
         .team(active)
         .map(|team| team.team_type)

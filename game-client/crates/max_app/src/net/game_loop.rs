@@ -256,6 +256,12 @@ impl App<NetworkDispatcher> {
             }
             io.clear_barriers().await?;
 
+            // DEBUG trace of the round's unit positions: both clients of a match must
+            // print the same cells, so `build\net-ui.ps1` can compare the host's and
+            // the guest's log line by line (`tests` in `net::lockstep_tests` check the
+            // same parity in-process).
+            self.log_round_positions();
+
             if self.crc_matches() {
                 tracing::debug!(
                     "барьер 45 (CRC 0x{:04X}) пройден",
@@ -599,6 +605,35 @@ impl App<NetworkDispatcher> {
 
         Ok(true)
     }
+    /// One DEBUG line per turn close: the canonical position of every unit.
+    ///
+    /// Format: `units=<id>:<team>:<grid.x>:<grid.y>:<x>:<y> ...` — the cells are the
+    /// state the packet-45 CRC covers, the pixels are the sprite points the frame
+    /// draws. `build\net-ui.ps1` compares the line of the host and the guest of a
+    /// live match (`qa/out/net-ui/run.log`): a different cell on the two clients is a
+    /// lockstep desync, a different pixel inside the same cell is the per-frame
+    /// movement phase only.
+    pub(crate) fn log_round_positions(&self) {
+        let state = self.state_ref();
+        let units: Vec<String> = state
+            .unit_ids_in_order()
+            .into_iter()
+            .filter_map(|id| {
+                state.unit(id).map(|unit| {
+                    format!(
+                        "{}:{}:{}:{}:{}:{}",
+                        id.0, unit.team.0, unit.grid.x, unit.grid.y, unit.x, unit.y
+                    )
+                })
+            })
+            .collect();
+
+        tracing::debug!(
+            "unit-positions turn={} units={}",
+            state.turn_counter(),
+            units.join(" ")
+        );
+    }
     /// H4: applies a host-authoritative elimination to the simulation.
     ///
     /// Every client reaches this point with the same `sequence` (the
@@ -627,6 +662,24 @@ impl App<NetworkDispatcher> {
                 // from the server simulation.
                 if matches!(command, Command::Seed(_)) {
                     tracing::debug!("13: seed уже применён при инициализации мира");
+                    return Ok(());
+                }
+
+                // 06 — a peer's turn close is a **consent fact of the round**, applied
+                // on receipt like `00`/`52`/`45`. The oracle does the same:
+                // `Remote_ProcessNetPackets` (`remote.cpp:1937-1976`, the
+                // `finished_turn`/`GAME_STATE_9_END_TURN` writes at `:1947`/`:1949`)
+                // runs inside every barrier wait, i.e. while the local client has no
+                // tick running. A replayed `06` therefore waited for the next tick,
+                // and a client that was waiting at a barrier reached the next round
+                // first: the peer looked "finished" before it had played — a stale
+                // `finished_turn` stopped its units (`unit_order::orders_move`) and
+                // made the observer's End Turn button report the wrong team
+                // (`panels::end_turn_shown_team`). The queue is applied first, so the
+                // packet keeps its arrival order behind the peer's own orders.
+                if matches!(command, Command::FinishedTurn(_)) {
+                    self.universe.flush_commands();
+                    self.apply_immediate(command);
                     return Ok(());
                 }
 
@@ -691,6 +744,9 @@ impl App<NetworkDispatcher> {
         Ok(())
     }
 }
+#[cfg(test)]
+#[path = "lockstep_tests.rs"]
+mod lockstep_tests;
 #[cfg(test)]
 #[path = "pacing_tests.rs"]
 mod pacing_tests;

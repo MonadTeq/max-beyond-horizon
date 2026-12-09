@@ -74,6 +74,7 @@ pub use self::buttons::coordinates_text;
 pub use self::buttons::end_turn_caption_color;
 pub use self::buttons::end_turn_pressed;
 pub use self::buttons::end_turn_shown_pressed;
+pub use self::buttons::end_turn_shown_team;
 pub use self::buttons::end_turn_turn_passed;
 pub use self::buttons::timer_color_index;
 pub use self::buttons::timer_text;
