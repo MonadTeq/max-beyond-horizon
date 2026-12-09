@@ -379,6 +379,7 @@ pub(crate) fn run_ui_session(
         leaving: false,
         started: false,
         mouse: None,
+        last_stage: None,
     };
 
     runtime.block_on(run_network_with_sink(app, &options, Some(&mut sink)))
@@ -417,6 +418,7 @@ pub(crate) fn run_ui_host_session(
         leaving: false,
         started: false,
         mouse: None,
+        last_stage: None,
     };
 
     game.run(Some(&mut sink))

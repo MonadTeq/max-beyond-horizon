@@ -18,6 +18,24 @@
 
 ### Fixed
 
+- **The network start phase no longer freezes the client on the landing site.** A
+  client that had confirmed its own landing site waited for the peers' packet 12 in a
+  second loop that neither drew a frame nor polled the transport: the window stood
+  still on the landing map (no input, no redraw) until the other player confirmed, and
+  a peer record that arrived earlier could only be read after the local screens had
+  closed. The phase is now one loop (`net/landing.rs`): it polls the transport on every
+  frame, accepts the peers' packet 12 while the local screens are still open, sends its
+  own record the moment the local screens are confirmed, and keeps drawing the
+  confirmed screen with a "waiting for the other players" status
+  (`FrameSink::mission_setup_wait_frame`) plus one liveness line per second until every
+  playing team's record is in. The two-window playtest now fails a run whose start
+  phase stops drawing (`build/net-ui.ps1`, step 6) — the regression read as "the match
+  hung at the landing site" — and the packet-12 exchange is pinned by
+  `net::tests::mission_setup_sends_its_record_and_accepts_the_peers`. Verified: the
+  playtest reports a drawing client on both windows (`phase liveness` PASS; the same
+  step on the pre-fix client reports `no start-phase frame`, FAIL), both matches start,
+  3 turns with 0 lockstep position mismatches.
+
 - **Network start phases, animation clock and the first-turn End Turn gate.** Three
   regressions of the two-client match. (1) **Landing phase.** A network match skipped
   `GameManager_PlayerMissionSetup` entirely (`net/game.rs` started "without

@@ -47,6 +47,22 @@ use max_core::input::MissionSupplyEntry;
 /// time, not the whole phase.
 pub(crate) const MISSION_SETUP_TIMEOUT: Duration = Duration::from_secs(600);
 
+/// Transport poll of one start-phase frame.
+///
+/// The phase owns its own loop (the screens are not the session loop), so it has to
+/// poll the transport itself: a peer that confirmed its site earlier is applied on
+/// the frame the packet arrives, not after the local screens close. The budget
+/// leaves the frame time for drawing.
+const MISSION_SETUP_POLL: Duration = Duration::from_millis(2);
+
+/// Liveness period of a client that waits for a peer's packet 12.
+///
+/// The phase keeps drawing while it waits; one line per second proves it in the log.
+/// `build/net-ui.ps1` fails a run whose start phase stops drawing: that is the
+/// "everything hung at the landing site" report (a frozen window, no input, no
+/// transport poll).
+const MISSION_SETUP_LIVENESS: Duration = Duration::from_secs(1);
+
 /// Confirms the default screens of a headless client (`FrameSink` without a UI).
 ///
 /// The default `CargoMenu` loadout and the default landing point are exactly what
@@ -133,11 +149,55 @@ fn local_supply(flow: &PreGameFlow, team: TeamId) -> Packet12MissionSupply {
     }
 }
 
+/// Applies one received packet 12 (`Remote_ReceiveNetPacket_12`).
+///
+/// A record of an invalid team index or of an empty slot is dropped with a warning,
+/// exactly as the receiver of the oracle does; a repeated copy of a record that is
+/// already known simply replaces it.
+fn accept_supply(
+    kinds: &[TeamKind; PLAYER_TEAM_COUNT],
+    supplies: &mut [Option<Packet12MissionSupply>; TEAM_SLOTS],
+    supply: Packet12MissionSupply,
+) {
+    let index = supply.team.0 as usize;
+
+    if index >= PLAYER_TEAM_COUNT {
+        tracing::warn!(
+            "mission-setup: packet 12 of an invalid team {} ignored",
+            supply.team.0
+        );
+    } else if kinds[index] == TeamKind::None {
+        tracing::warn!(
+            "mission-setup: packet 12 of the empty slot {} ignored",
+            supply.team.0
+        );
+    } else {
+        tracing::info!(
+            "mission-setup: supplies of team {} received ({} units, site {},{} )",
+            supply.team.0,
+            supply.units.len(),
+            supply.starting_position.x,
+            supply.starting_position.y
+        );
+        supplies[index] = Some(supply);
+    }
+}
+
 /// Runs the start phases of a network client and returns the supplies of every
 /// playing team.
 ///
 /// The local screens are driven through `sink` (`None` — auto-confirmed headless
 /// run); the packet-12 exchange goes over the same [`HostIo`] the match uses.
+///
+/// # One loop for the screens and the exchange
+///
+/// The phase owns its loop: it polls the transport on **every** frame, so a peer's
+/// packet 12 is applied while the local screens are still open, and a lost link ends
+/// the phase at once. The local record goes out the moment the local screens are
+/// confirmed, and the client then keeps drawing (and pumping)
+/// [`FrameSink::mission_setup_wait_frame`] until the peers' records are in: a client
+/// must never stand still on the landing screen while it waits for the other player
+/// — the freeze that read as "the match hung at the landing site".
 pub(crate) async fn run_mission_setup<I: HostIo>(
     game: &mut App<NetworkDispatcher>,
     io: &mut I,
@@ -168,114 +228,116 @@ pub(crate) async fn run_mission_setup<I: HostIo>(
         }
     };
 
-    let mut last_stage = "";
-    loop {
-        let stage = flow.stage_label();
-        if stage != last_stage {
-            tracing::info!(
-                "mission-setup: {} (team {}, local={})",
-                stage,
-                flow.current_team().map_or(local_team.0, |team| team.0),
-                local_team.0
-            );
-            last_stage = stage;
-        }
-
-        if flow.finished() {
-            break;
-        }
-
-        let alive = match sink.as_deref_mut() {
-            Some(sink) => sink.mission_setup_frame(game, &mut flow),
-            None => {
-                auto_confirm(&mut flow);
-                true
-            }
-        };
-
-        if !alive {
-            bail!("mission-setup: the window was closed during the start phases");
-        }
-
-        if flow.finished() {
-            break;
-        }
-
-        tokio::time::sleep(FRAME_INTERVAL).await;
-    }
-
-    let local = local_supply(&flow, local_team);
-    let mut supplies = lobby.mission_supplies.clone();
-    supplies[local_team.0 as usize] = Some(local.clone());
-    tracing::info!(
-        "mission-setup: supplies sent (team {}, {} units, gold {}, site {},{}); units={}",
-        local_team.0,
-        local.units.len(),
-        local.team_gold,
-        local.starting_position.x,
-        local.starting_position.y,
-        local
-            .units
-            .iter()
-            .map(|entry| format!("{:?}:{}", entry.unit_type, entry.cargo))
-            .collect::<Vec<_>>()
-            .join(",")
-    );
-    io.send_packet_untracked(Packet::Command(Command::MissionSupply(local)))
-        .await
-        .context("mission-setup: sending packet 12")?;
-
     let kinds = team_kinds_from_nodes(lobby.player_node, &lobby.team_nodes);
+    let mut supplies = lobby.mission_supplies.clone();
+    // The teams whose record this client still needs. A record that the lobby already
+    // collected (the peer confirmed before this client reached packet 34) is not
+    // awaited twice.
     let expected: Vec<usize> = (0..PLAYER_TEAM_COUNT)
         .filter(|&team| {
             kinds[team] == TeamKind::Remote
                 && supplies.get(team).is_some_and(|supply| supply.is_none())
         })
         .collect();
+
+    let mut local_sent = false;
+    let mut frames: u64 = 0;
+    let mut last_stage = "";
+    let mut last_liveness = Instant::now();
     let deadline = Instant::now() + MISSION_SETUP_TIMEOUT;
 
-    while expected
-        .iter()
-        .any(|&team| supplies.get(team).is_some_and(Option::is_none))
-    {
+    loop {
+        // 1. The local screens: a windowed client draws them and takes the keys, a
+        //    headless one confirms the default screens in this very frame.
+        if !flow.finished() {
+            let stage = flow.stage_label();
+            if stage != last_stage {
+                tracing::info!(
+                    "mission-setup: {} (team {}, local={})",
+                    stage,
+                    flow.current_team().map_or(local_team.0, |team| team.0),
+                    local_team.0
+                );
+                last_stage = stage;
+            }
+
+            let alive = match sink.as_deref_mut() {
+                Some(sink) => sink.mission_setup_frame(game, &mut flow),
+                None => {
+                    auto_confirm(&mut flow);
+                    true
+                }
+            };
+
+            if !alive {
+                bail!("mission-setup: the window was closed during the start phases");
+            }
+        }
+
+        // 2. `Remote_SendNetPacket_12` goes out as soon as the local screens are
+        //    confirmed — before waiting for anybody, so no client can hold the
+        //    exchange back.
+        if flow.finished() && !local_sent {
+            let local = local_supply(&flow, local_team);
+            supplies[local_team.0 as usize] = Some(local.clone());
+            tracing::info!(
+                "mission-setup: supplies sent (team {}, {} units, gold {}, site {},{}); units={}",
+                local_team.0,
+                local.units.len(),
+                local.team_gold,
+                local.starting_position.x,
+                local.starting_position.y,
+                local
+                    .units
+                    .iter()
+                    .map(|entry| format!("{:?}:{}", entry.unit_type, entry.cargo))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            );
+            io.send_packet_untracked(Packet::Command(Command::MissionSupply(local)))
+                .await
+                .context("mission-setup: sending packet 12")?;
+            local_sent = true;
+            last_liveness = Instant::now();
+        }
+
+        // 3. Every playing team's record is in — the world can be generated.
+        let missing: Vec<usize> = expected
+            .iter()
+            .copied()
+            .filter(|&team| supplies.get(team).is_some_and(Option::is_none))
+            .collect();
+        if local_sent && missing.is_empty() {
+            break;
+        }
+
+        // 4. The wait is bounded and proves that the client is still drawing.
         if Instant::now() >= deadline {
-            let missing: Vec<usize> = expected
-                .iter()
-                .copied()
-                .filter(|&team| supplies.get(team).is_some_and(Option::is_none))
-                .collect();
             bail!(
                 "mission-setup: no packet 12 from the peer teams {missing:?} in {MISSION_SETUP_TIMEOUT:?}"
             );
         }
+        if local_sent {
+            frames = frames.saturating_add(1);
+            if last_liveness.elapsed() >= MISSION_SETUP_LIVENESS {
+                tracing::info!(
+                    "mission-setup: waiting for packet 12 of the peer teams {missing:?} \
+                     (frames={frames})"
+                );
+                last_liveness = Instant::now();
+            }
+        }
 
+        // 5. The transport belongs to this loop: the peer's packet 12 is applied on
+        //    the frame it arrives, while the local screens are still open, and a lost
+        //    link ends the phase instead of leaving both windows on the landing map.
         match io
-            .next_io_event(Duration::from_millis(50))
+            .next_io_event(MISSION_SETUP_POLL)
             .await
             .context("mission-setup: waiting for packet 12")?
         {
             IoEvent::Packet(Packet::Command(Command::MissionSupply(supply))) => {
-                let index = supply.team.0 as usize;
-                if index >= PLAYER_TEAM_COUNT {
-                    tracing::warn!(
-                        "mission-setup: packet 12 of an invalid team {} ignored",
-                        supply.team.0
-                    );
-                } else if kinds[index] == TeamKind::None {
-                    tracing::warn!(
-                        "mission-setup: packet 12 of the empty slot {} ignored",
-                        supply.team.0
-                    );
-                } else {
-                    tracing::info!(
-                        "mission-setup: supplies of team {} received ({} units, site {},{} )",
-                        supply.team.0,
-                        supply.units.len(),
-                        supply.starting_position.x,
-                        supply.starting_position.y
-                    );
-                    supplies[index] = Some(supply);
-                }
+                accept_supply(&kinds, &mut supplies, supply);
             }
             IoEvent::Packet(packet) => {
                 tracing::debug!("mission-setup: packet {packet:?} ignored");
@@ -305,6 +367,18 @@ pub(crate) async fn run_mission_setup<I: HostIo>(
             | IoEvent::Heartbeat { .. }
             | IoEvent::TeamEliminated(_) => {}
         }
+
+        // 6. A frame while the peers are pending: the window stays alive, the player
+        //    keeps seeing the site they picked, and the phase keeps its 60 Hz budget.
+        if local_sent {
+            if let Some(sink) = sink.as_deref_mut() {
+                if !sink.mission_setup_wait_frame(game, &flow) {
+                    bail!("mission-setup: the window was closed during the start phases");
+                }
+            }
+        }
+
+        tokio::time::sleep(FRAME_INTERVAL).await;
     }
 
     for team in 0..PLAYER_TEAM_COUNT {

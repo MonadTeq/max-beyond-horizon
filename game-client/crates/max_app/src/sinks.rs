@@ -4,6 +4,12 @@
 
 use super::*;
 
+/// Status line of the confirmed start screen while the peers' packet 12 is pending.
+///
+/// The phase stays on this screen until every playing team's landing record is in
+/// (`net/landing.rs`), so the player sees why the match has not started yet.
+const MISSION_SETUP_WAITING_STATUS: &str = "Waiting for the other players' landing sites...";
+
 /// SDL3 window: library frame → texture → screen.
 #[cfg(feature = "sdl")]
 pub(crate) struct WindowSink {
@@ -86,6 +92,13 @@ pub(crate) struct UiSessionSink<'a> {
     /// window cursor is rebuilt from it every frame (`update_window_cursor`),
     /// and the HUD is not the owner of the last mouse position.
     pub(crate) mouse: Option<(i32, i32)>,
+    /// The start-phase screen that was drawn last.
+    ///
+    /// The phase advances to `Finished` the moment the player confirms the landing
+    /// site, but the match starts only after the peers' packet 12; until then the
+    /// confirmed screen is repainted from this copy, so the window neither freezes
+    /// nor falls back to a black frame (`FrameSink::mission_setup_wait_frame`).
+    pub(crate) last_stage: Option<max_app::PreGameStage>,
 }
 
 #[cfg(feature = "sdl")]
@@ -138,11 +151,33 @@ impl UiSessionSink<'_> {
         app: &mut App<NetworkDispatcher>,
         flow: &max_app::PreGameFlow,
     ) {
+        // Remember the screen the player is looking at: the phase repaints it while
+        // it waits for the peers' packet 12, when the flow itself is already
+        // `Finished` (`mission_setup_wait_frame`). The landing screen owns the planet
+        // surface and the `.WRL` atlas, so it is cached only when the stage changes,
+        // never per frame.
+        let changed = self.last_stage.as_ref().is_none_or(|cached| {
+            std::mem::discriminant(cached) != std::mem::discriminant(&flow.stage)
+        });
+        if changed {
+            self.last_stage = Some(flow.stage.clone());
+        }
+
+        self.draw_mission_setup(app, &flow.stage, &flow.status);
+    }
+
+    /// Draws and presents one start-phase screen.
+    fn draw_mission_setup(
+        &mut self,
+        app: &mut App<NetworkDispatcher>,
+        stage: &max_app::PreGameStage,
+        status: &str,
+    ) {
         self.presentation.begin_ui_capture();
 
-        match (&flow.stage, app.assets()) {
+        match (stage, app.assets()) {
             (max_app::PreGameStage::Mobilize(mobilization), Some(assets)) => {
-                mobilization.draw(&mut self.buffer, assets, &flow.status, self.mouse);
+                mobilization.draw(&mut self.buffer, assets, status, self.mouse);
             }
             (max_app::PreGameStage::Landing(landing), Some(assets)) => match assets.menu.as_ref() {
                 Some(menu) => {
@@ -151,7 +186,7 @@ impl UiSessionSink<'_> {
                         menu,
                         assets.cursors.as_ref(),
                         assets.chrome.as_ref(),
-                        &flow.status,
+                        status,
                         self.mouse,
                     );
                 }
@@ -169,7 +204,7 @@ impl UiSessionSink<'_> {
         let view = ScreenView {
             width: self.buffer.width(),
             height: self.buffer.height(),
-            status: &flow.status,
+            status,
             mouse: self.mouse.map(|(x, y)| max_render::ui::Point::new(x, y)),
             focus: 0,
             app: Some(app),
@@ -389,6 +424,47 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
         self.render_mission_setup(app, flow);
 
         running
+    }
+
+    /// One frame of the start phase while the peers' packet 12 is still missing.
+    ///
+    /// The local screens are already confirmed, so there is nothing left to decide —
+    /// but the window must not freeze on the landing map until the other player
+    /// confirms. The queue is pumped (the window stays closable/movable) and the
+    /// confirmed screen is repainted with the wait status, while `run_mission_setup`
+    /// polls the transport in its own loop; that is the "hung at the landing site"
+    /// fix. The phase logs a liveness line per second, so the two-window playtest can
+    /// tell a drawing client from a frozen one.
+    fn mission_setup_wait_frame(
+        &mut self,
+        app: &mut App<NetworkDispatcher>,
+        flow: &max_app::PreGameFlow,
+    ) -> bool {
+        let (running, events) = self.presentation.window.poll_input();
+
+        for event in events {
+            let input = input_event(event);
+            self.track_mouse(input);
+        }
+
+        if !running {
+            return false;
+        }
+
+        self.presentation.sync_auto_scale(app.assets());
+
+        // `flow` is `Finished` here: repaint the screen the player confirmed, not the
+        // dark fallback of the finished stage. The cached screen is moved out and back
+        // so the wait frame never clones the planet surface and the `.WRL` atlas.
+        match self.last_stage.take() {
+            Some(stage) => {
+                self.draw_mission_setup(app, &stage, MISSION_SETUP_WAITING_STATUS);
+                self.last_stage = Some(stage);
+            }
+            None => self.draw_mission_setup(app, &flow.stage, &flow.status),
+        }
+
+        true
     }
 
     /// Presentation while the lockstep driver waits at a barrier (F3).

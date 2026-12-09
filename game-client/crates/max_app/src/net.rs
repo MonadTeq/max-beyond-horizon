@@ -556,6 +556,25 @@ pub trait FrameSink {
         true
     }
 
+    /// One frame of a network start phase after the local screens are confirmed
+    /// while the peers' packet 12 is still missing.
+    ///
+    /// The phase owns that wait (it polls the transport in the same loop), so the
+    /// sink only has to keep the window alive: `poll_input` must keep the message
+    /// queue running and the drawing must stay on screen. A client that stops here
+    /// freezes on the landing map until the other player confirms, which reads as
+    /// "the match hung at the landing site".
+    ///
+    /// The default — a headless run or a sink without a start-phase UI — has nothing
+    /// to keep alive. `false` — the window is gone.
+    fn mission_setup_wait_frame(
+        &mut self,
+        _app: &mut App<NetworkDispatcher>,
+        _flow: &crate::pregame::PreGameFlow,
+    ) -> bool {
+        true
+    }
+
     /// First-connection status (retry/fallback `data_hash`).
     ///
     /// Called before the first match frame, while `SessionHandle::start`

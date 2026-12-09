@@ -1503,3 +1503,97 @@ async fn desync_audit_guest_answers_23_with_24_and_records_its_mismatches() {
         }
     );
 }
+
+// -----------------------------------------------------------------------
+// Network start phases: mobilization, landing site and the packet-12 exchange
+// (`net/landing.rs`)
+// -----------------------------------------------------------------------
+
+/// A two-client lobby of the start-phase tests: this client holds `local_team`,
+/// the peer `remote_team` (`Remote_SetupPlayers` team types).
+fn mission_setup_lobby(local_team: u8, remote_team: u8) -> LobbyInfo {
+    let mut team_nodes = [0u16; 4];
+    team_nodes[local_team as usize] = 10;
+    team_nodes[remote_team as usize] = 12;
+
+    LobbyInfo {
+        handshake: true,
+        player_node: 10,
+        host_node: 10,
+        team_nodes,
+        settings: Some(test_settings()),
+        ..LobbyInfo::default()
+    }
+}
+
+/// One packet-12 record (`TeamMissionSupplies`).
+fn mission_supply(team: TeamId, site: (i16, i16)) -> max_core::input::Packet12MissionSupply {
+    let (x, y) = site;
+
+    max_core::input::Packet12MissionSupply {
+        team,
+        round: 0,
+        start_gold: 150,
+        team_gold: 150,
+        units: Vec::new(),
+        gold_spent_on_upgrades: 0,
+        starting_position: max_core::geo::Point::new(x, y),
+        proximity_alert_ack: 0,
+    }
+}
+
+/// The start phase is one loop: it sends its own packet 12 the moment the local
+/// screens are confirmed, keeps the transport pumped, and returns every playing
+/// team's record — the peer's site included, so the world generator lands both
+/// armies from the same data.
+#[tokio::test]
+async fn mission_setup_sends_its_record_and_accepts_the_peers() {
+    let mut app = network_client(TeamId::RED, &[TeamId::GREEN], PlayMode::TurnBased);
+    let lobby = mission_setup_lobby(0, 1);
+    let mut script = std::collections::VecDeque::new();
+    script.push_back(IoEvent::Packet(Packet::Command(Command::MissionSupply(
+        mission_supply(TeamId::GREEN, (74, 77)),
+    ))));
+    let mut io = ScriptedIo {
+        sent: Vec::new(),
+        script,
+        authority: false,
+    };
+    let mut sink: Option<&mut dyn FrameSink> = None;
+
+    let supplies = super::landing::run_mission_setup(
+        &mut app,
+        &mut io,
+        &lobby,
+        &AppConfig::default(),
+        &mut sink,
+    )
+    .await
+    .expect("the start phase completes with both records");
+
+    let records: Vec<&Packet> = io
+        .sent
+        .iter()
+        .filter(|packet| matches!(packet, Packet::Command(Command::MissionSupply(_))))
+        .collect();
+    assert_eq!(records.len(), 1, "one packet 12 per client");
+    let Packet::Command(Command::MissionSupply(local)) = records[0] else {
+        unreachable!("filtered above");
+    };
+    assert_eq!(local.team, TeamId::RED);
+
+    assert_eq!(
+        supplies[TeamId::RED.0 as usize]
+            .as_ref()
+            .map(|record| record.team),
+        Some(TeamId::RED),
+        "the local record is part of the result"
+    );
+    assert_eq!(
+        supplies[TeamId::GREEN.0 as usize]
+            .as_ref()
+            .map(|record| record.starting_position),
+        Some(max_core::geo::Point::new(74, 77)),
+        "the peer's landing site is the one the phase received"
+    );
+}
