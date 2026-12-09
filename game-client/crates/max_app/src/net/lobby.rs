@@ -183,7 +183,11 @@ pub(crate) async fn run_lobby(
                              (NetworkMenu::NetSync)"
                         );
                     }
-                    let team_name = format!("{player_name}#{team_slot}");
+                    // `NetworkMenu::SetClans`/`NetSync` send the plain player name as the
+                    // team name (`networkmenu.cpp:1267`): the jar of every client shows
+                    // the same name the player entered in the lobby, without a slot
+                    // suffix, so the host and the guest rosters agree.
+                    let team_name = player_name.clone();
                     // The own slot is known locally: `Welcome` arrives before our 35.
                     if info.player_node > 4 {
                         info.team_nodes[team_slot as usize] = info.player_node;

@@ -651,7 +651,16 @@ impl SessionLocal for App<crate::net::NetworkDispatcher> {
     }
 
     /// One simulation tick — `GameManager_ProcessTick` of the lockstep driver.
-    fn session_tick(&mut self, _dt: f32) -> LocalUpdate {
+    ///
+    /// The turn timer is the lockstep counterpart of `GameManager_SyncTurnTimer`
+    /// (`game_manager.cpp:5033-5061`): the clock of the round counts down on the
+    /// fixed session frames and, at zero, raises the same end-turn request the
+    /// End Turn button does (`GameManager_RequestMenuExit`).
+    fn session_tick(&mut self, dt: f32) -> LocalUpdate {
+        if dt > 0.0 && self.advance_network_turn_timer(dt) {
+            self.hud_mut().request_end_turn();
+        }
+
         let _ = self.tick();
 
         LocalUpdate::default()

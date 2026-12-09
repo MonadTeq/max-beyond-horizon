@@ -20,9 +20,55 @@ fn the_custom_party_offers_the_economy_panels() {
     assert!(!view.show_opponent, "the network screen has no AI panel");
     assert!(view.show_economy, "mode 3 keeps credit/resources/victory");
     assert_eq!(view.name, None, "no single-player name field");
-    assert_eq!(view.timer_index, 0, "the default 3 s is below 60");
+    assert_eq!(view.timer_index, 3, "the default 180 s selects the 180 row");
     assert_eq!(view.play_mode, PlayMode::TurnBased);
     assert_eq!(view.victory_type, VictoryType::Duration);
+}
+
+/// The oracle hides the `Computer Opponent` panel for a network party
+/// (`gameconfigmenu.cpp:328-343`); the port lists the roster in the freed block.
+#[test]
+fn the_freed_panel_lists_the_party_roster() {
+    use crate::networkmenu::TeamSlot;
+
+    let mut party = std::array::from_fn(|_| TeamSlot::closed());
+
+    party[0] = TeamSlot {
+        kind: crate::networkmenu::TeamSlotKind::Player,
+        name: "Host".to_string(),
+        clan: Some(5),
+        ready: true,
+    };
+    party[1] = TeamSlot {
+        kind: crate::networkmenu::TeamSlotKind::Remote,
+        name: "Guest".to_string(),
+        clan: Some(5),
+        ready: true,
+    };
+
+    let form = NetworkOptionsForm::new_with_party(settings(), party.clone(), Some(0), 5);
+    let lines = form.party_lines();
+
+    assert_eq!(lines.len(), 4, "two lines per occupied jar");
+    assert_eq!(lines[0].0, "1. Host");
+    assert_eq!(
+        lines[1].0, "Musashi - READY",
+        "the local seat prints its clan and the READY flag"
+    );
+    assert_eq!(lines[2].0, "2. Guest");
+    assert_eq!(
+        lines[3].0, "READY",
+        "a peer's clan is not on the wire, its READY flag is"
+    );
+    assert_eq!(lines[1].1, (crate::setup::GREEN, 0xA7, 0xE6));
+
+    // A seated but not ready guest is brown.
+    party[1].ready = false;
+    let form = NetworkOptionsForm::new_with_party(settings(), party, Some(0), 5);
+    let lines = form.party_lines();
+
+    assert_eq!(lines[3].0, "WAITING");
+    assert_eq!(lines[3].1, crate::setup::BROWN);
 }
 
 #[test]

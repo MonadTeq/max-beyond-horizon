@@ -323,6 +323,40 @@ fn the_settings_window_follows_the_party_block() {
     assert_eq!(lines[10], "Victory: 400 points");
 }
 
+/// The roster block of the settings window carries what the jar captions cannot:
+/// the local clan and the packet-35 READY flag (D3/D7).
+#[test]
+fn the_roster_block_shows_the_local_clan_and_the_ready_flag() {
+    let mut form = host_form();
+
+    form.apply_clan(TeamClan::Musashi);
+    form.slots[1] = TeamSlot {
+        kind: TeamSlotKind::Remote,
+        name: "Guest".to_string(),
+        clan: Some(5),
+        ready: true,
+    };
+
+    let lines = form.settings_lines();
+
+    assert_eq!(lines[11], "Players:");
+    assert_eq!(lines[12], "1 Commander - Musashi READY");
+    assert_eq!(lines[13], "2 Guest READY");
+
+    // A guest that has not sent packet 35 is listed without READY.
+    form.slots[1].ready = false;
+    assert_eq!(form.settings_lines()[13], "2 Guest");
+
+    // Every occupied jar is shown; a free jar is not.
+    form.slots[2] = TeamSlot {
+        kind: TeamSlotKind::Computer,
+        name: "Computer".to_string(),
+        clan: None,
+        ready: true,
+    };
+    assert_eq!(form.settings_lines()[14], "3 Computer READY");
+}
+
 #[test]
 fn the_map_button_cycles_the_twenty_four_worlds() {
     let mut form = host_form();

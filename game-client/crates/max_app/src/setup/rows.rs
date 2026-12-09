@@ -244,6 +244,56 @@ pub(crate) fn draw_options(
     painted
 }
 
+/// The party block of the network `Options` screen.
+///
+/// A network party has no computer-opponent seat, so `GameConfigMenu::DrawPanels`
+/// (`gameconfigmenu.cpp:328-343`) skips that panel in mode 3/4 and leaves the
+/// `OPTNFRM` placeholder strip empty. The port fills the freed panel with the
+/// party roster instead: one pair of lines per occupied jar — the player name in
+/// yellow, then the local player's clan (the peer's clan is not part of packets
+/// 30/35) and the packet-35 READY state in green (waiting — brown).
+///
+/// Drawn after [`draw_options`], which keeps the single-player screen 1:1.
+pub(crate) fn draw_party_panel(
+    frame: &mut RgbaBuffer,
+    palette: &crate::panels::UiPalette,
+    lines: &[(String, (u8, u8, u8))],
+) -> u32 {
+    let font = GnwFontId::Font5.font();
+    let title = ConfigItem {
+        rect: CONFIG_ITEMS[1].rect,
+        text: "Network Party",
+    };
+
+    draw_panel_title(frame, palette, &title);
+
+    let left = CONFIG_ITEMS[1].rect.ulx + 2;
+    let mut y = CONFIG_ITEMS[1].rect.uly + 32;
+    let mut painted = 0;
+
+    for (text, color) in lines {
+        if y + font.height() > 222 {
+            break;
+        }
+        let text = truncate_to_width(text, CONFIG_ITEMS[1].rect.width - 4, font);
+
+        painted += u32::try_from(draw_text_gnw_shadowed(
+            frame,
+            left,
+            y,
+            font,
+            &text,
+            palette.rgba(color.0),
+            palette.rgba(color.1),
+            palette.rgba(color.2),
+        ))
+        .unwrap_or(0);
+        y += font.height() + 3;
+    }
+
+    painted
+}
+
 /// `PlanetSelectMenu` screen (1:1): 3×2 minimaps, arrows, name and description.
 pub(crate) fn draw_planet(
     frame: &mut RgbaBuffer,

@@ -195,20 +195,38 @@ fn draw_jars(frame: &mut RgbaBuffer, menu: &MenuAssets, form: &NetworkMenuForm) 
             painted += blit_simple(frame, palette, pair.image(down), jar.ulx, jar.uly, true);
         }
 
-        let caption = &form.slots[slot].name;
+        let seat = &form.slots[slot];
+        let caption = &seat.name;
+        // The packet-35 READY flag (`team_jar_in_use[i]`) has no oracle caption,
+        // but the gate needs it visible: a ready jar carries a green `READY` tag
+        // in its name strip (`JAR_CAPTIONS`), a seated jar without the flag —
+        // nothing yet.
+        let ready = seat.occupied() && seat.ready;
 
-        if !caption.is_empty() {
+        if !caption.is_empty() || ready {
             let caption_rect = JAR_CAPTIONS[slot];
+            let tag = if ready { "READY" } else { "" };
+            let tag_width = font.text_width(tag);
+            // The name keeps the full caption width; the green tag goes to the
+            // right edge only when the two fit together. A name that would be
+            // truncated by the tag keeps its caption, and the roster block of the
+            // settings window still carries the READY state.
             let text = truncate_to_width(caption, caption_rect.width, font);
+            let tag_fits = ready && font.text_width(&text) + tag_width + 2 <= caption_rect.width;
+            let y = caption_rect.uly + (caption_rect.height - font.height()).max(0) / 2;
 
-            draw_text_gnw(
-                frame,
-                caption_rect.ulx,
-                caption_rect.uly + (caption_rect.height - font.height()).max(0) / 2,
-                font,
-                &text,
-                palette.rgba(TEXT),
-            );
+            draw_text_gnw(frame, caption_rect.ulx, y, font, &text, palette.rgba(TEXT));
+
+            if tag_fits {
+                draw_text_gnw(
+                    frame,
+                    caption_rect.ulx + caption_rect.width - tag_width,
+                    y,
+                    font,
+                    tag,
+                    palette.rgba(GREEN),
+                );
+            }
         }
     }
 

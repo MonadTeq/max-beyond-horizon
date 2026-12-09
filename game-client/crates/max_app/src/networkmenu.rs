@@ -177,7 +177,13 @@ pub const READY_OR_START: PixelRect = PixelRect::new(514, 438, 109, 40);
 
 /// Rust-client status line; the original screen has none, so it is drawn only with
 /// the explicit `--debug-text` switch (like every other port status row).
-pub const STATUS: PixelRect = PixelRect::new(150, 425, 467, 12);
+///
+/// The row is the text line of the `Messages:` bar (`CHAT_MESSAGE`), vertically
+/// centered like the chat message itself. The previous row at y=425 sat between
+/// the bar and the `Options`/`Cancel`/`?` buttons and the waiting-lobby text was
+/// cut by the button bevel; the message bar is the screen's own message slot, so
+/// the lobby status is a message there instead of a floating line.
+pub const STATUS: PixelRect = PixelRect::new(150, 411, 467, 12);
 
 /// `Ready` caption (`_(5fa7)`).
 pub const READY_LABEL: &str = "Ready";

@@ -4,6 +4,83 @@
 
 use super::*;
 
+/// Countdown of the network turn timer — `GameManager_TurnTimerValue` of
+/// `GameManager_SyncTurnTimer` (`game_manager.cpp:5033-5061`).
+///
+/// The oracle starts the clock at the beginning of every round with
+/// `settings["timer"]` seconds (`GameManager_UpdateGui`, `:2490-2492`) and
+/// decrements it once per second while the pause timer is active; at zero it
+/// raises `GameManager_RequestMenuExit`, which closes the local turn (`:5048-5051`).
+/// The port runs the clock on the fixed session frames (`SESSION_FRAME_DT`), so
+/// the value does not depend on the render rate. Presentation only — it never
+/// enters the snapshot/CRC.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NetworkTurnTimer {
+    /// Seconds of one turn (`settings["timer"]`); `0` — no limit.
+    limit: u32,
+    /// Whole seconds left — the integer `GameManager_TurnTimerValue` prints.
+    left: u32,
+    /// Sub-second remainder of the frame clock.
+    accum: f32,
+    /// The round the countdown belongs to (`GameState::turn_counter`).
+    turn: i32,
+}
+
+impl NetworkTurnTimer {
+    /// A clock for a turn of `seconds` (`0` — no limit).
+    pub fn new(seconds: i32) -> Self {
+        let limit = seconds.clamp(0, 3599) as u32;
+
+        Self {
+            limit,
+            left: limit,
+            accum: 0.0,
+            turn: i32::MIN,
+        }
+    }
+
+    /// Remaining whole seconds, as `GameManager_DrawTurnTimer` shows them.
+    pub const fn remaining(self) -> u32 {
+        self.left
+    }
+
+    /// One session frame: restarts at a new round and counts down; returns `true`
+    /// on the single frame the countdown reaches zero (the local turn must close).
+    pub fn advance(&mut self, dt: f32, turn: i32) -> bool {
+        if self.limit == 0 {
+            self.left = 0;
+            self.accum = 0.0;
+            self.turn = turn;
+
+            return false;
+        }
+
+        if turn != self.turn {
+            self.turn = turn;
+            self.left = self.limit;
+            self.accum = 0.0;
+
+            return false;
+        }
+
+        if self.left == 0 {
+            return false;
+        }
+
+        self.accum += dt.max(0.0);
+        if self.accum < 1.0 {
+            return false;
+        }
+
+        let whole = (self.accum.floor() as u32).min(self.left);
+
+        self.accum -= whole as f32;
+        self.left -= whole;
+
+        self.left == 0
+    }
+}
+
 // Selection, orders and End Turn read/mutate only the facade and the UI state,
 // never the transport policy — so they live in the dispatcher-agnostic `App<D>`
 // surface (`game-universe-stage-c.md` §2). The generic `App::select_next_unit`
@@ -139,9 +216,9 @@ impl<D: Dispatcher> App<D> {
     /// so `ceil` is taken here — exactly the number C++ would show in
     /// the current second (`180.0 → «03:00»`, `179.4 → «03:00»`, `178.9 → «02:59»`).
     ///
-    /// Network matches do not model the turn timer (in C++ it lives in
-    /// `Remote_UpdatePauseTimer`): there the panel value remains, by default 0 —
-    /// `GameManager_DrawTurnTimer(0)` → «00:00» in `COLOR_RED`.
+    /// A lockstep match counts the same clock from the lobby's `settings["timer"]`
+    /// ([`NetworkTurnTimer`], `GameManager_SyncTurnTimer`); a demo without a match
+    /// clock keeps `00:00` in `COLOR_RED` (`GameManager_DrawTurnTimer(0)`).
     pub fn turn_timer_seconds(&self) -> u32 {
         if let Some(local) = self.local() {
             let seconds = local.timer_left.ceil();
@@ -149,6 +226,40 @@ impl<D: Dispatcher> App<D> {
             return seconds.clamp(0.0, 3599.0) as u32;
         }
 
+        if let Some(timer) = self.net_turn_timer {
+            return timer.remaining();
+        }
+
         self.hud().panels.timer_seconds
     }
+
+    /// The lobby team names of this match (`team_names[i]`), for the game-over
+    /// table. Empty before a lobby supplies them.
+    pub fn match_team_names(&self) -> &[String; crate::local::LOCAL_TEAM_COUNT] {
+        &self.match_team_names
+    }
+
+    /// Installs the lobby team names (start of a network match; presentation only).
+    pub fn set_match_team_names(&mut self, names: [String; crate::local::LOCAL_TEAM_COUNT]) {
+        self.match_team_names = names;
+    }
+
+    /// Starts the match turn timer (`settings["timer"]`, seconds; `0` — no limit).
+    pub fn set_network_turn_timer(&mut self, seconds: i32) {
+        self.net_turn_timer = Some(NetworkTurnTimer::new(seconds));
+    }
+
+    /// One frame of the network turn timer; `true` when the countdown expired and
+    /// the local turn must close (`GameManager_RequestMenuExit`).
+    pub fn advance_network_turn_timer(&mut self, dt: f32) -> bool {
+        let turn = self.state_ref().turn_counter();
+
+        self.net_turn_timer
+            .as_mut()
+            .is_some_and(|timer| timer.advance(dt, turn))
+    }
 }
+
+#[cfg(test)]
+#[path = "app_tests.rs"]
+mod tests;

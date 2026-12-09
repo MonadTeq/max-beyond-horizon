@@ -419,6 +419,30 @@ pub(crate) async fn run_client_session<I: HostIo>(
     let supplies = run_mission_setup(game, io, lobby, config, sink).await?;
     game.initialize_game_with_supplies(lobby, supplies);
 
+    // Presentation of the finished match: the lobby roster feeds the game-over
+    // table (`menu_draw_game_over_screen` prints `*_team_name`), and the party's
+    // Turn Time drives the HUD clock (`GameManager_SyncTurnTimer`).
+    //
+    // Packet 30 carries the roster at registration time, so the guest's own slot
+    // is still empty there (its 35/36 reach the host after the welcome). The local
+    // name is known client-side, exactly like `NetworkMenuForm::from_lobby_info`
+    // fills it, so the result screen shows the player names on both clients.
+    let local = local_team_of(lobby, config.team_slot);
+    let mut names = lobby.team_names.map(|name| name.as_str().into_owned());
+
+    if names[usize::from(local.0)].is_empty() {
+        // The Multiplayer Setup Menu name of packets 35/36 (F-a), not the launch
+        // configuration: the lobby is where the player entered it.
+        names[usize::from(local.0)] = options
+            .player_name
+            .clone()
+            .unwrap_or_else(|| config.player_name.clone());
+    }
+    game.set_match_team_names(names);
+    if let Some(settings) = lobby.settings.as_ref() {
+        game.set_network_turn_timer(settings.ini_timer);
+    }
+
     let stats = game.run_game_loop(io, options, sink).await?;
 
     // A match that ended by its victory condition leaves the round's last barrier

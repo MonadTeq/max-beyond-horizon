@@ -78,6 +78,8 @@ impl<D: Dispatcher> App<D> {
             applied_commands: 0,
             hud: hud::HudState::new(),
             local: None,
+            net_turn_timer: None,
+            match_team_names: std::array::from_fn(|_| String::new()),
             driver_host: max_drivers::DriverHost::new(),
             slot_providers: None,
             bt_tree: settings::BtTreeSettings::default(),

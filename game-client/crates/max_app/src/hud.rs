@@ -96,6 +96,7 @@ pub(crate) use self::air::air_hovers_over_own;
 pub use self::air::air_move_over_foreign_unit;
 pub use self::air::air_move_over_own_unit;
 pub(crate) use self::air::air_ready_for_orders;
+pub(crate) use self::app::NetworkTurnTimer;
 pub use self::draw::chat_input_rect;
 pub use self::draw::draw_line;
 pub use self::draw::draw_minimap;

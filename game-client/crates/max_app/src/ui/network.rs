@@ -427,7 +427,14 @@ impl Screen {
                 // in host mode), so the join screen ignores the click.
                 let options = match self {
                     Self::NetworkMenu(form) if form.mode == NetworkMenuMode::Host => {
-                        crate::networkmenu::NetworkOptionsForm::new(form.settings.clone())
+                        // The roster snapshot fills the panel the oracle hides for
+                        // a network party (`gameconfigmenu.cpp:328-343`).
+                        crate::networkmenu::NetworkOptionsForm::new_with_party(
+                            form.settings.clone(),
+                            form.slots.clone(),
+                            form.player_team,
+                            form.clan,
+                        )
                     }
                     _ => return Transition::None,
                 };

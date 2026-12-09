@@ -52,6 +52,13 @@ pub const BACKGROUND_COUNT: usize = 9;
 
 /// Screen title.
 pub const TITLE_RECT: PixelRect = PixelRect::new(100, 10, 440, 16);
+/// Verdict row under the title (the oracle has no such row: the table shows the
+/// place only; the port states Victory/Defeat of the local team explicitly).
+pub const VERDICT_RECT: PixelRect = PixelRect::new(100, 28, 440, 14);
+/// Verdict fill/shadow/outline colors (`FontColor`).
+pub const VICTORY_COLOR: (u8, u8, u8) = (0x02, 0xA7, 0xE6);
+/// See [`VICTORY_COLOR`].
+pub const DEFEAT_COLOR: (u8, u8, u8) = (0x01, 0x00, 0xE6);
 
 /// Statistics rows: (label, y).
 pub const ROWS: [(&str, i32); 7] = [
@@ -161,6 +168,19 @@ pub struct ResultView<'a> {
     pub background: usize,
 }
 
+/// Whether the local team won: a scripted mission carries `Won`/`Lost`, while a
+/// generic multiplayer table carries the place only (1st — a victory).
+///
+/// The game-over table of the oracle prints the place; the port states the
+/// verdict explicitly under the title ([`VERDICT_RECT`]).
+pub fn local_victory(status: &WinLossStatus, team: TeamId) -> bool {
+    match status.team_status[team.0 as usize] {
+        WinLossState::Won => true,
+        WinLossState::Lost => false,
+        _ => status.team_rank[team.0 as usize] == 1,
+    }
+}
+
 /// Draws the `ENDGAME1..9` background (or the honest fallback).
 pub fn draw_background(frame: &mut RgbaBuffer, menu: &MenuAssets, index: usize) -> u32 {
     if let Some(background) = menu.endgame_backgrounds.get(index) {
@@ -216,7 +236,27 @@ pub fn draw_result(
     // C++ passes the status of the **player's team** to `menu_draw_game_over_screen`
     // (`status.team_status[GameManager_PlayerTeam]`), not of each team.
     let player_team = view.team;
-    let generic = view.status.team_status[player_team.0 as usize] == WinLossState::Generic;
+    let player_status = view.status.team_status[player_team.0 as usize];
+    let generic = player_status == WinLossState::Generic;
+
+    // Verdict of the local team: a scripted mission carries `Won`/`Lost`, a generic
+    // multiplayer table carries the place (1st — a victory). The oracle prints only
+    // the place; the port adds the explicit word under the title.
+    let won = local_victory(view.status, player_team);
+    let verdict = if won { "Victory" } else { "Defeat" };
+    let verdict_color = if won { VICTORY_COLOR } else { DEFEAT_COLOR };
+    let verdict_width = font.text_width(verdict);
+
+    draw_text_gnw_shadowed(
+        frame,
+        VERDICT_RECT.ulx + (VERDICT_RECT.width - verdict_width).max(0) / 2,
+        VERDICT_RECT.uly,
+        font,
+        verdict,
+        palette.rgba(verdict_color.0),
+        palette.rgba(verdict_color.1),
+        palette.rgba(verdict_color.2),
+    );
 
     // Team columns: only `team_type != NONE`.
     let mut ulx = 80;

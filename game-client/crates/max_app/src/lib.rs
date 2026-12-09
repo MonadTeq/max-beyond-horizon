@@ -282,6 +282,14 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     hud: hud::HudState,
     /// M-SP local match state (`None` — network/demo/menu).
     pub(crate) local: Option<local::LocalGame>,
+    /// Turn countdown of a lockstep match (`GameManager_SyncTurnTimer`,
+    /// `game_manager.cpp:5033-5061`). Presentation only — never part of the
+    /// snapshot/CRC. `None` — a local match (it counts `local.timer_left`), a demo
+    /// or a network client that has not entered the match yet.
+    net_turn_timer: Option<hud::NetworkTurnTimer>,
+    /// Team names of the lobby (`team_names[i]`) for the game-over table and the
+    /// result log. Presentation only; empty when the caller supplied no lobby.
+    match_team_names: [String; LOCAL_TEAM_COUNT],
     /// M-AI (F1): the drivers of this match (`ai-plugin-design.md` §3.2/§4).
     ///
     /// Empty in a match without external drivers, so a default match keeps the

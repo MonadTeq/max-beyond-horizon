@@ -516,8 +516,17 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
 
         let local = app.state_ref().player_team();
         let status = app.state_ref().evaluate_status();
+        // `menu_draw_game_over_screen` prints `*_team_name`; a network party has the
+        // lobby `team_names` (player names), a hot-seat/local match keeps the
+        // canonical `Red Team`/`Green Team` labels of the same table.
         let names: [String; max_app::LOCAL_TEAM_COUNT] = std::array::from_fn(|team| {
-            max_app::hotseat::team_display_name(max_core::team::TeamId(team as u8)).to_string()
+            let lobby = &app.match_team_names()[team];
+
+            if lobby.is_empty() {
+                max_app::hotseat::team_display_name(max_core::team::TeamId(team as u8)).to_string()
+            } else {
+                lobby.clone()
+            }
         });
         let view = max_app::winloss::ResultView {
             team: local,

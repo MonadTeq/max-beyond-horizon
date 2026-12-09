@@ -385,6 +385,44 @@ impl NetworkMenuForm {
         true
     }
 
+    /// The lobby roster block appended to the party settings window.
+    ///
+    /// The `MULTGAME` jar captions carry the name only (`team_names[i]`,
+    /// `networkmenu.cpp:1142-1144`); the clan (`team_clans[i]`) and the packet-35
+    /// READY flag have no oracle row. The original `DrawTextWindow` ends its list
+    /// at `Victory:` and leaves the lower rows of the 160 px window unused, so the
+    /// port appends one line per occupied jar there: slot, name, the local
+    /// player's clan and `READY`. A peer's clan is not part of packets 30/35, so
+    /// only the local seat prints it.
+    pub fn roster_lines(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+
+        for (slot, seat) in self.slots.iter().enumerate() {
+            if !seat.occupied() {
+                continue;
+            }
+
+            let name = if seat.name.is_empty() {
+                NO_NAME
+            } else {
+                seat.name.as_str()
+            };
+            let mut line = format!("{} {name}", slot + 1);
+
+            if self.player_team == Some(slot) {
+                line.push_str(" - ");
+                line.push_str(crate::setup::clan_name(self.clan()));
+            }
+            if seat.ready {
+                line.push_str(" READY");
+            }
+
+            lines.push(line);
+        }
+
+        lines
+    }
+
     /// `NetworkMenu::ResetJar` (`networkmenu.cpp:699-710`): the jar becomes free again.
     pub fn leave_seat(&mut self) {
         if let Some(slot) = self.player_team.take() {
@@ -608,6 +646,15 @@ impl NetworkMenuForm {
                 "turns"
             }
         ));
+
+        // The roster block (name, local clan, READY) in the free lower rows of
+        // the window — see [`Self::roster_lines`].
+        let roster = self.roster_lines();
+
+        if !roster.is_empty() {
+            lines.push("Players:".to_string());
+            lines.extend(roster);
+        }
 
         lines
     }

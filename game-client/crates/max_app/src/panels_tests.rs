@@ -340,6 +340,68 @@ fn end_turn_caption_uses_the_active_team_color() {
     assert_eq!(end_turn_caption_color(TeamId::GRAY), GRAY_TEAM_TEXT);
 }
 
+/// The End Turn caption follows one rule on every client: the shown team's color
+/// on both button states of a network match (a local match keeps the neutral
+/// released caption of the oracle).
+#[test]
+fn the_network_end_turn_caption_uses_the_shown_team_color_in_both_states() {
+    use max_core::events::command_finished_turn;
+    use max_core::universe::GameUniverse;
+
+    let mut host = GameUniverse::default();
+    host.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Player;
+    host.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Remote;
+    host.set_player_team(TeamId::RED);
+    host.set_network_game(true);
+
+    let state = StateRef::from(&host);
+    assert_eq!(end_turn_shown_team(state), TeamId::RED);
+    assert_eq!(
+        end_turn_caption_color_index(state, false),
+        Some(end_turn_caption_color(TeamId::RED)),
+        "the host's released button carries the active team's color"
+    );
+    assert_eq!(
+        end_turn_caption_color_index(state, true),
+        Some(end_turn_caption_color(TeamId::RED)),
+        "the same color while pressed"
+    );
+
+    // The guest observes the same acting team: the caption matches the host's.
+    let mut guest = GameUniverse::default();
+    guest.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Remote;
+    guest.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Player;
+    guest.set_player_team(TeamId::GREEN);
+    guest.set_network_game(true);
+    let guest_state = StateRef::from(&guest);
+
+    assert_eq!(
+        end_turn_caption_color_index(guest_state, true),
+        end_turn_caption_color_index(state, false),
+        "both windows show the acting team's color"
+    );
+
+    // The acting team passes: the shown team becomes GREEN on both clients.
+    host.apply_now(command_finished_turn(TeamId::RED));
+    guest.apply_now(command_finished_turn(TeamId::RED));
+    assert_eq!(
+        end_turn_caption_color_index(StateRef::from(&host), true),
+        Some(end_turn_caption_color(TeamId::GREEN))
+    );
+    assert_eq!(
+        end_turn_caption_color_index(StateRef::from(&guest), false),
+        Some(end_turn_caption_color(TeamId::GREEN))
+    );
+
+    // A local match keeps the oracle's neutral released caption.
+    let mut local = GameUniverse::default();
+    local.set_network_game(false);
+    assert_eq!(
+        end_turn_caption_color_index(StateRef::from(&local), false),
+        None
+    );
+}
+
 #[test]
 fn caption_offsets_match_the_cpp_label_table() {
     // `GameManager_MenuItemLabelOffsets` (`game_manager.cpp:275-278`).

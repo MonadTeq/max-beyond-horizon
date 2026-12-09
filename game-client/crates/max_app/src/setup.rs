@@ -78,6 +78,7 @@ pub use self::layout::player_type_button_rect;
 pub(crate) use self::options_view::OptionsView;
 pub(crate) use self::rows::draw_clan;
 pub(crate) use self::rows::draw_options;
+pub(crate) use self::rows::draw_party_panel;
 pub(crate) use self::rows::draw_planet;
 pub(crate) use self::rows::draw_players;
 

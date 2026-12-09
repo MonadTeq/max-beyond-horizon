@@ -14,7 +14,9 @@
 //! default of a fresh world), closes its turn exactly the way the network loop
 //! does (the End Turn release sets the lockstep request, the loop applies packet
 //! 06), and checks the drawn frame: pressed + GREEN caption while the turn is
-//! passed, released + the usual light caption once it returns.
+//! passed; released + the shown team's caption colour once it returns (the
+//! network rule colors the caption in both button states, so the owner and the
+//! observer of a turn show the same colour).
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -306,14 +308,17 @@ fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
     let (mine, _) = app.render_frame_with_stats();
     save_frame(&mine, "end-turn-my-turn");
 
+    // One rule on every client: a network match colors the caption by the shown
+    // team in **both** button states, so the owner of the acting turn shows the
+    // same colour the observer sees (`end_turn_caption_color_index`).
     assert!(
-        count_color(&mine, END_TURN_RECT, usual) > 0,
-        "my turn: the released `ENDTRN_U` caption is the usual 0xA0"
+        count_color(&mine, END_TURN_RECT, green) > 0,
+        "my turn: the released `ENDTRN_U` caption takes the LOCAL (GREEN) colour"
     );
-    assert_eq!(
-        count_color(&mine, END_TURN_RECT, green),
-        0,
-        "my turn: no team-coloured caption on the released button"
+    assert!(
+        count_color(&mine, END_TURN_RECT, usual) < 10,
+        "my turn: the neutral 0xA0 caption is not used in a network match \
+         (the button art contributes a few neutral pixels)"
     );
 
     // --- Pass the turn: the click sets the lockstep request, the loop applies 06

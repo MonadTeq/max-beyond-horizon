@@ -566,6 +566,23 @@ pub fn end_turn_caption_color(team: TeamId) -> u8 {
     }
 }
 
+/// Palette index of the End Turn caption on this frame, or `None` for the neutral
+/// released look (`ENDTRN_U`, `FontColor(0xA0, 0xA2, 0xE6)`).
+///
+/// The oracle bakes the team color into the **pressed** down images only
+/// (`R_ENDT_D + ActiveTurnTeam`), so in a lockstep match the same acting team
+/// would carry a white caption on its owner's window (released button) and a
+/// colored one on the observer's (pressed button). The port therefore colors the
+/// caption by the shown team in **both** states of a network match — one rule on
+/// every client; a local match keeps the oracle's released look.
+pub fn end_turn_caption_color_index(state: StateRef<'_>, pressed: bool) -> Option<u8> {
+    if pressed || state.network_game() {
+        Some(end_turn_caption_color(end_turn_shown_team(state)))
+    } else {
+        None
+    }
+}
+
 /// Coordinate display text — `sprintf(text, "%3.3i-%3.3i", x, y)`
 /// (`GameManager_DrawMouseCoordinates`, `game_manager.cpp:4116-4121`).
 ///

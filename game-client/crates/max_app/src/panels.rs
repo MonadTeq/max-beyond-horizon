@@ -72,6 +72,7 @@ mod zoom;
 // Re-exports of the moved items keep the crate paths unchanged.
 pub use self::buttons::coordinates_text;
 pub use self::buttons::end_turn_caption_color;
+pub(crate) use self::buttons::end_turn_caption_color_index;
 pub use self::buttons::end_turn_pressed;
 pub use self::buttons::end_turn_shown_pressed;
 pub use self::buttons::end_turn_shown_team;

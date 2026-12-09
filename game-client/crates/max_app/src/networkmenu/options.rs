@@ -13,7 +13,12 @@
 //! * mode 3 — the host's custom multiplayer party (`GAME_STATE_6_GAME_SETUP`): the
 //!   `Computer Opponent` panel is hidden (an AI seat is not part of a network
 //!   party), while the turn timers, the play mode, the starting credit, the
-//!   resource levels and the victory condition stay editable;
+//!   resource levels and the victory condition stay editable. The oracle hides the
+//!   panel by not drawing it (`DrawPanels`), which leaves the empty `OPTNFRM`
+//!   placeholder strip; the port fills that freed block with the lobby roster
+//!   ([`NetworkOptionsForm::party_lines`]), so the screen never shows a blank
+//!   panel and the player can check names, the local clan and READY before
+//!   `Start`;
 //! * mode 4 — the host's loaded multiplayer scenario (`GAME_STATE_10_LOAD_GAME`):
 //!   the credit/resource/victory values belong to the scenario file, so only the
 //!   turn timers and the play mode are offered. `EventDone` also keeps the victory
@@ -25,9 +30,10 @@
 //! guests read before `Start`. `Cancel` keeps the current block
 //! (`GameConfigMenu::EventCancel`, `gameconfigmenu.cpp:269-289`).
 
-use max_core::enums::{PlayMode, VictoryType};
+use max_core::enums::{PlayMode, TeamClan, VictoryType};
 use max_net::LobbyGameSettings;
 
+use super::{TeamSlot, NO_NAME, TEAM_SLOTS};
 use crate::setup::{
     self, OptionsView, CREDIT_VALUES, ENDTURN_VALUES, TIMER_VALUES, VICTORY_DURATION_VALUES,
     VICTORY_SCORE_VALUES,
@@ -68,6 +74,12 @@ pub struct NetworkOptionsForm {
     pub victory_text: String,
     /// Status line of the form (drawn only with `--debug-text`).
     pub status: String,
+    /// The lobby roster shown in the freed `Computer Opponent` panel.
+    pub party: [TeamSlot; TEAM_SLOTS],
+    /// The local player's jar (`NetworkMenu::player_team`).
+    pub player_team: Option<usize>,
+    /// The local player's clan (`NetworkMenu::SetClans`), `0` — Random.
+    pub clan: u8,
 }
 
 impl NetworkOptionsForm {
@@ -85,7 +97,70 @@ impl NetworkOptionsForm {
             editing_victory: None,
             victory_text: String::new(),
             status: String::new(),
+            party: std::array::from_fn(|_| TeamSlot::closed()),
+            player_team: None,
+            clan: 0,
         }
+    }
+
+    /// A form over the current lobby block and the lobby roster.
+    ///
+    /// The roster is a snapshot: `Options` is a modal `GameConfigMenu`, so the
+    /// party cannot change while it is open (`NetworkMenu::EventOptions` blocks
+    /// the lobby loop until `Done`/`Cancel`).
+    pub fn new_with_party(
+        settings: LobbyGameSettings,
+        party: [TeamSlot; TEAM_SLOTS],
+        player_team: Option<usize>,
+        clan: u8,
+    ) -> Self {
+        let mut form = Self::new(settings);
+
+        form.party = party;
+        form.player_team = player_team;
+        form.clan = clan;
+
+        form
+    }
+
+    /// The roster lines of the freed `Computer Opponent` panel.
+    ///
+    /// One pair per occupied jar: `"1. sovey"` in yellow, then the local player's
+    /// clan (`TeamClan`) with the packet-35 READY state in green (waiting —
+    /// brown). A peer's clan is not part of packets 30/35, so only the local seat
+    /// prints it.
+    pub fn party_lines(&self) -> Vec<(String, (u8, u8, u8))> {
+        let mut lines = Vec::new();
+
+        for (slot, seat) in self.party.iter().enumerate() {
+            if !seat.occupied() {
+                continue;
+            }
+
+            let name = if seat.name.is_empty() {
+                NO_NAME
+            } else {
+                seat.name.as_str()
+            };
+
+            lines.push((format!("{}. {name}", slot + 1), setup::YELLOW));
+
+            let status = if seat.ready { "READY" } else { "WAITING" };
+            let (text, color) = if self.player_team == Some(slot) {
+                let clan = TeamClan::try_from(self.clan).unwrap_or(TeamClan::Random);
+
+                (
+                    format!("{} - {status}", setup::clan_name(clan)),
+                    ready_color(seat.ready),
+                )
+            } else {
+                (status.to_string(), ready_color(seat.ready))
+            };
+
+            lines.push((text, color));
+        }
+
+        lines
     }
 
     /// The `GameConfigMenu` projection of the draft.
@@ -335,8 +410,27 @@ pub fn draw_network_options(
         form.status.as_str()
     };
     let view = form.view();
+    let mut painted = setup::draw_options(frame, menu, &view, status, mouse);
 
-    setup::draw_options(frame, menu, &view, status, mouse)
+    // The oracle hides the `Computer Opponent` panel in a network party
+    // (`gameconfigmenu.cpp:328-343`); the freed block carries the roster instead.
+    if !view.show_opponent {
+        let lines = form.party_lines();
+
+        painted += setup::draw_party_panel(frame, &menu.palette, &lines);
+    }
+
+    painted
+}
+
+/// Palette color of a READY/WAITING roster line: green for a ready jar, brown
+/// while the packet-35 flag is still off.
+fn ready_color(ready: bool) -> (u8, u8, u8) {
+    if ready {
+        (setup::GREEN, 0xA7, 0xE6)
+    } else {
+        setup::BROWN
+    }
 }
 
 #[cfg(test)]

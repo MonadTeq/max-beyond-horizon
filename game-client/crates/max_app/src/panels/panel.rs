@@ -158,15 +158,6 @@ impl Panels {
                 layout::END_TURN_BUTTON.uly,
                 true,
             );
-            let color = end_turn_caption_color(active_team);
-            draw_panel_caption_colored(
-                frame,
-                palette,
-                PanelButton::EndTurn,
-                color,
-                color,
-                TEAM_TEXT_SHADOW,
-            );
         } else {
             painted += self.blit(
                 frame,
@@ -176,7 +167,23 @@ impl Panels {
                 layout::END_TURN_BUTTON.uly,
                 true,
             );
-            draw_panel_caption(frame, palette, PanelButton::EndTurn, false);
+        }
+
+        // The caption follows one rule on every client: the shown team's color
+        // (network — in both button states), otherwise the oracle's neutral
+        // released look (`end_turn_caption_color_index`).
+        match end_turn_caption_color_index(state, pressed) {
+            Some(color) => draw_panel_caption_colored(
+                frame,
+                palette,
+                PanelButton::EndTurn,
+                color,
+                color,
+                TEAM_TEXT_SHADOW,
+            ),
+            None => {
+                draw_panel_caption(frame, palette, PanelButton::EndTurn, false);
+            }
         }
 
         // Turn number and timer.

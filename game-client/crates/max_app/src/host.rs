@@ -247,7 +247,11 @@ impl HostSessionSettings {
             world_name: WireName::from(world_asset_name(self.planet)),
             ini_world_index: i32::from(self.planet as u8),
             ini_play_mode: 0,
-            ini_timer: 3,
+            // The turn timer is seconds, not minutes: the `GameConfigMenu` rows are
+            // 60…360 s and the original `MAX.INI` default is `timer=180` (three
+            // minutes). The old `3` matched no row (`Turn Limit: No Limit`) and
+            // never started the match timer.
+            ini_timer: 180,
             ini_endturn: 0,
             ini_opponent: 1,
             ini_start_gold: self.start_gold.min(i32::MAX as u32) as i32,

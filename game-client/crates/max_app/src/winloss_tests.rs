@@ -17,6 +17,27 @@ fn background_index_is_bounded() {
 }
 
 #[test]
+fn the_verdict_follows_the_place_or_the_scripted_status() {
+    let mut status = GameUniverse::default().snapshot().evaluate_status();
+
+    // A generic multiplayer table: the place decides.
+    status.team_status = [WinLossState::Generic; max_core::game::TEAM_SLOTS];
+    status.team_rank = [1, 2, 3, 4, 5];
+    assert!(local_victory(&status, TeamId::RED));
+    assert!(!local_victory(&status, TeamId::GREEN));
+
+    // A scripted mission carries the explicit result.
+    status.team_status[1] = WinLossState::Won;
+    status.team_status[0] = WinLossState::Lost;
+    assert!(local_victory(&status, TeamId::GREEN));
+    assert!(!local_victory(&status, TeamId::RED));
+
+    assert_eq!(VERDICT_RECT.ulx, TITLE_RECT.ulx);
+    const { assert!(VERDICT_RECT.uly > TITLE_RECT.uly) };
+    const { assert!(VERDICT_RECT.uly + VERDICT_RECT.height < 44) };
+}
+
+#[test]
 fn places_match_the_cpp_table() {
     assert_eq!(PLACES[0], "Eliminated");
     assert_eq!(PLACES[1], "1st place");
