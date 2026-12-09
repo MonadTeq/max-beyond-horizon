@@ -492,9 +492,10 @@ fn both_clients_draw_the_units_at_the_same_place() {
         let host_last = host_frames.last().expect("a turn has frames");
         let guest_last = guest_frames.last().expect("a turn has frames");
 
-        // Both clients advance the simulation the same number of ticks in the turn:        // the frames of the play phase are the shared lockstep, and neither client
+        // Both clients advance the simulation the same number of ticks in the turn:
+        // the frames of the play phase are the shared lockstep, and neither client
         // may spend a turn waiting (`wait_barrier` does not tick) while the peer
-        // keeps walking its units вЂ” that is what drew the two worlds apart.
+        // keeps walking its units — that is what drew the two worlds apart.
         let host_ticks = host_last.ticks.saturating_sub(host_frames[0].ticks);
         let guest_ticks = guest_last.ticks.saturating_sub(guest_frames[0].ticks);
         if host_ticks.abs_diff(guest_ticks) > 2 {
