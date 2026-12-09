@@ -64,7 +64,13 @@ param(
     # Duration victory limit typed into the host's `Options` screen: a positive value
     # makes the match end on its own at that turn, so both clients paint the
     # victory/defeat table. `0` keeps the lobby default (50 turns).
-    [int]$VictoryLimit = 0
+    [int]$VictoryLimit = 0,
+    # Full per-screen capture mode: every step captures BOTH real windows and
+    # names them `NN-<slug>-host.png` / `NN-<slug>-join.png`; the run ends with
+    # a `summary.txt` (frame order, what each window shows, exit code).
+    [switch]$FullCapture,
+    # Summary file name inside the output directory (default `summary.txt`).
+    [string]$SummaryFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -78,11 +84,31 @@ if (-not (Test-Path -LiteralPath $exe)) { throw "net-ui: no built client at $exe
 if (-not (Test-Path -LiteralPath (Join-Path $dataDir 'MAX.RES'))) {
     throw "net-ui: game data missing at $dataDir\MAX.RES"
 }
-if (-not $OutDir) { $OutDir = Join-Path $root 'qa\out\net-ui' }
+if (-not $OutDir) {
+    $OutDir = if ($FullCapture) { Join-Path $root 'qa\out\net-ui-full' } else { Join-Path $root 'qa\out\net-ui' }
+}
 $OutDir = [System.IO.Path]::GetFullPath($OutDir)
 if (Test-Path -LiteralPath $OutDir) { Remove-Item -LiteralPath $OutDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $script:logFile = Join-Path $OutDir 'run.log'
+$script:repoRoot = $root
+# Run metadata and gate verdicts for summary.txt (net-ui-frames.ps1).
+$script:runInfo = @{
+    Started = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+    Exe     = $exe
+    Data    = $dataDir
+    Options = ("Turns={0} TurnWait={1} VictoryLimit={2} FirstChooser={3} SiteConfirm={4} FullCapture={5}" -f `
+        $Turns, $TurnWait, $VictoryLimit, $FirstChooser, $SiteConfirm, $FullCapture)
+}
+$script:gates = [ordered]@{
+    'start-phase screens'      = 'not reached'
+    'phase liveness'           = 'not reached'
+    'turn-1 observer button'   = 'not reached'
+    'observer End Turn button' = 'not reached'
+    'lockstep positions'       = 'not reached'
+    'first-turn animation'     = 'not reached'
+    'match result'             = 'not reached'
+}
 # The harness PID, so a stuck run (and its two clients) can be stopped as a tree.
 $PID | Out-File -LiteralPath (Join-Path $OutDir 'run.pid') -Encoding ASCII
 $script:step = 0
@@ -325,6 +351,13 @@ public static class Cap {
 '@
 
 [Cap]::DpiAware() | Out-Null
+
+# Frame-pair capture and the run summary live in a separate helper (HR-2.2):
+# dot-sourced here, so both files share this script's scope ($OutDir, $FullCapture,
+# $script:inst). The helper functions are resolved at call time, after the
+# per-frame probes below are defined.
+. (Join-Path $PSScriptRoot 'net-ui-frames.ps1')
+Initialize-CaptureLedger
 
 # --- file / trace helpers -------------------------------------------------
 function Read-FileText([string]$path) {
@@ -570,7 +603,9 @@ function Place-Windows {
 }
 
 function Get-FrameHash([string]$who) {
-    $tmp = Join-Path $OutDir '_probe-frame.png'
+    # The probe frame stays outside the output directory: it is a comparison
+    # artefact, not one of the captured screens.
+    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) 'net-ui-probe-frame.png'
     [Cap]::Shot($script:inst[$who].Hwnd, $tmp)
     return (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash
 }
@@ -659,30 +694,12 @@ function Format-EndTurnLook($look) {
     return ("red={0} green={1} released={2}" -f $look.Red, $look.Green, $look.Released)
 }
 
-function Capture-Step([string]$label) {
-    $script:step++
-    $n = $script:step.ToString('00')
-    $hostPath = Join-Path $OutDir "step-$n-host.png"
-    $joinPath = Join-Path $OutDir "step-$n-join.png"
-    # Both windows are kept HWND_TOPMOST for the whole run (Place-Windows), so no
-    # z-order call is needed here - an important detail: SetWindowPos on a window
-    # whose UI thread is blocked (the guest inside run_lobby) stalls for ~30 s.
-    [Cap]::Shot($script:inst['host'].Hwnd, $hostPath) | Out-Null
-    [Cap]::Shot($script:inst['join'].Hwnd, $joinPath) | Out-Null
-    Write-Log "STEP ${n}: $label"
-    Write-Log "  host: $hostPath"
-    Write-Log "  join: $joinPath"
-    $hostMarkers = Test-SessionFrame $hostPath $script:inst['host']
-    $joinMarkers = Test-SessionFrame $joinPath $script:inst['join']
-    Write-Log "  session HUD markers: host=$hostMarkers/7 join=$joinMarkers/7"
-    $hostLook = Get-EndTurnLook 'host' $hostPath
-    $joinLook = Get-EndTurnLook 'join' $joinPath
-    Write-Log ("  End Turn: host[{0}] join[{1}]" -f `
-        (Format-EndTurnLook $hostLook), (Format-EndTurnLook $joinLook))
-    return @{
-        Step = $n; HostMarkers = $hostMarkers; JoinMarkers = $joinMarkers
-        HostLook = $hostLook; JoinLook = $joinLook
-    }
+# One numbered step: captures BOTH client areas (the helper `Capture-Pair` in
+# net-ui-frames.ps1) and records what each window showed for summary.txt. The
+# record is left in `$script:lastFrame`; a caller that needs it reads that.
+function Capture-Step([string]$label, [string]$slug = '', [string]$hostDesc = '', [string]$joinDesc = '') {
+    Capture-Pair -Slug $(if ($slug) { $slug } else { 'screen' }) -Label $label `
+        -HostDesc $hostDesc -JoinDesc $joinDesc
 }
 
 # --- start-phase screens ---------------------------------------------------
@@ -694,31 +711,33 @@ $script:mapView = @{ X = 180; Y = 18; W = 448; H = 448 }
 # has none (RGB 12..18, brightest channel 18).
 $script:startScreenBrightMin = 20000
 
-# Captures one client's start-phase frame and counts its bright pixels.
-function Capture-StartFrame([string]$who, [string]$label) {
-    $script:step++
-    $n = $script:step.ToString('00')
-    $path = Join-Path $OutDir "step-$n-$who.png"
-    [Cap]::Shot($script:inst[$who].Hwnd, $path) | Out-Null
-    $instance = $script:inst[$who]
-    $view = $script:mapView
-    $bright = [Cap]::CountBright($path,
-        [int][math]::Round($view.X * $instance.Sx), [int][math]::Round($view.Y * $instance.Sy),
-        [int][math]::Round($view.W * $instance.Sx), [int][math]::Round($view.H * $instance.Sy), 90)
-    Write-Log ("STEP {0}: [{1}] {2} -> {3} (bright={4})" -f $n, $who, $label, $path, $bright)
-    return @{ Step = $n; Path = $path; Bright = $bright }
-}
-
 # Gate: a start-phase screen the player is offered (or the wait screen after the
 # confirmation) must be a drawn picture, not the sink's dark fallback frame.
+# The pair record carries one bright count per window; each client is gated on
+# its own frame.
 function Assert-StartScreen($frame, [string]$who, [string]$what) {
-    if ($frame.Bright -lt $script:startScreenBrightMin) {
+    $bright = if ($who -eq 'host') { $frame.HostBright } else { $frame.JoinBright }
+    if ($bright -lt $script:startScreenBrightMin) {
         $script:startScreensOk = $false
         Write-Log ("  START-SCREEN GATE FAIL [{0}] {1}: {2} bright px (step-{3}: a black start-phase window)" -f `
-            $who, $what, $frame.Bright, $frame.Step)
+            $who, $what, $bright, $frame.Step)
     } else {
-        Write-Log ("  start screen [{0}] {1}: {2} bright px -> PASS" -f $who, $what, $frame.Bright)
+        Write-Log ("  start screen [{0}] {1}: {2} bright px -> PASS" -f $who, $what, $bright)
     }
+}
+
+# Buys one unit on the CargoMenu the way a player does: selects the first row of
+# the "Available" list and presses `Buy` (cargomenu.cpp layout: the list rows are
+# 32 px from y = 80 in 482..605; the Buy button is 590,386 41x22). A purchase the
+# treasury cannot pay for changes nothing, like the oracle; the frame is captured
+# either way, so the purchase attempt stays visible.
+function Invoke-CargoPurchase([string]$who) {
+    $before = Get-FrameHash $who
+    Click-Logical $who 540 96 'CargoMenu: first available unit row'
+    Click-Logical $who 610 397 'CargoMenu: Buy'
+    Start-Sleep -Milliseconds 400
+    $after = Get-FrameHash $who
+    Write-Log ("  [{0}] cargo purchase: frame changed = {1}" -f $who, $(if ($before -ne $after) { 'yes' } else { 'no' }))
 }
 
 # Drives one client from its CargoMenu to the confirmed landing site.
@@ -728,10 +747,23 @@ function Assert-StartScreen($frame, [string]$who, [string]$what) {
 # landing map of a click is the same `commit_landing` the `Enter` confirm runs, so
 # the deterministic key drives the phase; the screen itself is captured and gated
 # before the confirmation, so "the client was never offered the site" fails here.
-function Invoke-LandingScreen([string]$who) {
+# `$slugPrefix` names the stage frames (`host-cargo-menu`, `join-landing-site`);
+# `$peerDesc` describes the other window, whose client is still on its CargoMenu
+# (first chooser) or already on the wait screen (second chooser).
+function Invoke-LandingScreen([string]$who, [string]$slugPrefix, [string]$peerDesc) {
     $stage = Get-LastLogLine $who 'mission-setup: (mobilize|landing|finished)'
     if ($stage -match 'mission-setup: mobilize') {
-        $cargo = Capture-StartFrame $who 'pre-landing purchases (CargoMenu)'
+        Invoke-CargoPurchase $who
+        $cargoHost = if ($who -eq 'host') {
+            'CargoMenu (CARGOPIC) on the host: Available/Purchased lists, stats, gold bar, Buy/Done'
+        } else { $peerDesc }
+        $cargoJoin = if ($who -eq 'join') {
+            'CargoMenu (CARGOPIC) on the guest: Available/Purchased lists, stats, gold bar, Buy/Done'
+        } else { $peerDesc }
+        Capture-Pair -Slug "$slugPrefix-cargo-menu" `
+            -Label "[$who] CargoMenu with the pre-landing purchase" `
+            -HostDesc $cargoHost -JoinDesc $cargoJoin
+        $cargo = $script:lastFrame
         Assert-StartScreen $cargo $who 'CargoMenu'
         Press-Enter $who 'CargoMenu Done'
         $stage = Wait-LogMatch $who 'mission-setup: landing' 20000 "landing ($who)"
@@ -742,7 +774,16 @@ function Invoke-LandingScreen([string]$who) {
     # A zero-credit lobby has no CargoMenu (`Mobilization::needed`): the phase plan
     # goes straight to the landing site, and that screen is gated below as well.
     Start-Sleep -Milliseconds 400
-    $landing = Capture-StartFrame $who 'landing site selection (own screen offered)'
+    $landingHost = if ($who -eq 'host') {
+        'landing-site map on the host: "Select starting location." over the world map'
+    } else { $peerDesc }
+    $landingJoin = if ($who -eq 'join') {
+        'landing-site map on the guest: "Select starting location." over the world map'
+    } else { $peerDesc }
+    Capture-Pair -Slug "$slugPrefix-landing-site" `
+        -Label "[$who] landing-site selection (the client's own map)" `
+        -HostDesc $landingHost -JoinDesc $landingJoin
+    $landing = $script:lastFrame
     Assert-StartScreen $landing $who 'landing site'
     Confirm-Site $who
 
@@ -847,6 +888,15 @@ function Compare-Positions {
         }
     }
     return @{ Turns = $common; Mismatches = $mismatches }
+}
+
+# The landing site a client confirmed: `mission-setup: supplies sent (team N,
+# 5 units, gold ..., site gx,gy)`. The match units are placed around that site,
+# not around the team start cell, so the play loop centers on it.
+function Get-LandingSite([string]$who) {
+    $line = Get-LastLogLine $who 'mission-setup: supplies sent'
+    if ($line -match 'site (\d+),(\d+)') { return @([int]$matches[1], [int]$matches[2]) }
+    return $null
 }
 
 
@@ -1141,17 +1191,46 @@ try {
     foreach ($who in @('host', 'join')) {
         Enter-MainMenu $who | Out-Null
     }
-    Capture-Step 'both clients on the main menu'
+    Capture-Step 'both clients on the main menu' 'main-menu' `
+        'main menu (title art, menu buttons, copyright line)' `
+        'main menu (title art, menu buttons, copyright line)'
 
     Write-Log ''
     Write-Log '== 2. host: Multiplayer Game -> Host Network Game =='
     Click-Menu 'host' 485 259 'main menu: Multiplayer Game' -rejectScreens @('MainMenu') | Out-Null
-    Capture-Step 'host on the Multiplayer Menu' | Out-Null
+    Capture-Step 'host on the Multiplayer Menu' 'host-multiplayer-menu' `
+        'Multiplayer menu (Host Network Game / Join Network Game / back)' `
+        'main menu (the guest has not opened Multiplayer yet)'
     Click-Menu 'host' 485 189 'Multiplayer Menu: Host Network Game' -NeedFrameChange | Out-Null
     Start-Sleep -Milliseconds 2000
-    Capture-Step 'host on the Multiplayer Setup Menu (live host lobby)' | Out-Null
+    Capture-Step 'host on the Multiplayer Setup Menu (live host lobby)' 'host-lobby' `
+        'Host Network Game lobby: party settings, four team jars, chat, Options/Cancel/Start' `
+        'main menu (the guest has not joined yet)'
     $hostLine = Get-LastLogLine 'host' 'host|Host|UDP|lobby|Lobby'
     Write-Log "  host lobby log: $hostLine"
+
+    # The clan emblem button opens `ClanSelectMenu` (`networkmenu.cpp:388-393`):
+    # eight clan cards, Random/Cancel/?/Done; Done commits the pick to the party.
+    Write-Log ''
+    Write-Log '== 2a. host: clan emblem (ClanSelectMenu) from the party lobby =='
+    $beforeClan = Get-FrameHash 'host'
+    Click-Logical 'host' 253 67 'party lobby: clan emblem button'
+    Start-Sleep -Milliseconds 600
+    # Pick the `Musashi` card (second row, first column) before `Done`, so the run
+    # covers the real clan flow: the highlighted card, then the emblem and the
+    # clan name in the lobby roster.
+    Click-Logical 'host' 91 237 'ClanSelectMenu: Musashi card'
+    Start-Sleep -Milliseconds 300
+    Capture-Step 'host: clan selection screen (ClanSelectMenu)' 'host-clan-select' `
+        'ClanSelectMenu: eight clan cards (emblem, description, bonuses), Random/Cancel/?/Done; Musashi highlighted' `
+        'main menu (the guest has not joined yet)'
+    $afterClan = Get-FrameHash 'host'
+    if ($beforeClan -eq $afterClan) { Write-Log '  WARNING: the clan button changed no pixel on the host' }
+    Click-Logical 'host' 568 458 'ClanSelectMenu: Done'
+    Start-Sleep -Milliseconds 500
+    Capture-Step 'host back in the party lobby after the clan pick' 'host-lobby-after-clan' `
+        'Host Network Game lobby with the Musashi emblem on the clan button and the clan name in the roster' `
+        'main menu (the guest has not joined yet)'
 
     # A short match ends on its own: the host types the Duration victory limit into
     # the party `Options` (`GameConfigMenu`, `networkmenu/options.rs` — the field is
@@ -1165,7 +1244,9 @@ try {
         Write-Log "== 2b. host: victory limit $VictoryLimit in the party options =="
         Click-Logical 'host' 297 458 'Multiplayer Setup Menu: Options'
         Start-Sleep -Milliseconds 600
-        Capture-Step 'host: party options screen' | Out-Null
+        Capture-Step 'host: party options screen' 'host-options' `
+            'party Options (GameConfigMenu): game configuration items, duration/victory limit field, Done' `
+            'main menu (the guest has not joined yet)'
         Click-Logical 'host' 477 380 'Options: Duration victory limit field'
         Start-Sleep -Milliseconds 250
         # The field starts with the lobby value ("50"): clear it, then type the limit.
@@ -1175,16 +1256,22 @@ try {
         }
         Click-Logical 'host' 568 458 'Options: Done (apply the limit)'
         Start-Sleep -Milliseconds 700
-        Capture-Step "host: lobby with the $VictoryLimit-turn victory limit" | Out-Null
+        Capture-Step "host: lobby with the $VictoryLimit-turn victory limit" 'host-lobby-options' `
+            "Host Network Game lobby: Options committed, the ${VictoryLimit}-turn limit is in the party block" `
+            'main menu (the guest has not joined yet)'
     }
 
     Write-Log ''
     Write-Log '== 3. guest: Multiplayer Game -> Join Network Game (host list) =='
     Click-Menu 'join' 485 259 'main menu: Multiplayer Game' -rejectScreens @('MainMenu') | Out-Null
-    Capture-Step 'guest on the Multiplayer Menu' | Out-Null
+    Capture-Step 'guest on the Multiplayer Menu' 'join-multiplayer-menu' `
+        'Host Network Game lobby (live, listening)' `
+        'Multiplayer menu on the guest (Join Network Game)'
     Click-Menu 'join' 485 224 'Multiplayer Menu: Join Network Game' -NeedFrameChange | Out-Null
     Start-Sleep -Milliseconds 2000
-    Capture-Step 'guest on the join list (packet-28 discovery)' | Out-Null
+    Capture-Step 'guest on the join list (packet-28 discovery)' 'join-host-list' `
+        'Host Network Game lobby (live host, listening)' `
+        'Join Network Game host list (rows from the 3 s packet-28/29/30 discovery)'
 
     Write-Log ''
     Write-Log '== 4. guest: click the host row, then Ready =='
@@ -1206,7 +1293,9 @@ try {
             Start-Sleep -Milliseconds 3500
         }
     }
-    Capture-Step 'guest after the host-row click (packet 29/30 probe)' | Out-Null
+    Capture-Step 'guest after the host-row click (packet 29/30 probe)' 'join-probe' `
+        'Host Network Game lobby: the host answered the probe, the guest jar is in the party' `
+        'joined party on the guest: the host row opened the party and its team jars'
     $probeLine = Get-LastLogLine 'join' 'probe|29|30'
     Write-Log "  guest probe log: $probeLine"
 
@@ -1227,7 +1316,9 @@ try {
             Start-Sleep -Milliseconds 2500
         }
     }
-    Capture-Step 'guest after Ready (run_lobby / warming up)' | Out-Null
+    Capture-Step 'guest after Ready (run_lobby / warming up)' 'join-ready' `
+        'Host Network Game lobby: the guest jar shows READY, Start is enabled' `
+        'joined party after Ready (waiting for the host Start)'
     if (-not $readyAccepted) { Write-Log '  WARNING: the guest never entered run_lobby' }
 
     Write-Log ''
@@ -1237,10 +1328,14 @@ try {
         $readyLine = Get-LastLogLine 'host' '35 '
     }
     Write-Log "  host roster log: $readyLine"
-    Capture-Step 'host roster before Start' | Out-Null
+    Capture-Step 'host roster before Start' 'host-roster' `
+        'Host Network Game lobby: full roster, the guest READY, Start enabled' `
+        'joined party, waiting for the host Start'
     Click-Logical 'host' 568 458 'Start'
     Start-Sleep -Milliseconds 1500
-    Capture-Step 'host after Start' | Out-Null
+    Capture-Step 'host after Start' 'host-after-start' `
+        'host after Start: the CargoMenu of the start phase (Purchase Menu, loadout lists)' `
+        'guest after Start: the CargoMenu of the start phase (Purchase Menu, loadout lists)'
     $hostStart = Wait-LogMatch 'host' '34 start|34 ' 15000 'host start'
     Write-Log "  host start log: $hostStart"
 
@@ -1280,10 +1375,12 @@ try {
         if (-not $stage) { throw "[$who] the start phases did not begin (no 'mission-setup:' line)" }
         Write-Log "  [$who] start phase: $stage"
     }
-    Capture-Step 'both clients in their start phase (loadouts)' | Out-Null
+    Capture-Step 'both clients in their start phase (loadouts)' 'start-phase-loadouts' `
+        'CargoMenu of the host (RED): Available list with prices, Purchased list, stats, gold bar' `
+        'CargoMenu of the guest (GREEN): Available list with prices, Purchased list, stats, gold bar'
 
     # 6a. The first chooser: its own screens, then the wait for the peer.
-    Invoke-LandingScreen $firstPlayer
+    Invoke-LandingScreen $firstPlayer $firstPlayer 'CargoMenu on the other client (still choosing its loadout)'
 
     # The wait screen of the client that confirmed first: the peer is still on its
     # CargoMenu, so this frame is the "phase keeps drawing" evidence - and the
@@ -1291,7 +1388,20 @@ try {
     # The liveness line is written once per second, so two lines mean the phase has
     # been drawing (and polling) for at least a second.
     $alive = Wait-LogCount $firstPlayer 'mission-setup: waiting for packet 12' 2 8000 'phase liveness'
-    $waitFrame = Capture-StartFrame $firstPlayer 'wait screen while the peer is still choosing'
+    $waitHostDesc = if ($firstPlayer -eq 'host') {
+        'wait screen on the host: "Waiting for remote player to select starting location..."'
+    } else {
+        'start phase on the host: the guest is choosing its landing site'
+    }
+    $waitJoinDesc = if ($firstPlayer -eq 'join') {
+        'wait screen on the guest: "Waiting for remote player to select starting location..."'
+    } else {
+        'start phase on the guest: still on its CargoMenu while the host chooses'
+    }
+    Capture-Pair -Slug "$firstPlayer-wait-screen" `
+        -Label "[$firstPlayer] wait screen while the peer is still choosing" `
+        -HostDesc $waitHostDesc -JoinDesc $waitJoinDesc
+    $waitFrame = $script:lastFrame
     Assert-StartScreen $waitFrame $firstPlayer 'wait screen'
     $script:phaseLiveness = $script:phaseLiveness -and $alive
     if ($alive) {
@@ -1303,7 +1413,7 @@ try {
 
     # 6b. The second chooser: it must get its OWN landing screen, independent of
     # the peer's packet 12 that is already in.
-    Invoke-LandingScreen $secondPlayer
+    Invoke-LandingScreen $secondPlayer $secondPlayer 'wait screen on the host: "Waiting for remote player to select starting location..."'
 
     foreach ($who in @('host', 'join')) {
         if ((Get-LogCount $who 'mission-setup: supplies sent') -eq 0) {
@@ -1311,6 +1421,9 @@ try {
         }
     }
     Write-Log '  start phases: both clients sent their landing supplies'
+    Capture-Step 'start phases complete (both supplies sent)' 'start-phase-complete' `
+        'the world appears on the host: match map drawn, HUD panels still coming up' `
+        'the world appears on the guest: match map drawn, HUD panels still coming up'
 
     Write-Log ''
     Write-Log '== 7. both: enter the match =='
@@ -1323,9 +1436,12 @@ try {
     }
     $script:sessionStarted = $true
     Start-Sleep -Milliseconds 500
-    $firstFrame = Capture-Step 'both in the match (first frame)'
-    $firstHostFrame = Join-Path $OutDir ("step-{0}-host.png" -f $firstFrame.Step)
-    $secondHostFrame = Join-Path $OutDir ("step-{0}-host.png" -f ([int]$firstFrame.Step + 1))
+    Capture-Step 'both in the match (first frame)' 'match-turn-1' `
+        'in-match HUD, turn 1: the host (RED) is the acting team of the round' `
+        'in-match HUD, turn 1: the guest (GREEN) observes the host turn'
+    $firstFrame = $script:lastFrame
+    $firstHostFrame = $firstFrame.HostPath
+    $secondHostFrame = ''
 
     # Turn 1 observer gate: the host (RED) is the first playing team of the round,
     # so the guest's End Turn button must be pressed with the RED caption while the
@@ -1345,7 +1461,11 @@ try {
             Write-Log "  both sessions ended before burst frame $i"
             break
         }
-        Capture-Step "match, +$([int]($i * 250)) ms after the first frame" | Out-Null
+        Capture-Step "match, +$([int]($i * 250)) ms after the first frame" "match-burst-$i" `
+            "in-match HUD (host), +$([int]($i * 250)) ms after the first frame" `
+            "in-match HUD (guest), +$([int]($i * 250)) ms after the first frame"
+        $burst = $script:lastFrame
+        if (-not $secondHostFrame) { $secondHostFrame = $burst.HostPath }
     }
     Write-Log ("  turns closed so far: host={0} join={1}" -f (Get-CrcTurns 'host'), (Get-CrcTurns 'join'))
     Write-Log ("  host session over: {0}; join session over: {1}" -f (Test-SessionOver 'host'), (Test-SessionOver 'join'))
@@ -1372,6 +1492,14 @@ try {
         if ($slot -ge 0 -and $slot -le 3) { $joinTeam = $slot }
         Write-Log "  guest jar from the host roster: slot $slot (team start $($teamStart[$joinTeam][0]),$($teamStart[$joinTeam][1]))"
     }
+    # The units are placed around the landing site the player clicked, not around
+    # the team start cell: center each client's play loop on its own site.
+    $hostSite = Get-LandingSite 'host'
+    if ($hostSite) { $teamStart[$hostTeam] = $hostSite }
+    $joinSite = Get-LandingSite 'join'
+    if ($joinSite) { $teamStart[$joinTeam] = $joinSite }
+    Write-Log ("  landing sites: host=({0},{1}) guest=({2},{3})" -f `
+        $teamStart[$hostTeam][0], $teamStart[$hostTeam][1], $teamStart[$joinTeam][0], $teamStart[$joinTeam][1])
 
     # The play order of a turn is the observer order: the guest closes its turn
     # FIRST, so while the host is still playing the guest is the observer of a
@@ -1396,12 +1524,24 @@ try {
                 $moveJoin = Invoke-UnitMove 'join' $teamStart[$joinTeam][0] $teamStart[$joinTeam][1]
                 Write-Log ("  guest select: found={0} moved={1} id={2} detail={3}" -f `
                     $moveJoin.Found, $moveJoin.Moved, $moveJoin.SelectedId, $moveJoin.Detail)
-                Capture-Step "guest turn $turn after select/move" | Out-Null
+                $moveJoinText = if ($moveJoin.Moved) {
+                    "unit $($moveJoin.SelectedId) selected, move order given"
+                } elseif ($moveJoin.Found) {
+                    "unit $($moveJoin.SelectedId) selected (the destination was not reachable)"
+                } else {
+                    'map clicks after the selection scan: no own unit at the scanned cells'
+                }
+                Capture-Step "guest turn $turn after select/move" "turn-$turn-guest-select" `
+                    "host (RED) window: observing the guest (GREEN) turn ${turn}" `
+                    "guest (GREEN) turn ${turn}: $moveJoinText"
             }
             Click-Logical 'join' 426 12 'End Turn'
             Start-Sleep -Milliseconds 500
-            $guestPassed = Capture-Step "guest turn $turn after End Turn (observing the host)"
-            $observerChecks += @{ Turn = $turn; Look = (Get-EndTurnLook 'join' (Join-Path $OutDir "step-$($guestPassed.Step)-join.png")) }
+            Capture-Step "guest turn $turn after End Turn (observing the host)" "turn-$turn-guest-end" `
+                "host (RED) turn ${turn} opens (the guest has already passed)" `
+                "guest turn ${turn} closed: the guest now observes the host (RED) turn"
+            $guestPassed = $script:lastFrame
+            $observerChecks += @{ Turn = $turn; Look = $guestPassed.JoinLook }
         }
 
         Write-Log ''
@@ -1410,24 +1550,42 @@ try {
             Write-Log '  host play skipped by -SkipHostPlay'
             if (-not (Test-SessionOver 'host')) {
                 Start-Sleep -Milliseconds 400
-                Capture-Step "guest turn $turn observes the host's open turn" | Out-Null
+                Capture-Step "guest turn $turn observes the host's open turn" "turn-$turn-observe" `
+                    "host (RED) turn ${turn} (the host has not ended its turn yet)" `
+                    "guest (GREEN) observes the host's open turn (End Turn pressed in RED)"
                 Click-Logical 'host' 426 12 'End Turn'
                 Start-Sleep -Milliseconds 500
-                Capture-Step "host turn $turn after End Turn" | Out-Null
+                Capture-Step "host turn $turn after End Turn" "turn-$turn-host-end" `
+                    "host (RED) closed turn ${turn}" `
+                    "guest turn ${turn} continues"
             }
         } elseif (-not (Test-SessionOver 'host')) {
             $move = Invoke-UnitMove 'host' $teamStart[$hostTeam][0] $teamStart[$hostTeam][1]
             Write-Log ("  host select: found={0} moved={1} id={2} detail={3}" -f `
                 $move.Found, $move.Moved, $move.SelectedId, $move.Detail)
-            Capture-Step "host turn $turn after select/move (guest observing)" | Out-Null
+            $moveText = if ($move.Moved) {
+                "unit $($move.SelectedId) selected, move order given"
+            } elseif ($move.Found) {
+                "unit $($move.SelectedId) selected (the destination was not reachable)"
+            } else {
+                'map clicks after the selection scan: no own unit at the scanned cells'
+            }
+            Capture-Step "host turn $turn after select/move (guest observing)" "turn-$turn-host-select" `
+                "host (RED) turn ${turn}: $moveText" `
+                "guest (GREEN) window: observing the host (RED) turn ${turn}"
             # The guest has already passed: its button must be pressed in the host's
             # colour (RED, palette index 1) while this jump happens.
             Start-Sleep -Milliseconds 400
-            $observing = Capture-Step "guest turn $turn observes the host's open turn"
-            $observerChecks += @{ Turn = $turn; Look = (Get-EndTurnLook 'join' (Join-Path $OutDir "step-$($observing.Step)-join.png")) }
+            Capture-Step "guest turn $turn observes the host's open turn" "turn-$turn-observe" `
+                "host (RED) turn ${turn} still open" `
+                "guest (GREEN) observes the host's open turn (End Turn pressed in RED)"
+            $observing = $script:lastFrame
+            $observerChecks += @{ Turn = $turn; Look = $observing.JoinLook }
             Click-Logical 'host' 426 12 'End Turn'
             Start-Sleep -Milliseconds 500
-            Capture-Step "host turn $turn after End Turn" | Out-Null
+            Capture-Step "host turn $turn after End Turn" "turn-$turn-host-end" `
+                "host (RED) closed turn ${turn}" `
+                "guest turn ${turn} continues"
         }
 
         $advancedHost = Wait-LogCount 'host' 'CRC 0x[0-9A-F]+' ($hostBefore + 1) 20000 'host turn'
@@ -1510,11 +1668,14 @@ try {
             Write-Log ("  result: {0} wins, {1} loses" -f $winnerWho, $loserWho)
         }
 
-        # A screenshot of each player's own result screen (the owner's check).
-        $hostFrame = Capture-StartFrame 'host' 'victory/defeat screen (host)'
-        Assert-StartScreen $hostFrame 'host' 'result screen'
-        $joinFrame = Capture-StartFrame 'join' 'victory/defeat screen (guest)'
-        Assert-StartScreen $joinFrame 'join' 'result screen'
+        # The result table of each player's own window (the owner's check).
+        Capture-Pair -Slug 'result-victory-defeat' `
+            -Label 'victory/defeat table on both clients' `
+            -HostDesc 'game-over table ("Game Over") on the host: team places, points, buildings, units, credits' `
+            -JoinDesc 'game-over table ("Game Over") on the guest: team places, points, buildings, units, credits'
+        $resultFrame = $script:lastFrame
+        Assert-StartScreen $resultFrame 'host' 'result screen'
+        Assert-StartScreen $resultFrame 'join' 'result screen'
 
         # Close the result screen on both clients (`session_over`: Enter/Esc/OK).
         Press-Enter 'host' 'result screen: back to the menu'
@@ -1523,7 +1684,9 @@ try {
     }
 
     Start-Sleep -Milliseconds 1500
-    Capture-Step 'final frames after the play loop' | Out-Null
+    Capture-Step 'final frames after the play loop' 'final-main-menu' `
+        'main menu after the result screen was closed' `
+        'main menu after the result screen was closed'
     Write-Log ''
     Write-Log '== 11. result =='
     Write-Log ("  host session over: {0}" -f (Test-SessionOver 'host'))
@@ -1538,6 +1701,29 @@ try {
         $(if ($script:phaseLiveness) { 'PASS' } else { 'FAIL' }))
     if ($VictoryLimit -gt 0) {
         Write-Log ("  match result: {0}" -f $(if ($script:resultOk) { 'PASS' } else { 'FAIL' }))
+    }
+
+    # Gate verdicts for summary.txt.
+    $script:gates['start-phase screens'] = if ($script:startScreensOk) { 'PASS' } else { 'FAIL' }
+    $script:gates['phase liveness'] = if ($script:phaseLiveness) { 'PASS' } else { 'FAIL' }
+    $script:gates['turn-1 observer button'] = if ($firstTurnObserverOk) { 'PASS' } else { 'FAIL' }
+    $script:gates['observer End Turn button'] = if ($observerChecks.Count -eq 0) {
+        'not run (no observer frame)'
+    } elseif ($observerPressed -eq $observerChecks.Count) {
+        "PASS ($($observerChecks.Count)/$($observerChecks.Count) frames)"
+    } else {
+        "FAIL ($observerPressed/$($observerChecks.Count) frames)"
+    }
+    $script:gates['lockstep positions'] = if ($positions.Mismatches.Count -eq 0) {
+        "PASS ($($positions.Turns.Count) turns compared)"
+    } else {
+        "FAIL ($($positions.Mismatches.Count) mismatches)"
+    }
+    $script:gates['first-turn animation'] = if ($animationsPlay) { 'PASS' } else { 'FAIL' }
+    $script:gates['match result'] = if ($VictoryLimit -gt 0) {
+        if ($script:resultOk) { 'PASS' } else { 'FAIL' }
+    } else {
+        'not run (no victory limit)'
     }
     $script:exitCode = 0
 
@@ -1578,7 +1764,7 @@ catch {
     Write-Log ''
     Write-Log "net-ui: FAIL: $_"
     try {
-        Capture-Step 'failure evidence (both windows)'
+        Capture-Step 'failure evidence (both windows)' 'failure-evidence'
     } catch {
         Write-Log "  (the failure capture also failed: $_)"
     }
@@ -1607,5 +1793,17 @@ finally {
     Write-Log "frames: $OutDir"
     Write-Log "run log: $script:logFile"
     Write-Log "logs: $OutDir\host\maxgame.log, $OutDir\join\maxgame.log"
+    # summary.txt: the ordered frame list, what each window showed and the exit code.
+    try {
+        $summaryPath = if ($SummaryFile) { $SummaryFile } else { 'summary.txt' }
+        if (-not [System.IO.Path]::IsPathRooted($summaryPath)) {
+            $summaryPath = Join-Path $OutDir $summaryPath
+        }
+        Write-CaptureSummary $summaryPath
+        Write-Log "summary: $summaryPath"
+    } catch {
+        Write-Log "  (summary.txt was not written: $_)"
+    }
+    Write-Log "net-ui: exit code $script:exitCode"
 }
 exit $script:exitCode
