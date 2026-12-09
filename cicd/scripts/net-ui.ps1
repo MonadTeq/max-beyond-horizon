@@ -1,0 +1,1309 @@
+# net-ui.ps1 - play a network match in the REAL UI with TWO windows (host + guest).
+#
+# Owner task: the network game "does something unclear" - play as BOTH players over
+# the network in UI mode, taking frames at every step, and describe what is wrong.
+#
+# Method:
+#   * two windowed clients (game-client\target\release\maxgame.exe, --scale 1) are
+#     started side by side on the desktop: the host on the left, the guest on the right;
+#   * every click goes through SendInput (the target window is raised/focused first,
+#     a click without focus is never sent);
+#   * the menu flow is the real one: host -> Multiplayer Game -> Host Network Game;
+#     guest -> Multiplayer Game -> Join Network Game -> host row -> Ready; host -> Start;
+#   * at every step BOTH client areas are captured into <out>\step-N-host.png and
+#     <out>\step-N-join.png;
+#   * each instance keeps its own log (MAXBRH_LOG_FILE) and stderr input trace
+#     (MAX_DEBUG_INPUT=1), so the run.log can correlate frames with the protocol.
+#
+# Usage:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File build\net-ui.ps1
+#   powershell -NoProfile -ExecutionPolicy Bypass -File build\net-ui.ps1 -TurnWait 15
+#
+# Parameters:
+#   -OutDir    output directory (default qa\out\net-ui)
+#   -TurnWait  --turn-wait seconds passed to both clients (default 0 = the plain
+#              launch, exactly what a player gets from the menu)
+#   -KeepProcess  keep both clients running after the run (debug)
+param(
+    [string]$OutDir = '',
+    [int]$Turns = 3,
+    [int]$TurnWait = 0,
+    [switch]$SkipHostPlay,
+    [switch]$SkipGuestPlay,
+    [switch]$KeepProcess,
+    # Diagnosis (see docs/qa/network-diagnosis-2026-12-09.md): an output root
+    # for the per-client frame trace/scene dump, an optional turn number and the
+    # number of settled frames before the dump.
+    [string]$DiagDir = '',
+    [int]$DiagTurn = -1,
+    [int]$SettleFrames = 90,
+    [string]$Camera = '',
+    [switch]$Survey,
+    [switch]$KeepSelection,
+    [switch]$NoFow,
+    [switch]$Hd,
+    [string]$Aa = '',
+    [switch]$Bloom,
+    [switch]$FpsStats,
+    [switch]$Telemetry,
+    # Unique Prometheus `instance` suffix for this run (default: the output dir name).
+    [string]$RunTag = ''
+)
+
+$ErrorActionPreference = 'Stop'
+$root = 'D:\dev\max-port-debug'
+$exe = Join-Path $root 'game-client\target\release\maxgame.exe'
+$dataDir = Join-Path $root 'origins\max-original'
+$logicalWidth = 640
+$logicalHeight = 480
+
+if (-not (Test-Path -LiteralPath $exe)) { throw "net-ui: no built client at $exe" }
+if (-not (Test-Path -LiteralPath (Join-Path $dataDir 'MAX.RES'))) {
+    throw "net-ui: game data missing at $dataDir\MAX.RES"
+}
+if (-not $OutDir) { $OutDir = Join-Path $root 'qa\out\net-ui' }
+$OutDir = [System.IO.Path]::GetFullPath($OutDir)
+if (Test-Path -LiteralPath $OutDir) { Remove-Item -LiteralPath $OutDir -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+$script:logFile = Join-Path $OutDir 'run.log'
+# The harness PID, so a stuck run (and its two clients) can be stopped as a tree.
+$PID | Out-File -LiteralPath (Join-Path $OutDir 'run.pid') -Encoding ASCII
+$script:step = 0
+$script:inst = @{}
+$script:sessionStarted = $false
+$script:probeToggle = 0
+# Start-phase freeze gate (step 6): `$true` while every client that waited for the
+# peer's packet 12 kept drawing its window.
+$script:phaseLiveness = $true
+
+function Write-Log([string]$text) {
+    $line = "{0} {1}" -f (Get-Date -Format 'HH:mm:ss.fff'), $text
+    Write-Host $line
+    Add-Content -LiteralPath $script:logFile -Value $line -Encoding ASCII
+}
+
+Add-Type -AssemblyName System.Drawing
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+// Win32 helper of the two-window network playtest: focus, SendInput clicks/keys,
+// client-area capture and the pixel probes that classify a frame.
+public static class Cap {
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int x; public int y; }
+    [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT {
+        public int dx; public int dy; public uint mouseData; public uint dwFlags;
+        public uint time; public IntPtr dwExtraInfo;
+    }
+    [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT {
+        public ushort wVk; public ushort wScan; public uint dwFlags;
+        public uint time; public IntPtr dwExtraInfo;
+    }
+    [StructLayout(LayoutKind.Explicit)] public struct INPUT {
+        [FieldOffset(0)] public uint type;
+        [FieldOffset(8)] public MOUSEINPUT mi;
+        [FieldOffset(8)] public KEYBDINPUT ki;
+    }
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hWnd, ref POINT p);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hWnd, out RECT r);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after,
+        int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, IntPtr pid);
+    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
+    [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] p, int s);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+
+    const uint LEFT_DOWN = 0x0002, LEFT_UP = 0x0004, KEYUP = 0x0002;
+    const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
+
+    public static void DpiAware() { try { SetProcessDPIAware(); } catch { } }
+
+    // Places the window at (x, y) without resizing it and without activating it.
+    public static void MoveTo(IntPtr hwnd, int x, int y) {
+        SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    // Raises the window above the other non-topmost windows without touching
+    // the keyboard focus or the position (HWND_TOP + SWP_NOACTIVATE/SWP_NOMOVE).
+    public static void Raise(IntPtr hwnd) {
+        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+            SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
+    }
+
+    // Keeps the playtest windows above every other window (the harness GUI and the
+    // console otherwise cover the right window and CopyFromScreen reads them).
+    public static void Topmost(IntPtr hwnd, bool on) {
+        IntPtr after = on ? (IntPtr)(-1) : (IntPtr)(-2); // HWND_TOPMOST / HWND_NOTOPMOST
+        SetWindowPos(hwnd, after, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
+    }
+
+    public static bool Focused(IntPtr hwnd) { return GetForegroundWindow() == hwnd; }
+
+    // The thread-input attachment recipe: a process without the foreground right
+    // can still hand the focus to another window this way.
+    public static bool TakeForeground(IntPtr hwnd) {
+        ShowWindow(hwnd, 9); // SW_RESTORE
+        SetForegroundWindow(hwnd);
+        if (GetForegroundWindow() == hwnd) { return true; }
+        uint foreground = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero);
+        uint current = GetCurrentThreadId();
+        AttachThreadInput(current, foreground, true);
+        BringWindowToTop(hwnd);
+        SetForegroundWindow(hwnd);
+        AttachThreadInput(current, foreground, false);
+        return GetForegroundWindow() == hwnd;
+    }
+
+    // Clicks the window caption (activates the window without a client click).
+    public static bool ClickCaption(IntPtr hwnd) {
+        RECT window; GetWindowRect(hwnd, out window);
+        POINT origin = new POINT(); origin.x = 0; origin.y = 0;
+        ClientToScreen(hwnd, ref origin);
+        int caption = origin.y - window.Top;
+        if (caption < 8) { return false; }
+        INPUT[] a = new INPUT[2];
+        a[0].type = 0; a[0].mi.dwFlags = LEFT_DOWN;
+        a[1].type = 0; a[1].mi.dwFlags = LEFT_UP;
+        SetCursorPos(window.Left + 40, window.Top + caption / 2);
+        Thread.Sleep(80);
+        return SendInput(2, a, Marshal.SizeOf(typeof(INPUT))) == 2;
+    }
+
+    // LMB click at a client-area point (the caller has already checked the focus).
+    public static bool Click(IntPtr hwnd, int x, int y) {
+        POINT p = new POINT(); p.x = x; p.y = y;
+        ClientToScreen(hwnd, ref p);
+        SetCursorPos(p.x, p.y);
+        Thread.Sleep(120);
+        INPUT[] a = new INPUT[2];
+        a[0].type = 0; a[0].mi.dwFlags = LEFT_DOWN;
+        a[1].type = 0; a[1].mi.dwFlags = LEFT_UP;
+        return SendInput(2, a, Marshal.SizeOf(typeof(INPUT))) == 2;
+    }
+
+    // Mouse move without a button: wakes the [in] trace with the current screen name.
+    public static bool MoveCursor(IntPtr hwnd, int x, int y) {
+        POINT p = new POINT(); p.x = x; p.y = y;
+        ClientToScreen(hwnd, ref p);
+        return SetCursorPos(p.x, p.y);
+    }
+
+    public static bool PressEnter() {
+        INPUT[] a = new INPUT[2];
+        a[0].type = 1; a[0].ki.wVk = 0x0D;
+        a[1].type = 1; a[1].ki.wVk = 0x0D; a[1].ki.dwFlags = KEYUP;
+        return SendInput(2, a, Marshal.SizeOf(typeof(INPUT))) == 2;
+    }
+
+    public static void Shot(IntPtr hwnd, string path) {
+        POINT p = new POINT(); p.x = 0; p.y = 0;
+        ClientToScreen(hwnd, ref p);
+        RECT r; GetClientRect(hwnd, out r);
+        using (Bitmap bmp = new Bitmap(r.Right, r.Bottom))
+        using (Graphics g = Graphics.FromImage(bmp)) {
+            g.CopyFromScreen(p.x, p.y, 0, 0, new Size(r.Right, r.Bottom));
+            bmp.Save(path, ImageFormat.Png);
+        }
+    }
+
+    public static int CountColor(string path, int x0, int y0, int w, int h, int r, int g, int b, int tol) {
+        using (Bitmap bmp = new Bitmap(path)) {
+            Rectangle rect = new Rectangle(0, 0, bmp.Width, bmp.Height);
+            BitmapData data = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try {
+                byte[] bytes = new byte[data.Stride * bmp.Height];
+                Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+                int count = 0;
+                int maxY = Math.Min(y0 + h, bmp.Height);
+                int maxX = Math.Min(x0 + w, bmp.Width);
+                for (int y = Math.Max(0, y0); y < maxY; y++) {
+                    for (int x = Math.Max(0, x0); x < maxX; x++) {
+                        int i = y * data.Stride + x * 4;
+                        if (Math.Abs(bytes[i] - b) <= tol &&
+                            Math.Abs(bytes[i + 1] - g) <= tol &&
+                            Math.Abs(bytes[i + 2] - r) <= tol) {
+                            count++;
+                        }
+                    }
+                }
+                return count;
+            } finally { bmp.UnlockBits(data); }
+        }
+    }
+
+    // Share of non-black pixels: a black frame means the capture, not the game, failed.
+    public static int CountNonBlack(string path) {
+        using (Bitmap bmp = new Bitmap(path)) {
+            Rectangle rect = new Rectangle(0, 0, bmp.Width, bmp.Height);
+            BitmapData data = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try {
+                byte[] bytes = new byte[data.Stride * bmp.Height];
+                Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+                int count = 0;
+                for (int y = 0; y < bmp.Height; y++) {
+                    for (int x = 0; x < bmp.Width; x++) {
+                        int i = y * data.Stride + x * 4;
+                        if (bytes[i] != 0 || bytes[i + 1] != 0 || bytes[i + 2] != 0) { count++; }
+                    }
+                }
+                return count;
+            } finally { bmp.UnlockBits(data); }
+        }
+    }
+}
+'@
+
+[Cap]::DpiAware() | Out-Null
+
+# --- file / trace helpers -------------------------------------------------
+function Read-FileText([string]$path) {
+    if (-not (Test-Path -LiteralPath $path)) { return '' }
+    try {
+        $stream = [System.IO.File]::Open($path, [System.IO.FileMode]::Open,
+            [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        try {
+            $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8)
+            try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+        } finally { $stream.Dispose() }
+    } catch { return '' }
+}
+
+function Get-LogMatch([string]$who, [string]$pattern) {
+    $text = Read-FileText $script:inst[$who].Log
+    $m = [regex]::Matches($text, $pattern)
+    return $m
+}
+
+function Get-LogCount([string]$who, [string]$pattern) {
+    return (Get-LogMatch $who $pattern).Count
+}
+
+function Get-LastLogLine([string]$who, [string]$pattern) {
+    $text = Read-FileText $script:inst[$who].Log
+    $m = [regex]::Matches($text, ($pattern + '[^\r\n]*'), 'Multiline')
+    if ($m.Count -eq 0) { return '' }
+    return $m[$m.Count - 1].Value
+}
+
+function Get-OutMatch([string]$who, [string]$pattern) {
+    $text = Read-FileText $script:inst[$who].Out
+    return [regex]::Matches($text, $pattern)
+}
+
+# The last trace LINE whose prefix matches `pattern` (the match is extended to the
+# end of the line, so the callers parse the full [in]/[click] record).
+function Get-TraceLastLine([string]$who, [string]$pattern) {
+    $text = Read-FileText $script:inst[$who].Trace
+    $m = [regex]::Matches($text, ($pattern + '[^\r\n]*'), 'Multiline')
+    if ($m.Count -eq 0) { return '' }
+    return $m[$m.Count - 1].Value
+}
+
+function Wait-LogMatch([string]$who, [string]$pattern, [int]$timeoutMs, [string]$what) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    while ($watch.ElapsedMilliseconds -lt $timeoutMs) {
+        $line = Get-LastLogLine $who $pattern
+        if ($line) { return $line }
+        Start-Sleep -Milliseconds 150
+    }
+    return ''
+}
+
+function Wait-LogCount([string]$who, [string]$pattern, [int]$minimum, [int]$timeoutMs, [string]$what) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    while ($watch.ElapsedMilliseconds -lt $timeoutMs) {
+        if ((Get-LogCount $who $pattern) -ge $minimum) { return $true }
+        Start-Sleep -Milliseconds 150
+    }
+    return $false
+}
+
+function Test-OutMatch([string]$who, [string]$pattern) {
+    return ((Read-FileText $script:inst[$who].Out) -match $pattern)
+}
+
+# --- window / focus -------------------------------------------------------
+function Wait-Window($instance, [int]$timeoutMs = 30000) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    while ($watch.ElapsedMilliseconds -lt $timeoutMs) {
+        $instance.Proc.Refresh()
+        if ($instance.Proc.HasExited) {
+            throw "$($instance.Name): the client exited before opening a window (exit=$($instance.Proc.ExitCode))"
+        }
+        if ($instance.Proc.MainWindowHandle -ne [IntPtr]::Zero) { return $instance.Proc.MainWindowHandle }
+        Start-Sleep -Milliseconds 150
+    }
+    throw "$($instance.Name): the client window did not appear within ${timeoutMs} ms"
+}
+
+function Get-ClientGeometry($instance) {
+    $rect = New-Object Cap+RECT
+    [Cap]::GetClientRect($instance.Hwnd, [ref]$rect) | Out-Null
+    $instance.W = $rect.Right
+    $instance.H = $rect.Bottom
+    $instance.Sx = $rect.Right / [double]$logicalWidth
+    $instance.Sy = $rect.Bottom / [double]$logicalHeight
+}
+
+function Focus-Client([string]$who) {
+    $instance = $script:inst[$who]
+    for ($attempt = 0; $attempt -lt 4; $attempt++) {
+        if ([Cap]::Focused($instance.Hwnd)) { return $true }
+        if ([Cap]::TakeForeground($instance.Hwnd)) { return $true }
+        if ([Cap]::ClickCaption($instance.Hwnd)) {
+            Start-Sleep -Milliseconds 180
+            if ([Cap]::Focused($instance.Hwnd)) { return $true }
+        }
+        Start-Sleep -Milliseconds 120
+    }
+    return [Cap]::Focused($instance.Hwnd)
+}
+
+function Raise-Client([string]$who) {
+    [Cap]::Raise($script:inst[$who].Hwnd) | Out-Null
+}
+
+function Convert-Logical([string]$who, [int]$lx, [int]$ly) {
+    $instance = $script:inst[$who]
+    return @([int][math]::Round($lx * $instance.Sx), [int][math]::Round($ly * $instance.Sy))
+}
+
+function Click-Logical([string]$who, [int]$lx, [int]$ly, [string]$label) {
+    $instance = $script:inst[$who]
+    if (-not (Focus-Client $who)) {
+        throw "[$who] focus is not on the game window: the click ($lx,$ly) [$label] would be lost"
+    }
+    $client = Convert-Logical $who $lx $ly
+    if ($client[0] -lt 0 -or $client[1] -lt 0 -or
+        $client[0] -ge $instance.W -or $client[1] -ge $instance.H) {
+        throw "[$who] logical ($lx,$ly) [$label] is outside the client $($instance.W)x$($instance.H)"
+    }
+    if (-not [Cap]::Click($instance.Hwnd, $client[0], $client[1])) {
+        throw "[$who] SendInput failed for the click ($lx,$ly) [$label]"
+    }
+    Write-Log ("  [{0}] click {1,-28} logical ({2},{3})" -f $who, $label, $lx, $ly)
+    # Local speed-up for the long desync regression: the game consumes input on the
+    # next 60 Hz frame, so 200 ms is still several frames and keeps every click real.
+    Start-Sleep -Milliseconds 200
+}
+
+# Enter in the focused game window: `CargoMenu` Done and the landing-site confirm
+# (`Screen::handle_pregame`, ui/pre_game.rs: `Key::Enter`). The network start
+# phases ("mission-setup") are driven with it by the two-window playtest.
+function Press-Enter([string]$who, [string]$label) {
+    $instance = $script:inst[$who]
+    if (-not (Focus-Client $who)) {
+        throw "[$who] focus is not on the game window: Enter [$label] would be lost"
+    }
+    if (-not [Cap]::PressEnter()) {
+        throw "[$who] SendInput failed for Enter [$label]"
+    }
+    Write-Log ("  [{0}] Enter {1}" -f $who, $label)
+    Start-Sleep -Milliseconds 250
+}
+
+# Screen name of the last [in] line (menus only: the session sink prints no [in]).
+#
+# The probe needs a FRESH line: the [in] line prints the screen before the event is
+# handled, so a stale line would report the old screen after a transition. The probe
+# point alternates by one pixel (SetCursorPos to the current point emits no move) and
+# a silent first move is retried once.
+function Get-TraceLineCount([string]$who, [string]$pattern) {
+    $text = Read-FileText $script:inst[$who].Trace
+    return ([regex]::Matches($text, $pattern, 'Multiline')).Count
+}
+
+function Probe-Screen([string]$who) {
+    $instance = $script:inst[$who]
+    if (-not (Focus-Client $who)) { return 'no-focus' }
+    Start-Sleep -Milliseconds 120
+    for ($attempt = 0; $attempt -lt 2; $attempt++) {
+        $before = Get-TraceLineCount $who '^\[in\]'
+        $script:probeToggle = 1 - $script:probeToggle
+        $point = Convert-Logical $who (320 + $script:probeToggle) (479 - $attempt)
+        [Cap]::MoveCursor($instance.Hwnd, $point[0], $point[1]) | Out-Null
+        Start-Sleep -Milliseconds 260
+        if ((Get-TraceLineCount $who '^\[in\]') -gt $before) {
+            $line = Get-TraceLastLine $who '^\[in\] screen='
+            if ($line -match 'screen=(\w+)') { return $matches[1] }
+            return ''
+        }
+    }
+    return ''
+}
+
+function Wait-Screen([string]$who, [string[]]$names, [int]$timeoutMs = 8000) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $last = ''
+    while ($watch.ElapsedMilliseconds -lt $timeoutMs) {
+        $last = Probe-Screen $who
+        if ($names -contains $last) { return $last }
+        Start-Sleep -Milliseconds 250
+    }
+    return $last
+}
+
+# Waits for a menu screen; a timeout is logged, not fatal (the frames are the evidence).
+function Expect-Screen([string]$who, [string[]]$names, [string]$what) {
+    $screen = Wait-Screen $who $names 8000
+    if ($names -notcontains $screen) {
+        Write-Log "  WARNING [$who] after '$what': expected screen $($names -join '/'), traced '$screen'"
+    } else {
+        Write-Log "  [$who] screen after '$what': $screen"
+    }
+    return $screen
+}
+
+# --- window placement ------------------------------------------------------
+# SDL centres a new window on the monitor, so both clients start at the same
+# point and the second one covers the first. The windows are placed side by side
+# only after they are up; the move is verified and repeated because the first
+# present after the show may still reset the position.
+function Place-Windows {
+    $hostInstance = $script:inst['host']
+    $joinInstance = $script:inst['join']
+    for ($attempt = 1; $attempt -le 4; $attempt++) {
+        [Cap]::MoveTo($hostInstance.Hwnd, 0, 0) | Out-Null
+        [Cap]::MoveTo($joinInstance.Hwnd, 680, 0) | Out-Null
+        [Cap]::Topmost($hostInstance.Hwnd, $true) | Out-Null
+        [Cap]::Topmost($joinInstance.Hwnd, $true) | Out-Null
+        Start-Sleep -Milliseconds 500
+        $hostRect = New-Object Cap+RECT
+        $joinRect = New-Object Cap+RECT
+        [Cap]::GetWindowRect($hostInstance.Hwnd, [ref]$hostRect) | Out-Null
+        [Cap]::GetWindowRect($joinInstance.Hwnd, [ref]$joinRect) | Out-Null
+        $overlap = ($hostRect.Left -lt $joinRect.Right -and $joinRect.Left -lt $hostRect.Right)
+        if (-not $overlap) {
+            Write-Log ("  windows placed: host at ({0},{1}), guest at ({2},{3})" -f `
+                $hostRect.Left, $hostRect.Top, $joinRect.Left, $joinRect.Top)
+            return
+        }
+        Write-Log ("  placement attempt {0}: still overlapping (host {1}, guest {2}); retry" -f `
+            $attempt, $hostRect.Left, $joinRect.Left)
+    }
+    Write-Log '  WARNING: the two windows may still overlap; the captures can show the other client'
+}
+
+function Get-FrameHash([string]$who) {
+    $tmp = Join-Path $OutDir '_probe-frame.png'
+    [Cap]::Shot($script:inst[$who].Hwnd, $tmp)
+    return (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash
+}
+
+# A menu click the player would make: retried while the expected change did not
+# happen (still on the old screen, or the frame did not change at all).
+function Click-Menu([string]$who, [int]$lx, [int]$ly, [string]$label,
+    [string[]]$rejectScreens, [switch]$NeedFrameChange) {
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        $before = ''
+        if ($NeedFrameChange) { $before = Get-FrameHash $who }
+        Click-Logical $who $lx $ly $label
+        Start-Sleep -Milliseconds 700
+        $screen = Probe-Screen $who
+        $ok = $true
+        if ($rejectScreens -and ($rejectScreens -contains $screen)) {
+            Write-Log "  [$who] '$label' left the screen at '$screen' (attempt $attempt); retry"
+            $ok = $false
+        }
+        if ($NeedFrameChange -and $before) {
+            $after = Get-FrameHash $who
+            if ($before -eq $after) {
+                Write-Log "  [$who] '$label' changed no pixel (attempt $attempt); retry"
+                $ok = $false
+            }
+        }
+        if ($ok) {
+            Write-Log "  [$who] '$label': screen now '$screen'"
+            return $true
+        }
+    }
+    Write-Log "  WARNING [$who] '$label' did not take effect after 3 attempts"
+    return $false
+}
+
+# Startup: the client opens the Introduction movie (INTROFLC) and waits; a click in
+# the bottom corner skips it, exactly like the player does. Any click on the main
+# menu at that point lands on the copyright line, so a repeated click is harmless.
+function Enter-MainMenu([string]$who) {
+    $deadline = [DateTime]::Now.AddSeconds(35)
+    while ([DateTime]::Now -lt $deadline) {
+        $screen = Probe-Screen $who
+        if ($screen -eq 'MainMenu') {
+            Write-Log "  [$who] reached the main menu"
+            return $true
+        }
+        if ($screen -eq 'Introduction') {
+            Write-Log "  [$who] introduction is playing - skipping"
+            Click-Logical $who 320 479 'skip introduction'
+            Start-Sleep -Milliseconds 700
+        } else {
+            Start-Sleep -Milliseconds 600
+        }
+    }
+    Write-Log "  WARNING [$who] did not reach the main menu within 35 s"
+    return $false
+}
+
+# --- frames ---------------------------------------------------------------
+# End Turn button rect: (390,2) 72x21 of the 640x480 chrome.
+$script:endTurnRect = @{ X = 390; Y = 2; W = 72; H = 21 }
+# Caption colours of the pressed button: `FontColor(team + 1, ...)` from the
+# FRAMEPIC palette (`game_manager.cpp:7860-7883`): RED 1 -> 255,0,0; GREEN 2 ->
+# 0,255,0. The released caption is the usual 0xA0 -> 255,251,247.
+$script:teamCaption = @{
+    1 = @{ Name = 'RED';   R = 255; G = 0; B = 0 };
+    2 = @{ Name = 'GREEN'; R = 0; G = 255; B = 0 }
+}
+$script:releasedCaption = @{ R = 255; G = 251; B = 247 }
+
+# Counts of the End Turn caption colours inside the button rect of a frame.
+function Get-EndTurnLook([string]$who, [string]$path) {
+    $instance = $script:inst[$who]
+    $rect = $script:endTurnRect
+    $x = [int][math]::Round($rect.X * $instance.Sx)
+    $y = [int][math]::Round($rect.Y * $instance.Sy)
+    $w = [int][math]::Round($rect.W * $instance.Sx)
+    $h = [int][math]::Round($rect.H * $instance.Sy)
+    $red = [Cap]::CountColor($path, $x, $y, $w, $h, 255, 0, 0, 8)
+    $green = [Cap]::CountColor($path, $x, $y, $w, $h, 0, 255, 0, 8)
+    $released = [Cap]::CountColor($path, $x, $y, $w, $h, 255, 251, 247, 6)
+    return @{ Red = $red; Green = $green; Released = $released }
+}
+
+function Format-EndTurnLook($look) {
+    return ("red={0} green={1} released={2}" -f $look.Red, $look.Green, $look.Released)
+}
+
+function Capture-Step([string]$label) {
+    $script:step++
+    $n = $script:step.ToString('00')
+    $hostPath = Join-Path $OutDir "step-$n-host.png"
+    $joinPath = Join-Path $OutDir "step-$n-join.png"
+    # Both windows are kept HWND_TOPMOST for the whole run (Place-Windows), so no
+    # z-order call is needed here - an important detail: SetWindowPos on a window
+    # whose UI thread is blocked (the guest inside run_lobby) stalls for ~30 s.
+    [Cap]::Shot($script:inst['host'].Hwnd, $hostPath) | Out-Null
+    [Cap]::Shot($script:inst['join'].Hwnd, $joinPath) | Out-Null
+    Write-Log "STEP ${n}: $label"
+    Write-Log "  host: $hostPath"
+    Write-Log "  join: $joinPath"
+    $hostMarkers = Test-SessionFrame $hostPath $script:inst['host']
+    $joinMarkers = Test-SessionFrame $joinPath $script:inst['join']
+    Write-Log "  session HUD markers: host=$hostMarkers/7 join=$joinMarkers/7"
+    $hostLook = Get-EndTurnLook 'host' $hostPath
+    $joinLook = Get-EndTurnLook 'join' $joinPath
+    Write-Log ("  End Turn: host[{0}] join[{1}]" -f `
+        (Format-EndTurnLook $hostLook), (Format-EndTurnLook $joinLook))
+    return @{
+        Step = $n; HostMarkers = $hostMarkers; JoinMarkers = $joinMarkers
+        HostLook = $hostLook; JoinLook = $joinLook
+    }
+}
+
+# --- lockstep positions ----------------------------------------------------
+# Every turn close logs `unit-positions turn=N units=<id>:<team>:<x>:<y>:<px>:<py> ...`
+# on both clients (`net/game_loop.rs::log_round_positions`). The cells of every unit
+# must be identical on the host and the guest: that is the lockstep position parity.
+function Read-Positions([string]$who) {
+    $text = Read-FileText $script:inst[$who].Log
+    $map = @{}
+    foreach ($match in [regex]::Matches($text, 'unit-positions turn=(\d+) units=([^\r\n]*)')) {
+        $turn = [int]$match.Groups[1].Value
+        $cells = @{}
+        foreach ($unit in ($match.Groups[2].Value.Trim() -split '\s+')) {
+            if (-not $unit) { continue }
+            $parts = $unit -split ':'
+            if ($parts.Count -lt 4) { continue }
+            $cells[$parts[0]] = @{
+                Team = $parts[1]
+                Cell = "$($parts[2]),$($parts[3])"
+                Pixel = if ($parts.Count -ge 6) { "$($parts[4]),$($parts[5])" } else { '' }
+            }
+        }
+        $map[$turn] = $cells
+    }
+    return $map
+}
+
+function Compare-Positions {
+    $hostPositions = Read-Positions 'host'
+    $joinPositions = Read-Positions 'join'
+    $common = @($hostPositions.Keys | Where-Object { $joinPositions.ContainsKey($_) } | Sort-Object)
+    $mismatches = @()
+    foreach ($turn in $common) {
+        $hostCells = $hostPositions[$turn]
+        $joinCells = $joinPositions[$turn]
+        $ids = @($hostCells.Keys + $joinCells.Keys | Sort-Object -Unique)
+        foreach ($id in $ids) {
+            $hostCell = if ($hostCells.ContainsKey($id)) { $hostCells[$id] } else { $null }
+            $joinCell = if ($joinCells.ContainsKey($id)) { $joinCells[$id] } else { $null }
+            if (-not $hostCell -or -not $joinCell) {
+                $mismatches += "turn $turn unit $id missing on $(if ($hostCell) { 'join' } else { 'host' })"
+                continue
+            }
+            if ($hostCell.Cell -ne $joinCell.Cell) {
+                $mismatches += ("turn {0} unit {1} host={2} join={3}" -f `
+                    $turn, $id, $hostCell.Cell, $joinCell.Cell)
+            }
+        }
+    }
+    return @{ Turns = $common; Mismatches = $mismatches }
+}
+
+
+# In-game HUD pixels of the 1:1 chrome (same markers as build\capture-ingame.ps1).
+# Six of the seven must match; a menu frame matches almost none.
+$script:markers = @(
+    @{ Name = 'Files';           X = 50;  Y = 13;  R = 243; G = 219; B = 187 },
+    @{ Name = 'Preferences';     X = 119; Y = 13;  R = 183; G = 163; B = 131 },
+    @{ Name = 'End Turn';        X = 426; Y = 12;  R = 223; G = 195; B = 155 },
+    @{ Name = 'turn counter';    X = 498; Y = 12;  R = 243; G = 219; B = 187 },
+    @{ Name = 'left panel';      X = 170; Y = 240; R = 115; G = 103; B = 83 },
+    @{ Name = 'panel buttons';   X = 150; Y = 350; R = 115; G = 103; B = 83 },
+    @{ Name = 'zoom slider';     X = 76;  Y = 281; R = 131; G = 115; B = 91 }
+)
+
+function Test-SessionFrame([string]$path, $instance) {
+    $matched = 0
+    try {
+        $bitmap = [System.Drawing.Bitmap]::FromFile($path)
+        try {
+            foreach ($marker in $script:markers) {
+                $x = [int][math]::Round($marker.X * $instance.Sx)
+                $y = [int][math]::Round($marker.Y * $instance.Sy)
+                if ($x -lt 0 -or $y -lt 0 -or $x -ge $bitmap.Width -or $y -ge $bitmap.Height) { continue }
+                $color = $bitmap.GetPixel($x, $y)
+                if ([math]::Abs($color.R - $marker.R) -le 8 -and
+                    [math]::Abs($color.G - $marker.G) -le 8 -and
+                    [math]::Abs($color.B - $marker.B) -le 8) {
+                    $matched++
+                }
+            }
+        } finally { $bitmap.Dispose() }
+    } catch { return -1 }
+    return $matched
+}
+
+function Test-FrameSize([string]$path, $instance) {
+    try {
+        $image = [System.Drawing.Image]::FromFile($path)
+        $w = $image.Width
+        $h = $image.Height
+        $image.Dispose()
+        return ($w -eq $instance.W -and $h -eq $instance.H)
+    } catch { return $false }
+}
+
+# --- instances -------------------------------------------------------------
+function Start-Client([string]$who) {
+    $dir = Join-Path $OutDir $who
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $instance = @{
+        Name = $who; Proc = $null; Hwnd = [IntPtr]::Zero
+        Dir = $dir; Log = (Join-Path $dir 'maxgame.log')
+        Out = (Join-Path $dir 'stdout.log'); Trace = (Join-Path $dir 'trace.log')
+        W = 0; H = 0; Sx = 1.0; Sy = 1.0
+    }
+    $script:inst[$who] = $instance
+
+    $arguments = @('--data-dir', $dataDir)
+    if ($Hd) { $arguments += '--hd' } else { $arguments += @('--scale', '1') }
+    if ($TurnWait -gt 0) { $arguments += @('--turn-wait', "$TurnWait") }
+    if ($NoFow) { $arguments += '--no-fow' }
+    if ($Aa) { $arguments += @('--aa', $Aa) }
+    if ($Bloom) { $arguments += @('--bloom', 'on') }
+    if ($FpsStats) { $arguments += '--fps' }
+    if ($Telemetry) {
+        $arguments += @('--debug-trace', '--metrics-endpoint', '7070')
+        # Split the two clients in Prometheus: the OTLP receiver keeps the
+        # resource attributes as labels, so one instance id per process. The run
+        # tag makes a series unique across runs: Prometheus otherwise keeps the
+        # previous process value under the same label and the counter jumps.
+        $tag = if ($RunTag) { $RunTag } else { Split-Path -Leaf $OutDir }
+        $env:OTEL_RESOURCE_ATTRIBUTES = "service.instance.id=$who-$tag"
+    }
+
+    $env:MAX_DEBUG_INPUT = '1'
+    $env:MAX_LOG = 'debug'
+    $env:MAXBRH_LOG_FILE = $instance.Log
+    $env:RUST_BACKTRACE = '1'
+    if ($DiagDir) {
+        $diagRoot = if ([System.IO.Path]::IsPathRooted($DiagDir)) {
+            $DiagDir
+        } else {
+            Join-Path $root $DiagDir
+        }
+        $diagClientDir = Join-Path ([System.IO.Path]::GetFullPath($diagRoot)) $who
+        New-Item -ItemType Directory -Force -Path $diagClientDir | Out-Null
+        $env:MAXBRH_DIAG_DIR = $diagClientDir
+        $env:MAXBRH_DIAG_ROLE = $who
+        $env:MAXBRH_DIAG_FRAME_TRACE = '1'
+        $env:MAXBRH_DIAG_SETTLE_FRAMES = "$SettleFrames"
+        if ($DiagTurn -ge 0) { $env:MAXBRH_DIAG_DUMP_TURN = "$DiagTurn" }
+        if ($Camera) { $env:MAXBRH_DIAG_CAMERA = $Camera }
+        if (-not $KeepSelection) { $env:MAXBRH_DIAG_CLEAR_SELECTION = '1' }
+        if ($Survey) {
+            $env:MAXBRH_DIAG_SURVEY = '1'
+            $env:MAXBRH_DIAG_MAXSURVEY = '1'
+        }
+    }
+    try {
+        $instance.Proc = Start-Process -FilePath $exe -ArgumentList $arguments `
+            -WorkingDirectory $root -RedirectStandardError $instance.Trace `
+            -RedirectStandardOutput $instance.Out -PassThru
+    } finally {
+        Remove-Item Env:MAXBRH_LOG_FILE -ErrorAction SilentlyContinue
+        Remove-Item Env:MAXBRH_DIAG_DIR -ErrorAction SilentlyContinue
+        Remove-Item Env:MAXBRH_DIAG_ROLE -ErrorAction SilentlyContinue
+        Remove-Item Env:MAXBRH_DIAG_FRAME_TRACE -ErrorAction SilentlyContinue
+        Remove-Item Env:MAXBRH_DIAG_SETTLE_FRAMES -ErrorAction SilentlyContinue
+        Remove-Item Env:MAXBRH_DIAG_DUMP_TURN -ErrorAction SilentlyContinue
+        Remove-Item Env:MAXBRH_DIAG_CAMERA -ErrorAction SilentlyContinue
+        Remove-Item Env:MAXBRH_DIAG_CLEAR_SELECTION -ErrorAction SilentlyContinue
+        Remove-Item Env:MAXBRH_DIAG_SURVEY -ErrorAction SilentlyContinue
+        Remove-Item Env:MAXBRH_DIAG_MAXSURVEY -ErrorAction SilentlyContinue
+        Remove-Item Env:OTEL_RESOURCE_ATTRIBUTES -ErrorAction SilentlyContinue
+    }
+    $instance.Hwnd = Wait-Window $instance
+    Start-Sleep -Milliseconds 400
+    Get-ClientGeometry $instance
+    Write-Log ("  [{0}] pid={1} hwnd=0x{2:X} client={3}x{4}" -f `
+        $who, $instance.Proc.Id, $instance.Hwnd.ToInt64(), $instance.W, $instance.H)
+}
+
+# A live session is over when the client prints its report (the guest's
+# "network:" line) or the match loop logs the end-of-game check (the host's UI
+# match returns to the menu without the headless "host-game:" line).
+function Test-SessionOver([string]$who) {
+    if (Test-OutMatch $who '(?m)^network:') { return $true }
+    if ((Get-LogCount $who 'check_end_game_conditions') -gt 0) { return $true }
+    return $false
+}
+
+# --- match helpers ---------------------------------------------------------
+# Click on the minimap = camera centering on a world cell (1:1: 112x112 minimap
+# at (15,356) over a 112x112 map, hud::minimap_grid_at).
+function Center-Camera([string]$who, [int]$gx, [int]$gy) {
+    $mx = 15 + [math]::Min([math]::Max($gx, 0), 111)
+    $my = 356 + [math]::Min([math]::Max($gy, 0), 111)
+    Click-Logical $who $mx $my "minimap center on ($gx,$gy)"
+    Start-Sleep -Milliseconds 250
+}
+
+function Read-ClickGrid([string]$who) {
+    $line = Get-TraceLastLine $who '^\[click\] map='
+    if ($line -match 'grid=\((-?\d+),(-?\d+)\)') { return @([int]$matches[1], [int]$matches[2]) }
+    return $null
+}
+
+function Read-LastOrder([string]$who) {
+    $text = Read-FileText $script:inst[$who].Trace
+    $m = [regex]::Matches($text, '^\[order\][^\r\n]*', 'Multiline')
+    if ($m.Count -eq 0) { return '' }
+    return $m[$m.Count - 1].Value
+}
+
+# Number of [order] lines - the mark a click sequence starts from.
+function Get-OrderCount([string]$who) {
+    $text = Read-FileText $script:inst[$who].Trace
+    return ([regex]::Matches($text, '^\[order\]', 'Multiline')).Count
+}
+
+function Get-CrcTurns([string]$who) {
+    return (Get-LogCount $who 'CRC 0x[0-9A-F]+')
+}
+
+# Finds an own unit near the team start, selects it and gives it a move order.
+# Evidence: the [click] trace (units_at), the [order] trace (selected id / result).
+function Invoke-UnitMove([string]$who, [int]$teamStartX, [int]$teamStartY) {
+    $result = @{ Found = $false; Moved = $false; SelectedId = ''; Detail = '' }
+    Center-Camera $who $teamStartX $teamStartY
+    Click-Logical $who 404 242 'map centre (calibration)'
+    Start-Sleep -Milliseconds 250
+    $centre = Read-ClickGrid $who
+    if (-not $centre) {
+        $result.Detail = 'no [click] trace line after the calibration click'
+        Write-Log "  [$who] $($result.Detail)"
+        return $result
+    }
+    Write-Log ("  [{0}] map centre is grid ({1},{2})" -f $who, $centre[0], $centre[1])
+
+    # Scale: click 64 px right and compare the grid (zoom 1 => 1 cell = 64 px).
+    Click-Logical $who 468 242 'map centre +64 (calibration)'
+    Start-Sleep -Milliseconds 200
+    $right = Read-ClickGrid $who
+    $cellPx = 64.0
+    if ($right -and ($right[0] -ne $centre[0])) {
+        $cellPx = 64.0 / [double]($right[0] - $centre[0])
+    }
+    Write-Log ("  [{0}] one cell = {1} px" -f $who, $cellPx)
+    if ($cellPx -lt 8 -or $cellPx -gt 256) { $cellPx = 64.0 }
+
+    $offsets = @(
+        @(0, 0), @(1, 0), @(-1, 0), @(0, 1), @(0, -1),
+        @(1, 1), @(-1, -1), @(1, -1), @(-1, 1),
+        @(2, 0), @(-2, 0), @(0, 2), @(0, -2),
+        @(2, 1), @(2, -1), @(-2, 1), @(-2, -1),
+        @(1, 2), @(-1, 2), @(1, -2), @(-1, -2),
+        @(3, 0), @(-3, 0), @(0, 3), @(0, -3)
+    )
+    foreach ($offset in $offsets) {
+        if (Test-SessionOver $who) { $result.Detail = 'the session ended during the scan'; return $result }
+        $lx = [int][math]::Round(404 + $offset[0] * $cellPx)
+        $ly = [int][math]::Round(242 + $offset[1] * $cellPx)
+        if ($lx -lt 185 -or $lx -gt 623 -or $ly -lt 23 -or $ly -gt 461) { continue }
+        Click-Logical $who $lx $ly "scan cell offset ($($offset[0]),$($offset[1]))"
+        $clickLine = Get-TraceLastLine $who '^\[click\] map='
+        if ($clickLine -and $clickLine -match 'units_at=(\d+)') {
+            if ([int]$matches[1] -le 0) { continue }
+        } else { continue }
+        # Something stands on the cell: try an order two cells to the left
+        # (own unit -> move; enemy -> "enemy-selected"; own unit but blocked ->
+        # "cannot-move", which still proves the selection).
+        $before = Get-OrderCount $who
+        $destX = [int][math]::Round($lx - 2 * $cellPx)
+        $destY = $ly
+        Click-Logical $who $destX $destY 'move order (2 cells left)'
+        Start-Sleep -Milliseconds 250
+        $order = Read-LastOrder $who
+        $hasNew = (Get-OrderCount $who) -gt $before
+        if ($hasNew) {
+            Write-Log "  [$who] order trace: $order"
+            if ($order -match 'result=enemy-selected') { continue }
+            if ($order -match 'result=move') {
+                $result.Found = $true
+                if ($order -match 'selected=(\d+)') { $result.SelectedId = $matches[1] }
+                $result.Moved = $true
+                $result.Detail = $order
+                break
+            }
+            if ($order -match 'selected=(\d+)') {
+                $result.Found = $true
+                $result.SelectedId = $matches[1]
+                $result.Detail = $order
+            }
+            if ($order -match 'result=cannot-move' -and $result.Found) {
+                # The unit is selected but this cell is not reachable (or the unit
+                # is a building). Try the other three cell neighbours.
+                $moved = $false
+                foreach ($dir in @(@(0, 1), @(0, -1), @(1, 0), @(-1, 0),
+                        @(1, 1), @(-1, 1), @(1, -1), @(-1, -1))) {
+                    $dx = [int][math]::Round($lx + $dir[0] * $cellPx)
+                    $dy = [int][math]::Round($ly + $dir[1] * $cellPx)
+                    $beforeDir = Get-OrderCount $who
+                    Click-Logical $who $dx $dy "move 1 cell ($($dir[0]),$($dir[1]))"
+                    Start-Sleep -Milliseconds 200
+                    $dirOrder = Read-LastOrder $who
+                    if ((Get-OrderCount $who) -le $beforeDir) { continue }
+                    Write-Log "  [$who] order trace: $dirOrder"
+                    if ($dirOrder -match 'result=move') {
+                        $result.Moved = $true
+                        $result.Detail = $dirOrder
+                        if ($dirOrder -match 'selected=(\d+)') { $result.SelectedId = $matches[1] }
+                        $moved = $true
+                        break
+                    }
+                    if ($dirOrder -match 'result=cannot-move') { continue }
+                    # A different unit was selected (or an enemy): stop this unit's
+                    # attempts and go back to the scan.
+                    break
+                }
+                if ($moved) { break }
+            }
+        }
+    }
+    return $result
+}
+
+# --- run -------------------------------------------------------------------
+Write-Log "net-ui: two-window live network playtest"
+Write-Log "  exe:   $exe"
+Write-Log "  data:  $dataDir"
+Write-Log "  out:   $OutDir"
+Write-Log "  turn-wait: $TurnWait"
+Write-Log ""
+
+Get-Process maxgame -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 600
+
+$script:exitCode = 1
+$script:report = @()
+try {
+    Write-Log '== 1. launch host and guest =='
+    Start-Client 'host'
+    Start-Client 'join'
+    Start-Sleep -Milliseconds 1200
+
+    # SDL centres both windows at the same point: place them side by side (and on
+    # top) BEFORE any click, otherwise a click on a covered window is delivered to
+    # whatever window is above it.
+    Place-Windows
+    foreach ($who in @('host', 'join')) {
+        Enter-MainMenu $who | Out-Null
+    }
+    Capture-Step 'both clients on the main menu'
+
+    Write-Log ''
+    Write-Log '== 2. host: Multiplayer Game -> Host Network Game =='
+    Click-Menu 'host' 485 259 'main menu: Multiplayer Game' -rejectScreens @('MainMenu') | Out-Null
+    Capture-Step 'host on the Multiplayer Menu' | Out-Null
+    Click-Menu 'host' 485 189 'Multiplayer Menu: Host Network Game' -NeedFrameChange | Out-Null
+    Start-Sleep -Milliseconds 2000
+    Capture-Step 'host on the Multiplayer Setup Menu (live host lobby)' | Out-Null
+    $hostLine = Get-LastLogLine 'host' 'host|Host|UDP|lobby|Lobby'
+    Write-Log "  host lobby log: $hostLine"
+
+    Write-Log ''
+    Write-Log '== 3. guest: Multiplayer Game -> Join Network Game (host list) =='
+    Click-Menu 'join' 485 259 'main menu: Multiplayer Game' -rejectScreens @('MainMenu') | Out-Null
+    Capture-Step 'guest on the Multiplayer Menu' | Out-Null
+    Click-Menu 'join' 485 224 'Multiplayer Menu: Join Network Game' -NeedFrameChange | Out-Null
+    Start-Sleep -Milliseconds 2000
+    Capture-Step 'guest on the join list (packet-28 discovery)' | Out-Null
+
+    Write-Log ''
+    Write-Log '== 4. guest: click the host row, then Ready =='
+    # The row is a packet-28/29/30 round: the form changes only when a host was
+    # found and answered. An unchanged frame means the list was empty - the
+    # discovery refresh repeats every 3 s, so the click is retried.
+    $joined = $false
+    for ($attempt = 1; $attempt -le 3 -and -not $joined; $attempt++) {
+        $before = Get-FrameHash 'join'
+        Click-Logical 'join' 460 38 'join list: first host row'
+        $probeLog = Wait-LogMatch 'join' 'probe:' 6000 'guest probe'
+        Start-Sleep -Milliseconds 800
+        $after = Get-FrameHash 'join'
+        if ($before -ne $after -or $probeLog) {
+            $joined = $true
+            Write-Log "  guest join list answered (attempt $attempt): $probeLog"
+        } else {
+            Write-Log "  guest join list unchanged (attempt $attempt): no host row yet, waiting for the 3 s discovery refresh"
+            Start-Sleep -Milliseconds 3500
+        }
+    }
+    Capture-Step 'guest after the host-row click (packet 29/30 probe)' | Out-Null
+    $probeLine = Get-LastLogLine 'join' 'probe|29|30'
+    Write-Log "  guest probe log: $probeLine"
+
+    # `EventReady` (client_state = 2) sends packet 35 and enters `run_lobby`, which
+    # prints "36/35 (..., READY)" at once and then waits for the host's 32. The
+    # "05 ack" line only appears after the host presses Start - it is not a
+    # readiness signal.
+    $readyAccepted = $false
+    for ($attempt = 1; $attempt -le 3 -and -not $readyAccepted; $attempt++) {
+        Click-Logical 'join' 568 458 'Ready'
+        $readyLog = Wait-LogMatch 'join' 'READY' 6000 'guest ready'
+        if ($readyLog) {
+            $readyAccepted = $true
+            Write-Log "  guest lobby log: $readyLog"
+        } else {
+            Write-Log "  guest Ready not accepted (attempt $attempt): no READY line in the guest log"
+            Click-Logical 'join' 460 38 'join list: first host row (retry)'
+            Start-Sleep -Milliseconds 2500
+        }
+    }
+    Capture-Step 'guest after Ready (run_lobby / warming up)' | Out-Null
+    if (-not $readyAccepted) { Write-Log '  WARNING: the guest never entered run_lobby' }
+
+    Write-Log ''
+    Write-Log '== 5. host: wait for the guest READY, then Start =='
+    $readyLine = Wait-LogMatch 'host' '35 .*ready=true' 10000 'host ready'
+    if (-not $readyLine) {
+        $readyLine = Get-LastLogLine 'host' '35 '
+    }
+    Write-Log "  host roster log: $readyLine"
+    Capture-Step 'host roster before Start' | Out-Null
+    Click-Logical 'host' 568 458 'Start'
+    Start-Sleep -Milliseconds 1500
+    Capture-Step 'host after Start' | Out-Null
+    $hostStart = Wait-LogMatch 'host' '34 start|34 ' 15000 'host start'
+    Write-Log "  host start log: $hostStart"
+
+    Write-Log ''
+    Write-Log '== 6. start phases: mobilization (CargoMenu) and landing site =='
+    # The network start phases run after packet 34 and before the world exists
+    # (`net/landing.rs`): each client buys its pre-landing loadout and selects its
+    # landing point, then sends packet 12 and waits for the peer's. The stage is
+    # logged once per screen ("mission-setup: mobilize/landing"), so the keys go to
+    # the right screen.
+    #
+    # Freeze gate: a client that confirmed its own site waits for the peer's packet
+    # 12 in the same loop, and that loop draws (one "mission-setup: waiting" line per
+    # second) and polls the transport. A client that stops drawing there freezes on
+    # the landing screen until the peer confirms - the "everything hung at the
+    # landing site" report. The gate runs while the NEXT client's phase has not
+    # started yet, so the wait is real.
+    foreach ($who in @('host', 'join')) {
+        $stage = Wait-LogMatch $who 'mission-setup: (mobilize|landing|finished)' 30000 "start phase ($who)"
+        if (-not $stage) { throw "[$who] the start phases did not begin (no 'mission-setup:' line)" }
+        Write-Log "  [$who] start phase: $stage"
+
+        if ($stage -match 'mission-setup: mobilize') {
+            Capture-Step "${who}: pre-landing purchases (CargoMenu)" | Out-Null
+            Press-Enter $who 'CargoMenu Done'
+            $stage = Wait-LogMatch $who 'mission-setup: landing' 20000 "landing ($who)"
+            if (-not $stage) { throw "[$who] no landing screen after the CargoMenu" }
+            Write-Log "  [$who] start phase: $stage"
+        }
+
+        if ($stage -match 'mission-setup: landing') {
+            Capture-Step "${who}: landing site selection" | Out-Null
+            Start-Sleep -Milliseconds 350
+            Press-Enter $who 'landing site confirm'
+        }
+
+        $sent = Wait-LogMatch $who 'mission-setup: supplies sent' 30000 "supplies sent ($who)"
+        if (-not $sent) { throw "[$who] no 'mission-setup: supplies sent' line after the landing" }
+        Write-Log "  [$who] $sent"
+
+        $peer = if ($who -eq 'host') { 'join' } else { 'host' }
+        if ((Get-LogCount $peer 'mission-setup: supplies sent') -eq 0) {
+            $alive = Wait-LogCount $who 'mission-setup: waiting for packet 12' 2 8000 'phase liveness'
+            $script:phaseLiveness = $script:phaseLiveness -and $alive
+            if ($alive) {
+                Write-Log "  [$who] phase liveness: the window kept drawing while the peer's packet 12 was pending"
+            } else {
+                Write-Log "  [$who] phase liveness: FAIL - no start-phase frame while the peer's packet 12 was pending (frozen window)"
+            }
+        }
+    }
+    Write-Log '  start phases: both clients sent their landing supplies'
+
+    Write-Log ''
+    Write-Log '== 7. both: enter the match =='
+    $hostWorld = Wait-LogMatch 'host' 'start_units=' 40000 'host world'
+    $joinWorld = Wait-LogMatch 'join' 'start_units=' 40000 'join world'
+    Write-Log "  host world: $hostWorld"
+    Write-Log "  join world: $joinWorld"
+    if (-not $hostWorld -or -not $joinWorld) {
+        throw 'the match did not start on both clients (no generated-world log line)'
+    }
+    $script:sessionStarted = $true
+    Start-Sleep -Milliseconds 500
+    $firstFrame = Capture-Step 'both in the match (first frame)'
+    $firstHostFrame = Join-Path $OutDir ("step-{0}-host.png" -f $firstFrame.Step)
+    $secondHostFrame = Join-Path $OutDir ("step-{0}-host.png" -f ([int]$firstFrame.Step + 1))
+
+    # Turn 1 observer gate: the host (RED) is the first playing team of the round,
+    # so the guest's End Turn button must be pressed with the RED caption while the
+    # guest's own GREEN caption is absent. Before the fix every client painted its
+    # own released button on turn 1 (the "all buttons released" defect).
+    $firstTurnObserverOk = ($firstFrame.JoinLook.Red -gt 20) -and `
+        ($firstFrame.JoinLook.Green -eq 0) -and ($firstFrame.JoinLook.Released -eq 0)
+    Write-Log ("  turn 1 observer gate: guest button red={0} green={1} released={2} -> {3}" -f `
+        $firstFrame.JoinLook.Red, $firstFrame.JoinLook.Green, $firstFrame.JoinLook.Released, `
+        $(if ($firstTurnObserverOk) { 'PASS' } else { 'FAIL' }))
+
+    # A time series of the first two seconds: the turn counter/CRC count shows
+    # whether the match waits for the players or races on by itself.
+    for ($i = 1; $i -le 8; $i++) {
+        Start-Sleep -Milliseconds 250
+        if ((Test-SessionOver 'host') -and (Test-SessionOver 'join')) {
+            Write-Log "  both sessions ended before burst frame $i"
+            break
+        }
+        Capture-Step "match, +$([int]($i * 250)) ms after the first frame" | Out-Null
+    }
+    Write-Log ("  turns closed so far: host={0} join={1}" -f (Get-CrcTurns 'host'), (Get-CrcTurns 'join'))
+    Write-Log ("  host session over: {0}; join session over: {1}" -f (Test-SessionOver 'host'), (Test-SessionOver 'join'))
+
+    # The palette is anchored to the turn but keeps running on the local frame
+    # clock, and the sprite clocks always run: two frames 250 ms apart must not be
+    # byte-identical. A frozen match window (the P1-4 regression) fails here.
+    $animationsPlay = $false
+    if ((Test-Path -LiteralPath $secondHostFrame) -and (Test-Path -LiteralPath $firstHostFrame)) {
+        $firstHash = (Get-FileHash -LiteralPath $firstHostFrame -Algorithm SHA256).Hash
+        $secondHash = (Get-FileHash -LiteralPath $secondHostFrame -Algorithm SHA256).Hash
+        $animationsPlay = $firstHash -ne $secondHash
+    }
+    Write-Log ("  first-turn animation: frames differ = {0}" -f $(if ($animationsPlay) { 'yes' } else { 'no' }))
+
+    # --- play the match ----------------------------------------------------
+    $teamStart = @(@(20, 20), @(90, 20), @(20, 90), @(90, 90))
+    $hostTeam = 0
+    $joinTeam = 1
+    # The guest's jar is the host roster's packet-35 slot (0-based).
+    $slotLine = Get-LastLogLine 'host' '35 node=\d+\D+\d+ ready=true'
+    if ($slotLine -and $slotLine -match '35 node=\d+\D+(\d+) ready=true') {
+        $slot = [int]$matches[1]
+        if ($slot -ge 0 -and $slot -le 3) { $joinTeam = $slot }
+        Write-Log "  guest jar from the host roster: slot $slot (team start $($teamStart[$joinTeam][0]),$($teamStart[$joinTeam][1]))"
+    }
+
+    # The play order of a turn is the observer order: the guest closes its turn
+    # FIRST, so while the host is still playing the guest is the observer of a
+    # foreign turn - the End Turn button must be pressed with the host's colour.
+    # `game_manager.cpp:3977-3983`: `CopyDown(R_ENDT_D + ActiveTurnTeam)`;
+    # `:7860-7883`: the caption is baked per team.
+    $observerChecks = @()
+    for ($turn = 1; $turn -le $Turns; $turn++) {
+        if ((Test-SessionOver 'host') -and (Test-SessionOver 'join')) { break }
+
+        # The turn closes when every peer has sent 06 and the 52/54/45 barriers
+        # complete: count the CRC-45 lines BEFORE anyone ends the turn.
+        $hostBefore = Get-CrcTurns 'host'
+        $joinBefore = Get-CrcTurns 'join'
+
+        Write-Log ''
+        Write-Log "== 8.$turn. guest plays turn $turn =="
+        if (-not (Test-SessionOver 'join')) {
+            if ($SkipGuestPlay) {
+                Write-Log '  guest play skipped by -SkipGuestPlay'
+            } else {
+                $moveJoin = Invoke-UnitMove 'join' $teamStart[$joinTeam][0] $teamStart[$joinTeam][1]
+                Write-Log ("  guest select: found={0} moved={1} id={2} detail={3}" -f `
+                    $moveJoin.Found, $moveJoin.Moved, $moveJoin.SelectedId, $moveJoin.Detail)
+                Capture-Step "guest turn $turn after select/move" | Out-Null
+            }
+            Click-Logical 'join' 426 12 'End Turn'
+            Start-Sleep -Milliseconds 500
+            $guestPassed = Capture-Step "guest turn $turn after End Turn (observing the host)"
+            $observerChecks += @{ Turn = $turn; Look = (Get-EndTurnLook 'join' (Join-Path $OutDir "step-$($guestPassed.Step)-join.png")) }
+        }
+
+        Write-Log ''
+        Write-Log "== 8.$turn. host plays turn $turn (the guest observes) =="
+        if ($SkipHostPlay) {
+            Write-Log '  host play skipped by -SkipHostPlay'
+            if (-not (Test-SessionOver 'host')) {
+                Start-Sleep -Milliseconds 400
+                Capture-Step "guest turn $turn observes the host's open turn" | Out-Null
+                Click-Logical 'host' 426 12 'End Turn'
+                Start-Sleep -Milliseconds 500
+                Capture-Step "host turn $turn after End Turn" | Out-Null
+            }
+        } elseif (-not (Test-SessionOver 'host')) {
+            $move = Invoke-UnitMove 'host' $teamStart[$hostTeam][0] $teamStart[$hostTeam][1]
+            Write-Log ("  host select: found={0} moved={1} id={2} detail={3}" -f `
+                $move.Found, $move.Moved, $move.SelectedId, $move.Detail)
+            Capture-Step "host turn $turn after select/move (guest observing)" | Out-Null
+            # The guest has already passed: its button must be pressed in the host's
+            # colour (RED, palette index 1) while this jump happens.
+            Start-Sleep -Milliseconds 400
+            $observing = Capture-Step "guest turn $turn observes the host's open turn"
+            $observerChecks += @{ Turn = $turn; Look = (Get-EndTurnLook 'join' (Join-Path $OutDir "step-$($observing.Step)-join.png")) }
+            Click-Logical 'host' 426 12 'End Turn'
+            Start-Sleep -Milliseconds 500
+            Capture-Step "host turn $turn after End Turn" | Out-Null
+        }
+
+        $advancedHost = Wait-LogCount 'host' 'CRC 0x[0-9A-F]+' ($hostBefore + 1) 20000 'host turn'
+        $advancedJoin = Wait-LogCount 'join' 'CRC 0x[0-9A-F]+' ($joinBefore + 1) 20000 'join turn'
+        Write-Log ("  turn $turn closed: host={0} join={1} (CRC lines host={2} join={3})" -f `
+            $advancedHost, $advancedJoin, (Get-CrcTurns 'host'), (Get-CrcTurns 'join'))
+        if ((Test-SessionOver 'host') -and (Test-SessionOver 'join')) { break }
+    }
+
+    # --- gate: the observer's button shows the acting team ---------------------
+    Write-Log ''
+    Write-Log '== 9. observer End Turn button =='
+    # The host is RED (team 0) and the guest GREEN (team 1) in the default lobby;
+    # the pressed caption of the acting team is `team + 1` in the FRAMEPIC palette.
+    $hostCaption = if ($script:teamCaption.ContainsKey([int]$hostTeam + 1)) { $script:teamCaption[[int]$hostTeam + 1] } else { $null }
+    $observerPressed = 0
+    foreach ($check in $observerChecks) {
+        $look = $check.Look
+        $pressed = if ($hostCaption.Name -eq 'RED') { $look.Red } else { $look.Green }
+        $ownPressed = if ([int]$joinTeam -eq 0) { $look.Red } else { $look.Green }
+        $ok = ($pressed -gt 20) -and ($look.Released -eq 0) -and ($ownPressed -eq 0)
+        if ($ok) { $observerPressed++ }
+        Write-Log ("  turn {0}: observer caption {1} px, own-team {2} px, released {3} px -> {4}" -f `
+            $check.Turn, $pressed, $ownPressed, $look.Released, $(if ($ok) { 'PASS' } else { 'FAIL' }))
+    }
+    if ($observerChecks.Count -eq 0) {
+        Write-Log '  WARNING: no observer frame was captured'
+    }
+
+    # --- gate: the lockstep positions of the two clients -----------------------
+    Write-Log ''
+    Write-Log '== 10. lockstep positions (unit-positions per turn) =='
+    $positions = Compare-Positions
+    Write-Log ("  turns compared: {0} ({1})" -f $positions.Turns.Count, ($positions.Turns -join ', '))
+    foreach ($mismatch in $positions.Mismatches) { Write-Log "  POSITION MISMATCH: $mismatch" }
+    Write-Log ("  position mismatches: {0}" -f $positions.Mismatches.Count)
+
+    Start-Sleep -Milliseconds 1500
+    Capture-Step 'final frames after the play loop' | Out-Null
+    Write-Log ''
+    Write-Log '== 11. result =='
+    Write-Log ("  host session over: {0}" -f (Test-SessionOver 'host'))
+    Write-Log ("  guest session over: {0}" -f (Test-SessionOver 'join'))
+    Write-Log ("  CRC (turn) lines: host={0} join={1}" -f (Get-CrcTurns 'host'), (Get-CrcTurns 'join'))
+    $hostReport = Get-LastLogLine 'host' 'host-game:'
+    $joinReport = Get-LastLogLine 'join' '(?m)^network:'
+    Write-Log "  host report: $hostReport"
+    Write-Log "  guest report: $joinReport"
+    $script:exitCode = 0
+
+    # A live match must pass both gates: the observer's button (at least one
+    # captured frame of a foreign turn) and the position parity of every closed
+    # turn both clients logged.
+    if ($positions.Mismatches.Count -gt 0) {
+        Write-Log "net-ui: FAIL: {0} lockstep position mismatches between the host and the guest" -f $positions.Mismatches.Count
+        $script:exitCode = 1
+    }
+    if ($observerChecks.Count -gt 0 -and $observerPressed -lt $observerChecks.Count) {
+        Write-Log ("net-ui: FAIL: the observer's End Turn button passed {0} of {1} checks" -f `
+            $observerPressed, $observerChecks.Count)
+        $script:exitCode = 1
+    }
+    if (-not $firstTurnObserverOk) {
+        Write-Log 'net-ui: FAIL: turn 1 - the observer''s End Turn button is not pressed with the acting team colour'
+        $script:exitCode = 1
+    }
+    if (-not $animationsPlay) {
+        Write-Log 'net-ui: FAIL: the first two match frames are identical - the match window is not animating'
+        $script:exitCode = 1
+    }
+    if (-not $script:phaseLiveness) {
+        Write-Log 'net-ui: FAIL: a client stopped drawing while the peer''s landing site was pending (start-phase freeze)'
+        $script:exitCode = 1
+    }
+}
+catch {
+    Write-Log ''
+    Write-Log "net-ui: FAIL: $_"
+    try {
+        Capture-Step 'failure evidence (both windows)'
+    } catch {
+        Write-Log "  (the failure capture also failed: $_)"
+    }
+    Write-Log '--- host trace tail ---'
+    ((Read-FileText $script:inst['host'].Trace) -split "`n" | Select-Object -Last 12) |
+        ForEach-Object { Write-Log "  $_" }
+    Write-Log '--- guest trace tail ---'
+    ((Read-FileText $script:inst['join'].Trace) -split "`n" | Select-Object -Last 12) |
+        ForEach-Object { Write-Log "  $_" }
+    $script:exitCode = 1
+}
+finally {
+    if (-not $KeepProcess) {
+        foreach ($who in @('host', 'join')) {
+            $instance = $script:inst[$who]
+            if ($instance -and $instance.Hwnd -ne [IntPtr]::Zero) {
+                [Cap]::Topmost($instance.Hwnd, $false) | Out-Null
+            }
+            if ($instance -and $instance.Proc -and -not $instance.Proc.HasExited) {
+                Stop-Process -Id $instance.Proc.Id -Force -ErrorAction SilentlyContinue
+            }
+        }
+        Get-Process maxgame -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    }
+    Write-Log ''
+    Write-Log "frames: $OutDir"
+    Write-Log "run log: $script:logFile"
+    Write-Log "logs: $OutDir\host\maxgame.log, $OutDir\join\maxgame.log"
+}
+exit $script:exitCode
