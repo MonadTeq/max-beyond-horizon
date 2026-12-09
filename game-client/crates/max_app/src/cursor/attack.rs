@@ -70,7 +70,10 @@ pub fn attack_power(selected: &UnitInfo, target: &UnitInfo) -> Option<AttackPowe
 /// (`game_manager.cpp:6150-6220`) calls `Cursor_DrawAttackPowerCursor` with the
 /// `Access_GetAttackTarget` result whenever the military cursor is
 /// `CURSOR_ENEMY`/`CURSOR_FAR_TARGET`.
-pub fn attack_power_under_cursor(app: &crate::App, grid: Point) -> Option<AttackPower> {
+pub fn attack_power_under_cursor<D: max_core::universe::Dispatcher>(
+    app: &crate::App<D>,
+    grid: Point,
+) -> Option<AttackPower> {
     let state = app.state_ref();
     let selected = state.unit(app.hud().selected?)?;
     let target = state.get_attack_target(selected, grid, false)?;

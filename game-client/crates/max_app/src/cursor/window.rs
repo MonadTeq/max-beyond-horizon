@@ -398,7 +398,10 @@ pub fn window_cursor<D: max_core::universe::Dispatcher>(
 ///
 /// `None` — the point is not on the map (`screen_to_map` fails: panels, chrome,
 /// outside the map window).
-pub fn cursor_grid(app: &crate::App, mouse: Option<(i32, i32)>) -> Option<Point> {
+pub fn cursor_grid<D: max_core::universe::Dispatcher>(
+    app: &crate::App<D>,
+    mouse: Option<(i32, i32)>,
+) -> Option<Point> {
     let (x, y) = mouse?;
     let (map_x, map_y) = crate::panels::screen_to_map(x, y)?;
     let viewport = crate::panels::map_viewport(app.viewport());
@@ -416,7 +419,10 @@ pub fn cursor_grid(app: &crate::App, mouse: Option<(i32, i32)>) -> Option<Point>
 /// ghost (`GameManager_TempTape`; in C++ it is handled by
 /// `GameManager_GetBuilderUnitCursor`/`SELECT_SITE`, in the port — [`crate::buildsite`],
 /// where the builder is frozen by the `SELECT_SITE` order and the tape is a UI ghost).
-pub fn session_cursor(app: &crate::App, mouse: Option<(i32, i32)>) -> (CursorId, usize) {
+pub fn session_cursor<D: max_core::universe::Dispatcher>(
+    app: &crate::App<D>,
+    mouse: Option<(i32, i32)>,
+) -> (CursorId, usize) {
     let Some((x, y)) = mouse else {
         return (CursorId::Hand, 0);
     };
@@ -495,7 +501,11 @@ pub fn session_cursor(app: &crate::App, mouse: Option<(i32, i32)>) -> (CursorId,
 /// item that cannot be picked (`UnitMenuItem::enabled == false`, e.g. `build` for a
 /// building) shows the forbidden cursor, which is exactly the playtest complaint
 /// "no hand over the clickable buttons / no forbidden look over the inactive ones".
-pub(crate) fn open_window_cursor(app: &crate::App, x: i32, y: i32) -> Option<CursorId> {
+pub(crate) fn open_window_cursor<D: max_core::universe::Dispatcher>(
+    app: &crate::App<D>,
+    x: i32,
+    y: i32,
+) -> Option<CursorId> {
     if let Some(menu) = app.unit_menu() {
         if menu.rect.contains(x, y) {
             return Some(match menu.item_at(x, y) {

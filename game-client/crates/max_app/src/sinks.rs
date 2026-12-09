@@ -80,6 +80,12 @@ pub(crate) struct UiSessionSink<'a> {
     /// The match's first frame: `GameManager_LandingSequence.OpenPanel()`
     /// (`game_manager.cpp:1953`) runs once, on the frame that starts the session.
     pub(crate) started: bool,
+    /// Last pointer position in frame pixels.
+    ///
+    /// The session keeps its own pointer (the menu loop keeps one too): the
+    /// window cursor is rebuilt from it every frame (`update_window_cursor`),
+    /// and the HUD is not the owner of the last mouse position.
+    pub(crate) mouse: Option<(i32, i32)>,
 }
 
 #[cfg(feature = "sdl")]
@@ -98,6 +104,27 @@ impl UiSessionSink<'_> {
             request: self.request.clone(),
         };
         app.open_panel();
+    }
+
+    /// Remembers the pointer of one event — the source of the window cursor.
+    fn track_mouse(&mut self, input: InputEvent) {
+        match input {
+            InputEvent::MouseMove(x, y)
+            | InputEvent::MouseClick(x, y)
+            | InputEvent::MouseRelease(x, y)
+            | InputEvent::RightClick(x, y) => self.mouse = Some((x, y)),
+            InputEvent::Key(_) | InputEvent::MouseWheel(_) => {}
+        }
+    }
+
+    /// Sets the window cursor from this frame's pointer and HUD state.
+    ///
+    /// One call per frame, after the input: the oracle sets the cursor while it
+    /// processes the input (`GameManager_ProcessInput` → `Cursor_SetCursor`), so
+    /// the frame drawn right after a click already shows the new pointer. The
+    /// table itself is the menu loop's (`update_window_cursor`).
+    fn sync_cursor(&mut self, app: &App<NetworkDispatcher>) {
+        update_window_cursor(&mut self.presentation.window, app, &self.screen, self.mouse);
     }
 }
 
@@ -123,6 +150,7 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
 
         for event in events {
             let input = input_event(event);
+            self.track_mouse(input);
 
             if let Some(recorder) = self.recorder.as_deref_mut() {
                 recorder.record(
@@ -172,6 +200,9 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
         // in `App::tick`, which the session step runs.
         app.update_scroll(1.0 / 60.0);
         app.follow_selected_unit();
+        // The window cursor of this frame, from the pointer and the state the
+        // input above produced (`Cursor_SetCursor` runs with the input).
+        self.sync_cursor(app);
 
         true
     }
@@ -234,12 +265,23 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
         self.begin_match_frame(app);
         app.advance_panel_animation(1.0 / 60.0);
 
-        let (running, _events) = self.presentation.window.poll_input();
+        let (running, events) = self.presentation.window.poll_input();
+        // The pointer still moves while the remote team plays, and the cursor is
+        // rebuilt from it on the frame below; the events themselves are not fed
+        // to the HUD (the barrier owns the turn).
+        for event in events {
+            let input = input_event(event);
+            self.track_mouse(input);
+        }
         self.presentation.sync_auto_scale(app.assets());
 
         if !running {
             return false;
         }
+
+        // A barrier frame is a frame of the session too: it keeps the cursor in
+        // step with the pointer while the remote team plays.
+        self.sync_cursor(app);
 
         self.render(app)
     }

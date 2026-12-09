@@ -241,10 +241,13 @@ pub(crate) fn finish_recording(recorder: &mut Option<Recorder>) -> Result<()> {
 /// Menu/form/game list — `HANDPTR`; in a match — [`max_app::cursor::session_cursor`]
 /// (map/panel/unit/order). Cursor resources are loaded from `MAX.RES`
 /// (`CursorSet`), the palette — the window system palette (`FRAMEPIC`).
+///
+/// Dispatcher-generic: the menu loop passes `App<LocalDispatcher>`, the network
+/// session sink `App<NetworkDispatcher>` — both drive the same table.
 #[cfg(feature = "sdl")]
-pub(crate) fn update_window_cursor(
+pub(crate) fn update_window_cursor<D: Dispatcher>(
     window: &mut max_render::sdl_window::SdlWindow,
-    app: &App,
+    app: &App<D>,
     screen: &Screen,
     mouse: Option<(i32, i32)>,
 ) {
@@ -375,6 +378,7 @@ pub(crate) fn run_ui_session(
         recorder,
         leaving: false,
         started: false,
+        mouse: None,
     };
 
     runtime.block_on(run_network_with_sink(app, &options, Some(&mut sink)))
@@ -412,6 +416,7 @@ pub(crate) fn run_ui_host_session(
         recorder,
         leaving: false,
         started: false,
+        mouse: None,
     };
 
     game.run(Some(&mut sink))
