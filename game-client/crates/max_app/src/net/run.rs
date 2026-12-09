@@ -152,8 +152,12 @@ pub async fn run_network_with_sink(
 /// `Remote_SetupPlayers` (`remote.cpp:705-729`): the team type by its node.
 ///
 /// `team_nodes[team] > 4` — the slot is occupied by a client; own node → `Player`, foreign →
-/// `Remote`. An unoccupied slot stays `None` (the client does not simulate the server's
-/// AI teams and does not wait for them in the barriers).
+/// `Remote`. The clientless nodes `1..=4` are the computer jars (`CH_CMP_D`,
+/// `networkmenu.cpp:1150-1154`): the host drives those teams with the builtin AI,
+/// so every client simulates them as [`TeamKind::Computer`]. The oracle maps the
+/// range to `TEAM_TYPE_NONE` (`remote.cpp:582-585`) because its lobby has no
+/// computer-seat control; the port adds one on the host screen
+/// ([`crate::host::HostLobby::toggle_computer`]). An unoccupied slot stays `None`.
 pub(crate) fn team_kinds_from_nodes(
     player_node: u16,
     team_nodes: &[u16; 4],
@@ -166,6 +170,8 @@ pub(crate) fn team_kinds_from_nodes(
             } else {
                 TeamKind::Remote
             }
+        } else if crate::host::is_computer_node(node) {
+            TeamKind::Computer
         } else {
             TeamKind::None
         }

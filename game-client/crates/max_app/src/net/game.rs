@@ -192,7 +192,19 @@ impl App<NetworkDispatcher> {
         // and writes fields of the simulation instead of routing commands.
         let universe = &mut self.universe;
         universe.set_player_team(local_team);
-        universe.set_play_mode(play_mode);
+        // `GameManager_TeamTurnConcurrent` sets `PLAY_MODE_SIMULTANEOUS_MOVES`
+        // before every network round (`game_manager.cpp:570`): the concurrent round
+        // executes every team's orders and starts the builtin AI of every computer
+        // team (`:524-528`). The port keeps the party's `Turn Based` label in the
+        // dispatcher/FSM, but the simulation of a party with computer seats must run
+        // concurrently, or the AI teams would never act. The AI closes its own turn
+        // in a network match (`AiPlayer::CheckEndTurn`, `network_game`).
+        let simulation_play_mode = if kinds.contains(&TeamKind::Computer) {
+            PlayMode::SimultaneousMoves
+        } else {
+            play_mode
+        };
+        universe.set_play_mode(simulation_play_mode);
         // `GameManager_TeamTurnConcurrent` enters the round through
         // `GameManager_UpdateGui(GameManager_PlayerTeam, ...)` (`game_manager.cpp:530`),
         // which sets `GameManager_ActiveTurnTeam = team` (`:2411`). The network loop
@@ -222,6 +234,17 @@ impl App<NetworkDispatcher> {
                 if let Some(units) = universe.team_units_mut(team_id) {
                     units.gold = settings.ini_start_gold.max(0) as u32;
                 }
+            }
+        }
+        // `GameManager_TeamTurnConcurrent` starts the builtin AI of every computer
+        // team before the round (`game_manager.cpp:524-528`: `Ai_BeginTurn` for every
+        // `TEAM_TYPE_COMPUTER` team except the local player's). A lockstep round never
+        // calls `next_team`/`start_team`, so this install tail is the only place the
+        // computer teams of a network match begin their first turn. The further
+        // rounds re-arm them in `GameState::finish_turn`.
+        for team in 0..PLAYER_TEAM_COUNT {
+            if kinds[team] == TeamKind::Computer {
+                universe.ai_begin_turn(TeamId(team as u8));
             }
         }
         universe.set_mission_supplies(supplies);

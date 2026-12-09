@@ -85,6 +85,7 @@ fn start_host_lobby(ctx: &mut UiContext, form: &mut networkmenu::NetworkMenuForm
         &player_name,
         0,
         settings,
+        ctx.preferences.no_fow,
     ) {
         Ok(lobby) => {
             lobby.sync_form(form);
@@ -410,12 +411,24 @@ impl Screen {
             }
             NetworkMenuAction::Map => {
                 if let Self::NetworkMenu(form) = self {
-                    if ctx.live_host.is_some() {
-                        // The live server lobby advertises its settings in packet 30;
-                        // changing them needs a packet-37 round the UI does not port yet.
-                        form.status = "Map: the party settings are fixed while hosting".to_string();
-                    } else {
-                        form.cycle_world();
+                    // `EventMapButton` (`networkmenu.cpp:423-438`) opens the planet
+                    // select and `UpdateSaveSettings` re-syncs the party (packet 37).
+                    // The port cycles the 24 worlds in place (the documented P4
+                    // divergence) and applies the block to the live lobby, so the
+                    // host can still choose the planet before `Start`.
+                    form.cycle_world();
+
+                    match ctx.live_host.as_mut() {
+                        Some(host) => match host.update_settings(form.settings.clone()) {
+                            Ok(()) => {
+                                form.status =
+                                    format!("Map: {} (sent to the lobby)", form.world_name());
+                            }
+                            Err(error) => form.status = format!("Map: {error}"),
+                        },
+                        None => {
+                            form.status = format!("Map: {}", form.world_name());
+                        }
                     }
                 }
                 Transition::None
@@ -459,10 +472,25 @@ impl Screen {
             }
             NetworkMenuAction::Jar(slot) => {
                 if let Self::NetworkMenu(form) = self {
-                    if ctx.live_host.is_some() {
-                        // `EventSetJar` broadcasts packet 35; the live server lobby
-                        // owns the roster, so the jar is fixed once it listens.
-                        form.status = "Team: the jars are fixed while hosting".to_string();
+                    if form.player_team == Some(slot) {
+                        form.status = "Team: this is your own jar".to_string();
+                    } else if let Some(host) = ctx.live_host.as_mut() {
+                        // The live server lobby owns the roster, so a human jar
+                        // cannot be moved from the screen. A free jar is the
+                        // port's computer seat (`CH_CMP_D`): clicking it adds or
+                        // removes a computer opponent before `Start`.
+                        if host.toggle_computer(slot) {
+                            host.sync_form(form);
+                            form.status = if form.slot_kind(slot)
+                                == crate::networkmenu::TeamSlotKind::Computer
+                            {
+                                format!("Team {}: computer opponent", slot + 1)
+                            } else {
+                                format!("Team {}: free jar", slot + 1)
+                            };
+                        } else {
+                            form.status = format!("Team {} is held by a player", slot + 1);
+                        }
                     } else {
                         form.seat(slot);
                     }

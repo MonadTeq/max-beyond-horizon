@@ -514,9 +514,24 @@ impl AiPlayer {
                     // unit kept acting into the opponent's turn.
                     if world.play_mode == crate::enums::PlayMode::TurnBased
                         || world.game_state == crate::enums::GameStateType::EndTurn
+                        || world.network_game
                     {
+                        // A network round is concurrent (`GameManager_TeamTurnConcurrent`
+                        // sets `PLAY_MODE_SIMULTANEOUS_MOVES`, `game_manager.cpp:570`),
+                        // so the AI of a computer team must still close its own turn
+                        // there: it has no client to send packet 06.
                         world.refresh_orders(self.player_team);
                         world.teams[self.player_team.0 as usize].finished_turn = true;
+
+                        // DEBUG evidence of a network-vs-AI round: the AI team of a
+                        // lockstep match has no client and no packet 06, so this is
+                        // the only turn-close line the playtest harness can count.
+                        if world.network_game {
+                            tracing::debug!(
+                                "network AI: team {} closed its turn",
+                                self.player_team.0
+                            );
+                        }
                     }
 
                     false

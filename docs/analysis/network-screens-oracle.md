@@ -761,4 +761,43 @@ caption colour always describe the same team.
   own-team `0`); and the per-turn `unit-positions` lines of the two logs are
   compared, with a non-zero mismatch count failing the run.
 
+## 12. Computer seats and network AI (2026-12-09, port extension)
+
+The owner scenario "network game with AI: one player plus three computers" has no
+oracle flow. `EventSetJar` (`networkmenu.cpp:511-544`) only moves the local
+`player_node` between jars, and `Remote_SetupPlayers` maps every
+`team_nodes[i] <= 4` slot to `TEAM_TYPE_NONE` (`remote.cpp:570-586`). The
+`CH_CMP_D` jar art (`networkmenu.cpp:1150-1154`) is reachable only for a node id
+`1..=4`, which no lobby path assigns. The original network game therefore cannot
+seat a computer.
+
+The port keeps the reserved nodes `1..=4` as an explicit **computer seat** and
+adds the missing wiring:
+
+* `HostLobby::toggle_computer` fills/empties a free jar with `slot + 1`
+  (`Computer`); the start gate counts a computer jar as in use, and
+  `request_start` sends `34` at once when no guest has to acknowledge `32`
+  (`host/session.rs`).
+* The live host screen maps a click on a non-host jar to that toggle and lets
+  `Map` apply a new world to the live lobby (packet 37), so The Cooler is
+  reachable before `Start` (`ui/network.rs`, `host/live.rs`).
+* `team_kinds_from_nodes` maps `1..=4` to `TeamKind::Computer`; a computer team
+  has no packet-12 record, so the start phases only await `Remote` teams and the
+  computer lands the AI loadout at its own start (`net/run.rs`, `net/landing.rs`).
+* The network round runs the builtin AI: `initialize_game_with_supplies` arms
+  `Ai_BeginTurn` for the computer teams and puts the simulation of a party with
+  computer seats in `SimultaneousMoves` — the C++ `TeamTurnConcurrent` mode
+  (`PLAY_MODE_SIMULTANEOUS_MOVES`, `game_manager.cpp:570`) — so
+  `is_active_turn` and the order pass see every team; `GameState::finish_turn`
+  re-arms the AI at every round close and `AiPlayer::CheckEndTurn` closes a
+  computer turn in a network match (the team has no packet 06)
+  (`game_manager.cpp:500-528`).
+
+Evidence: `cicd/scripts/net-ai.ps1` played 12 turns of host + 3 computers on The
+Cooler with 36 AI turn closes, 0 timeouts and 0 freezes; the frames show the
+computer bases building connector-linked complexes. The full report is
+[`docs/qa/network-ai-match-2026-12-09.md`](../qa/network-ai-match-2026-12-09.md).
+The original's own network lobby still has no computer control, so this is a
+port extension, not a restoration.
+
 

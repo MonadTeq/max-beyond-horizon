@@ -63,11 +63,21 @@ fn team_kinds_come_from_welcome_team_nodes() {
 }
 
 #[test]
-fn team_kinds_ignore_nodes_at_or_below_four() {
-    // Nodes 0..=4 are not clients (`Remote_SetupPlayers`: `> 4`).
+fn team_kinds_take_the_reserved_nodes_as_computer_seats() {
+    // Nodes 1..=4 have no client (`Remote_SetupPlayers`: `> 4`) and are the
+    // computer jars of the party (`CH_CMP_D`); node 0 stays an empty slot.
     assert_eq!(
-        team_kinds_from_nodes(1, &[1, 2, 3, 4]),
-        [TeamKind::None; PLAYER_TEAM_COUNT]
+        team_kinds_from_nodes(10, &[10, 0, 3, 4]),
+        [
+            TeamKind::Player,
+            TeamKind::None,
+            TeamKind::Computer,
+            TeamKind::Computer
+        ]
+    );
+    assert_eq!(
+        team_kinds_from_nodes(10, &[1, 2, 3, 4]),
+        [TeamKind::Computer; PLAYER_TEAM_COUNT]
     );
 }
 

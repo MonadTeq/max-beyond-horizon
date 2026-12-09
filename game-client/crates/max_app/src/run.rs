@@ -285,6 +285,7 @@ pub(crate) async fn run_host(cli: &Cli) -> Result<()> {
             cli.host_heartbeat_ms
                 .unwrap_or(DEFAULT_HEARTBEAT_PERIOD.as_millis() as u32),
         )),
+        no_fow: cli.no_fow,
     };
 
     println!(

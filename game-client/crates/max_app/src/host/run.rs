@@ -118,6 +118,9 @@ pub async fn run_host_game_with_sink(
         .unwrap_or(PlayMode::TurnBased);
 
     let mut game = App::<NetworkDispatcher>::new_network(config.clone(), local_team, play_mode);
+    // Debug observation (`--no-fow`): the host match is a separate App from the
+    // menu, so the presentation flag travels with the host options.
+    game.set_no_fow(options.no_fow);
 
     let network = NetworkOptions {
         max_turns: options.max_turns,

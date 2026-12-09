@@ -101,6 +101,7 @@ impl LiveHostLobby {
         name: &str,
         team: u8,
         settings: LobbyGameSettings,
+        no_fow: bool,
     ) -> Result<Self> {
         let hashes = handshake_data_hashes(config).context("host: data_hash для TP 00")?;
         let data_hash = *hashes
@@ -173,6 +174,7 @@ impl LiveHostLobby {
             turn_wait: crate::net::TURN_WAIT_UNTIL_END_TURN,
             host_timeout: max_net::DEFAULT_HOST_TIMEOUT,
             heartbeat: max_net::DEFAULT_HEARTBEAT_PERIOD,
+            no_fow,
         };
 
         Ok(Self {
@@ -360,6 +362,28 @@ impl LiveHostLobby {
     /// The host's `Start` gate: `IsAllowedToStartGame` of the server lobby.
     pub fn is_allowed_to_start(&self) -> bool {
         self.lobby.is_allowed_to_start()
+    }
+
+    /// Adds or removes a computer seat in `slot` (`HostLobby::toggle_computer`).
+    ///
+    /// The roster lives in the host lobby, so the packet-30 welcome of a guest
+    /// that registers later already carries the computer jars; a guest that is
+    /// already registered keeps the roster of its welcome, so the seats are fixed
+    /// while people are joining. The discovery beacon is refreshed so the join
+    /// list shows the new player count.
+    pub fn toggle_computer(&mut self, slot: usize) -> bool {
+        let changed = self.lobby.toggle_computer(slot);
+
+        if changed {
+            self.publish_discovery();
+            self.status = format!(
+                "Hosting on {} ({} computer seat(s))",
+                self.endpoint,
+                self.lobby.computer_seats()
+            );
+        }
+
+        changed
     }
 
     fn publish_discovery(&mut self) {

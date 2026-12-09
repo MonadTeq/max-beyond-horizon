@@ -455,7 +455,15 @@ impl GameState {
                     continue;
                 }
 
-                self.start_team_turn(TeamId(team as u8));
+                let team_id = TeamId(team as u8);
+                self.start_team_turn(team_id);
+                // `GameManager_TeamTurnConcurrent` starts the builtin AI of every
+                // computer team of the round (`game_manager.cpp:524-528`): a
+                // lockstep round never enters the team through `next_team`, so the
+                // round close re-arms them here.
+                if kind == TeamKind::Computer {
+                    self.ai_begin_turn(team_id);
+                }
             }
         }
 

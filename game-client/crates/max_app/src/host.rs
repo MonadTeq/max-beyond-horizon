@@ -105,6 +105,7 @@ pub use self::live::{LiveHostGame, LiveHostLobby, LIVE_HOST_START_TIMEOUT};
 pub use self::run::run_host;
 pub use self::run::run_host_game_with_sink;
 pub use self::run::run_host_lobby;
+pub use self::session::{is_computer_node, COMPUTER_NAME, COMPUTER_NODE_RANGE};
 
 /// Node id of the host (`NetworkMenu::player_node`, `Randomizer(31991)+10` in C++).
 ///
@@ -602,6 +603,13 @@ pub struct HostRunOptions {
     pub host_timeout: Duration,
     /// Host heartbeat publishing period (numbered transport heartbeats).
     pub heartbeat: Duration,
+    /// Debug observation mode (`--no-fow`): the host's own match App draws
+    /// every unit without the fog of war like the menu App does. Presentation
+    /// only — the simulation and the CRC are unchanged.
+    ///
+    /// The host match is a separate `App<NetworkDispatcher>` from the menu App,
+    /// so the menu-level `--no-fow` flag has to be carried here.
+    pub no_fow: bool,
 }
 
 impl Default for HostRunOptions {
@@ -619,6 +627,7 @@ impl Default for HostRunOptions {
             turn_wait: Duration::ZERO,
             host_timeout: max_net::DEFAULT_HOST_TIMEOUT,
             heartbeat: DEFAULT_HEARTBEAT_PERIOD,
+            no_fow: false,
         }
     }
 }

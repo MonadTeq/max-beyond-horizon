@@ -188,6 +188,48 @@ fn team_select_rejects_the_host_slot_and_a_foreign_node() {
     assert!(!session.status().setup_sent);
 }
 
+/// The owner scenario: one human host and three computer jars start with no
+/// guest at all. `Start` sends `32` and `34` in the same call (no 05 will ever
+/// arrive), and the roster carries the reserved node ids `2..=4`.
+#[test]
+fn three_computer_seats_start_the_party_without_a_guest() {
+    let mut session = lobby(2);
+
+    assert!(session.toggle_computer(1));
+    assert!(session.toggle_computer(2));
+    assert!(session.toggle_computer(3));
+    assert_eq!(session.computer_seats(), 3);
+    assert_eq!(session.status().ready_players, 4);
+    assert!(session.is_allowed_to_start());
+
+    let actions = session.request_start();
+    assert_eq!(actions.len(), 2, "32 setup and 34 start");
+    assert!(matches!(
+        &actions[0].packet,
+        LobbyPacket::Setup { host_node } if *host_node == HOST_NODE_ID
+    ));
+    assert!(matches!(
+        &actions[1].packet,
+        LobbyPacket::Start { host_node } if *host_node == HOST_NODE_ID
+    ));
+    assert!(session.is_complete());
+
+    let info = session.lobby_info();
+    assert_eq!(
+        info.team_nodes,
+        [HOST_NODE_ID, 2, 3, 4],
+        "the host jar plus the reserved computer nodes"
+    );
+    assert_eq!(info.team_names[1].as_str(), COMPUTER_NAME);
+
+    // The host's own jar is not a computer and toggling it is refused; a second
+    // click removes the seat again.
+    assert!(!session.toggle_computer(0));
+    assert!(session.toggle_computer(3));
+    assert_eq!(session.computer_seats(), 2);
+    assert_eq!(session.lobby_info().team_nodes[3], 0);
+}
+
 /// One READY guest is not enough when `--min-players` is 3.
 #[test]
 fn the_ready_threshold_is_inclusive_of_the_host() {

@@ -1164,6 +1164,88 @@ fn opening_the_host_screen_binds_a_live_p2p_lobby() {
     assert!(form.status.contains("ready player"), "{}", form.status);
 }
 
+/// The free jars of the live host are the computer seats: a click fills the jar
+/// with a computer opponent (`CH_CMP_D`), the start gate opens with the host and
+/// one computer, a second click empties the jar again.
+#[test]
+fn free_jars_of_the_live_host_become_computer_seats() {
+    let (port, discovery) = free_udp_port_pair();
+    let mut ctx = network_context(hash_config(), port, discovery, "Commander");
+    let mut screen = open_host_screen(&mut ctx);
+    let jar = crate::networkmenu::JARS[1];
+
+    click(
+        &mut screen,
+        &mut ctx,
+        jar.ulx + jar.width / 2,
+        jar.uly + jar.height / 2,
+    );
+
+    let Screen::NetworkMenu(form) = &screen else {
+        panic!("the host stays on the party screen");
+    };
+    assert_eq!(form.slot_kind(1), TeamSlotKind::Computer);
+    assert_eq!(form.slots[1].name, crate::host::COMPUTER_NAME);
+    assert!(
+        form.start_enabled(),
+        "the host and a computer satisfy IsAllowedToStartGame"
+    );
+    assert!(ctx
+        .live_host
+        .as_ref()
+        .expect("live host")
+        .is_allowed_to_start());
+
+    // A second click removes the computer seat.
+    click(
+        &mut screen,
+        &mut ctx,
+        jar.ulx + jar.width / 2,
+        jar.uly + jar.height / 2,
+    );
+
+    let Screen::NetworkMenu(form) = &screen else {
+        panic!("the host stays on the party screen");
+    };
+    assert_eq!(form.slot_kind(1), TeamSlotKind::Closed);
+    assert!(!form.start_enabled());
+}
+
+/// `Map` (control 10) of the live host applies the new world to the lobby block
+/// before `Start` (`EventMapButton` → `UpdateSaveSettings` → packet 37).
+#[test]
+fn the_live_host_map_button_updates_the_party_world() {
+    let (port, discovery) = free_udp_port_pair();
+    let mut ctx = network_context(hash_config(), port, discovery, "Commander");
+    let mut screen = open_host_screen(&mut ctx);
+    let before = ctx
+        .live_host
+        .as_ref()
+        .expect("live host")
+        .settings()
+        .ini_world_index;
+    let button = crate::networkmenu::MAP_BUTTON;
+
+    click(
+        &mut screen,
+        &mut ctx,
+        button.ulx + button.width / 2,
+        button.uly + button.height / 2,
+    );
+
+    let after = ctx
+        .live_host
+        .as_ref()
+        .expect("live host")
+        .settings()
+        .ini_world_index;
+    assert_eq!(after, (before + 1) % 24, "the next world is advertised");
+    let Screen::NetworkMenu(form) = &screen else {
+        panic!("the host stays on the party screen");
+    };
+    assert_eq!(form.settings.ini_world_index, after);
+}
+
 /// `Options` (control 19) opens the party `GameConfigMenu` over the host lobby
 /// (`NetworkMenu::EventOptions`); `Done` writes the block back to the screen and
 /// to the live lobby (the packet-37 broadcast).

@@ -382,7 +382,10 @@ pub(crate) async fn run_mission_setup<I: HostIo>(
     }
 
     for team in 0..PLAYER_TEAM_COUNT {
-        if kinds[team] == TeamKind::None {
+        // Only a remote human sends packet 12. A computer jar has no client and
+        // therefore no landing records: `initialize_game_with_supplies` falls back
+        // to the standard loadout at the team's default start for it.
+        if kinds[team] != TeamKind::Remote {
             continue;
         }
 
