@@ -397,17 +397,14 @@ pub fn render_resource_icons_into(
 
         let centre = (rect.ulx + rect.width / 2, rect.uly + rect.height / 2);
 
-        let (image, num, den) = if zoom > 16 {
-            // Large marker — `zoom/64` (`WindowManager_RescaleSimpleImage`,
-            // `Gfx_MapScalingFactor`). The 62×62 counter fills the whole cell at
-            // 1:1 and reads as a giant white digit over the map (owner request,
-            // net-ui minor b): it is capped at half a cell (the size of the big
-            // set at the 32 zoom level). Presentation only — the marker family
-            // and the zoom threshold stay `survey.cpp:52-73`.
-            (markers.big(kind, amount), zoom.min(32), 64)
+        // Large marker above the 16 zoom threshold, the small set at/below it;
+        // the drawn size is the oracle scale (`Survey_RenderMarker`,
+        // `survey.cpp:52-73`) — see [`marker_scale`].
+        let (num, den) = marker_scale(zoom);
+        let image = if zoom > 16 {
+            markers.big(kind, amount)
         } else {
-            // Small marker — `zoom/16`.
-            (markers.small(kind, amount), zoom, 16)
+            markers.small(kind, amount)
         };
 
         let drawn = if let Some(image) = image {
@@ -433,6 +430,22 @@ pub fn render_resource_icons_into(
     }
 
     (painted, cells)
+}
+
+/// Marker scale `(num, den)` for the camera zoom — `Survey_RenderMarker`
+/// (`survey.cpp:52-73`).
+///
+/// Above the 16 zoom threshold the large set is blitted at `zoom/64`
+/// (`Gfx_MapScalingFactor`): the oracle rescales the 62×62 image only when
+/// `Gfx_ZoomLevel != 64`, so 1:1 draws the raw 62×62 and the HD 2× path draws
+/// 124×124. At/below 16 the small set is drawn at `zoom/16` (the caller skips an
+/// empty cell there, `survey.cpp:62-64`).
+pub(crate) fn marker_scale(zoom: i32) -> (i32, i32) {
+    if zoom > 16 {
+        (zoom, 64)
+    } else {
+        (zoom, 16)
+    }
 }
 
 /// Blit of a simple image with the hotspot at the center and scale `num/den`.

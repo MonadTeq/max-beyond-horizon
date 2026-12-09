@@ -306,3 +306,101 @@ fn out_of_map_tiles_are_not_drawn() {
         0
     );
 }
+
+/// `Survey_RenderMarker` (`survey.cpp:52-73`): the large marker set is scaled by
+/// `zoom/64`, the small one by `zoom/16`; the 16 zoom level is the threshold.
+#[test]
+fn marker_scale_follows_the_oracle_zoom_rule() {
+    assert_eq!(marker_scale(64), (64, 64), "1:1 draws the marker unscaled");
+    assert_eq!(marker_scale(32), (32, 64), "half a cell at the 32 zoom");
+    assert_eq!(
+        marker_scale(128),
+        (128, 64),
+        "HD 2× draws the marker at twice its size"
+    );
+    assert_eq!(marker_scale(16), (16, 16), "the small set at the 16 zoom");
+    assert_eq!(marker_scale(8), (8, 16), "the small set below it");
+}
+
+/// A `SimpleImage` with `width`×`height` opaque pixels.
+///
+/// The format has no separate transparency field: [`SimpleImage::decode`] takes
+/// it from the first pixel, so the synthetic image has a single transparent
+/// top-left pixel and an opaque body.
+fn opaque_image(width: i16, height: i16) -> SimpleImage {
+    let pixels = width as usize * height as usize;
+    let mut bytes = Vec::with_capacity(max_assets::SIMPLE_HEADER + pixels);
+    bytes.extend_from_slice(&width.to_le_bytes());
+    bytes.extend_from_slice(&height.to_le_bytes());
+    bytes.extend_from_slice(&(width / 2).to_le_bytes());
+    bytes.extend_from_slice(&(height / 2).to_le_bytes());
+    bytes.extend(std::iter::repeat_n(1_u8, pixels));
+    // The first pixel is the transparent index: only the corner is a hole.
+    bytes[max_assets::SIMPLE_HEADER] = 0;
+
+    SimpleImage::decode(&bytes).expect("synthetic simple image")
+}
+
+/// Bounding box `(width, height)` of the pixels the marker blit painted.
+fn painted_extent(image: &SimpleImage, zoom: i32, centre: (i32, i32)) -> Option<(u32, u32)> {
+    let (num, den) = marker_scale(zoom);
+    let mut buffer = RgbaBuffer::new(320, 320);
+    let palette = [[7_u8, 200, 100, 255]; 256];
+    let marker = Rgba::rgb(7, 200, 100);
+
+    blit_simple_image(&mut buffer, image, &palette, centre, num, den);
+
+    let (mut min_x, mut min_y) = (u32::MAX, u32::MAX);
+    let (mut max_x, mut max_y) = (0_u32, 0_u32);
+
+    for y in 0..buffer.height() {
+        for x in 0..buffer.width() {
+            if buffer.get(x as i32, y as i32) == Some(marker) {
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+            }
+        }
+    }
+
+    (max_x >= min_x && max_y >= min_y).then(|| (max_x - min_x + 1, max_y - min_y + 1))
+}
+
+/// The drawn marker size follows the oracle scale at every camera zoom: the
+/// 62×62 `GOLDMK*`/`FUELMK*`/`RAWMSK*` images are 62×62 at 1:1, 31×31 at the 32
+/// zoom and 124×124 at HD 2× (`survey.cpp:52-59`).
+#[test]
+fn markers_are_drawn_at_the_oracle_size() {
+    let image = opaque_image(62, 62);
+
+    assert_eq!(
+        painted_extent(&image, 64, (160, 160)),
+        Some((62, 62)),
+        "1:1 draws the 62×62 marker at its full size"
+    );
+    assert_eq!(
+        painted_extent(&image, 32, (160, 160)),
+        Some((31, 31)),
+        "the 32 zoom halves the marker"
+    );
+    assert_eq!(
+        painted_extent(&image, 128, (160, 160)),
+        Some((124, 124)),
+        "HD 2× doubles the marker"
+    );
+
+    // The empty surveyed cell keeps the same rule (`RAWMSK0` is 38×38).
+    let empty = opaque_image(38, 38);
+
+    assert_eq!(
+        painted_extent(&empty, 64, (160, 160)),
+        Some((38, 38)),
+        "1:1 draws the empty-cell circle at its full size"
+    );
+    assert_eq!(
+        painted_extent(&empty, 32, (160, 160)),
+        Some((19, 19)),
+        "the 32 zoom halves the empty-cell circle"
+    );
+}
