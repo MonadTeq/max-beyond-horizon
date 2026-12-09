@@ -761,6 +761,14 @@ impl App<NetworkDispatcher> {
         // match itself arrives through `initialize_game` → `App::install_world`.
         app.universe.set_player_team(local_team);
         app.universe.set_play_mode(play_mode);
+        // `GameManager_TeamTurnConcurrent` enters the round through
+        // `GameManager_UpdateGui(GameManager_PlayerTeam, ...)` (`game_manager.cpp:540`),
+        // which sets `GameManager_ActiveTurnTeam = team` (`:2411`). The network loop
+        // advances the match through the barrier FSM and never calls `next_team`, so
+        // the local team stays the active one for the whole match — the End Turn
+        // caption is drawn in its colour (a fresh world defaults to RED and would
+        // paint a GREEN/BLUE/GRAY guest's button in the wrong team colour).
+        app.universe.set_active_turn_team(local_team);
         app
     }
 }

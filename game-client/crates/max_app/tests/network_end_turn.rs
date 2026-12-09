@@ -1,0 +1,227 @@
+//! The End Turn button in a network match (frame test).
+//!
+//! Oracle: `GameManager_MenuClickEndTurnButton` (`game_manager.cpp:3977-3983`)
+//! copies the down image `R_ENDT_D + ActiveTurnTeam` and presses the button; the
+//! click path sends packet 06 and presses it right away (`:878-887`).
+//! `GameManager_UpdateGui` releases it for `TEAM_TYPE_PLAYER` (`:2438`), presses
+//! it for `TEAM_TYPE_COMPUTER` (`:2480`) and leaves it untouched for
+//! `TEAM_TYPE_REMOTE` (`:2483-2487`) — the "turn passed" cue stays for the whole
+//! peer wait. The label is baked per team in `FontColor(team + 1, team + 1,
+//! 0x3F)` (`:7860-7883`), so the pressed caption is the colour of the team whose
+//! turn is active.
+//!
+//! The test builds a network client whose local team is GREEN (not the RED
+//! default of a fresh world), closes its turn exactly the way the network loop
+//! does (the End Turn release sets the lockstep request, the loop applies packet
+//! 06), and checks the drawn frame: pressed + GREEN caption while the turn is
+//! passed, released + the usual light caption once it returns.
+
+#[path = "support/original_data.rs"]
+mod original_data;
+
+use std::path::{Path, PathBuf};
+
+use max_app::net::dispatcher::NetworkDispatcher;
+use max_app::panels::{UiPalette, END_TURN_TEXT};
+use max_app::{App, AppConfig};
+use max_core::enums::{GameStateType, PlayMode};
+use max_core::events::command_finished_turn;
+use max_core::game::PLAYER_TEAM_COUNT;
+use max_core::team::{TeamId, TeamKind};
+use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
+
+fn repo_path(relative: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .join(relative)
+}
+
+/// `WINDOW_ENDTURN_BUTTON` — (390,2) 72x21 (`window_manager.cpp:54`).
+const END_TURN_RECT: PixelRect = PixelRect::new(390, 2, 72, 21);
+
+/// Pixels of exactly this RGBA inside the rectangle.
+fn count_color(frame: &RgbaBuffer, rect: PixelRect, color: Rgba) -> usize {
+    let mut count = 0;
+
+    for y in rect.uly..rect.lry() {
+        for x in rect.ulx..rect.lrx() {
+            if frame.get(x, y) == Some(color) {
+                count += 1;
+            }
+        }
+    }
+
+    count
+}
+
+/// Pixels that differ between the two frames inside the rectangle.
+fn changed_pixels(before: &RgbaBuffer, after: &RgbaBuffer, rect: PixelRect) -> usize {
+    let mut changed = 0;
+
+    for y in rect.uly..rect.lry() {
+        for x in rect.ulx..rect.lrx() {
+            if before.get(x, y) != after.get(x, y) {
+                changed += 1;
+            }
+        }
+    }
+
+    changed
+}
+
+/// Saves a frame to `qa/out/network-end-turn/` (the gitignored QA drop
+/// directory) so the three states can be inspected with the eyes, as the other
+/// frame tests of this crate do (`air_intercept_visual_halt`).
+fn save_frame(frame: &RgbaBuffer, name: &str) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../qa/out/network-end-turn");
+    let _ = std::fs::create_dir_all(&dir);
+    let image = max_app::qa::png::Image::from_rgba(frame.width(), frame.height(), frame.pixels());
+    let _ = max_app::qa::png::write(dir.join(format!("{name}.png")), &image);
+}
+
+/// A network client of a four-human party; the local player is GREEN.
+///
+/// The world is empty: the frame test inspects the panel, not the map. The team
+/// types are the ones `Remote_SetupPlayers` assigns (`remote.cpp:672-734`): the
+/// own slot is `Player`, the peers' slots are `Remote`, the free slot is `None`.
+fn network_app() -> App<NetworkDispatcher> {
+    let config = AppConfig {
+        max_res: repo_path("origins/max-original/MAX.RES"),
+        color_pal: repo_path("origins/max-original/COLOR.PAL"),
+        patches_res: repo_path("tests/fixtures/assets/PATCHES.RES"),
+        ..Default::default()
+    };
+    let mut app = App::<NetworkDispatcher>::new_network(config, TeamId::GREEN, PlayMode::TurnBased);
+    app.init_assets().expect("game assets");
+
+    for slot in 0..PLAYER_TEAM_COUNT {
+        let team = TeamId(slot as u8);
+        if let Some(info) = app.universe_mut().team_mut(team) {
+            info.team_type = match team {
+                TeamId::GREEN => TeamKind::Player,
+                TeamId::RED | TeamId::BLUE => TeamKind::Remote,
+                _ => TeamKind::None,
+            };
+        }
+    }
+
+    app
+}
+
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let mut app = network_app();
+    assert_eq!(app.player_team(), TeamId::GREEN);
+    assert!(
+        app.chrome_active(),
+        "640x480 + FRAMEPIC: the 1:1 panel is drawn"
+    );
+    // `GameManager_TeamTurnConcurrent` -> `UpdateGui(GameManager_PlayerTeam)` sets
+    // `GameManager_ActiveTurnTeam` (`game_manager.cpp:540,2411`): the local team,
+    // not the RED default of a fresh world.
+    assert_eq!(
+        app.state_ref().active_turn_team(),
+        TeamId::GREEN,
+        "the local team is the active one of the network client"
+    );
+
+    let palette = UiPalette::from_assets(app.assets().expect("assets")).expect("FRAMEPIC palette");
+    let usual = palette.rgba(END_TURN_TEXT);
+    let green = palette.rgba(2);
+
+    // --- My turn: released, the usual light caption ---------------------------
+    let (mine, _) = app.render_frame_with_stats();
+    save_frame(&mine, "end-turn-my-turn");
+
+    assert!(
+        count_color(&mine, END_TURN_RECT, usual) > 0,
+        "my turn: the released `ENDTRN_U` caption is the usual 0xA0"
+    );
+    assert_eq!(
+        count_color(&mine, END_TURN_RECT, green),
+        0,
+        "my turn: no team-coloured caption on the released button"
+    );
+
+    // --- Pass the turn: the click sets the lockstep request, the loop applies 06
+    //
+    // `session_end_turn` (`ui/session_world.rs:650`) sets the HUD request for a
+    // lockstep session; `run_game_loop` applies packet 06 immediately
+    // (`net/game_loop.rs:150-157`) and then waits at the 52 barrier, painting
+    // frames through `FrameSink::wait_frame`.
+    let (x, y) = (
+        END_TURN_RECT.ulx + END_TURN_RECT.width / 2,
+        END_TURN_RECT.uly + END_TURN_RECT.height / 2,
+    );
+    max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseClick(x, y));
+    let transition =
+        max_app::ui::handle_session_input(&mut app, max_app::ui::InputEvent::MouseRelease(x, y));
+    assert_eq!(transition, max_app::ui::Transition::None);
+    assert!(
+        app.hud_mut().take_end_turn_request(),
+        "the End Turn release requests the turn close of the lockstep session"
+    );
+
+    app.universe_mut()
+        .apply_now(command_finished_turn(TeamId::GREEN));
+    assert!(
+        app.state_ref()
+            .team(TeamId::GREEN)
+            .expect("GREEN")
+            .finished_turn
+    );
+    assert_eq!(
+        app.state_ref().game_state(),
+        GameStateType::EndTurn,
+        "packet 06 enters the end-turn phase in TurnBased (`remote.cpp:1949`)"
+    );
+
+    let (passed, _) = app.render_frame_with_stats();
+    save_frame(&passed, "end-turn-passed");
+
+    assert!(
+        count_color(&passed, END_TURN_RECT, green) > 0,
+        "turn passed: the pressed caption is the GREEN team colour (index 2)"
+    );
+    assert_eq!(
+        count_color(&passed, END_TURN_RECT, usual),
+        0,
+        "turn passed: the usual light caption is not drawn"
+    );
+    assert!(
+        changed_pixels(&mine, &passed, END_TURN_RECT) > 100,
+        "the pressed down image `G_ENDT_D` replaces `ENDTRN_U`"
+    );
+
+    // --- The turn returns: the round clears `finished_turn` --------------------
+    //
+    // `GameState::finish_turn` resets the flag for every team (`game/turn.rs:432-434`)
+    // and `start_team` re-enters `InGame`; the 45 barrier and the next 53/06 round
+    // are the peer wait this test skips.
+    app.universe_mut()
+        .team_mut(TeamId::GREEN)
+        .expect("GREEN")
+        .finished_turn = false;
+    app.universe_mut().set_game_state(GameStateType::InGame);
+
+    let (back, _) = app.render_frame_with_stats();
+    save_frame(&back, "end-turn-returned");
+
+    assert!(
+        count_color(&back, END_TURN_RECT, usual) > 0,
+        "the turn returned: the button is released with the usual caption"
+    );
+    assert_eq!(
+        count_color(&back, END_TURN_RECT, green),
+        0,
+        "the turn returned: no team-coloured caption"
+    );
+}

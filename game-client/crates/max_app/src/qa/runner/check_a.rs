@@ -380,8 +380,10 @@ impl QaRunner {
                 )
             }
             Assertion::EndTurnPressed(pressed) => {
-                // The same function that draws the button (`panels::end_turn_pressed`):
-                // computer turn — pressed, human turn — released.
+                // The same predicate the panel draws with (`panels::end_turn_shown_pressed`):
+                // pressed on a computer/remote team's turn and while the local turn is
+                // passed (packet 06) — released on the local player's turn.
+                let actual = crate::panels::end_turn_shown_pressed(self.app.state_ref());
                 let active = self.app.state_ref().active_turn_team();
                 let kind = self
                     .app
@@ -390,7 +392,6 @@ impl QaRunner {
                     .get(usize::from(active.0))
                     .map(|team| team.team_type)
                     .unwrap_or(max_core::team::TeamKind::None);
-                let actual = crate::panels::end_turn_pressed(kind);
 
                 self.expect(
                     actual == pressed,

@@ -446,3 +446,116 @@ Evidence: `qa/scripts/network-menu.qa` (`assert screen=Clan`, `assert lobby-clan
   `networkmenu::tests::the_host_takes_the_first_jar_and_waits_for_a_second_player`,
   `ui::tests::network_options_apply_the_party_block_to_the_live_host`,
   `ui::tests::opening_the_host_screen_binds_a_live_p2p_lobby`.
+
+---
+
+## 8. End Turn button — turn passing and the team colour (2026-12-09)
+
+The End Turn button is the visual cue that «the turn has been passed»: pressed when
+one's own turn is over (waiting for the peers), with the "End Turn" text in the
+colour of the team that is now acting. It is a panel control, not a separate screen.
+
+### 8.1 Oracle
+
+* **The button.** `WINDOW_ENDTURN_BUTTON` (`game_manager.cpp:272`, index 23 —
+  `game_manager.cpp:105`), rect (390,2)-(461,22) (`window_manager.cpp:54`). Built
+  in `GameManager_MenuInitButtons` (`game_manager.cpp:7784`, the loop `:7803-7856`);
+  End Turn gets `flags |= 0x4` and font 5 (`:7819-7821`) and is then
+  Disable/Enable'd (`:7850-7854`). Its `label` is `nullptr`, so the fixed-colour
+  `SetCaption` path is skipped (`:7834`).
+* **Pressed state + team colour.** `GameManager_MenuClickEndTurnButton`
+  (`game_manager.cpp:3977-3983`): `CopyDown(R_ENDT_D + GameManager_ActiveTurnTeam)`
+  then `SetRestState(!rest_state)`; `SetRestState(true)` draws the down (pressed)
+  image (`button.c:1022-1077`). The "End Turn" text (`_(aeb0)`, `language.json:1284`)
+  is baked once per team into the down images `R_ENDT_D`/`G_ENDT_D`/`B_ENDT_D`/
+  `W_ENDT_D` at `:7860-7883`: `Text_TextBox(..., FontColor(color, color, 0x3F))`
+  (`:7882`) with `color = team + 1` (GRAY → `0xFF`, `:7876-7880`).
+* **Who drives it.** `GameManager_UpdateGui(team, …)` (`:2407`) sets
+  `GameManager_ActiveTurnTeam = team` (`:2411`) and, by `team_type` (`:2430-2488`):
+  PLAYER → `MenuClickEndTurnButton(true)` (released, `:2438`), COMPUTER → `(0)`
+  (pressed, `:2480`), REMOTE → no call (the state persists, `:2483-2487`). The
+  end-turn click sends packet 06 (`:878-879`) and presses the button
+  (`MenuClickEndTurnButton(false)`, `:887`).
+
+`GameManager_DrawUnitStatusMessage` (`:8038`) is the selected-unit status line —
+unrelated to the button.
+
+### 8.2 Port
+
+* The network loop `net/game_loop.rs` (`run_game_loop`) draws nothing itself: it
+  pumps frames through `session_step` (`:115-118`), and `wait_barrier` keeps
+  painting while waiting for the peers (`net/barrier.rs:194-199`, `sink.wait_frame`).
+  The button is rendered by the panel path.
+* `Panels::draw` (`panels/panel.rs:128-178`): `active_team = state.active_turn_team()`,
+  `active_kind = teams[active_team].team_type`,
+  `pressed = end_turn_pressed(active_kind) || press::pressed(END_TURN_BUTTON)`
+  (`:138-145`). Pressed → `end_turn_down[slot]` + `draw_panel_caption_colored(...,
+  end_turn_caption_color(active_team), ..., TEAM_TEXT_SHADOW)` (`:147-167`);
+  released → `end_turn` (`ENDTRN_U`) + `draw_panel_caption` (`:168-178`).
+* `end_turn_pressed` (`panels/buttons.rs:445-447`) returns `true` only for
+  `TeamKind::Computer` (also `panels_tests.rs:95`).
+* `end_turn_caption_color` (`panels/buttons.rs:452-458`) — `team.0 + 1`, GRAY →
+  `GRAY_TEAM_TEXT`: 1:1 with the baked `FontColor(color, color, 0x3F)`.
+* Images: `ENDTRN_U` + `R/G/B/W_ENDT_D` loaded in `panel.rs:58-64`.
+
+### 8.3 Root / what to change
+
+The team-coloured caption is already 1:1 with the oracle. The gap is the **pressed
+state of a passed turn**: `end_turn_pressed` fires only for a computer turn, and the
+only other press is the transient mouse-hold (`press::pressed`, `panel.rs:145`). The
+oracle presses the button the moment the local player passes the turn (`:887`, after
+packet 06) and keeps it pressed while a `TEAM_TYPE_REMOTE` team acts (`:2483-2487`
+makes no call) until the next `UpdateGui(PlayerTeam)` releases it. In the port, after
+End Turn the button visually snaps back to "released" for the whole peer wait, so the
+"turn passed" cue is missing in a network match (the barrier wait keeps painting —
+`net/barrier.rs:194-199`, so the pressed look would be visible).
+
+Change (in `panels/buttons.rs`/`panels/panel.rs`, none in `net/game_loop.rs`): make the
+pressed predicate also true while the local turn is closed/waiting —
+`state.teams()[player_team].finished_turn` (set by packet 06) or
+`state.game_state() == GameStateType::EndTurn && !are_teams_finished_turn()` — and for
+an active `TeamKind::Remote` team; colour the caption by the team that is now acting
+(`active_turn_team`), which the port already reads.
+
+### 8.4 Fix status (2026-12-09)
+
+* **Pressed predicate.** `panels::end_turn_shown_pressed` (`panels/buttons.rs`) is
+  now the single predicate of the panel (`panels/panel.rs:140`) and of the QA
+  `assert endturn` (`qa/runner/check_a.rs`), so the scenario checks exactly the
+  pixel the player sees. `end_turn_pressed(kind, turn_passed)` presses the button for
+  `TeamKind::Computer`, `TeamKind::Remote` and a passed local turn; the latch is
+  derived from packet 06 by `end_turn_turn_passed` — the local team's
+  `finished_turn` (`remote.cpp:1947`) or `GAME_STATE_9_END_TURN` while the round is
+  open (`remote.cpp:1949`, `GameManager_AreTeamsFinishedTurn`). It releases with the
+  next local turn start or the round close (`game/turn.rs:149,432-434`), i.e. for the
+  whole barrier wait, exactly like the oracle's `SetRestState(true)`.
+* **Team colour.** The caption keeps `end_turn_caption_color(active_turn_team)`
+  (`FontColor(team + 1, team + 1, 0x3F)`, GRAY → `0xFF`). `App::new_network` now
+  arms `active_turn_team` with the local team — `GameManager_TeamTurnConcurrent`
+  enters the round through `GameManager_UpdateGui(GameManager_PlayerTeam, ...)`
+  (`game_manager.cpp:540`), which sets `GameManager_ActiveTurnTeam` (`:2411`). The
+  network loop advances through the barrier FSM and never calls `next_team`, so
+  without this a GREEN/BLUE/GRAY guest kept the RED default of the fresh world and
+  the pressed caption had the wrong team colour.
+* **Evidence — frame.** `max_app/tests/network_end_turn.rs` renders the real 1:1
+  frame of a network client whose local team is GREEN: `ENDTRN_U` + the usual
+  `0xA0` label on its turn; after the End Turn release sets the lockstep request and
+  packet 06 is applied (the `net/game_loop.rs:150-157` path) the frame shows
+  `G_ENDT_D` with the GREEN caption (index 2) and no `0xA0`; when the round clears
+  `finished_turn` the button is released again. Zero GREEN pixels in the released
+  frames, >100 changed pixels inside the button rect on the press.
+* **Evidence — unit / QA.** `panels::tests::end_turn_press_follows_the_passed_turn`
+  (packet 06 → pressed, cleared → released),
+  `panels::tests::end_turn_is_pressed_in_the_end_turn_phase_before_the_round_closes`,
+  the extended `end_turn_pressed` truth table; `qa_run ai-turn.qa` (4 frames,
+  `assert endturn=pressed|normal`) and `hs-2.qa` (14 frames, `assert
+  endturn=normal`) PASS.
+* **Golden.** No frame changes attributable to this fix: `qa_golden_check` on
+  `ai-turn` — 4/4 at 0 px; `hs-2` — all 14 frames byte-identical to the pre-change
+  run (its benchmark drift is the pre-existing one, so nothing was re-pinned).
+  `panels`, `sp-tb`, `visual-screens`, `sp-full`, `production`, `move-input` and
+  `save-load` are byte-identical to a HEAD build as well (verified by running the
+  same scenarios on both trees), so this fix changes none of their frames. Their
+  remaining benchmark drift — the map area of the earlier `map_render` change, plus
+  the pre-existing End Turn caption pixels on `hs-2`/`sp-full` — is not caused here,
+  and no benchmark was touched.

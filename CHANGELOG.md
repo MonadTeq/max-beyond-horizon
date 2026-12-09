@@ -18,6 +18,15 @@
 
 ### Fixed
 
+- **End Turn in a network match.** The button now keeps the pressed look while
+  the local turn is passed (packet 06) and while a peer/computer team acts, and
+  its label is drawn in the active team's colour, as
+  `GameManager_MenuClickEndTurnButton` and `GameManager_UpdateGui` do. A
+  `GREEN`/`BLUE`/`GRAY` guest no longer paints the `RED` default colour of a
+  fresh world. The QA `assert endturn` uses the same predicate as the panel, and
+  `max_app/tests/network_end_turn.rs` renders the released/pressed/released
+  states; no golden frame changed.
+
 - **The Multiplayer Setup Menu `Options` and the solo-start gate.** `Options`
   (control 19) now opens the party `GameConfigMenu` of the oracle
   (`NetworkMenu::EventOptions` → `menu_options_menu_loop`): the host edits the

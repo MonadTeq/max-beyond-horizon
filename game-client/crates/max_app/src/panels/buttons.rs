@@ -434,16 +434,54 @@ pub fn timer_color_index(seconds: u32) -> u8 {
     }
 }
 
-/// Whether the End Turn button is pressed on this turn.
+/// Whether the End Turn button is drawn pressed on this frame.
 ///
-/// `GameManager_UpdateGui` (`game_manager.cpp:2437-2481`) calls
+/// `GameManager_UpdateGui` (`game_manager.cpp:2430-2488`) calls
 /// `GameManager_MenuClickEndTurnButton(rest_state)` by the team type:
-/// `TEAM_TYPE_PLAYER` → `true` (the button is released), `TEAM_TYPE_COMPUTER` → `0`
-/// (the button is pressed, `SetRestState(true)`), `TEAM_TYPE_REMOTE` — does not call it at all
-/// (the state remains from the previous team; in the port a remote team's turn is
-/// shown released, as after one's own turn).
-pub fn end_turn_pressed(active_team_kind: TeamKind) -> bool {
-    active_team_kind == TeamKind::Computer
+/// `TEAM_TYPE_PLAYER` → `true` (the button is released, `:2438`),
+/// `TEAM_TYPE_COMPUTER` → `0` (the button is pressed, `SetRestState(true)`,
+/// `:2480`), `TEAM_TYPE_REMOTE` — does not call it at all (`:2483-2487`), so a
+/// remote team's turn keeps the state the local end-turn click set
+/// (`GameManager_MenuClickEndTurnButton(false)` right after packet 06, `:887`).
+///
+/// The port has no widget rest state outside the HUD, so `turn_passed` carries
+/// that latched press: the local team has closed its turn and the match waits
+/// for the peers ([`end_turn_turn_passed`]).
+pub fn end_turn_pressed(active_team_kind: TeamKind, turn_passed: bool) -> bool {
+    active_team_kind == TeamKind::Computer || active_team_kind == TeamKind::Remote || turn_passed
+}
+
+/// Whether the local team's turn is passed and the match waits for the peers.
+///
+/// The port derives the latched press of the oracle's
+/// `GameManager_MenuClickEndTurnButton` (`game_manager.cpp:887`) from the
+/// simulation instead of a `SetRestState` flag:
+///
+/// * packet 06 sets the local team's `finished_turn` (`remote.cpp:1947`,
+///   `events/packets_barriers.rs`) and, in `TurnBased`, the
+///   `GAME_STATE_9_END_TURN` phase (`remote.cpp:1949`);
+/// * both facts release only with the next local turn start
+///   (`GameState::start_team`) or the round close (`GameState::finish_turn`), so
+///   they hold for the whole peer wait — exactly the interval in which the
+///   oracle keeps the pressed down image.
+pub fn end_turn_turn_passed(state: StateRef<'_>) -> bool {
+    let player = state.player_team();
+    state.team(player).is_some_and(|team| team.finished_turn)
+        || (state.game_state() == max_core::enums::GameStateType::EndTurn
+            && !state.are_teams_finished_turn())
+}
+
+/// The look of the End Turn button for the current frame: pressed on a computer
+/// or remote team's turn and while the local turn is passed, with the caption in
+/// the active team's colour (the same predicate the panel draws with).
+pub fn end_turn_shown_pressed(state: StateRef<'_>) -> bool {
+    let active = state.active_turn_team();
+    let kind = state
+        .team(active)
+        .map(|team| team.team_type)
+        .unwrap_or(TeamKind::None);
+
+    end_turn_pressed(kind, end_turn_turn_passed(state))
 }
 
 /// Palette index of the pressed End Turn label — `FontColor(color, color,

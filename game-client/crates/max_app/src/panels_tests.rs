@@ -90,14 +90,82 @@ fn timer_text_geometry_matches_the_dos_frame() {
     );
 }
 
-/// The End Turn button is pressed only on the computer turn.
+/// The End Turn button is pressed on a computer or remote team's turn and while
+/// the local turn is passed; on the local player's active turn it is released.
 #[test]
-fn end_turn_is_pressed_only_on_a_computer_turn() {
-    assert!(end_turn_pressed(TeamKind::Computer));
-    assert!(!end_turn_pressed(TeamKind::Player));
-    assert!(!end_turn_pressed(TeamKind::Remote));
-    assert!(!end_turn_pressed(TeamKind::None));
-    assert!(!end_turn_pressed(TeamKind::Eliminated));
+fn end_turn_is_pressed_on_a_computer_turn_or_after_the_turn_is_passed() {
+    assert!(end_turn_pressed(TeamKind::Computer, false));
+    assert!(end_turn_pressed(TeamKind::Computer, true));
+    assert!(end_turn_pressed(TeamKind::Remote, false));
+    assert!(end_turn_pressed(TeamKind::Remote, true));
+    assert!(end_turn_pressed(TeamKind::Player, true));
+    assert!(!end_turn_pressed(TeamKind::Player, false));
+    assert!(!end_turn_pressed(TeamKind::None, false));
+    assert!(!end_turn_pressed(TeamKind::Eliminated, false));
+}
+
+/// The pressed state of a passed turn — packet 06 closes the local turn
+/// (`game_manager.cpp:878-887`) and the button stays pressed while the peers
+/// play; the next round releases it (`GameState::finish_turn`).
+#[test]
+fn end_turn_press_follows_the_passed_turn() {
+    use max_core::events::command_finished_turn;
+    use max_core::universe::GameUniverse;
+
+    let mut universe = GameUniverse::default();
+    universe.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Player;
+    universe.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Remote;
+    universe.set_player_team(TeamId::GREEN);
+    universe.set_active_turn_team(TeamId::GREEN);
+
+    assert!(
+        !end_turn_shown_pressed(StateRef::from(&universe)),
+        "my turn: the button is released"
+    );
+
+    // The end-turn click applies packet 06 immediately and presses the button.
+    universe.apply_now(command_finished_turn(TeamId::GREEN));
+    assert!(
+        universe
+            .snapshot()
+            .team(TeamId::GREEN)
+            .expect("GREEN")
+            .finished_turn
+    );
+    assert!(
+        end_turn_shown_pressed(StateRef::from(&universe)),
+        "the turn is passed: the button stays pressed while the peers play"
+    );
+
+    // The round closes; the local team acts again and the button is released.
+    universe
+        .team_mut(TeamId::GREEN)
+        .expect("GREEN")
+        .finished_turn = false;
+    universe.set_game_state(max_core::enums::GameStateType::InGame);
+    assert!(
+        !end_turn_shown_pressed(StateRef::from(&universe)),
+        "the turn returned: the button is released"
+    );
+}
+
+/// `GAME_STATE_9_END_TURN` while the round is not closed also holds the press
+/// (`GameManager_AreTeamsFinishedTurn`, `game_manager.cpp:2520`).
+#[test]
+fn end_turn_is_pressed_in_the_end_turn_phase_before_the_round_closes() {
+    use max_core::universe::GameUniverse;
+
+    let mut universe = GameUniverse::default();
+    universe.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Player;
+    universe.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Remote;
+    universe.set_player_team(TeamId::RED);
+    universe.set_active_turn_team(TeamId::RED);
+    universe.set_game_state(max_core::enums::GameStateType::EndTurn);
+
+    assert!(
+        end_turn_shown_pressed(StateRef::from(&universe)),
+        "the end-turn phase of an open round keeps the press"
+    );
 }
 
 /// Label color of the pressed button — `FontColor(team + 1, team + 1, 0x3F)`,

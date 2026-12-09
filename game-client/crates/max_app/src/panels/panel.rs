@@ -128,20 +128,16 @@ impl Panels {
         // End Turn (extends onto the map — drawn over it).
         //
         // `GameManager_MenuClickEndTurnButton` (`game_manager.cpp:3977`):
-        // `CopyDown(R_ENDT_D + ActiveTurnTeam)` + `SetRestState(!rest_state)`,
-        // while `GameManager_UpdateGui` calls it with `rest_state = true` for
-        // `TEAM_TYPE_PLAYER` (the button is released) and `rest_state = 0` for
-        // `TEAM_TYPE_COMPUTER` (the button is pressed until the end of the opponents' turns).
+        // `CopyDown(R_ENDT_D + ActiveTurnTeam)` + `SetRestState(!rest_state)`.
+        // `GameManager_UpdateGui` releases it for `TEAM_TYPE_PLAYER`, presses it for
+        // `TEAM_TYPE_COMPUTER` and leaves it untouched for `TEAM_TYPE_REMOTE`, so the
+        // press of the local end-turn click stays for the whole peer wait
+        // (`end_turn_shown_pressed` carries that latch from packet 06).
         // The pressed button label — `_(aeb0)` "End Turn", baked into the resource
         // in the team color: `FontColor(team + 1, team + 1, 0x3F)`
         // (`game_manager.cpp:7860-7883`; for GRAY — `0xFF`).
         let active_team = state.active_turn_team();
-        let active_kind = state
-            .teams()
-            .get(usize::from(active_team.0))
-            .map(|team| team.team_type)
-            .unwrap_or(TeamKind::None);
-        let pressed = end_turn_pressed(active_kind)
+        let pressed = end_turn_shown_pressed(state)
             || crate::press::pressed(max_render::layout::END_TURN_BUTTON);
 
         if pressed {
