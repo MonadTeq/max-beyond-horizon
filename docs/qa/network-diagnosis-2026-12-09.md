@@ -17,9 +17,11 @@
 
 ## 1. Executive summary
 
-**The simulation is not desyncing: every closed turn passed CRC 45, every
-`unit-positions` line matched, and all 14 unit cells/pixels were equal on the two
-clients. The defects are in presentation and in the cursor path.**
+**The simulation did not desync in the two-turn runs measured here: every closed
+turn passed CRC 45, every `unit-positions` line matched, and all 14 unit
+cells/pixels were equal on the two clients. The defects found by this diagnosis are
+in presentation and in the cursor path. A longer live match did desync at turn 20;
+see §1.1 for the command-ordering cause and its fix.**
 
 | ID | Finding | Severity | Evidence |
 |---|---|---|---|
@@ -30,6 +32,31 @@ clients. The defects are in presentation and in the cursor path.**
 | **NET-DIAG-05** | The first frame of a turn is rendered from different local simulation states: the host has ticked more than the guest, the guest’s `54` state has no `angle`/`image_index`, and the game’s CRC 45 deliberately hashes neither `orders`/`state` nor `angle`. Three host units therefore show different sprite frames/angles at the same turn (6,124 map px). After 60 frames the geometry converges; the palette phase does not. | **Medium–High** (transient at every turn boundary; latent desync risk) | §4, §7 |
 | **NET-DIAG-06** | The minimap differs between the clients (12,480 panel px) and the observer’s End Turn button is painted in the acting team’s colour. Both are **expected**: own-team minimap, observer gate. | Info | §4.5 |
 | **NET-DIAG-07** | AA/bloom cost could not be measured on this host: `SDL3 GPU (device): No supported SDL_GPU backend found`, so `--aa fxaa --bloom on` fell back to Canvas with both off; `gpu_frame_duration_seconds` has no series. | Info / limitation | §3.5 |
+
+### 1.1 Update — the live turn-20 desync
+
+A longer live match (20 turns, two windows, real move orders) desynced at the
+packet-45 barrier of turn 20: `own crc45 0x960B` vs `peer 0xB84D`, with units
+15/16/17 missing on the guest (`desync-turn20.txt`). The two-turn runs above were
+too short to reach the condition.
+
+**Root cause.** The guest pressed End Turn first and waited at the 52 barrier
+while the host kept playing. The host confirmed a construction site; its `08/P4`
+build order raises the site's cones/tape/slab synchronously in
+`apply_packet_08` (`max_core/src/events/packets_order.rs:140-157`). The guest
+received the order after its own play phase had ended and only queued it for the
+next tick (`GameUniverse::submit_remote`,
+`max_core/src/universe/universe_lifecycle.rs:288-293`), so its 54/45 state had
+three units fewer. Packet 54 updates existing units only (`apply_unit_state`
+returns `UnknownUnit` for a missing unit), and CRC 45 hashed different unit
+lists.
+
+**Fix.** `App::barrier_sync`/`App::barrier_crc`
+(`max_app/src/net/barrier.rs:29-58`) drain the receive-order queue before the
+54/45 pair: every command the peer sent before its 52 is applied on both clients
+before the state is synchronized and hashed. Regression:
+`max_app::net::tests::order_received_after_the_own_turn_ends_reaches_the_state_sync_and_crc`
+(three site units missing when the flush is removed).
 
 The 1:1 path itself is healthy at 60 fps: frame median 16.66 ms, p99 16.74 ms,
 simulation tick 0.11 ms, and the largest stage is `present` (7.60 ms), not a
