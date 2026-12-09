@@ -17,6 +17,18 @@ use std::time::Duration;
 /// Period of one drawn frame of a windowed lockstep session — 60 Hz.
 pub(crate) const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
 
+/// Shortest transport wait of one frame — the floor of [`FrameClock::pump_until`].
+///
+/// A frame that overran its period is followed by one that is due at once
+/// (`deadline == now`). The transport wait must not become zero then:
+/// `pump_event` reports `Idle` **without polling the transport** when the
+/// deadline has already passed, so a zero-length wait would stop applying the
+/// peer's packets (and stop yielding to the async runtime) for as long as the
+/// frames are late — the two-client lockstep gate deadlocks, and a live session
+/// would build a packet backlog. Half a millisecond keeps the session fed and
+/// costs a late HD frame ~2 % of its 27.6 ms work (≈35.5 fps instead of 36.2).
+pub(crate) const MIN_TRANSPORT_WAIT: Duration = Duration::from_micros(500);
+
 /// Deadline of the next frame of a windowed session.
 #[derive(Debug, Clone)]
 pub(crate) struct FrameClock {
@@ -40,15 +52,28 @@ impl FrameClock {
         self.deadline
     }
 
+    /// Instant for the transport wait that leads into the next frame.
+    ///
+    /// The deadline itself, but never less than [`MIN_TRANSPORT_WAIT`] from now —
+    /// a late frame is due at once, and a zero-length wait would stop polling the
+    /// transport (see the constant).
+    pub(crate) fn pump_until(&self) -> tokio::time::Instant {
+        self.deadline
+            .max(tokio::time::Instant::now() + MIN_TRANSPORT_WAIT)
+    }
+
     /// Schedules the frame after the current one.
     ///
-    /// On time the cadence is kept exactly; an overrun (a slow frame) restarts it
-    /// from now, so a late frame is not followed by a burst of faster ones.
+    /// On time the cadence is kept exactly; a frame that overran its deadline
+    /// starts the next one at once (`deadline = now`). The overrun itself is the
+    /// whole penalty — adding a period on top of it would turn a slow path into
+    /// `work + period` per frame (the HD path measured 27.6 ms of work but a
+    /// 45.6 ms period, ~22 fps instead of ~36 fps).
     pub(crate) fn advance(&mut self) {
         let now = tokio::time::Instant::now();
         let next = self.deadline + self.period;
 
-        self.deadline = if next > now { next } else { now + self.period };
+        self.deadline = if next > now { next } else { now };
     }
 }
 

@@ -140,7 +140,7 @@ impl App<NetworkDispatcher> {
             // applied event: a peer's packet closes the wait at once instead of at the
             // next frame deadline.
             let until = if windowed {
-                frames.deadline()
+                frames.pump_until()
             } else {
                 Instant::now() + options.event_wait
             };

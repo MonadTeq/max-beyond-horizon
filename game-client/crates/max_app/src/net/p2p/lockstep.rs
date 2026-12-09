@@ -39,7 +39,11 @@ impl P2pTransport {
         }
         if self.last_publish.elapsed() >= self.heartbeat_period {
             self.publish_heartbeat().await?;
-            return Ok(());
+            // The socket is serviced in the same step: a step that only
+            // published would skip the receive path, and a caller whose step
+            // interval is longer than the heartbeat period (a drawn frame that
+            // overran its 60 Hz period) would then never read a peer packet —
+            // the barrier would never close.
         }
         let Some(host) = self.host.as_mut() else {
             self.mode = P2pMode::Paused;

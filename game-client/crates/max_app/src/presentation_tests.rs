@@ -131,10 +131,18 @@ fn pacer_deadline_is_relative_and_late_frames_do_not_rewind() {
         pacer.period() / 2,
     );
 
-    // A frame that overran its slot (20 periods late) restarts from `now`
-    // instead of producing a catch-up burst.
-    pacer.advance(start + pacer.period() * 20);
-    assert_near(pacer.plan_wait(start + pacer.period() * 20), pacer.period());
+    // A frame that overran its slot (20 periods late) starts the next one at
+    // once: no catch-up burst and no extra period on top of the overrun.
+    let late = start + pacer.period() * 20;
+    pacer.advance(late);
+    assert_eq!(pacer.plan_wait(late), Duration::ZERO);
+    // The frame after the late one runs on time again: its deadline is one
+    // period after the late frame, not after the missed slot.
+    pacer.advance(late + pacer.period() / 2);
+    assert_near(
+        pacer.plan_wait(late + pacer.period() / 2),
+        pacer.period() / 2,
+    );
 
     // Resync after a 30-second alt-tab: a fresh cadence, no replay.
     pacer.resync(start + Duration::from_secs(30));
@@ -146,6 +154,31 @@ fn pacer_deadline_is_relative_and_late_frames_do_not_rewind() {
     assert_near(
         pacer.plan_wait(start + Duration::from_secs(30)),
         pacer.period(),
+    );
+}
+
+#[test]
+fn a_persistent_overrun_paces_the_pacer_by_its_work() {
+    let mut pacer = FramePacer::at_60hz();
+    let start = Instant::now();
+    let work = pacer.period() * 2;
+
+    pacer.resync(start);
+
+    let mut now = start;
+
+    for _ in 0..4 {
+        now += work;
+        pacer.advance(now);
+        // Work exceeds the period, so the next frame is due immediately: the
+        // loop runs at the work rate instead of `work + period`.
+        assert_eq!(pacer.plan_wait(now), Duration::ZERO);
+    }
+
+    assert_eq!(
+        now,
+        start + work * 4,
+        "four long frames take four work periods, not eight"
     );
 }
 

@@ -295,12 +295,15 @@ impl FramePacer {
 
     /// Advances the deadline after a frame that woke up at `now`.
     ///
-    /// On time (`next > now`) the cadence is kept exactly; an overrun drops the
-    /// debt and restarts from `now` (no catch-up burst).
+    /// On time (`next > now`) the cadence is kept exactly; an overrun starts the
+    /// next frame at once (`deadline = now`). The debt is dropped either way — no
+    /// catch-up burst — but a late frame must not be padded with a whole extra
+    /// period, or a path whose work exceeds the period would run at
+    /// `work + period` per frame instead of `work`.
     fn advance(&mut self, now: Instant) {
         let next = self.deadline + self.period;
 
-        self.deadline = if next > now { next } else { now + self.period };
+        self.deadline = if next > now { next } else { now };
     }
 
     /// Sleeps until the next frame deadline and schedules the one after it.

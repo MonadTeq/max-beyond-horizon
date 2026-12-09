@@ -535,11 +535,12 @@ impl App<NetworkDispatcher> {
         options: &NetworkOptions,
         frames: &mut FrameClock,
     ) -> Result<Option<PumpOutcome>> {
+        // One frame budget for the whole drain: the wait is fixed before the
+        // first transport call, so a stream of peer packets cannot keep pushing
+        // it forward and keep the frame from being drawn.
+        let until = frames.pump_until();
         loop {
-            match self
-                .pump_event(io, stats, options, frames.deadline())
-                .await?
-            {
+            match self.pump_event(io, stats, options, until).await? {
                 PumpStep::Applied => {}
                 PumpStep::Idle => return Ok(None),
                 PumpStep::ResendBarrier => return Ok(Some(PumpOutcome::ResendBarrier)),
