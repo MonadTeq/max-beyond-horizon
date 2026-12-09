@@ -74,7 +74,13 @@ pub fn window_cursor<D: max_core::universe::Dispatcher>(
         return CursorId::Hand;
     };
 
-    if state.game_state() == GameStateType::EndTurn || active_kind != TeamKind::Player {
+    // `GameManager_GetWindowCursor` (`game_manager.cpp:4245-4256`): a passed turn
+    // or a foreign active team shows `FRND_PTR`/`UNIT_NGO`. The passed-turn test is
+    // the local team's `finished_turn` (`panels::end_turn_turn_passed`), not the
+    // `GAME_STATE_9_END_TURN` phase: a peer's packet 06 enters that phase in
+    // `TurnBased` (`remote.cpp:1949`) while the local turn is still open, and the
+    // cue of a turn that is not over must not hide the local player's own cursor.
+    if crate::panels::end_turn_turn_passed(state) || active_kind != TeamKind::Player {
         return if team_unit.is_some() {
             CursorId::Friend
         } else {

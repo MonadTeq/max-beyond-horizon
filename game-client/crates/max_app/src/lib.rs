@@ -759,16 +759,10 @@ impl App<NetworkDispatcher> {
         });
         // Constructor configuration of the empty world (install code, Stage C3): the
         // match itself arrives through `initialize_game` → `App::install_world`.
+        // `active_turn_team` is armed there too: `install_world` replaces the
+        // universe, so a value written here would not survive the install.
         app.universe.set_player_team(local_team);
         app.universe.set_play_mode(play_mode);
-        // `GameManager_TeamTurnConcurrent` enters the round through
-        // `GameManager_UpdateGui(GameManager_PlayerTeam, ...)` (`game_manager.cpp:540`),
-        // which sets `GameManager_ActiveTurnTeam = team` (`:2411`). The network loop
-        // advances the match through the barrier FSM and never calls `next_team`, so
-        // the local team stays the active one for the whole match — the End Turn
-        // caption is drawn in its colour (a fresh world defaults to RED and would
-        // paint a GREEN/BLUE/GRAY guest's button in the wrong team colour).
-        app.universe.set_active_turn_team(local_team);
         app
     }
 }

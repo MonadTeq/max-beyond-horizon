@@ -18,6 +18,25 @@
 
 ### Fixed
 
+- **The turn now passes to the guest in a network match.** A `GREEN` guest kept
+  the End Turn button pressed with the `RED` caption for the whole match, its unit
+  menus refused its own units and its map cursor was the "no-go" one, so the host's
+  End Turn looked like it never handed the turn over. Two causes: the End Turn fix
+  (b88262cb) armed `active_turn_team` in `App::new_network`, i.e. on the empty
+  pre-lobby world that the lobby's `initialize_game` → `install_world` replaces, so
+  the guest fell back to the `RED` default — the install tail now arms the local
+  team after the world is installed; and a **peer's** packet 06 latched the local
+  button through the `GAME_STATE_9_END_TURN` phase, which
+  `Remote_ReceiveNetPacket_06` never does in the oracle. The latch is the local
+  team's `finished_turn` only, and the window cursor uses the same predicate.
+  `initialize_game` is `pub` and the frame test builds its client through it, so the
+  fixture cannot drift from the real install. Evidence:
+  `network_end_turn.rs::the_world_install_arms_the_local_team_as_the_active_one`
+  (fails on the pre-fix code: `TeamId(0)` vs `TeamId(1)`),
+  `panels::tests::a_peers_finished_turn_does_not_press_the_local_button`, and the
+  re-run of `build/net-ui.ps1` (host→guest→host, both peers wait for End Turn, 0
+  desyncs). Analysis: `docs/analysis/network-screens-oracle.md` §8.5.
+
 - **End Turn in a network match.** The button now keeps the pressed look while
   the local turn is passed (packet 06) and while a peer/computer team acts, and
   its label is drawn in the active team's colour, as

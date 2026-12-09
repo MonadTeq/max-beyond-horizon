@@ -524,21 +524,23 @@ an active `TeamKind::Remote` team; colour the caption by the team that is now ac
   `assert endturn` (`qa/runner/check_a.rs`), so the scenario checks exactly the
   pixel the player sees. `end_turn_pressed(kind, turn_passed)` presses the button for
   `TeamKind::Computer`, `TeamKind::Remote` and a passed local turn; the latch is
-  derived from packet 06 by `end_turn_turn_passed` — the local team's
-  `finished_turn` (`remote.cpp:1947`) or `GAME_STATE_9_END_TURN` while the round is
-  open (`remote.cpp:1949`, `GameManager_AreTeamsFinishedTurn`). It releases with the
+  derived from packet 06 by `end_turn_turn_passed` — **the local team's**
+  `finished_turn` (`game_manager.cpp:868`, `remote.cpp:1947`). It releases with the
   next local turn start or the round close (`game/turn.rs:149,432-434`), i.e. for the
-  whole barrier wait, exactly like the oracle's `SetRestState(true)`.
+  whole barrier wait, exactly like the oracle's `SetRestState(true)`. The
+  `GAME_STATE_9_END_TURN` phase is not the latch: a peer's 06 enters it in
+  `TurnBased` (`remote.cpp:1949`) without touching the button (see §8.5).
 * **Team colour.** The caption keeps `end_turn_caption_color(active_turn_team)`
-  (`FontColor(team + 1, team + 1, 0x3F)`, GRAY → `0xFF`). `App::new_network` now
-  arms `active_turn_team` with the local team — `GameManager_TeamTurnConcurrent`
-  enters the round through `GameManager_UpdateGui(GameManager_PlayerTeam, ...)`
-  (`game_manager.cpp:540`), which sets `GameManager_ActiveTurnTeam` (`:2411`). The
-  network loop advances through the barrier FSM and never calls `next_team`, so
-  without this a GREEN/BLUE/GRAY guest kept the RED default of the fresh world and
-  the pressed caption had the wrong team colour.
+  (`FontColor(team + 1, team + 1, 0x3F)`, GRAY → `0xFF`). The install tail of
+  `App::initialize_game` arms `active_turn_team` with the local team —
+  `GameManager_TeamTurnConcurrent` enters the round through
+  `GameManager_UpdateGui(GameManager_PlayerTeam, ...)` (`game_manager.cpp:530`),
+  which sets `GameManager_ActiveTurnTeam` (`:2411`). The network loop advances
+  through the barrier FSM and never calls `next_team`, so the local team stays the
+  active one; the write must happen **after** `install_world` (§8.5).
 * **Evidence — frame.** `max_app/tests/network_end_turn.rs` renders the real 1:1
-  frame of a network client whose local team is GREEN: `ENDTRN_U` + the usual
+  frame of a network client whose local team is GREEN, built through the same
+  `App::initialize_game` install path the lobby uses: `ENDTRN_U` + the usual
   `0xA0` label on its turn; after the End Turn release sets the lockstep request and
   packet 06 is applied (the `net/game_loop.rs:150-157` path) the frame shows
   `G_ENDT_D` with the GREEN caption (index 2) and no `0xA0`; when the round clears
@@ -546,8 +548,8 @@ an active `TeamKind::Remote` team; colour the caption by the team that is now ac
   frames, >100 changed pixels inside the button rect on the press.
 * **Evidence — unit / QA.** `panels::tests::end_turn_press_follows_the_passed_turn`
   (packet 06 → pressed, cleared → released),
-  `panels::tests::end_turn_is_pressed_in_the_end_turn_phase_before_the_round_closes`,
-  the extended `end_turn_pressed` truth table; `qa_run ai-turn.qa` (4 frames,
+  `panels::tests::a_peers_finished_turn_does_not_press_the_local_button`, the
+  extended `end_turn_pressed` truth table; `qa_run ai-turn.qa` (4 frames,
   `assert endturn=pressed|normal`) and `hs-2.qa` (14 frames, `assert
   endturn=normal`) PASS.
 * **Golden.** No frame changes attributable to this fix: `qa_golden_check` on
@@ -559,3 +561,48 @@ an active `TeamKind::Remote` team; colour the caption by the team that is now ac
   remaining benchmark drift — the map area of the earlier `map_render` change, plus
   the pre-existing End Turn caption pixels on `hs-2`/`sp-full` — is not caused here,
   and no benchmark was touched.
+
+### 8.5 Regression: the turn did not pass to the guest (2026-12-09)
+
+**Repro** — `build/net-ui.ps1` (host + guest in two real windows, plain menu
+launch): the host (RED) plays its turn and presses End Turn; the guest (GREEN)
+keeps the End Turn button pressed with a **RED** caption for the whole match, its
+unit menus refuse its own units and its map cursor is the "no-go" one, so the
+turn reads as never passing to GREEN. `qa/out/net-ui/repro-1` holds the frames:
+`step-19-join.png` (the guest's own turn, button already pressed + RED) and
+`step-20-join.png` (after the host's End Turn, unchanged).
+
+**Root cause 1 — the install order (regression of b88262cb).** The fix armed
+`active_turn_team` in `App::new_network`, i.e. on the **empty pre-lobby world**.
+The lobby then installs the real world (`initialize_game` → `install_world` →
+`adopt_universe`), which replaces the universe with a fresh one whose
+`active_turn_team` is the `RED` default (`game/construct.rs:45`). A GREEN guest
+therefore saw RED as the active team for the whole match: `active_kind =
+Remote` pressed its button, `end_turn_caption_color(RED)` painted it red, the
+cursor branch `active_kind != Player` (`cursor/window.rs`) made every own unit a
+no-go, and the unit menus (`menus_unit.rs:40`) refused its units. Proof:
+`max_app/tests/network_end_turn.rs::the_world_install_arms_the_local_team_as_the_active_one`
+fails on the pre-fix code with `left: TeamId(0), right: TeamId(1)`.
+
+**Root cause 2 — a peer's packet 06 latched the local button.** `end_turn_turn_passed`
+also treated `GAME_STATE_9_END_TURN` with an open round as "my turn passed". That
+phase is entered by **any** team's 06 in `TurnBased` (`remote.cpp:1949`), so the
+host's End Turn pressed the guest's button even after root cause 1 was fixed. In
+the oracle the button is pressed only by `GameManager_EndTurn` for the local team
+(`game_manager.cpp:884-887`); `Remote_ReceiveNetPacket_06` (`remote.cpp:1937-1976`)
+never touches it. The latch is now the local team's `finished_turn` only, and the
+window cursor uses the same predicate (a peer's 06 no longer hides a local turn
+that is still open).
+
+**Fix.** `App::initialize_game` install tail: `universe.set_active_turn_team(local_team)`
+(after `install_world`; the world replaced the pre-lobby one), `end_turn_turn_passed`
+= the local `finished_turn`, and `cursor::window_cursor` uses that predicate instead
+of the global phase. `initialize_game` is `pub`: the host, the guest and the frame
+test must run the same install path.
+
+**Evidence.** The two frame/unit tests above plus
+`panels::tests::a_peers_finished_turn_does_not_press_the_local_button`; the
+re-run of `build/net-ui.ps1` shows the guest's button released with the GREEN
+caption on its own turn and pressed with the GREEN caption after its own End Turn,
+both peers waiting for End Turn, turns closing host→guest→host with 0 desyncs.
+

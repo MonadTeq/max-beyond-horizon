@@ -7,6 +7,13 @@ use super::*;
 impl App<NetworkDispatcher> {
     /// Initializes the world, seed and team types from `LobbyGameSettings` (packet 30).
     ///
+    /// The install entry of a network match: [`run_network_with_sink`] calls it for a
+    /// guest and [`crate::host::run_host_game_with_sink`] for a host, right after the
+    /// lobby — it replaces the empty pre-lobby world of [`App::new_network`], so every
+    /// world-level setting of the match (including the active turn team, packet 30's
+    /// team types and the local player team) is written **here**, after
+    /// [`App::install_world`].
+    ///
     /// A port of the part of `GameManager_InitGame`/`Remote_SetupPlayers` without which
     /// the CRC barrier 45 compares an empty map with the server's and "honestly" shows
     /// a desync:
@@ -22,7 +29,7 @@ impl App<NetworkDispatcher> {
     /// ([`App::install_world`], the shared generator + adoption) with
     /// `NetworkDispatcher::new(...)` and **without entering a round**; the packet-12
     /// supplies are read from [`LobbyInfo`] directly (no `flush_commands`/`submit`).
-    pub(crate) fn initialize_game(&mut self, lobby: &LobbyInfo) {
+    pub fn initialize_game(&mut self, lobby: &LobbyInfo) {
         let Some(settings) = lobby.settings.as_ref() else {
             return;
         };
@@ -128,6 +135,16 @@ impl App<NetworkDispatcher> {
         let universe = &mut self.universe;
         universe.set_player_team(local_team);
         universe.set_play_mode(play_mode);
+        // `GameManager_TeamTurnConcurrent` enters the round through
+        // `GameManager_UpdateGui(GameManager_PlayerTeam, ...)` (`game_manager.cpp:530`),
+        // which sets `GameManager_ActiveTurnTeam = team` (`:2411`). The network loop
+        // advances the match through the barrier FSM and never calls `next_team`, so
+        // the local team stays the active one for the whole match. This runs AFTER
+        // `install_world`, which replaces the universe: the same write in
+        // `App::new_network` was lost with the empty pre-lobby world, so a GREEN
+        // guest kept the RED default — its End Turn button was drawn in the remote
+        // pressed state and the unit menus refused its own units.
+        universe.set_active_turn_team(local_team);
         universe.set_mission_category(settings.mission_category);
         if let Ok(victory_type) =
             VictoryType::try_from(u8::try_from(settings.ini_victory_type).unwrap_or(0))

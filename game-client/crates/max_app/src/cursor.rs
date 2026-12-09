@@ -18,7 +18,7 @@
 use max_assets::{CursorSet, CURSOR_RESOURCES};
 use max_core::access;
 use max_core::classification::Environment;
-use max_core::enums::{unit_flags, GameStateType, UnitOrder, UnitOrderState, UnitType};
+use max_core::enums::{unit_flags, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::team::{TeamId, TeamKind};
 use max_core::unit::{UnitId, UnitInfo, UnitListKind};

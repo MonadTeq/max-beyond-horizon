@@ -451,24 +451,24 @@ pub fn end_turn_pressed(active_team_kind: TeamKind, turn_passed: bool) -> bool {
     active_team_kind == TeamKind::Computer || active_team_kind == TeamKind::Remote || turn_passed
 }
 
-/// Whether the local team's turn is passed and the match waits for the peers.
+/// Whether the local team has finished its turn and the match waits for the peers.
 ///
 /// The port derives the latched press of the oracle's
 /// `GameManager_MenuClickEndTurnButton` (`game_manager.cpp:887`) from the
-/// simulation instead of a `SetRestState` flag:
+/// simulation instead of a `SetRestState` flag: `GameManager_EndTurn` sets the
+/// local team's `finished_turn` (`:868`) and presses the button in the same call
+/// (`:884-887`). The flag is cleared by the round close (`GameState::finish_turn`)
+/// — the next `GameManager_UpdateGui(PlayerTeam)` releases the button (`:2438`) —
+/// so it holds for the whole peer wait, exactly the interval in which the oracle
+/// keeps the pressed down image.
 ///
-/// * packet 06 sets the local team's `finished_turn` (`remote.cpp:1947`,
-///   `events/packets_barriers.rs`) and, in `TurnBased`, the
-///   `GAME_STATE_9_END_TURN` phase (`remote.cpp:1949`);
-/// * both facts release only with the next local turn start
-///   (`GameState::start_team`) or the round close (`GameState::finish_turn`), so
-///   they hold for the whole peer wait — exactly the interval in which the
-///   oracle keeps the pressed down image.
+/// The `GAME_STATE_9_END_TURN` phase is **not** the latch: packet 06 of a *peer*
+/// enters it in `TurnBased` (`remote.cpp:1949`) and `Remote_ReceiveNetPacket_06`
+/// never touches the button, so the local button must stay released while the
+/// local turn is still open.
 pub fn end_turn_turn_passed(state: StateRef<'_>) -> bool {
     let player = state.player_team();
     state.team(player).is_some_and(|team| team.finished_turn)
-        || (state.game_state() == max_core::enums::GameStateType::EndTurn
-            && !state.are_teams_finished_turn())
 }
 
 /// The look of the End Turn button for the current frame: pressed on a computer

@@ -149,22 +149,50 @@ fn end_turn_press_follows_the_passed_turn() {
     );
 }
 
-/// `GAME_STATE_9_END_TURN` while the round is not closed also holds the press
-/// (`GameManager_AreTeamsFinishedTurn`, `game_manager.cpp:2520`).
+/// The local button never takes the press from a *peer's* packet 06.
+///
+/// `Remote_ReceiveNetPacket_06` sets `finished_turn` of the sender (`remote.cpp:1947`)
+/// and, in `TurnBased`, the `GAME_STATE_9_END_TURN` phase (`:1949`); it does not
+/// touch `GameManager_MenuClickEndTurnButton`. The port therefore keeps the local
+/// button released while the local turn is still open — the host ending its turn
+/// must not paint the guest's button as passed.
 #[test]
-fn end_turn_is_pressed_in_the_end_turn_phase_before_the_round_closes() {
+fn a_peers_finished_turn_does_not_press_the_local_button() {
+    use max_core::events::command_finished_turn;
     use max_core::universe::GameUniverse;
 
     let mut universe = GameUniverse::default();
-    universe.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Player;
-    universe.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Remote;
-    universe.set_player_team(TeamId::RED);
-    universe.set_active_turn_team(TeamId::RED);
-    universe.set_game_state(max_core::enums::GameStateType::EndTurn);
+    universe.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Player;
+    universe.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Remote;
+    universe.set_player_team(TeamId::GREEN);
+    universe.set_active_turn_team(TeamId::GREEN);
+
+    // The host finishes its turn: RED's 06 arrives at the guest.
+    universe.apply_now(command_finished_turn(TeamId::RED));
 
     assert!(
+        !universe
+            .snapshot()
+            .team(TeamId::GREEN)
+            .expect("GREEN")
+            .finished_turn,
+        "the local team has not passed"
+    );
+    assert_eq!(
+        universe.snapshot().game_state(),
+        max_core::enums::GameStateType::EndTurn,
+        "a peer's 06 enters the end-turn phase in TurnBased"
+    );
+    assert!(
+        !end_turn_shown_pressed(StateRef::from(&universe)),
+        "the local turn is still open: the button stays released"
+    );
+
+    // The local 06 closes the local turn and presses the button.
+    universe.apply_now(command_finished_turn(TeamId::GREEN));
+    assert!(
         end_turn_shown_pressed(StateRef::from(&universe)),
-        "the end-turn phase of an open round keeps the press"
+        "the local turn is passed: the button shows the press"
     );
 }
 

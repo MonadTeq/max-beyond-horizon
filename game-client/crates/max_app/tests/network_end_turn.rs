@@ -26,7 +26,6 @@ use max_app::panels::{UiPalette, END_TURN_TEXT};
 use max_app::{App, AppConfig};
 use max_core::enums::{GameStateType, PlayMode};
 use max_core::events::command_finished_turn;
-use max_core::game::PLAYER_TEAM_COUNT;
 use max_core::team::{TeamId, TeamKind};
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
 
@@ -79,11 +78,32 @@ fn save_frame(frame: &RgbaBuffer, name: &str) {
     let _ = max_app::qa::png::write(dir.join(format!("{name}.png")), &image);
 }
 
-/// A network client of a four-human party; the local player is GREEN.
+/// A completed lobby of a two-human party on the host's `SNOW_1`: nodes 10/11 in
+/// the RED/GREEN jars, the local player is GREEN (`Remote_SetupPlayers`,
+/// `remote.cpp:672-734`).
+fn lobby() -> max_app::net::LobbyInfo {
+    max_app::net::LobbyInfo {
+        handshake: true,
+        player_node: 11,
+        host_node: 10,
+        team_nodes: [10, 11, 0, 0],
+        team_names: [
+            max_net::WireName::from("Host"),
+            max_net::WireName::from("Guest"),
+            max_net::WireName::EMPTY,
+            max_net::WireName::EMPTY,
+        ],
+        settings: Some(max_app::host::HostSessionSettings::default().lobby_settings()),
+        ..max_app::net::LobbyInfo::default()
+    }
+}
+
+/// A network client of a two-human party; the local player is GREEN.
 ///
-/// The world is empty: the frame test inspects the panel, not the map. The team
-/// types are the ones `Remote_SetupPlayers` assigns (`remote.cpp:672-734`): the
-/// own slot is `Player`, the peers' slots are `Remote`, the free slot is `None`.
+/// The world comes from [`App::initialize_game`] — the same install path the
+/// guest and the host run after the lobby — so the fixture cannot drift from the
+/// real match setup (team types, player team, active turn team). The frame test
+/// inspects the panel, not the map.
 fn network_app() -> App<NetworkDispatcher> {
     let config = AppConfig {
         max_res: repo_path("origins/max-original/MAX.RES"),
@@ -92,20 +112,53 @@ fn network_app() -> App<NetworkDispatcher> {
         ..Default::default()
     };
     let mut app = App::<NetworkDispatcher>::new_network(config, TeamId::GREEN, PlayMode::TurnBased);
-    app.init_assets().expect("game assets");
-
-    for slot in 0..PLAYER_TEAM_COUNT {
-        let team = TeamId(slot as u8);
-        if let Some(info) = app.universe_mut().team_mut(team) {
-            info.team_type = match team {
-                TeamId::GREEN => TeamKind::Player,
-                TeamId::RED | TeamId::BLUE => TeamKind::Remote,
-                _ => TeamKind::None,
-            };
-        }
-    }
+    app.initialize_game(&lobby());
 
     app
+}
+
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn the_world_install_arms_the_local_team_as_the_active_one() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let app = network_app();
+    let state = app.state_ref();
+
+    assert_eq!(app.player_team(), TeamId::GREEN);
+    assert_eq!(
+        state.team(TeamId::GREEN).map(|team| team.team_type),
+        Some(TeamKind::Player),
+        "packet 30's own node is the player team"
+    );
+    assert_eq!(
+        state.team(TeamId::RED).map(|team| team.team_type),
+        Some(TeamKind::Remote),
+        "the host's node is a remote team"
+    );
+    // `GameManager_TeamTurnConcurrent` -> `UpdateGui(GameManager_PlayerTeam)` sets
+    // `GameManager_ActiveTurnTeam` (`game_manager.cpp:530,2411`). The write must
+    // happen after `install_world`, which replaces the universe: a value armed in
+    // `App::new_network` was lost with the empty pre-lobby world, so the GREEN
+    // guest kept the RED default for the whole match.
+    assert_eq!(
+        state.active_turn_team(),
+        TeamId::GREEN,
+        "the lobby's local team is the active turn team"
+    );
+    assert!(
+        !max_app::panels::end_turn_turn_passed(state),
+        "the local turn is not passed"
+    );
+    assert!(
+        !max_app::panels::end_turn_shown_pressed(state),
+        "my turn: the guest's End Turn button is released"
+    );
 }
 
 #[cfg_attr(
