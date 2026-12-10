@@ -121,7 +121,7 @@ impl<D: Dispatcher> App<D> {
             hover_anims: std::collections::HashMap::new(),
             water_bob_anims: std::collections::HashMap::new(),
             color_cycles: max_render::palette::ColorCycles::new(),
-            palette_locked_to_turn: false,
+            palette_clock: anim::PaletteClockPolicy::Frame,
             palette_turn: None,
             cycle_palette: None,
             growth_anims: std::collections::HashMap::new(),

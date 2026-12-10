@@ -16,6 +16,26 @@ pub(crate) fn is_water_bobbing_unit(unit: &UnitInfo) -> bool {
     unit.flags & unit_flags::MOBILE_SEA_UNIT != 0 || unit.unit_type == UnitType::SeaMine
 }
 
+/// The clock of the palette cycle animation — a presentation-only policy.
+///
+/// The oracle animates the palette from real time (`World::UpdateColorAnimations`,
+/// `world.cpp:190`). A lockstep match has no shared frame clock: the two clients
+/// draw a different number of frames of the same turn, so a frame-driven phase
+/// paints the same water/mine differently. The policy is the single explicit
+/// decision of that fork; it is set once per session type, never per frame, and
+/// it never reaches the simulation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PaletteClockPolicy {
+    /// Real frame time (a local match, SP and hot-seat): the oracle's clock.
+    #[default]
+    Frame,
+    /// Anchored to the shared lockstep **turn** first, then advanced by real
+    /// frame time (a network match): the same turn is painted with the same
+    /// water/mine/beacon phase on the host and the guest, and the palette keeps
+    /// animating between turns instead of freezing for a whole turn.
+    Turn,
+}
+
 impl<D: Dispatcher> App<D> {
     /// Resets the visual state (positions, targets and unit routes).
     ///
@@ -282,17 +302,20 @@ impl<D: Dispatcher> App<D> {
     /// are deterministic.
     ///
     /// In a lockstep match the clock is **re-anchored to the shared turn counter**
-    /// ([`App::lock_presentation_to_turn`]) and then keeps running on the local
-    /// frame time between turns: see [`Self::sync_palette_to_turn`]. The anchor
-    /// removes the cumulative drift of the two clients; the local advance keeps
-    /// the water and the mine alive instead of freezing them for a whole turn.
-    /// The sprite frame clocks are **not** part of this branch: they always run
-    /// on the local frame time ([`App::update_unit_animations`]), so a locked
-    /// palette never freezes a unit, a building or an explosion frame.
+    /// ([`PaletteClockPolicy::Turn`]) and then keeps running on the local frame
+    /// time between turns: see [`Self::sync_palette_to_turn`]. The anchor removes
+    /// the cumulative drift of the two clients; the local advance keeps the water
+    /// and the mine alive instead of freezing them for a whole turn. The sprite
+    /// frame clocks are **not** part of this branch: they always run on the local
+    /// frame time ([`App::update_unit_animations`]), so a turn-anchored palette
+    /// never freezes a unit, a building or an explosion frame.
     pub(crate) fn update_color_cycles(&mut self, dt: f32) {
-        if self.palette_locked_to_turn {
-            self.sync_palette_to_turn(dt);
-            return;
+        match self.palette_clock {
+            PaletteClockPolicy::Turn => {
+                self.sync_palette_to_turn(dt);
+                return;
+            }
+            PaletteClockPolicy::Frame => {}
         }
 
         // Clamp to 0.5 s: a real frame is ~16 ms, while a big jump (window pause)
@@ -356,19 +379,20 @@ impl<D: Dispatcher> App<D> {
             max_render::palette::rotate_palette(&assets.system_palette, &self.color_cycles)
         });
     }
-    /// Switches the palette cycle clock from the local frame clock to the lockstep
-    /// **turn** ([`Self::sync_palette_to_turn`]).
+    /// Sets the palette clock policy of this session — the one explicit point of
+    /// the local/network presentation fork.
     ///
-    /// Called once by the lockstep driver (`net::App::run_game_loop`): a match has
-    /// no shared frame clock, so the palette phase is anchored to the one clock the
-    /// clients share — the turn — and then advances locally like the oracle. A local
-    /// match never calls this and keeps the pure real-time palette animation.
-    pub fn lock_presentation_to_turn(&mut self) {
-        self.palette_locked_to_turn = true;
+    /// Called once by the session entry: a network match sets
+    /// [`PaletteClockPolicy::Turn`] (`net::landing::run_client_session`), a local
+    /// match keeps the default [`PaletteClockPolicy::Frame`]. The policy is
+    /// presentation-only; it never enters the snapshot or the CRC.
+    pub fn set_palette_clock(&mut self, policy: PaletteClockPolicy) {
+        self.palette_clock = policy;
     }
-    /// Whether the palette cycle clock follows the lockstep turn.
-    pub fn palette_locked_to_turn(&self) -> bool {
-        self.palette_locked_to_turn
+
+    /// The palette clock policy of this session.
+    pub fn palette_clock(&self) -> PaletteClockPolicy {
+        self.palette_clock
     }
     /// Visual unit scale (`1.0` — full size).
     /// `2^-scaler_adjust`: `1/16 … 1` as `UnitsManager_ProcessOrderAwaitScaling` runs.

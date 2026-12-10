@@ -21,11 +21,9 @@ impl App<NetworkDispatcher> {
         // The lockstep driver feeds the shared frame probe (`MAX_NET_PROFILE=1`,
         // log only): the `NETPROF:` line carries `mode=network`.
         crate::net::perf::set_mode(crate::net::perf::SessionMode::Network);
-        // A lockstep match has no shared frame clock: the palette cycles of this
-        // session follow the turn counter both clients see, so the same turn is
-        // painted with the same water/mine/beacon phase on the host and the guest
-        // (`P1-4` of the two-client diagnosis, `docs/qa/network-diagnosis-2026-12-09.md`).
-        self.lock_presentation_to_turn();
+        // The palette clock policy of a network session (`PaletteClockPolicy::Turn`)
+        // is set once by the session entry (`net::landing::run_client_session`),
+        // not by this loop: the policy is a property of the session type.
         let mut stats = GameLoopStats::default();
         let mut frame_counter: u8 = 0;
         // H5: the last closed barrier batch, re-published when a peer reconnects.

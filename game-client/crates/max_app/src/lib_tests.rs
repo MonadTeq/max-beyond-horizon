@@ -265,6 +265,13 @@ fn data_hash_uses_handshake_patches_and_leaves_the_patches_part_empty_when_missi
 /// local frame time while the palette is anchored (the regression that motivated
 /// this test — a turn-locked palette must not freeze the unit/building frames).
 #[test]
+fn a_local_match_keeps_the_frame_palette_clock() {
+    let app = App::new(AppConfig::default());
+
+    assert_eq!(app.palette_clock(), crate::anim::PaletteClockPolicy::Frame);
+}
+
+#[test]
 fn the_lockstep_palette_is_anchored_to_the_turn_and_sprites_follow_the_frame_clock() {
     use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
     use max_core::geo::Point;
@@ -273,9 +280,9 @@ fn the_lockstep_palette_is_anchored_to_the_turn_and_sprites_follow_the_frame_clo
     let mut host = App::new(AppConfig::default());
     let mut guest = App::new(AppConfig::default());
 
-    host.lock_presentation_to_turn();
-    guest.lock_presentation_to_turn();
-    assert!(host.palette_locked_to_turn());
+    host.set_palette_clock(crate::anim::PaletteClockPolicy::Turn);
+    guest.set_palette_clock(crate::anim::PaletteClockPolicy::Turn);
+    assert_eq!(host.palette_clock(), crate::anim::PaletteClockPolicy::Turn);
 
     // A radar (`ANIMATED`, rotates in `ORDER_SENTRY`) and a constructor working
     // on a site: two sprite sequences that must not be tied to the turn.

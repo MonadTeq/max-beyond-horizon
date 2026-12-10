@@ -419,6 +419,12 @@ pub(crate) async fn run_client_session<I: HostIo>(
     options: &NetworkOptions,
     sink: &mut Option<NetFrame<'_>>,
 ) -> Result<GameLoopStats> {
+    // The palette clock policy of a network session: the cycles are anchored to
+    // the shared turn counter and then follow real frame time (`P1-4` of the
+    // two-client diagnosis, `docs/qa/network-diagnosis-2026-12-09.md`). The host
+    // and the guest run this one entry, so both set the same policy; a local match
+    // keeps `PaletteClockPolicy::Frame`.
+    game.set_palette_clock(crate::anim::PaletteClockPolicy::Turn);
     let supplies = run_mission_setup(game, io, lobby, config, sink).await?;
     game.initialize_game_with_supplies(lobby, supplies);
 

@@ -496,15 +496,16 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// snapshot/CRC; `dt = 0` (QA/headless) leaves the palette original.
     color_cycles: max_render::palette::ColorCycles,
     /// Whether the palette cycle clock follows the lockstep **turn** instead of
-    /// the local frame clock ([`App::lock_presentation_to_turn`]).
+    /// the local frame clock ([`PaletteClockPolicy`]).
     ///
     /// A lockstep match has no shared frame clock: the two clients draw a
     /// different number of frames of the same turn, so a frame-driven palette
     /// phase paints the same water/mine differently on them. The turn counter is
     /// the clock they do share, so the phase of a turn is one step per cycle for
-    /// every client (see [`max_render::palette::turn_steps`]). Off for a local
-    /// match, where the palette keeps animating with real time as in the oracle.
-    palette_locked_to_turn: bool,
+    /// every client (see [`max_render::palette::turn_steps`]). The policy is set
+    /// once per session type; `Frame` for a local match, where the palette keeps
+    /// animating with real time as in the oracle.
+    palette_clock: anim::PaletteClockPolicy,
     /// The lockstep turn the palette clock was last anchored to
     /// ([`App::sync_palette_to_turn`]).
     ///
@@ -612,6 +613,7 @@ mod visual_types;
 // Re-exports of the moved items keep the crate paths unchanged.
 pub(crate) use self::anim::is_hovering_unit;
 pub(crate) use self::anim::is_water_bobbing_unit;
+pub use self::anim::PaletteClockPolicy;
 pub(crate) use self::boot::build_world_into;
 pub use self::types::fresh_match_seed;
 pub use self::types::AppConfig;
