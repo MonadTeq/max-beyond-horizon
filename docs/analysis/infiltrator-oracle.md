@@ -1,7 +1,7 @@
 # Infiltrator oracle — five defects
 
-Status: **analysis** (this document only records the oracle and the port gap; it
-changes no code).
+Status: **analysis** (the oracle record and the port-gap analysis; the
+implementation status is recorded below).
 
 Scope: the two infantry-class ground units of the original —
 **Infiltrator** and **Infantry**. Terminology is per `docs/domain-map.md` and
@@ -29,6 +29,14 @@ Summary of the five defects and their single root cause:
 
 Defects 2, 4 and 5 share one missing primitive: the oracle's
 `UnitInfo::GetExperience()` — `floor(sqrt(experience * 10)) - 2`, clamped to 0.
+
+### Implementation status (2026-12-11)
+
+Defects 1–5 are ported in `82fda9ae` (the derived rank for the stealth/disable
+formulas) and `e58d493b` (the `Move()` walk clock, the busted pose and the rank
+row); defects 6–7 — the stealth-chance cursor bar and the death-frame animation
+— in the `feat(cursor)`/`feat(render)` changes of 2026-12-11. The sections below
+keep the oracle reference and the gap analysis that drove the port.
 
 ---
 
@@ -325,9 +333,161 @@ localization (`max_app/data/unit_names.json` or the language table), in English
 
 ---
 
+## 6. Stealth-chance probability bar under the cursor
+
+### Oracle
+
+When a commando hovers the capture/disable cursor over a valid target, the
+original draws the success **probability** as a bar **under** the cursor — the
+same bar mechanism as the attack-power preview, but with a single segment. The
+bar is **not** team-coloured and **not** yellow: it is painted with fixed
+system-palette indices.
+
+* **where drawn** — `Cursor_DrawStealthActionChanceCursor`
+  (`cursor.cpp:533-552`). It edits the cursor's indexed data at
+  `lrx = ulx - 18`, `lry = uly + 15` — 18 px left of the hotspot and 15 px
+  **below** it, so the bar sits on the bottom edge of the cursor art:
+  * a 37×5 **black** frame — `draw_box(data, width, 0, 0, 36, 4, COLOR_BLACK)`
+    (`COLOR_BLACK = 0x00`, `color.h:36`);
+  * a 35×3 interior filled for `chance = chance_percent * 35 / 100` px with
+    palette **index 1** (`COLOR_RED = 0x01`, `color.h:37`) — the same index the
+    attack-power bar uses for its "damage" segment;
+  * the remaining px are filled with the cursor's own transparent index
+    (`data[0]`), so the empty part of the bar shows the map underneath.
+* **value** — the parameter (misleadingly named `experience_level`) is the
+  stealth **chance percentage** (`0..90`), passed by
+  `GameManager_IsValidStealTarget` (`game_manager.cpp:6125-6126`, `CURSOR_STEAL`)
+  and `GameManager_IsValidDisableTarget` (`game_manager.cpp:6141-6142`,
+  `CURSOR_DISABLE`), computed by `UnitsManager_GetStealthChancePercentage`
+  (`units_manager.cpp:1354-1368`). Capture (`ORDER_AWAIT_STEAL_UNIT`) is a
+  quarter of the disable chance and both are capped at 90, so the bar is at most
+  `90 * 35 / 100 = 31` px wide out of 35.
+* **comparison** — the regular attack cursor uses the same geometry with two
+  segments: `Cursor_DrawAttackPowerCursorHelper` (`cursor.cpp:202-240`, index 2
+  = hits left, index 1 = damage).
+
+### Port status
+
+The steal/disable cursor **modes** are ported — `CursorId::Steal`/`Disable`
+(`cursor.rs:114-117`) are returned by `military_cursor`
+(`cursor/mode.rs:400-428`) and routed by `stealth_cursor_over`
+(`ui/map_actions.rs:65-71`). The attack-power bar is ported
+(`draw_cursor_bar`, `cursor/attack.rs:91-149`; `cursor_image_with_bar`). The
+stealth-chance bar **was missing** at analysis time and is now ported:
+`stealth_chance_under_cursor` (`cursor/stealth.rs`) computes the chance for
+`CursorId::Steal`/`Disable`, `CursorBar::StealthChance` draws the single
+index-1 segment, and `update_window_cursor` (`session_ops.rs`) attaches it to
+the steal/disable cursor. The chance itself is read through the UI facade
+`StateRef::stealth_chance_percentage`; the `get_stealth_chance_percentage`
+helper stays `pub(crate)` because its `GameState` argument is crate-private.
+
+### What to change
+
+Add the stealth-chance bar for `CursorId::Steal`/`Disable`:
+
+1. expose the chance to the UI — a `pub` wrapper (make
+   `max_core::combat::stealth::get_stealth_chance_percentage` `pub`, or add a
+   `stealth_chance_percentage` facade) taking the selected commando, the target
+   under the cursor and the order (`AwaitDisableUnit`/`AwaitStealUnit`);
+2. compute it under the cursor like `attack_power_under_cursor`
+   (`cursor/attack.rs:73-82`) for `Steal`/`Disable`;
+3. draw it as a single segment — the same 37×5 black frame at
+   `(ulx - 18, uly + 15)` and a 35×3 interior filled with index 1 (`COLOR_RED`)
+   for `chance * 35 / 100` px, transparent for the rest (reuse
+   `draw_attack_power_bar` with a `remaining = 0, damage = chance` segment, or a
+   dedicated single-segment helper);
+4. wire it in `session_ops.rs` alongside the attack-power bar and extend the
+   cache key with the chance segment.
+
+---
+
+## 7. Infiltrator / infantry death animation frames
+
+### Oracle
+
+The infantry-class death is **not** an FLC and **not** a separate `D_*` sprite.
+`F_COMMAN`/`F_INFANT` are only the animated unit-preview films drawn in the
+corner portrait and the build/stat menus (`flicsmgr_construct`,
+`abstractupgrademenu.cpp:359`, `unitstats.cpp:511`); they are not the death
+animation. The dying commando/infantryman **reuses its own hull sprite**
+(`INFIL15.SPW` / `INFAN15.SPW`) and plays a hard-coded death block:
+
+* `UnitsManager_StartExplosion` (`units_manager.cpp:3932-3946`), for
+  `COMMANDO`/`INFANTRY` with `hits == 0`:
+  `image_base = 168 + (angle / 2) * 8`, `image_index_max = image_base + 7`,
+  then `DrawSpriteFrame(image_base)` and `ORDER_STATE_DESTROY`.
+* `UnitsManager_ProgressExplosion` (`units_manager.cpp:4006-4033`) advances the
+  frame by `+1` every **two** order ticks (`if (unit->moved & 0x01)`), until
+  `image_index == image_index_max`; the unit is destroyed on the last frame.
+
+The death animation is therefore **8 frames per pose** (a block of 8), and the
+8 facing angles collapse to **4 poses** (`angle / 2 ∈ {0,1,2,3}`) — **32 frames
+total**, indices **168..199**:
+
+| pose (`angle / 2`) | angles | frame block |
+|---|---|---|
+| 0 | 0, 1 | 168..175 |
+| 1 | 2, 3 | 176..183 |
+| 2 | 4, 5 | 184..191 |
+| 3 | 6, 7 | 192..199 |
+
+The block is hard-coded (`168`), not read from `D_COMMAN`/`D_INFANT`. The sprite
+carries it: `COMMANDO` (`INFIL15.SPW`) has **208** frames (0..207 — death
+168..199, then the busted block 200..207), `INFANTRY` (`INFAN15.SPW`) has
+**200** frames (0..199 — the death block ends exactly at the last frame).
+
+### Port status
+
+The **simulation** is ported 1:1: `start_explosion`
+(`unit_order/orders_effects.rs:83-95`) sets `image_base = 168 + (angle / 2) * 8`,
+`image_index = image_base`, `image_index_max = image_base + 7` and
+`ORDER_STATE_DESTROY`; `progress_explosion` (`orders_effects.rs:209-243`)
+advances `image_index` one frame per `EXPLOSION_FRAME_STEPS` (5) simulation
+steps and destroys the unit at `image_index_max` (locked by
+`unit_order_tests.rs:1199-1215`). The render keeps the dying hull drawn
+(`plays_own_death_animation`, `render/frames.rs:438-441`;
+`hull_sprite_drawn`/`dead_unit_sprite_drawn`, `frames.rs:457-473`) instead of
+replacing it with an explosion.
+
+The frame **was frozen** at analysis time: `unit_frame_index_with_animation`
+read `unit.image_index` only for `EXPLODING` units, so a dying
+commando/infantryman (no `EXPLODING` flag) fell through to
+`unit_frame_index_for_angle`, which returns `image_base + angle` — a static
+first death pose instead of the 8-frame sequence. The root is now ported:
+`unit_frame_index_with_animation` (`render/frames.rs`) returns the stored
+`image_index` for a unit that plays its own death animation
+(`plays_own_death_animation`), exactly as the `EXPLODING` branch already did,
+so the simulation's `ProgressExplosion` clock drives the eight frames. The
+simulation (`start_explosion`/`progress_explosion`, `unit_order/orders_effects.rs`)
+is unchanged, so this is presentation-only and `dt = 0` still draws the first
+death frame (`image_index = image_base`) — the goldens stay deterministic.
+
+### What to change
+
+In `unit_frame_index_with_animation` (`render/frames.rs:639`), before the body
+frame is derived, select the stored frame for a unit that plays its own death
+animation — exactly as the `EXPLODING` branch already does:
+
+```rust
+if plays_own_death_animation(unit) {
+    return usize::try_from(unit.image_index.max(0)).unwrap_or(0).min(last);
+}
+```
+
+The simulation already advances `image_index` (`168 + (angle / 2) * 8` → `+7`),
+so this is a presentation-only change: the 8-frame death sequence plays instead
+of a frozen pose. `dt = 0` leaves `image_index = image_base` (the first death
+frame), so golden frames stay deterministic.
+
+---
+
 ## Cross-cutting fix order
 
 1. Add the derived-rank helper (§2) — it is a prerequisite for §4 and §5.
 2. Fix §4 (stealth chance + disable turns) — pure logic, covered by unit tests.
 3. Add §5 (rank text) and §3 (busted frame) — presentation.
 4. Add §1 (walk clock) — presentation, frame-only, golden-safe.
+5. Add §6 (stealth-chance bar under the cursor) — presentation; expose the
+   chance to the UI first, then wire the single-segment bar into
+   `session_ops.rs`.
+6. Add §7 (death frame animation) — presentation, frame-only, golden-safe.
