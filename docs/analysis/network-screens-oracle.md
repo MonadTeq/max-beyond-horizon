@@ -881,8 +881,8 @@ did not open at all.
 file from the local state (no simulation mutation, so the peers cannot diverge;
 the original's packet-16 broadcast has no counterpart in our protocol); the
 header carries the match category and the party block
-(`SaveLoad_Save`, `saveload.cpp:391-434`; `initialize_game` writes the same
-`SaveMeta`). The `Load` action and `Alt+L` keep the oracle's refusal and the
+(`SaveLoad_Save`, `saveload.cpp:391-434, 531-574`; `initialize_game` writes the
+same `SaveMeta`). The `Load` action and `Alt+L` keep the oracle's refusal and the
 window stays open with the message. `Alt+S` (quick save) is allowed.
 
 **Evidence.** Integration tests: `network_files`

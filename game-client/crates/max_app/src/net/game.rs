@@ -238,7 +238,7 @@ impl App<NetworkDispatcher> {
 
         // `SaveLoad_Save` writes the match's mission category into the V70 header
         // (`saveload.cpp:391-396`) and the party block into `IniOptions`
-        // (`saveload.cpp:371-434`). Without this the FILES menu of a network match
+        // (`saveload.cpp:531-574`). Without this the FILES menu of a network match
         // (which the oracle opens, and saving there is allowed — `saveloadmenu.cpp:415-435`)
         // would write a "Custom/Snowcrab" file instead of a `.mlt` match.
         let opponent = max_core::enums::Opponent::try_from(settings.ini_opponent.clamp(0, 5) as u8)
