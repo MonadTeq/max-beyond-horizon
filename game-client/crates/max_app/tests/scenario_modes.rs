@@ -17,7 +17,10 @@
 //!    screens, and starts RED and GREEN as humans;
 //! 3. teams the menu switches to `NONE` lose their scenario units
 //!    (`SaveLoad_TeamClearUnitList`, `saveload.cpp:1006-1029`) and the computer
-//!    teams get the `Ai_Init` state (`saveload.cpp:1042-1043`).
+//!    teams get the `Ai_Init` state (`saveload.cpp:1042-1043`);
+//! 4. the derelict team (`PLAYER_TEAM_ALIEN`) is not one of those slots: the loader
+//!    walks only the four playing teams (`saveload.cpp:963-1029`), so the units a
+//!    scenario places there (`SAVE3.MPS`, `SAVE7.MPS`) survive and both modes start.
 
 #[path = "support/original_data.rs"]
 mod original_data;
@@ -32,8 +35,11 @@ use max_app::qa::QaMenuClient;
 use max_app::ui::{InputEvent, Key, Screen, Transition, UiContext};
 use max_app::{App, AppConfig};
 use max_assets::MissionRegistry;
+use max_core::enums::{FileType, UnitType};
+use max_core::geo::Point;
 use max_core::save::SaveFile;
 use max_core::team::{TeamId, TeamKind};
+use max_core::universe::GameUniverse;
 use max_core::victory::MissionCategory;
 use max_render::buffer::PixelRect;
 
@@ -451,5 +457,145 @@ fn scenario_setup_defaults_match_menu_choose_player_menu_loop() {
             TeamKind::None,
             TeamKind::None,
         ]
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 3. The derelict team (`PLAYER_TEAM_ALIEN`) keeps its units
+// ---------------------------------------------------------------------------
+
+/// A `.mps`-shaped V70 save that also carries a derelict-team unit.
+///
+/// `SAVE3.MPS` (28 objects) and `SAVE7.MPS` (59) are the shipped scenarios that
+/// place `PLAYER_TEAM_ALIEN` debris beside the four player slots; the fixture
+/// reproduces that header and state without the licensed files, so the
+/// regression runs on any checkout.
+fn scenario_with_derelict_units() -> Vec<u8> {
+    let map = GameUniverse::default().snapshot().map().clone();
+    let mut universe = GameUniverse::with_setup(map, [TeamKind::Player; 4]);
+    universe.set_player_team(TeamId::RED);
+    universe
+        .spawn_unit(UnitType::Tank, TeamId::ALIEN, Point::new(50, 50), 0)
+        .expect("derelict unit spawns");
+
+    // The `.mps` header: the multi-player scenario category (the team types in it
+    // are irrelevant — the loader takes them from the menu, `saveload.cpp:977-984`).
+    let mut meta = universe.snapshot().save_meta().clone();
+    meta.save_game_type = FileType::MultiScenario;
+    universe.set_save_meta(meta);
+
+    universe
+        .snapshot()
+        .to_save_bytes()
+        .expect("V70 scenario bytes")
+}
+
+/// `SaveLoad_LoadFormatV70` (`saveload.cpp:963-1029`) walks only
+/// `PLAYER_TEAM_RED..PLAYER_TEAM_MAX - 1`: a unit of the derelict team never takes
+/// the `TEAM_TYPE_NONE` clearing branch, and indexing the four-slot `team_types`
+/// with the unit's team must not leave the array.
+#[test]
+fn a_scenario_with_the_derelict_team_starts_in_both_modes() {
+    let bytes = scenario_with_derelict_units();
+    let parsed = SaveFile::parse(&bytes).expect("the scenario parses as V70");
+    let derelict_units = derelict_unit_count(&parsed);
+    assert!(derelict_units > 0, "fixture premise: derelict units exist");
+
+    for single_player in [true, false] {
+        let mut app = App::new(AppConfig::default());
+        app.start_local_game_from_save(&App::scenario_setup(single_player), &bytes)
+            .unwrap_or_else(|error| {
+                panic!("single_player = {single_player}: the scenario must start: {error}")
+            });
+
+        assert_scenario_teams(&app, single_player, derelict_units);
+    }
+}
+
+/// The shipped scenarios that place derelict units — the original crash:
+/// `New Game` → `Custom Scenarios` → `SAVE3.MPS`/`SAVE7.MPS` → `Done`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn the_shipped_scenarios_with_the_derelict_team_start_in_both_modes() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    for name in ["SAVE3.MPS", "SAVE7.MPS"] {
+        let bytes = std::fs::read(data_dir().join(name)).expect(name);
+        let parsed = SaveFile::parse(&bytes).expect("the scenario parses as V70");
+        let derelict_units = derelict_unit_count(&parsed);
+        assert!(derelict_units > 0, "{name} must carry derelict units");
+
+        for single_player in [true, false] {
+            let mut app = App::new(AppConfig::default());
+            app.start_local_game_from_save(&App::scenario_setup(single_player), &bytes)
+                .unwrap_or_else(|error| panic!("{name}, single_player = {single_player}: {error}"));
+
+            assert_scenario_teams(&app, single_player, derelict_units);
+        }
+    }
+}
+
+/// Number of units the save places on `PLAYER_TEAM_ALIEN`.
+fn derelict_unit_count(save: &SaveFile) -> usize {
+    save.units
+        .iter()
+        .filter(|unit| unit.info.team == TeamId::ALIEN)
+        .count()
+}
+
+/// The start state both scenarios must reach: the menu's team types, no units on
+/// the switched-off slots and every derelict unit kept.
+fn assert_scenario_teams(app: &App, single_player: bool, derelict_units: usize) {
+    let local = app.local().expect("the scenario starts a local match");
+    assert_eq!(
+        local.is_hot_seat(),
+        !single_player,
+        "one human is a single game, two humans are hot-seat"
+    );
+    assert_eq!(
+        team_kinds(app),
+        if single_player {
+            [
+                TeamKind::Player,
+                TeamKind::Computer,
+                TeamKind::None,
+                TeamKind::None,
+            ]
+        } else {
+            [
+                TeamKind::Player,
+                TeamKind::Player,
+                TeamKind::None,
+                TeamKind::None,
+            ]
+        }
+    );
+
+    let state = app.state_ref();
+    let mut alive = [0usize; 5];
+    for id in state.unit_ids_in_order() {
+        if let Some(unit) = state.unit(id) {
+            alive[usize::from(unit.team.0)] += 1;
+        }
+    }
+    assert_eq!(
+        alive[usize::from(TeamId::ALIEN.0)],
+        derelict_units,
+        "the derelict team keeps every unit through the load"
+    );
+    assert_eq!(
+        alive[usize::from(TeamId::BLUE.0)],
+        0,
+        "BLUE is switched off"
+    );
+    assert_eq!(
+        alive[usize::from(TeamId::GRAY.0)],
+        0,
+        "GRAY is switched off"
     );
 }

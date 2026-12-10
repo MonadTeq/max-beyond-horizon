@@ -410,15 +410,22 @@ impl App {
 
         // `saveload.cpp:1006-1029`: a team the menu switched to `NONE` loses its
         // units (`SaveLoad_TeamClearUnitList` → `UnitsManager_DestroyUnit`).
+        // C++ walks only `PLAYER_TEAM_RED..PLAYER_TEAM_MAX - 1`, so the derelict
+        // team (`PLAYER_TEAM_ALIEN`, slot 4) is never cleared: a scenario places
+        // its debris there (`SAVE3.MPS`, `SAVE7.MPS`) and the menu does not list
+        // the slot. `team_types` covers the four playing teams only — a unit of
+        // any other slot survives the load.
         if scenario {
             let cleared: Vec<UnitId> = self
                 .state_ref()
                 .unit_ids_in_order()
                 .into_iter()
                 .filter(|id| {
-                    self.state_ref()
-                        .unit(*id)
-                        .is_some_and(|unit| team_types[usize::from(unit.team.0)] == TeamKind::None)
+                    self.state_ref().unit(*id).is_some_and(|unit| {
+                        team_types
+                            .get(usize::from(unit.team.0))
+                            .is_some_and(|kind| *kind == TeamKind::None)
+                    })
                 })
                 .collect();
 
