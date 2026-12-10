@@ -83,6 +83,15 @@ pub struct PresentationState {
     /// closing team is drawn on the simulation position as well. Frame only, not part
     /// of the snapshot/CRC.
     pub(crate) closing_visual_team: Option<TeamId>,
+    /// Frame-side vision of the local player's team — the live scan coverage
+    /// computed from the **visual** anchors, so the radar (the minimap fog and the
+    /// unit dots) moves on arrival, not earlier
+    /// (`Access_UpdateMapStatus` is called from `UnitInfo::Move` when the sprite
+    /// crosses into the cell, `unitinfo.cpp:1787-1816`). The fog closes when the
+    /// last scanner leaves (`Access_OnCellHidden`, `access.cpp:576`) — there is no
+    /// explored memory. Frame-only: it is not part of the snapshot/CRC, and
+    /// `dt = 0` copies the simulation exactly.
+    pub(crate) vision: vision::VisionView,
 }
 
 impl PresentationState {
@@ -99,5 +108,8 @@ impl PresentationState {
         self.effect_offsets.clear();
         self.effect_parents.clear();
         self.closing_visual_team = None;
+        // The frame-side vision belongs to the previous match: the next frame
+        // reseeds it from the new simulation (`App::update_visual_units`).
+        self.vision.reset();
     }
 }

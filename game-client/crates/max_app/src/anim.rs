@@ -45,9 +45,6 @@ impl<D: Dispatcher> App<D> {
         self.presentation.reset();
         self.hover_anims.clear();
         self.water_bob_anims.clear();
-        // The frame-side vision belongs to the previous match: the next frame
-        // reseeds it from the new simulation (`App::update_visual_units`).
-        self.vision.reset();
         self.frame_anims.clear();
         self.growth_anims.clear();
         // The palette of a new match starts at its own turn 0: the next locked
@@ -121,7 +118,7 @@ impl<D: Dispatcher> App<D> {
     /// `VisionView::follow_visual() == false` means the values are a copy of the
     /// simulation (`dt = 0`, QA/headless, `GameManager_AllVisible`).
     pub fn vision(&self) -> &vision::VisionView {
-        &self.vision
+        &self.presentation.vision
     }
     /// Whether a unit is drawn by the frame (`DrawMap_RenderUnits` /
     /// `DrawMap_RenderMiniMapUnitList`: `IsVisibleToTeam(GameManager_PlayerTeam)`).
@@ -133,7 +130,7 @@ impl<D: Dispatcher> App<D> {
     /// and hides it again when the scan leaves (`Access_UpdateMapStatus`,
     /// `access.cpp:762`; `Access_OnCellHidden`, `access.cpp:576`).
     pub fn presented_visible(&self, unit: &UnitInfo) -> bool {
-        vision::presented_visible(self.state_ref(), &self.vision, unit)
+        vision::presented_visible(self.state_ref(), &self.presentation.vision, unit)
     }
     /// Body angle for the frame: the direction of the current visual segment.
     ///

@@ -393,15 +393,6 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// clocks. Never part of the snapshot/CRC, and the type cannot reach the
     /// universe (`presentation_state.rs`).
     presentation: presentation_state::PresentationState,
-    /// Frame-side vision of the local player's team — the live scan coverage
-    /// computed from the **visual** anchors, so the radar (the minimap fog and the
-    /// unit dots) moves on arrival, not earlier
-    /// (`Access_UpdateMapStatus` is called from `UnitInfo::Move` when the sprite
-    /// crosses into the cell, `unitinfo.cpp:1787-1816`). The fog closes when the
-    /// last scanner leaves (`Access_OnCellHidden`, `access.cpp:576`) — there is no
-    /// explored memory. Frame-only: it is not part of the snapshot/CRC, and
-    /// `dt = 0` copies the simulation exactly.
-    vision: vision::VisionView,
     /// Visual frame clock of units (`FrameAnimation`).
     ///
     /// Three mechanisms: the builder cycle (`ProcessOrderBuild`), the animation of

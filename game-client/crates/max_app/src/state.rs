@@ -109,7 +109,6 @@ impl<D: Dispatcher> App<D> {
             help: None,
             help_mode: None,
             presentation: crate::presentation_state::PresentationState::default(),
-            vision: vision::VisionView::default(),
             frame_anims: std::collections::HashMap::new(),
             hover_anims: std::collections::HashMap::new(),
             water_bob_anims: std::collections::HashMap::new(),

@@ -310,7 +310,7 @@ impl<D: Dispatcher> App<D> {
             self.presentation.corpse_visuals.clear();
             // No frame time: the vision is the simulation one (the radar, the fog
             // and the golden frames read exactly the scan of the tick).
-            self.vision.reset_from_sim(state);
+            self.presentation.vision.reset_from_sim(state);
             return;
         }
 
@@ -613,6 +613,6 @@ impl<D: Dispatcher> App<D> {
         // minimap fog move together with the sprite, not with the simulation cell
         // (`Access_UpdateMapStatus` is called on the cell crossing in
         // `UnitInfo::Move`, `unitinfo.cpp:1787-1816`).
-        self.vision.rebuild(state, &anchors);
+        self.presentation.vision.rebuild(state, &anchors);
     }
 }
