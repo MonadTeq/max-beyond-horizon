@@ -1206,3 +1206,25 @@ longer appears.
 false`). **Gate.** `qa_run network-menu` PASS (7 frames, 0 simulation frames);
 `qa_golden_check ../qa/out/network-menu ../qa/golden/network-menu` — **7/7,
 0 px**. No oracle, simulation, CRC pin or test bank was changed.
+
+## 2026-12-11 — the infiltrator rank row in the corner portrait (`unit-menu` re-pin)
+
+`GameManager_MenuUnitSelect` (`game_manager.cpp:7186-7220`) draws a second text
+row under the unit name for `COMMANDO` only: the **derived** rank
+(`UnitInfo::GetExperience`, `unitinfo.cpp:3608-3616` —
+`max(0, isqrt(10 * experience) - 2)`) and a ` (+N)` suffix when it is positive.
+The port had no such row (`docs/analysis/infiltrator-oracle.md` §5), so the
+selected infiltrator in `qa/scripts/unit-menu.qa` gains the `Rookie` line at
+`WINDOW_CORNER_FLIC` + `Text_GetHeight() * 2` (pixels `(10,50)..(34,54)`).
+
+| Frame | Was (HEAD) | Became | Delta | Reason |
+|---|---|---|---|---|
+| `unit-menu/unit-menu-infiltrator.png` | 0 px (`ok`) | 58 px (0.019 %), max Δ=255 | the `Rookie` row; the name and status rows above are pixel-identical |
+
+**Triage.** The changed pixels are confined to the third text row of the
+128×128 corner window (bounding box `(10,50)..(34,54)`); the FLC/sprite, the
+name row and the status row match exactly. The frame was re-shot from
+`qa/out/unit-menu`. `qa_golden_check ../qa/out/unit-menu ../qa/golden/unit-menu`
+— **9/9, 0 px**. The other golden frames either match at 0 px or keep their
+pre-existing sub-threshold drift; no oracle, simulation, snapshot/CRC pin or
+test bank was changed.

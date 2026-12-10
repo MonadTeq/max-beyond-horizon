@@ -31,7 +31,9 @@ pub(crate) struct ZoomAnchor {
 /// Each counter lives independently: the builder advances frames at 10 Hz
 /// ([`BUILDER_ANIM_FRAME_SECONDS`]), an `ANIMATED` building — on every C++ tick
 /// ([`SENTRY_ANIM_FRAME_SECONDS`]), a `SPINNING_TURRET` radar — on every C++
-/// `UnitsManager_ProcessOrder` tick ([`SPINNING_TURRET_ANIM_FRAME_SECONDS`]).
+/// `UnitsManager_ProcessOrder` tick ([`SPINNING_TURRET_ANIM_FRAME_SECONDS`]),
+/// and a walking `COMMANDO`/`INFANTRY` — once per order tick
+/// ([`ORDER_TICK_SECONDS`]), the port of the `Move()` walk block.
 /// There are no factory frames: C++ does not
 /// advance them by time, the palette provides the blinking. All of them — for the frame only and
 /// not part of the snapshot/CRC.
@@ -49,6 +51,10 @@ pub(crate) struct FrameAnim {
     pub(crate) turret_elapsed: f32,
     /// `SpinningTurretAdvanceAnimation` tick number (`SPINNING_TURRET`).
     pub(crate) turret_step: u32,
+    /// Seconds since the last `Move()` walk-block advance.
+    pub(crate) walk_elapsed: f32,
+    /// `Move()` walk block, `0..`[`crate::render::INFANTRY_WALK_BLOCKS`].
+    pub(crate) walk_step: u32,
 }
 
 /// Visual "growth" transition from `scaler_adjust` to full size.

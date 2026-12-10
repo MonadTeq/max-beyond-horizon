@@ -198,3 +198,50 @@ fn display_name_is_mark_plus_name() {
     unit.set_name("Oddball");
     assert_eq!(unit_display_name(&unit), "Mk IV Oddball");
 }
+
+/// `GameManager_MenuUnitSelect` (`game_manager.cpp:7186-7217`): the rank word of
+/// the five thresholds and the ` (+N)` suffix of the derived rank.
+#[test]
+fn infiltrator_rank_line_follows_the_cpp_thresholds() {
+    let mut unit = UnitInfo::new(UnitType::Infiltrator, max_core::TeamId::RED, UnitId(1));
+
+    // Raw 0 → rank 0: the `experience == 0` branch, no suffix.
+    unit.experience = 0;
+    assert_eq!(rank_name(0), "Rookie");
+    assert_eq!(rank_line(&unit).as_deref(), Some("Rookie"));
+
+    // The table pins every threshold and the suffix of the derived value:
+    // raw 1..=5 → rank 1..=4, raw 9 → 7, raw 16 → 10, raw 17 → 11.
+    for (raw, rank, name) in [
+        (1i16, 1, "Average"),
+        (3, 3, "Veteran"),
+        (5, 5, "Veteran"),
+        (6, 5, "Veteran"),
+        (7, 6, "Crack"),
+        (9, 7, "Crack"),
+        (16, 10, "Crack"),
+        (17, 11, "Elite"),
+        (100, 29, "Elite"),
+    ] {
+        unit.experience = raw;
+        assert_eq!(unit.rank(), rank, "raw {raw}");
+        assert_eq!(
+            rank_line(&unit),
+            Some(format!("{name} (+{rank})")),
+            "raw {raw}"
+        );
+    }
+
+    // `rank_name` covers the whole scale, including values below zero that the
+    // derived helper clamps to 0.
+    assert_eq!(rank_name(0), "Rookie");
+    assert_eq!(rank_name(1), "Average");
+    assert_eq!(rank_name(2), "Average");
+    assert_eq!(rank_name(3), "Veteran");
+    assert_eq!(rank_name(6), "Crack");
+    assert_eq!(rank_name(11), "Elite");
+
+    // Only the infiltrator gets the row (`unit->GetUnitType() == COMMANDO`).
+    let tank = UnitInfo::new(UnitType::Tank, max_core::TeamId::RED, UnitId(2));
+    assert_eq!(rank_line(&tank), None);
+}

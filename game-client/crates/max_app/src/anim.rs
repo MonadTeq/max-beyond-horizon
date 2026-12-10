@@ -207,13 +207,25 @@ impl<D: Dispatcher> App<D> {
     /// Unit frame clock for drawing ([`render::FrameAnimation`]).
     ///
     /// Contains the builder cycle, the `ProcessOrderSentry` tick
-    /// (ANIMATED buildings) and the `SpinningTurretAdvanceAnimation` tick
-    /// (`SPINNING_TURRET` radars). There are no factory/mine frames: C++ does not
+    /// (ANIMATED buildings), the `SpinningTurretAdvanceAnimation` tick
+    /// (`SPINNING_TURRET` radars) and the `COMMANDO`/`INFANTRY` walk block of
+    /// `UnitInfo::Move`. There are no factory/mine frames: C++ does not
     /// advance them by time — buildings have two state frames, a powered-on factory blinks
     /// with palette cycles. The value is advanced by [`App::update_unit_animations`]
     /// by real `dt`; `dt = 0` — all counters zero, i.e. the static
     /// C++ frame (the goldens do not drift).
+    ///
+    /// The `busted` flag is not a clock: it selects the revealed `angle + 200`
+    /// pose of an infiltrator that is spotted by the local team while standing
+    /// (`DrawBustedCommando`, `unitinfo.cpp:5013`). Like the counters, it is
+    /// derived per frame and never enters the simulation.
     pub fn unit_animation(&self, id: UnitId) -> crate::render::FrameAnimation {
+        let observer = self.player_team();
+        let busted = self
+            .state_ref()
+            .unit(id)
+            .is_some_and(|unit| crate::render::busted_animation_active(unit, observer));
+
         self.presentation
             .frame_anims
             .get(&id)
@@ -221,8 +233,13 @@ impl<D: Dispatcher> App<D> {
                 builder_step: anim.builder_step,
                 sentry_step: anim.sentry_step,
                 turret_step: anim.turret_step,
+                walk_step: anim.walk_step,
+                busted,
             })
-            .unwrap_or_default()
+            .unwrap_or(crate::render::FrameAnimation {
+                busted,
+                ..crate::render::FrameAnimation::default()
+            })
     }
     /// Flight-bob offset of a unit for drawing, in map pixels.
     ///

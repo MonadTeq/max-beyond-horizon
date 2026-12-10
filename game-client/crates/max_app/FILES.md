@@ -187,7 +187,8 @@ are listed as `crate`.
 | `src/qa/script/types.rs` | `crate::qa::script::types` | Script value types: comparisons, screens, phases and menu targets. |
 | `src/qa/script.rs` | `crate::qa::script` | `.qa` script parser (QA layer 2): lines → [`Command`]. |
 | `src/rename.rs` | `crate::rename` | In-place unit rename in the corner portrait — C++ |
-| `src/render/frames.rs` | `crate::render::frames` | Sprite frame selection: animations, firing, death and connectors. |
+| `src/render/firing.rs` | `crate::render::firing` | Firing frames: the shot flash of `PrepareFire`/`ProgressFire`. |
+| `src/render/frames.rs` | `crate::render::frames` | Sprite frame selection: animations, hull frames, death and connectors. |
 | `src/render/markers.rs` | `crate::render::markers` | Render markers, resource icons and the PPM output. |
 | `src/render/path.rs` | `crate::render::path` | Unit path markers in the world and on the HUD. |
 | `src/render/screen.rs` | `crate::render::screen` | Frame composition: HD and 1:1 frames, chrome and modal covers. |
@@ -266,7 +267,7 @@ are listed as `crate`.
 | `src/ui_loop.rs` | `crate::ui_loop` | The SDL UI loop: window events, presentation and frame pacing. |
 | `src/ui_loop_events.rs` | `crate::ui_loop_events` | Window event handling of the SDL UI loop. |
 | `src/ui_loop_step.rs` | `crate::ui_loop_step` | The fixed-step local session update of the SDL UI loop. |
-| `src/unit_names.rs` | `crate::unit_names` | User-Friendly Name (UFN) of unit types — the presentation layer. |
+| `src/unit_names.rs` | `crate::unit_names` | User-Friendly Names and the infiltrator rank text — the presentation layer. |
 | `src/unitmenu/assets.rs` | `crate::unitmenu::assets` | Unit menu asset loading (`MENUPIC`, cursor icons). |
 | `src/unitmenu/init.rs` | `crate::unitmenu::init` | Menu item construction: which commands a unit type offers. |
 | `src/unitmenu/modes.rs` | `crate::unitmenu::modes` | Click modes: cursor placement, stealth target and load/enter modes. |

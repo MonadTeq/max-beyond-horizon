@@ -43,6 +43,7 @@ use crate::App;
 // The `render` body is split by concern into private child
 // modules (HR-2.2); their items are re-exported below, so the
 // `crate::render::*` paths are unchanged.
+mod firing;
 mod frames;
 mod markers;
 mod path;
@@ -53,15 +54,16 @@ mod sprites;
 mod units;
 
 // Re-exports of the moved items keep the crate paths unchanged.
+pub use self::firing::firing_body_frame_index;
+pub use self::firing::firing_frame_active;
+pub use self::firing::firing_turret_frame_index;
 pub use self::frames::builder_animation_active;
+pub use self::frames::busted_animation_active;
 pub use self::frames::connector_frame_indices;
 pub use self::frames::connector_mask_for;
 pub use self::frames::dead_unit_sprite_drawn;
 pub use self::frames::drawn_connector_mask;
 pub use self::frames::factory_on_frame_active;
-pub use self::frames::firing_body_frame_index;
-pub use self::frames::firing_frame_active;
-pub use self::frames::firing_turret_frame_index;
 pub use self::frames::hull_sprite_drawn;
 pub use self::frames::image_base_for;
 pub use self::frames::scaler_scale;
@@ -74,7 +76,11 @@ pub use self::frames::unit_frame_index;
 pub use self::frames::unit_frame_index_for_angle;
 pub use self::frames::unit_frame_index_for_animation;
 pub use self::frames::unit_frame_index_with_animation;
+pub use self::frames::walk_animation_active;
 pub use self::frames::FrameAnimation;
+pub use self::frames::BUSTED_COMMANDO_IMAGE_BASE;
+pub use self::frames::INFANTRY_WALK_BLOCKS;
+pub use self::frames::INFANTRY_WALK_IMAGE_INDEX_MAX;
 pub use self::markers::build_marker_cells;
 pub(crate) use self::markers::draw_marker;
 pub(crate) use self::markers::render_resources;

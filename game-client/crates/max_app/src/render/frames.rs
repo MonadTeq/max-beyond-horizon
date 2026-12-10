@@ -1,4 +1,4 @@
-//! Sprite frame selection: animations, firing, death and connectors.
+//! Sprite frame selection: animations, hull frames, death and connectors.
 //!
 //! Split from `render` under HR-2.2; behaviour-neutral.
 
@@ -6,7 +6,9 @@ use super::*;
 
 /// Unit frame clock (drawing only, not part of the snapshot/CRC).
 ///
-/// Three independent counters repeat three different C++ mechanisms:
+/// Three independent counters repeat three different C++ mechanisms, one counter
+/// ports the infantry walk cycle of `UnitInfo::Move`, and one flag selects the
+/// revealed infiltrator pose:
 ///
 /// * `builder_step` — `UnitsManager_ProcessOrderBuild` (`+8`, `-16` when
 ///   `image_index + 8 >= 40`);
@@ -17,7 +19,12 @@ use super::*;
 ///   (`unitinfo.cpp:3891`), called from `UnitsManager_ProcessOrder`
 ///   (`units_manager.cpp:3263-3266`) for `SPINNING_TURRET` units: every tick
 ///   `turret_image_index + 1`, after `image_index_max` — `turret_image_base`
-///   (the rotating radar of `AWAC`/`SCANNER`).
+///   (the rotating radar of `AWAC`/`SCANNER`);
+/// * `walk_step` — the `COMMANDO`/`INFANTRY` walk block of `UnitInfo::Move`
+///   (`unitinfo.cpp:1826-1833`): every order tick while the unit walks
+///   `image_index + 8`, wrapping at the hard-coded `image_index_max = 103`;
+/// * `busted` — `DrawBustedCommando` (`unitinfo.cpp:5013`): a spotted
+///   infiltrator standing in `ORDER_AWAIT` is drawn with `angle + 200`.
 ///
 /// There are no **factory** frames here: C++ does not advance them by time. A factory with
 /// `ORDER_BUILD` keeps frame `image_base + 1` (`UnitInfo::StartBuilding`,
@@ -34,7 +41,28 @@ pub struct FrameAnimation {
     pub sentry_step: u32,
     /// `SpinningTurretAdvanceAnimation` tick number (`SPINNING_TURRET`).
     pub turret_step: u32,
+    /// `Move()` walk block (`0..INFANTRY_WALK_BLOCKS`); `0` — the standing pose.
+    pub walk_step: u32,
+    /// Draw the infiltrator in its revealed "busted" pose (`angle + 200`).
+    pub busted: bool,
 }
+
+/// `image_index_max` hard-coded for `COMMANDO`/`INFANTRY`
+/// (`UnitInfo::UpdateSpriteFrame` from the constructor, `unitinfo.cpp:288-294`).
+///
+/// It is **not** derived from the signed `D_INFANT`/`D_COMMAN` counter: the
+/// constructor reads that counter as `int8_t` (`unit.cpp:58`), so `D_INFANT[1]`
+/// (`0xC8` = 200) becomes `-56` in `image_count`; the walk region keeps its own
+/// literal `103`.
+pub const INFANTRY_WALK_IMAGE_INDEX_MAX: usize = 103;
+
+/// Number of 8-frame walk blocks in `0..=103` — one standing pose plus twelve
+/// `+8` phases.
+pub const INFANTRY_WALK_BLOCKS: u32 = 13;
+
+/// First frame of the revealed infiltrator block — `DrawBustedCommando`
+/// (`unitinfo.cpp:5013`): `angle + 200` in the 208-frame `COMMANDO` sheet.
+pub const BUSTED_COMMANDO_IMAGE_BASE: usize = 200;
 
 /// Whether the builder frame-by-frame animation is active (`ProcessOrderBuild`).
 ///
@@ -62,6 +90,37 @@ pub fn builder_animation_active(unit: &max_core::unit::UnitInfo) -> bool {
 /// factories do not have it — C++ does not animate them by time.
 pub fn sentry_animation_active(unit: &max_core::unit::UnitInfo) -> bool {
     unit.flags & unit_flags::ANIMATED != 0 && unit.orders == UnitOrder::Sentry
+}
+
+/// Whether the `COMMANDO`/`INFANTRY` walk block of `UnitInfo::Move` is active.
+///
+/// C++ calls `Move()` once per order tick for a unit that walks a route, and the
+/// hull block below advances the frame there (`unitinfo.cpp:1826-1833`). The
+/// port's simulation paces the same units by the per-tick movement budget
+/// ([`max_core::unit::UnitInfo::route_pending`]), so that predicate — and not a
+/// distance estimate — drives the walk clock. The `103` bound inside the block
+/// stays hard-coded (see [`INFANTRY_WALK_IMAGE_INDEX_MAX`]).
+pub fn walk_animation_active(unit: &max_core::unit::UnitInfo) -> bool {
+    matches!(unit.unit_type, UnitType::Infiltrator | UnitType::Infantry) && unit.route_pending()
+}
+
+/// Whether the infiltrator is drawn with the revealed "busted" hull pose.
+///
+/// `UnitInfo::SpotByTeam` (`unitinfo.cpp:2810-2823`) calls
+/// `DrawBustedCommando()` when a **standing** (`ORDER_AWAIT`) `COMMANDO` becomes
+/// visible to a team; `TestBustedVisibility` (`:5015-5023`) re-applies it on
+/// `MoveFinished`, and `UnitInfo::Draw` returns to the normal pose once no
+/// enemy sees the unit. There is no separate icon: the indication is the
+/// `angle + 200` block of the `INFIL` sprite.
+///
+/// `observer` is `GameManager_PlayerTeam` — the team the frame is drawn for.
+pub fn busted_animation_active(
+    unit: &max_core::unit::UnitInfo,
+    observer: max_core::team::TeamId,
+) -> bool {
+    unit.unit_type == UnitType::Infiltrator
+        && unit.orders == UnitOrder::Await
+        && unit.is_detected_by_team(observer)
 }
 
 /// Whether the `SpinningTurretAdvanceAnimation` turret cycle is active.
@@ -510,132 +569,6 @@ pub fn unit_frame_index_for_angle(
     index.min(last)
 }
 
-/// Whether the shot flash (recoil) is active.
-///
-/// C++ `UnitInfo::PrepareFire` (`unitinfo.cpp:4709`) sets
-/// `firing_recoil_frames` (3; ×5 for `ANTIAIR`, ×2 for `SP_FLAK`/`FASTBOAT`;
-/// 8 for `COMMANDO`/`INFANTRY`) and draws the firing frame; each
-/// `UnitInfo::ProgressFire` (`:4824`) decrements the counter and at zero returns
-/// the normal frame. The counter is a state field, so the flash is deterministic and
-/// part of the snapshot/CRC.
-///
-/// Both functions are reached only from `UnitsManager_ProcessOrderFire`
-/// (`units_manager.cpp:2781-2812`), i.e. while the unit is in the fire sequence:
-/// `orders == ORDER_FIRE` and `state == ORDER_STATE_FIRE_IN_PROGRESS`. Outside it the
-/// C++ renderer draws the stored `image_index`/`turret_image_index` and never looks at
-/// the counter. The V70 save, however, carries a single `recoil_delay` byte that
-/// `UnitInfo::FileLoad` (`unitinfo.cpp:2461-2473`) restores straight into
-/// `firing_recoil_frames`; the scenario mission files hold arbitrary non-zero values
-/// there (1…255) for units outside the fire sequence. Deriving the frame from the
-/// counter alone — the port does not draw the saved `image_index` — painted the shot
-/// flash over those units from the first frame of a mission. The order/state gate is
-/// what keeps the flash inside the actual firing sequence, exactly as in C++.
-pub fn firing_frame_active(unit: &max_core::unit::UnitInfo) -> bool {
-    unit.orders == UnitOrder::Fire
-        && unit.state == UnitOrderState::FireInProgress
-        && unit.firing_recoil_frames > 0
-        && unit.flags & unit_flags::HAS_FIRING_SPRITE != 0
-}
-
-/// The **body** frame during recoil (`UnitInfo::PrepareFire`).
-///
-/// * `COMMANDO`/`INFANTRY` — the special 8-frame C++ queue: `DrawSpriteFrame(
-///   unit_angle + 104)`, then every `ProgressFire` РІР‚вЂќ `image_index + 8`
-///   (unitinfo.cpp:4732-4742/4831-4832), i.e. the frame
-///   `104 + angle + 8Р’В·(8 РІв‚¬вЂ™ firing_recoil_frames)`;
-/// * other units without a turret (`flags & TURRET_SPRITE == 0`) —
-///   `DrawSpriteFrame(unit_angle + firing_image_base)`;
-/// * units with a turret keep the body unchanged (C++ draws only the turret).
-///
-/// `None` — the body is drawn with the normal frame ([`unit_frame_index_with_animation`]).
-pub fn firing_body_frame_index(
-    info: &max_assets::sprite::FrameInfo,
-    unit: &max_core::unit::UnitInfo,
-    body_angle: u8,
-) -> Option<usize> {
-    if !firing_frame_active(unit) {
-        return None;
-    }
-
-    let angle = usize::from(body_angle % 8);
-
-    if matches!(unit.unit_type, UnitType::Infiltrator | UnitType::Infantry) {
-        // `unit_angle + 104`, then +8 for each recoil tick (8 → 0).
-        let step = 8usize.saturating_sub(usize::from(unit.firing_recoil_frames));
-        return Some(104 + angle + 8 * step);
-    }
-
-    if unit.flags & unit_flags::TURRET_SPRITE != 0 {
-        return None;
-    }
-
-    if info.firing_image_count == 0 {
-        return None;
-    }
-
-    Some(usize::from(info.firing_image_base) + angle)
-}
-
-/// **Turret** frame during recoil (`UnitInfo::PrepareFire`/`ProgressFire`).
-///
-/// C++ `DrawSpriteTurretFrame(turret_angle + firing_image_base)`, and for
-/// `ANTIAIR`/`SP_FLAK`/`FASTBOAT` each `ProgressFire` additionally
-/// toggles `turret_image_index Р’В± 8` (`unitinfo.cpp:4828-4830`), so the
-/// flash alternates with the normal turret frame. The sign of the first toggle
-/// depends on the parity of the initial counter (15 for `ANTIAIR`, 6 for
-/// `SP_FLAK`/`FASTBOAT`) — here it is computed from `firing_recoil_frames`.
-///
-/// `None` — the unit has no turret/firing frames, the turret is drawn with the normal frame.
-pub fn firing_turret_frame_index(
-    info: &max_assets::sprite::FrameInfo,
-    unit: &max_core::unit::UnitInfo,
-) -> Option<usize> {
-    if !firing_frame_active(unit) || unit.flags & unit_flags::TURRET_SPRITE == 0 {
-        return None;
-    }
-
-    if info.firing_image_count == 0 {
-        return None;
-    }
-
-    let base = i32::from(info.firing_image_base);
-    let angle = i32::from(unit.turret_angle % 8);
-    let recoil = i32::from(unit.firing_recoil_frames);
-
-    let special = matches!(
-        unit.unit_type,
-        UnitType::AntiAir | UnitType::MobileAntiAir | UnitType::Escort
-    );
-
-    let shift = if special {
-        // Initial `PrepareFire` counter: 3 × 5 for ANTIAIR, 3 × 2 for the others.
-        let initial = if unit.unit_type == UnitType::AntiAir {
-            15
-        } else {
-            6
-        };
-
-        if initial % 2 == 1 {
-            // ANTIAIR: 15 → 14 (even) toggles to firing+8.
-            if recoil % 2 == 0 {
-                8
-            } else {
-                0
-            }
-        } else if recoil % 2 == 0 {
-            0
-        } else {
-            -8
-        }
-    } else {
-        0
-    };
-
-    let index = base + angle + shift;
-
-    (index >= 0).then_some(index as usize)
-}
-
 /// Unit frame taking the builder frame-by-frame animation into account (`build_step`).
 ///
 /// `build_step` — number of the constructor working cycle frame (0, 1, 2) from
@@ -686,12 +619,15 @@ pub fn unit_frame_index_for_animation(
 ///
 /// 1. static frame [`unit_frame_index_for_angle`] (`image_base + angle`,
 ///    `+1` at `POWER_ON` and for a working factory, `+16` the builder working
-///    pose);
+///    pose) — replaced by `angle + 200` for a spotted infiltrator
+///    ([`busted_animation_active`]);
 /// 2. the constructor cycle `+8` / `-16` ([`builder_animation_active`]);
-/// 3. `ProcessOrderSentry` for `ANIMATED` (`sentry_step`, reset to
+/// 3. the `COMMANDO`/`INFANTRY` walk block of `Move()` ([`walk_animation_active`]):
+///    `image_base + angle + 8 * walk_step`, with the hard-coded `103` bound;
+/// 4. `ProcessOrderSentry` for `ANIMATED` (`sentry_step`, reset to
 ///    image_base after the last frame).
 ///
-/// `effects = false` disables item 3, like `settings["effects"]` in C++.
+/// `effects = false` disables item 4, like `settings["effects"]` in C++.
 ///
 /// **Building frames are not advanced by time** (DOS capture §7.2,
 /// `origins/max-original-dasm/formats/unit-animation.md`): factories have two state
@@ -720,7 +656,16 @@ pub fn unit_frame_index_with_animation(
             .min(last);
     }
 
-    let mut index = unit_frame_index_for_angle(unit, image_base, image_count, angle);
+    let angle = usize::from(angle % 8);
+
+    // `DrawBustedCommando` (`unitinfo.cpp:5013`): a spotted infiltrator standing
+    // in `ORDER_AWAIT` shows the revealed 8-frame block at `angle + 200`; every
+    // other state falls back to the normal hull frame.
+    let mut index = if animation.busted && unit.unit_type == UnitType::Infiltrator {
+        BUSTED_COMMANDO_IMAGE_BASE + angle
+    } else {
+        unit_frame_index_for_angle(unit, image_base, image_count, angle as u8)
+    };
 
     if builder_animation_active(unit) {
         for _ in 0..animation.builder_step % BUILDER_WORK_FRAME_STEPS {
@@ -730,6 +675,23 @@ pub fn unit_frame_index_with_animation(
                 index + BUILDER_WORK_FRAME_STEP
             };
         }
+    }
+
+    if walk_animation_active(unit) && animation.walk_step > 0 {
+        // C++ `UnitInfo::Move` (`unitinfo.cpp:1826-1833`): on every order tick
+        // `image_index + 8`; when `image_index + 8 > image_index_max` (the
+        // hard-coded `103`), the unit returns to the standing pose
+        // `image_base + angle`. The blocks are `angle, angle + 8, …,
+        // angle + 96` — thirteen in total.
+        let base = usize::try_from(image_base.max(0)).unwrap_or(0);
+        let phase = (animation.walk_step % INFANTRY_WALK_BLOCKS) as usize;
+        let walk = base + angle + 8 * phase;
+
+        index = if walk > INFANTRY_WALK_IMAGE_INDEX_MAX {
+            base + angle
+        } else {
+            walk
+        };
     }
 
     if effects && sentry_animation_active(unit) {
@@ -742,7 +704,7 @@ pub fn unit_frame_index_with_animation(
         // (not `image_base + angle`). This is exactly
         // `base + ((angle + step) % image_count)`; for `RADAR` (angle = 0,
         // `D_RADAR.image_count = 16`) — 16 rotation frames.
-        let phase = (usize::from(angle % 8) + animation.sentry_step as usize) % frames;
+        let phase = (angle + animation.sentry_step as usize) % frames;
         index = base + phase;
     }
 

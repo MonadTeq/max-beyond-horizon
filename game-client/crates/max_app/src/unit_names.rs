@@ -181,6 +181,46 @@ pub fn unit_display_name(unit: &UnitInfo) -> String {
     )
 }
 
+/// Rank text of an infiltrator — the `_(ea0b)`/`_(b38a)`/`_(abcf)`/`_(13d9)`/
+/// `_(1d69)` strings of `GameManager_MenuUnitSelect`
+/// (`origins/max-cpp-port/src/game_manager.cpp:7186-7216`).
+///
+/// The oracle has no medal or badge: the rank is a word under the unit name in
+/// `WINDOW_CORNER_FLIC`, and only for `COMMANDO`. Thresholds are the nested
+/// `experience > 0 / > 2 / > 5 / > 10` comparisons of the oracle, applied to the
+/// **derived** rank ([`UnitInfo::rank`]), not to the raw experience.
+pub fn rank_name(rank: i32) -> &'static str {
+    match rank {
+        i32::MIN..=0 => "Rookie",
+        1..=2 => "Average",
+        3..=5 => "Veteran",
+        6..=10 => "Crack",
+        _ => "Elite",
+    }
+}
+
+/// The second text row of the corner portrait — `<rank> (+N)`, the
+/// `GameManager_MenuUnitSelect` line at `uly + Text_GetHeight() * 2`
+/// (`game_manager.cpp:7214-7220`).
+///
+/// `None` for every type but the infiltrator: C++ guards the whole block with
+/// `GetUnitType() == COMMANDO`. The ` (+N)` suffix carries the derived rank and
+/// is appended only when it is positive.
+pub fn rank_line(unit: &UnitInfo) -> Option<String> {
+    if unit.unit_type != UnitType::Infiltrator {
+        return None;
+    }
+
+    let rank = unit.rank();
+    let name = rank_name(rank);
+
+    Some(if rank > 0 {
+        format!("{name} (+{rank})")
+    } else {
+        name.to_string()
+    })
+}
+
 #[cfg(test)]
 #[path = "unit_names_tests.rs"]
 mod tests;

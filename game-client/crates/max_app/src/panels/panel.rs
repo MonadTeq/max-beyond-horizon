@@ -568,6 +568,21 @@ impl Panels {
             palette.rgba(TEXT),
         );
 
+        // The infiltrator rank line — `GameManager_MenuUnitSelect`
+        // (`game_manager.cpp:7186-7220`): for `COMMANDO` only, one more text row
+        // (`uly + Text_GetHeight() * 2`) with the derived rank word and the
+        // ` (+N)` suffix, in `COLOR_GREEN` like the name.
+        if let Some(rank) = crate::unit_names::rank_line(unit) {
+            draw_text_gnw(
+                frame,
+                area.ulx,
+                area.uly + font.height() * 2,
+                font,
+                &rank,
+                palette.rgba(GREEN),
+            );
+        }
+
         painted
     }
 

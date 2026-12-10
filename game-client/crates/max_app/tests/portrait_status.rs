@@ -275,6 +275,98 @@ fn the_corner_portrait_draws_the_current_order_status() {
     );
 }
 
+/// The third text line of `WINDOW_CORNER_FLIC` — `uly + Text_GetHeight() * 2`
+/// (`game_manager.cpp:7219-7220`), the infiltrator rank row.
+fn rank_line_rect() -> PixelRect {
+    let height = GnwFontId::Font2.font().height();
+
+    PixelRect::new(
+        layout::CORNER_FLIC.ulx,
+        layout::CORNER_FLIC.uly + height * 2,
+        layout::CORNER_FLIC.width,
+        height,
+    )
+}
+
+/// A selected own unit with the given experience — the corner portrait frame.
+fn selected_frame(app: &mut App, unit_type: UnitType, experience: i16) -> RgbaBuffer {
+    let unit_id = app
+        .universe_mut()
+        .spawn_unit(
+            unit_type,
+            TeamId::RED,
+            Point::new(30, 22),
+            max_core::access::unit_type_flags(unit_type),
+        )
+        .expect("unit");
+
+    {
+        let mut unit = app.state_ref().unit(unit_id).expect("unit").clone();
+        unit.hits = 10;
+        unit.orders = UnitOrder::Await;
+        unit.state = UnitOrderState::ExecutingOrder;
+        unit.experience = experience;
+        unit.visible_to_team = [true; 5];
+        unit.base_values
+            .set_attribute(max_core::unit_values::ATTRIB_HITS, 10);
+        app.universe_mut().write_unit(unit_id, unit);
+    }
+
+    app.viewport_mut().center_on_grid(30, 22);
+    let (x, y) = screen_point(app, Point::new(30, 22));
+    lmb(app, x, y);
+    assert_eq!(app.hud().selected, Some(unit_id), "the unit is selected");
+
+    app.render_frame()
+}
+
+/// A selected infiltrator with the given experience — the corner portrait frame.
+fn infiltrator_frame(app: &mut App, experience: i16) -> RgbaBuffer {
+    selected_frame(app, UnitType::Infiltrator, experience)
+}
+
+/// `GameManager_MenuUnitSelect` (`game_manager.cpp:7186-7220`): the infiltrator
+/// rank row is the third text line, and it follows the **derived** rank. A tank
+/// has no such row, so its frame does not change with the experience field.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn the_corner_portrait_draws_the_derived_infiltrator_rank() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let mut rookie_app = app().expect("test fixture is missing: app()");
+    let rookie = infiltrator_frame(&mut rookie_app, 0);
+
+    let mut elite_app = app().expect("test fixture is missing: app()");
+    let elite = infiltrator_frame(&mut elite_app, 17);
+
+    assert_eq!(
+        UnitInfo::new(UnitType::Infiltrator, TeamId::RED, UnitId(1)).rank(),
+        0
+    );
+    assert!(changed_pixels(&rookie, &elite, rank_line_rect()) > 0);
+
+    // The status row above is unchanged by the experience: the difference is
+    // the new rank row, not a repaint of the order.
+    assert_eq!(changed_pixels(&rookie, &elite, status_line_rect()), 0);
+
+    // Only `COMMANDO` gets the row: the tank's portrait ignores the raw field.
+    let mut tank_app = app().expect("test fixture is missing: app()");
+    let tank_rookie = selected_frame(&mut tank_app, UnitType::Tank, 0);
+    let mut tank_elite_app = app().expect("test fixture is missing: app()");
+    let tank_elite = selected_frame(&mut tank_elite_app, UnitType::Tank, 17);
+
+    assert_eq!(
+        changed_pixels(&tank_rookie, &tank_elite, rank_line_rect()),
+        0,
+        "a non-infiltrator has no rank row"
+    );
+}
+
 /// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
 /// and `:6705-6964`): the press only arms the rectangle selection, the release in the
 /// same cell runs the map action (select / attack / move / activate).

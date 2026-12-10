@@ -46,8 +46,13 @@ impl<D: Dispatcher> App<D> {
             // the rotating radar of `AWAC`/`SCANNER`, every tick of any order
             // except `ORDER_DISABLE`, only with effects enabled.
             let turret = effects && crate::render::spinning_turret_animation_active(unit);
+            // `UnitInfo::Move` (`unitinfo.cpp:1826-1833`): the walk block of
+            // `COMMANDO`/`INFANTRY` advances once per order tick while the unit
+            // walks a route. The frame draws the sprite on the simulation pixel,
+            // so the clock is the only missing part of the oracle's walk.
+            let walk = crate::render::walk_animation_active(unit);
 
-            if !(builder || sentry || turret) {
+            if !(builder || sentry || turret || walk) {
                 self.presentation.frame_anims.remove(id);
                 continue;
             }
@@ -89,6 +94,18 @@ impl<D: Dispatcher> App<D> {
             } else {
                 anim.turret_elapsed = 0.0;
                 anim.turret_step = 0;
+            }
+
+            if walk {
+                anim.walk_elapsed += dt;
+
+                while anim.walk_elapsed >= ORDER_TICK_SECONDS {
+                    anim.walk_elapsed -= ORDER_TICK_SECONDS;
+                    anim.walk_step = (anim.walk_step + 1) % crate::render::INFANTRY_WALK_BLOCKS;
+                }
+            } else {
+                anim.walk_elapsed = 0.0;
+                anim.walk_step = 0;
             }
         }
 
