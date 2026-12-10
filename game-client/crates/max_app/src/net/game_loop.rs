@@ -18,6 +18,9 @@ impl App<NetworkDispatcher> {
         sink: &mut Option<&mut dyn FrameSink>,
     ) -> Result<GameLoopStats> {
         let local_team = self.universe.dispatcher().local_team();
+        // The lockstep driver feeds the shared frame probe (`MAX_NET_PROFILE=1`,
+        // log only): the `NETPROF:` line carries `mode=network`.
+        crate::net::perf::set_mode(crate::net::perf::SessionMode::Network);
         // A lockstep match has no shared frame clock: the palette cycles of this
         // session follow the turn counter both clients see, so the same turn is
         // painted with the same water/mine/beacon phase on the host and the guest

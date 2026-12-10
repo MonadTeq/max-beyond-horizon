@@ -1,18 +1,22 @@
-//! Per-frame profile of a windowed lockstep session (`MAX_NET_PROFILE=1`).
+//! Per-frame profile of a session (`MAX_NET_PROFILE=1`).
 //!
-//! The network session draws one frame and runs one simulation tick per
-//! [`super::frame::FRAME_INTERVAL`] (60 Hz). The frame work is split into the
-//! four phases that own it:
+//! Both drivers — the network lockstep session ([`crate::net::turn_loop`]) and
+//! the local SDL menu loop ([`crate::ui_loop`]) — feed the same probe, so the
+//! local and the network match are measured with one line format. A session
+//! draws one frame and runs one simulation step per 60 Hz deadline. The frame
+//! work is split into the phases that own it:
 //!
 //! * **pump** — draining the transport and waiting for the frame deadline
-//!   (`wait_next_frame`, mostly an idle wait);
+//!   (`wait_next_frame`, mostly an idle wait; in a local match it is the pacer
+//!   and the 200 fps limiter wait);
 //! * **tick** — one simulation step (`App::session_tick` inside
 //!   `session_step`);
-//! * **render** — polling the input, drawing the frame and presenting it
-//!   (`FrameSink::render`; the poll/order part is folded into this phase);
+//! * **render** — drawing the frame and presenting it (`SessionFrame::render`;
+//!   the input poll part is folded into this phase);
 //! * **present** — the final upload/blit nested inside `render`, so
 //!   `render − present` is the drawing cost;
-//! * **send** — the outgoing command broadcast and the packet-01 frame barrier.
+//! * **send** — the outgoing command broadcast and the packet-01 frame barrier
+//!   (network only; `0` in a local match).
 //!
 //! The probe is observation only: it reads `Instant` around the existing calls,
 //! never touches the simulation and never branches on its values. It is off
@@ -21,23 +25,59 @@
 //! game log:
 //!
 //! `NETPROF: frames=... elapsed=...s fps=... pump_avg=... tick_avg=...
-//!  render_avg=... send_avg=... frame_avg=...`
+//!  render_avg=... send_avg=... frame_avg=... cpu_avg=...% ram=rss=...
+//!  mode=local|network`
 //!
 //! `frame_avg` is the measured wall period between counted frames (the pacer
 //! sleeps to the 60 Hz deadline when the work is shorter than the period);
 //! `pump_avg` includes that sleep. The work of the frame is
 //! `tick + render + send + input/orders`, and `fps` is the real drawing rate.
+//! `cpu_avg` is the process CPU over the counted frames as a percentage of one
+//! core, `ram` is the process memory line of [`crate::mem`] (log only — no
+//! OpenTelemetry, no exporter, no sampler thread).
 //!
 //! The packet-01 frame barrier is sent exactly once per drawn frame
 //! (`turn_loop::send_frame_barrier`), so `fps` is also the 01 packet rate of
 //! the session; the barrier packets (00/45/52/53/54) are counted separately by
 //! `PacketHistogram` in the `network:` report line.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::OnceLock;
 use std::time::Instant;
 
+use crate::mem::{process_cpu_time, ProcessCpuTime};
 use crate::profile::{format_ns, MeterStats};
+
+/// Which driver feeds the probe — the `mode=` field of the `NETPROF:` line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionMode {
+    /// The local SDL menu loop (SP / hot-seat).
+    Local = 0,
+    /// The lockstep driver (network host and guest).
+    Network = 1,
+}
+
+static MODE: AtomicU8 = AtomicU8::new(SessionMode::Network as u8);
+
+/// Selects the driver of this process; `mode=local` or `mode=network` in the line.
+pub fn set_mode(mode: SessionMode) {
+    MODE.store(mode as u8, Ordering::Relaxed);
+}
+
+fn mode() -> SessionMode {
+    if MODE.load(Ordering::Relaxed) == SessionMode::Local as u8 {
+        SessionMode::Local
+    } else {
+        SessionMode::Network
+    }
+}
+
+/// Process CPU time at the first counted frame (the `cpu_avg` baseline).
+static CPU_START: OnceLock<Option<ProcessCpuTime>> = OnceLock::new();
+
+fn cpu_start() -> Option<ProcessCpuTime> {
+    *CPU_START.get_or_init(process_cpu_time)
+}
 
 /// Index of a measured phase.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,6 +154,8 @@ pub fn note_frame() -> u64 {
         return 0;
     }
 
+    // The CPU baseline of `cpu_avg`: the first counted frame of the process.
+    let _ = cpu_start();
     let now = system_ns();
     let _ = FIRST_FRAME_NS.compare_exchange(0, now, Ordering::Relaxed, Ordering::Relaxed);
     LAST_FRAME_NS.store(now, Ordering::Relaxed);
@@ -210,10 +252,17 @@ pub fn reset() {
 /// One `NETPROF:` line for the game log.
 pub fn summary() -> String {
     let stats = snapshot();
+    let cpu = cpu_percent(&stats);
+    let ram = crate::mem::memory_line();
+    let mode = match mode() {
+        SessionMode::Local => "local",
+        SessionMode::Network => "network",
+    };
 
     format!(
         "NETPROF: frames={} elapsed={:.2}s fps={:.1} frame_avg={:.2}ms work_avg={:.2}ms \
-         pump_avg={} tick_avg={} render_avg={} present_avg={} send_avg={} tick_max={} render_max={}",
+         pump_avg={} tick_avg={} render_avg={} present_avg={} send_avg={} tick_max={} \
+         render_max={} cpu_avg={:.1}% ram={} mode={}",
         stats.frames,
         stats.elapsed_ns as f64 / 1e9,
         stats.fps(),
@@ -226,7 +275,28 @@ pub fn summary() -> String {
         format_ns(stats.send.avg_ns()),
         format_ns(stats.tick.max_ns),
         format_ns(stats.render.max_ns),
+        cpu,
+        ram,
+        mode,
     )
+}
+
+/// Process CPU over the counted frames, percent of one core (`0.0` — unavailable).
+fn cpu_percent(stats: &NetFrameStats) -> f64 {
+    let Some(start) = cpu_start() else {
+        return 0.0;
+    };
+    let Some(now) = process_cpu_time() else {
+        return 0.0;
+    };
+
+    if stats.elapsed_ns == 0 {
+        return 0.0;
+    }
+
+    let used = (now.total_seconds() - start.total_seconds()).max(0.0);
+
+    used / (stats.elapsed_ns as f64 / 1e9) * 100.0
 }
 
 #[cfg(test)]

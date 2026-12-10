@@ -84,7 +84,24 @@ fn the_summary_reports_the_phases_and_the_frame_rate() {
         "render_avg=",
         "present_avg=",
         "send_avg=",
+        "cpu_avg=",
+        "ram=",
+        "mode=",
     ] {
         assert!(text.contains(field), "missing {field}: {text}");
     }
+}
+
+/// The line names the driver that fed the probe (`mode=local|network`).
+#[test]
+fn the_summary_carries_the_session_mode() {
+    crate::profile::enable();
+
+    set_mode(SessionMode::Local);
+    let local = summary();
+    assert!(local.ends_with("mode=local"), "{local}");
+
+    set_mode(SessionMode::Network);
+    let network = summary();
+    assert!(network.ends_with("mode=network"), "{network}");
 }
