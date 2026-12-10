@@ -31,16 +31,16 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
 
     /// Opens the save window (`File` button, `Alt+F` in C++).
     ///
-    /// In a lockstep session returns `false` and writes the explanation to the log:
-    /// in the original saving broadcasts packet 16, which does not exist in our
-    /// protocol. The channel is the session capability (SDL/UI Stage C2).
+    /// The window opens in a lockstep session too: the oracle's `FILES` button
+    /// always calls `GameManager_MenuClickFileButton(true)` (`game_manager.cpp:3957-3965`),
+    /// i.e. the `Save/Load Menu` with saving allowed, and saving in a network game
+    /// writes the local file after broadcasting packet 16 (`saveloadmenu.cpp:415-435`).
+    /// The port has no packet 16, so the file is written from the local state only
+    /// (saving does not mutate the simulation, so the peers cannot diverge); the
+    /// oracle forbids **loading** in a network game and the Load action below keeps
+    /// that refusal. The channel is the session capability (SDL/UI Stage C2).
     pub fn open_save_menu(&mut self, channel: SessionChannel) -> bool {
-        if channel.is_lockstep() {
-            self.hud
-                .push_log("Save is not available in a network game (packet 16 is not ported)");
-            return false;
-        }
-        if !self.local_active() {
+        if !channel.is_lockstep() && !self.local_active() {
             self.hud
                 .push_log("Save requires a local game (Single Player or Hot Seat)");
             return false;
@@ -63,10 +63,13 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
 
     /// Opens the load window (C++ `Alt+L`).
     ///
-    /// In the network loading is forbidden in the original too (`saveloadmenu.cpp:461`).
+    /// In the network loading is forbidden in the original too (`saveloadmenu.cpp:461`);
+    /// the warning is `_(1fc6)`/`_(5504)` "Unable to load a saved game while remote
+    /// play in progress." (`game_manager.cpp:5533-5535`, `saveloadmenu.cpp:459-467`).
     pub fn open_load_menu(&mut self, channel: SessionChannel) -> bool {
         if channel.is_lockstep() {
-            self.hud.push_log("Load is not available in a network game");
+            self.hud
+                .push_log("Unable to load a saved game while remote play in progress.");
             return false;
         }
         if !self.local_active() {
@@ -288,16 +291,13 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
     ///
     /// If the last slot holds a valid save, opens the `OKCancelMenu` with the
     /// slot's existing name (`save_file_info.save_name`); otherwise falls back to
-    /// the full save window (`GameManager_MenuClickFileButton`). In a network game
-    /// the original broadcasts packet 16, which is not ported — same refusal as
+    /// the full save window (`GameManager_MenuClickFileButton`). A network game is
+    /// not refused: the oracle broadcasts packet 16 and writes the file
+    /// (`saveloadmenu.cpp:415-435`), and the port writes the local file (no
+    /// simulation mutation, so the peers cannot diverge) — see
     /// [`Self::open_save_menu`].
     pub fn quick_save(&mut self, channel: SessionChannel) -> bool {
-        if channel.is_lockstep() {
-            self.hud
-                .push_log("Save is not available in a network game (packet 16 is not ported)");
-            return false;
-        }
-        if !self.local_active() {
+        if !channel.is_lockstep() && !self.local_active() {
             self.hud
                 .push_log("Save requires a local game (Single Player or Hot Seat)");
             return false;
@@ -327,7 +327,8 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
     /// available in a network game»); the fallback to the full window matches C++.
     pub fn quick_load(&mut self, channel: SessionChannel) -> bool {
         if channel.is_lockstep() {
-            self.hud.push_log("Load is not available in a network game");
+            self.hud
+                .push_log("Unable to load a saved game while remote play in progress.");
             return false;
         }
         if !self.local_active() {

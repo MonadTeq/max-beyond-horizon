@@ -35,12 +35,15 @@
 //!
 //! # Network
 //!
-//! In the original saving in the network is **allowed**: `SaveLoadMenu_Save` broadcasts
-//! packet 16 (`Remote_SendNetPacket_16`) and writes the file, while loading is forbidden
-//! («Save/Load is not available in a network game», `saveloadmenu.cpp:461`).
+//! In the original the `FILES` button always opens the `Save/Load Menu` with saving
+//! allowed (`GameManager_MenuClickFileButton(true)`, `game_manager.cpp:3957-3965`),
+//! in a network game too: `SaveLoadMenu_Save` broadcasts packet 16
+//! (`Remote_SendNetPacket_16`) and writes the file, while loading is forbidden
+//! («Save/Load is not available in a network game», `saveloadmenu.cpp:459-467`).
 //! In our protocol there is no packet 16 (`docs/architecture/client/protocol.md`), so
-//! the menu **does not open** in a network session and writes to the log that network
-//! saving is not supported — otherwise the clients would diverge (see [`crate::App::open_save_menu`]).
+//! a network save writes the local file from the local state (saving is not a
+//! simulation mutation, so the peers cannot diverge) and the Load action keeps the
+//! oracle's refusal (see [`crate::App::open_save_menu`]).
 
 use std::path::{Path, PathBuf};
 

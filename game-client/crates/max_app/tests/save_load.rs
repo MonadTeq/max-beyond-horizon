@@ -352,10 +352,16 @@ fn save_hotkey_opens_and_closes_the_menu_in_a_local_game() {
         .expect("локальная партия стартует");
     run_until_player_turn(&mut app, 2_000);
 
+    // The oracle's `FILES` button always opens the `Save/Load Menu` with saving
+    // allowed (`GameManager_MenuClickFileButton(true)`, `game_manager.cpp:3957-3965`),
+    // in a network session too — the channel does not decide whether the window
+    // opens, only whether loading is refused.
     assert!(
-        !app.open_save_menu(max_app::SessionChannel::Lockstep),
-        "в сети сохранение недоступно"
+        app.open_save_menu(max_app::SessionChannel::Lockstep),
+        "в сети окно FILES открывается (сохранение разрешено)"
     );
+    assert!(app.save_load().is_some());
+    app.close_save_load();
     assert!(
         app.open_save_menu(max_app::SessionChannel::Local),
         "в локальной партии — доступно"
@@ -372,6 +378,11 @@ fn save_hotkey_opens_and_closes_the_menu_in_a_local_game() {
         "Esc не двигает партию"
     );
 
+    // Loading stays forbidden in a network game (`saveloadmenu.cpp:459-467`).
+    assert!(
+        !app.open_load_menu(max_app::SessionChannel::Lockstep),
+        "в сети загрузка запрещена"
+    );
     assert!(app.open_load_menu(max_app::SessionChannel::Local));
     assert_eq!(
         app.save_load().map(|menu| menu.mode),

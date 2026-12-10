@@ -235,6 +235,39 @@ impl App<NetworkDispatcher> {
             }
         }
         universe.set_mission_supplies(supplies);
+
+        // `SaveLoad_Save` writes the match's mission category into the V70 header
+        // (`saveload.cpp:391-396`) and the party block into `IniOptions`
+        // (`saveload.cpp:371-434`). Without this the FILES menu of a network match
+        // (which the oracle opens, and saving there is allowed — `saveloadmenu.cpp:415-435`)
+        // would write a "Custom/Snowcrab" file instead of a `.mlt` match.
+        let opponent = max_core::enums::Opponent::try_from(settings.ini_opponent.clamp(0, 5) as u8)
+            .unwrap_or(max_core::enums::Opponent::Average);
+        let victory = VictoryType::try_from(u8::try_from(settings.ini_victory_type).unwrap_or(0))
+            .unwrap_or(VictoryType::Duration);
+        {
+            let meta = universe.save_meta_mut();
+            meta.save_game_type = crate::local::file_type_for_mission(settings.mission_category);
+            meta.world = planet;
+            meta.rng_seed = settings.rng_seed;
+            meta.opponent = opponent;
+            meta.turn_timer_time = settings.ini_timer.clamp(0, i32::from(u16::MAX)) as u16;
+            meta.endturn_time = settings.ini_endturn.clamp(0, i32::from(u16::MAX)) as u16;
+            meta.ini_options = max_core::save::IniOptions {
+                world: settings.ini_world_index,
+                turn_timer: settings.ini_timer,
+                endturn: settings.ini_endturn,
+                start_gold: settings.ini_start_gold,
+                play_mode,
+                victory_type: victory,
+                victory_limit: settings.ini_victory_limit,
+                opponent,
+                raw_resource: settings.ini_raw_resource,
+                fuel_resource: settings.ini_fuel_resource,
+                gold_resource: settings.ini_gold_resource,
+                alien_derelicts: settings.ini_alien_derelicts,
+            };
+        }
         // Round entry of the match.
         //
         // A Turn Based round opens on its first playing team, whose economy runs

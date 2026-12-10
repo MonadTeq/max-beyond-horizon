@@ -459,6 +459,17 @@ where
             Transition::None
         }
         crate::SaveLoadAction::Load { slot } => {
+            // `saveloadmenu.cpp:459-467`: loading is forbidden while remote play
+            // is in progress — the message is shown and the window stays open.
+            if app.session_channel().is_lockstep() {
+                let line = "Unable to load a saved game while remote play in progress.";
+                app.hud_mut().push_log(line);
+                if let Some(menu) = app.save_load_mut() {
+                    menu.status = line.to_string();
+                }
+                return Transition::None;
+            }
+
             match app.load_game_slot(slot) {
                 Ok(path) => {
                     app.close_save_load();
