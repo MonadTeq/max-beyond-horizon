@@ -261,10 +261,7 @@ pub(crate) fn handle_window_events(
                         "mission registry is unavailable (PATCHES.RES is not loaded)".to_string(),
                     ),
                     Some(registry) => {
-                        let setup = LocalSetup {
-                            player_name: ctx.player_name.clone(),
-                            ..LocalSetup::default()
-                        };
+                        let setup = request.setup_for(&ctx.player_name);
 
                         app.start_mission_from_registry(
                             registry,

@@ -51,6 +51,7 @@ mod input;
 mod layout;
 mod options_view;
 mod rows;
+mod scenario;
 
 // Re-exports of the moved items keep the crate paths unchanged.
 pub use self::clan::clan_bonus_text;
@@ -610,6 +611,15 @@ pub struct GameSetupForm {
     /// so the badge is a promise the match keeps
     /// (`analysis/glow-clan-landing.md` §2).
     pub bt_tree: crate::settings::BtTreeSettings,
+    /// The scenario chosen before these screens (`GameSetupMenu_Menu`, the
+    /// `MULTI_PLAYER_SCENARIO` branch of `menu.cpp:2074-2093`).
+    ///
+    /// `Some` — the form configures the players and the turn timers of an already
+    /// chosen mission: `Done` returns [`SetupTransition::Start`] with the setup and
+    /// the driver starts the mission instead of generating a new world, and the
+    /// `Planet` screen is skipped because a mission file carries its own map.
+    /// `None` — the ordinary `Custom Game`/`Hot Seat Game` flow.
+    pub mission: Option<crate::mission::MissionStartRequest>,
 }
 
 impl Default for GameSetupForm {
@@ -628,6 +638,7 @@ impl Default for GameSetupForm {
             clan_selection: max_core::enums::TeamClan::Random,
             llm_models: Vec::new(),
             bt_tree: crate::settings::BtTreeSettings::default(),
+            mission: None,
         }
     }
 }
@@ -654,11 +665,6 @@ impl GameSetupForm {
         form.setup.hot_seat = true;
         form.setup.team_types = hot_seat_default_teams();
         form
-    }
-
-    /// Which mode's screens are configured (`ChoosePlayerMenu::is_single_player`).
-    pub fn is_single_player(&self) -> bool {
-        !self.hot_seat
     }
 
     /// Team screen title: `_(5512)` / `_(55c8)`.

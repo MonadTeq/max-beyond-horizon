@@ -132,7 +132,13 @@ impl GameSetupForm {
     pub(crate) fn next_screen(&mut self) -> SetupTransition {
         match self.screen {
             SetupScreen::Options => {
-                self.screen = SetupScreen::Planet;
+                // A mission carries its own map: only the timers and the players
+                // are configured (`GameSetupMenu_Menu`, `menu.cpp:2061-2087`).
+                self.screen = if self.scenario_active() {
+                    SetupScreen::Players
+                } else {
+                    SetupScreen::Planet
+                };
                 SetupTransition::None
             }
             SetupScreen::Planet => {

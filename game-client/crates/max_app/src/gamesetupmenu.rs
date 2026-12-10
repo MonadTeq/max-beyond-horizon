@@ -194,6 +194,16 @@ impl MissionSelectForm {
         }
     }
 
+    /// Opens the list in the mode of the caller (`GameSetupMenu_Menu(..., is_single_player)`,
+    /// `menu.cpp:1957`): `Custom Scenarios` (`New Game`) is single player, the
+    /// `Hot Seat Scenarios` item of the `Multiplayer Menu` is not.
+    pub fn new_mode(category: MissionCategory, single_player: bool) -> Self {
+        Self {
+            single_player,
+            ..Self::new(category)
+        }
+    }
+
     /// `GameSetupMenu_Menu` (`menu.cpp:1968-1983`) for the campaign list: the
     /// persistent `last_campaign` is clamped to the mission count, the list opens on
     /// `game_file_number = last_campaign`, and the returned value is the clamp the

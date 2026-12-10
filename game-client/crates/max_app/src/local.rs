@@ -357,26 +357,75 @@ impl App {
                 .unwrap_or(TeamKind::None)
         });
 
-        // Playing teams — from the save; the save's `player_team` — human.
+        // The mission category of the loaded file (`SaveLoad_TranslateSaveFileCategory`,
+        // `saveload.cpp:1609-1664`) — read before the facade is mutably borrowed below.
+        let saved_category = self.state_ref().mission_category();
+
+        // `SaveLoad_LoadFormatV70` (`saveload.cpp:977-984`): a `MultiPlayerScenario`
+        // file lists its teams as four humans, because the scenario supports up to
+        // four players; the actual players are the `menu_team_player_setting`
+        // values of the menu that opened it (`ChoosePlayerMenu`). A single-player
+        // custom scenario is therefore one human against the computers, a hot-seat
+        // one — two humans (plus computers, if chosen). Every other category takes
+        // the team types from the file itself.
+        let scenario = saved_category == MissionCategory::MultiPlayerScenario;
+
+        // Playing teams; the save's `player_team` is the human fallback.
         let mut team_types = [TeamKind::None; LOCAL_TEAM_COUNT];
         for (index, slot) in team_types.iter_mut().enumerate() {
-            *slot = match saved_team_types[index] {
+            let file_kind = saved_team_types[index];
+
+            *slot = match file_kind {
+                // The file has no such team: the menu cannot make it play
+                // (`saveload.cpp:968-1033` leaves a `NONE` slot empty).
                 TeamKind::None | TeamKind::Eliminated => TeamKind::None,
+                _ if scenario => match setup.team_types[index] {
+                    TeamKind::Player => TeamKind::Player,
+                    TeamKind::None => TeamKind::None,
+                    _ => TeamKind::Computer,
+                },
                 TeamKind::Player => TeamKind::Player,
                 _ => TeamKind::Computer,
             };
         }
 
         let saved_player_team = self.state_ref().player_team();
-        if !team_types.contains(&TeamKind::Player) {
+        let human = team_types
+            .iter()
+            .position(|kind| *kind == TeamKind::Player)
+            .map(|index| TeamId(index as u8));
+
+        if let Some(human) = human {
+            // C++ `GameManager_PlayerTeam = team` for the first human
+            // (`saveload.cpp:980-983`); for the hot-seat turn machine the first
+            // human is the entry team.
+            if scenario {
+                self.universe.set_player_team(human);
+            }
+        } else {
             let player = setup.human_team().unwrap_or(saved_player_team);
             team_types[player.0 as usize] = TeamKind::Player;
             self.universe.set_player_team(player);
         }
 
-        // The mission category of the loaded file (`SaveLoad_TranslateSaveFileCategory`,
-        // `saveload.cpp:1609-1664`) — read before the facade is mutably borrowed below.
-        let saved_category = self.state_ref().mission_category();
+        // `saveload.cpp:1006-1029`: a team the menu switched to `NONE` loses its
+        // units (`SaveLoad_TeamClearUnitList` → `UnitsManager_DestroyUnit`).
+        if scenario {
+            let cleared: Vec<UnitId> = self
+                .state_ref()
+                .unit_ids_in_order()
+                .into_iter()
+                .filter(|id| {
+                    self.state_ref()
+                        .unit(*id)
+                        .is_some_and(|unit| team_types[usize::from(unit.team.0)] == TeamKind::None)
+                })
+                .collect();
+
+            for id in cleared {
+                self.universe.destroy_unit(id);
+            }
+        }
 
         let universe = &mut self.universe;
         universe.set_network_game(false);
@@ -384,29 +433,39 @@ impl App {
         universe.set_victory_type(setup.victory_type);
         universe.set_victory_limit(setup.victory_limit);
         for (index, kind) in team_types.iter().enumerate() {
-            if *kind == TeamKind::Computer {
+            if scenario || *kind == TeamKind::Computer {
                 if let Some(info) = universe.team_mut(TeamId(index as u8)) {
-                    info.team_type = TeamKind::Computer;
+                    info.team_type = *kind;
                 }
             }
         }
 
-        // `SaveLoad_Load` → `Ai_FileLoad` (`saveload.cpp:1046`, `ai.cpp:164`):
-        // the AI players keep the state the file restored (`GameState::load_state`
-        // — strategy, spotted units, info/mine maps, target), and only the
-        // `Ai_Init` part of the file load runs here: the task queue is emptied,
-        // `need_init` stays set so the first `Ai_BeginTurn` rebuilds the tasks of
-        // the mission's starting base (`aiplayer.cpp:2242`), and the weight tables
-        // follow the setup's opponent (`saveload.cpp:810-821` restores the
-        // pre-load settings for missions).
-        //
-        // `Ai_SetupStrategy` (`ai.cpp:116`) is deliberately **not** called: C++
-        // runs it only in `GameManager_InitGame` (`game_manager.cpp:3098`). On a
-        // loaded match it would re-roll the team clan and call
-        // `ResourceManager_InitClanUnitValues` (`aiplayer.cpp:1186`), which clears
-        // the loaded team complexes (`resource_manager.cpp:1291`) — the AI then
-        // has no building/resource managers and never builds.
-        universe.ai_file_load(setup.opponent);
+        if scenario {
+            // `saveload.cpp:1042-1043`: a scenario load runs `Ai_Init()` — the file
+            // has no AI players for its human slots, so the computer teams start
+            // from the clean `Ai_Init` state (task queue empty, `need_init` set —
+            // the first `Ai_BeginTurn` builds their tasks) with the weight tables of
+            // the chosen difficulty.
+            universe.ai_mut().settings.opponent = setup.opponent;
+            universe.ai_init();
+        } else {
+            // `SaveLoad_Load` → `Ai_FileLoad` (`saveload.cpp:1046`, `ai.cpp:164`):
+            // the AI players keep the state the file restored (`GameState::load_state`
+            // — strategy, spotted units, info/mine maps, target), and only the
+            // `Ai_Init` part of the file load runs here: the task queue is emptied,
+            // `need_init` stays set so the first `Ai_BeginTurn` rebuilds the tasks of
+            // the mission's starting base (`aiplayer.cpp:2242`), and the weight tables
+            // follow the setup's opponent (`saveload.cpp:810-821` restores the
+            // pre-load settings for missions).
+            //
+            // `Ai_SetupStrategy` (`ai.cpp:116`) is deliberately **not** called: C++
+            // runs it only in `GameManager_InitGame` (`game_manager.cpp:3098`). On a
+            // loaded match it would re-roll the team clan and call
+            // `ResourceManager_InitClanUnitValues` (`aiplayer.cpp:1186`), which clears
+            // the loaded team complexes (`resource_manager.cpp:1291`) — the AI then
+            // has no building/resource managers and never builds.
+            universe.ai_file_load(setup.opponent);
+        }
 
         let mut loaded = setup.clone();
         loaded.team_types = team_types;
@@ -512,7 +571,8 @@ impl App {
 /// * [`Self::Lockstep`] — `NetworkDispatcher` (`advances_turns = false`): the order
 ///   stays in [`crate::hud::HudState::pending`] until the session driver drains it
 ///   (`net::flush_hud_orders` → `submit`) and the simulation applies it on a tick;
-///   save/load are unavailable (packet 16 is not ported).
+///   saving is available (the local file is written without packet 16) and loading
+///   is refused, exactly as in the original (`saveloadmenu.cpp:459-467`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionChannel {
     /// A local match: immediate application (`apply_now` + the same frame's tick).

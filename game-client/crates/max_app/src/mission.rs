@@ -61,15 +61,63 @@ pub struct MissionStart {
 /// The menu only collects the choice ([`MissionCategory`] + the 0-based index inside
 /// it); the start itself is [`App::start_mission_from_registry`], so the UI never
 /// mutates the match (owner condition 2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissionStartRequest {
     /// Mission category of the list.
     pub category: MissionCategory,
     /// 0-based mission index inside the category (`game_file_number - 1`).
     pub index: usize,
+    /// `GameSetupMenu::SetSinglePlayerMode` — the mode the list was opened in
+    /// (`menu.cpp:1966`): `true` for `Custom Scenarios` (one human against the
+    /// computers), `false` for `Hot Seat Scenarios` (players against players and,
+    /// optionally, computers).
+    pub single_player: bool,
+    /// Setup collected by the scenario screens (`menu_options_menu_loop` +
+    /// `menu_choose_player_menu_loop`, `menu.cpp:2061-2087`); `None` — the
+    /// category default of the caller ([`App::scenario_setup`]).
+    pub setup: Option<Box<LocalSetup>>,
+}
+
+impl MissionStartRequest {
+    /// The setup to start with: the scenario screens' choice when they ran, else
+    /// the mode default of [`App::scenario_setup`] with `player_name` as the
+    /// human's name (`menu.cpp:1944`).
+    pub fn setup_for(&self, player_name: &str) -> LocalSetup {
+        match &self.setup {
+            Some(setup) => setup.as_ref().clone(),
+            None => LocalSetup {
+                player_name: player_name.to_string(),
+                ..App::scenario_setup(self.single_player)
+            },
+        }
+    }
+
+    /// [`Self::setup_for`] with the default player name (tests/headless callers).
+    pub fn setup_or_default(&self) -> LocalSetup {
+        self.setup_for("Player")
+    }
 }
 
 impl App {
+    /// The default setup of a scenario start (`menu_choose_player_menu_loop`,
+    /// `menu.cpp:1880-1889`): a single game starts one human (RED) against one
+    /// computer (GREEN); a hot-seat scenario starts two humans (RED and GREEN).
+    /// BLUE/GRAY are empty in both cases.
+    ///
+    /// The setup is the mode selector of a `MultiPlayerScenario` load: the V70
+    /// loader takes the team types from the menu, not from the file
+    /// (`saveload.cpp:977-984`).
+    pub fn scenario_setup(single_player: bool) -> LocalSetup {
+        let mut setup = LocalSetup::default();
+
+        if !single_player {
+            setup.hot_seat = true;
+            setup.team_types = crate::setup::hot_seat_default_teams();
+        }
+
+        setup
+    }
+
     /// Starts a mission by category and registry index — C++ `LoadMission` followed
     /// by `GAME_STATE_10_LOAD_GAME` (`menu.cpp:2052-2098`).
     ///

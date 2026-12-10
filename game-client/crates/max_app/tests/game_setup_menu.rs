@@ -161,10 +161,7 @@ fn execute_start(
     let Transition::StartMission(request) = transition else {
         panic!("the menu must emit StartMission, got {transition:?}");
     };
-    let setup = LocalSetup {
-        player_name: ui.ctx.player_name.clone(),
-        ..LocalSetup::default()
-    };
+    let setup = request.setup_for(&ui.ctx.player_name);
 
     app.start_mission_from_registry(ui.registry(), request.category, request.index, &setup)
         .expect("mission starts")

@@ -73,10 +73,26 @@ impl Screen {
 
         let transition = form.handle_input(event, ctx.width, ctx.height);
         let hot_seat = form.hot_seat;
+        // The chosen mission when these screens configure a scenario
+        // (`GameSetupMenu_Menu`, `menu.cpp:2074-2093`).
+        let scenario = form.mission.clone();
 
         match transition {
             SetupTransition::None => Transition::None,
             SetupTransition::Back => {
+                // A scenario's screens return to its list (`GameSetupMenu_Menu`
+                // continues after a cancelled `ChoosePlayerMenu`).
+                if let Some(request) = &scenario {
+                    let mut list =
+                        MissionSelectForm::new_mode(request.category, request.single_player);
+                    list.selected = request.index;
+                    list.page = request.index / gamesetupmenu::MISSIONS_PER_PAGE
+                        * gamesetupmenu::MISSIONS_PER_PAGE;
+                    *self = Self::MissionSelect(list);
+                    ctx.status = "Scenario: choose a mission, Enter starts".to_string();
+                    return Transition::None;
+                }
+
                 // Esc/Cancel returns where it came from: to `Multiplayer
                 // Menu` for hot-seat (`menu_custom_game_menu`), otherwise to the
                 // `New Game` submenu — the custom game is opened from there
@@ -91,6 +107,17 @@ impl Screen {
                 Transition::None
             }
             SetupTransition::Start(setup) => {
+                // A mission already carries its world, its units and its start
+                // position: no `CargoMenu`/`SelectSite` phases, the V70 load is the
+                // start (`GAME_STATE_10_LOAD_GAME` → `GAME_STATE_11_TURN_ACTIVE`,
+                // `game_manager.cpp:1929-1961`).
+                if let Some(mut request) = scenario {
+                    request.setup = Some(setup);
+                    ctx.status.clear();
+
+                    return Transition::StartMission(Box::new(request));
+                }
+
                 // Start phases: mobilization and landing point selection — before the match,
                 // like `GameManager_PlayerMissionSetup` in C++.
                 let flow = PreGameFlow::start(form.clone(), *setup, &ctx.world_dir);
@@ -329,7 +356,15 @@ impl Screen {
                 Transition::None
             }
             Some(menu::MultiplayerAction::HotSeatScenarios) => {
-                ctx.status = "Hot Seat Scenarios: screen is not ported yet".to_string();
+                // `GameSetupMenu_Menu(MISSION_CATEGORY_MULTI_PLAYER_SCENARIO, true, false)`
+                // (`menu.cpp:2424`): the same scenario list in the hot-seat mode
+                // (`is_single_player = false`) — the title is `Multiplayer Scenarios`
+                // (`gamesetupmenu.cpp:115-121`).
+                *self = Self::MissionSelect(MissionSelectForm::new_mode(
+                    MissionCategory::MultiPlayerScenario,
+                    false,
+                ));
+                ctx.status = "Hot Seat Scenarios: choose a mission, Enter starts".to_string();
                 Transition::None
             }
             Some(menu::MultiplayerAction::LoadHotSeat) => {
@@ -582,11 +617,35 @@ impl Screen {
                     return Transition::None;
                 }
 
-                ctx.status = String::new();
-                Transition::StartMission(Box::new(MissionStartRequest {
+                let request = MissionStartRequest {
                     category: form.category,
                     index: form.selected,
-                }))
+                    single_player: form.single_player,
+                    setup: None,
+                };
+
+                // `GameSetupMenu_Menu` (`menu.cpp:2074-2093`): a hot-seat scenario
+                // opens the options and choose-player screens before the load, so the
+                // team types come from the menu (`saveload.cpp:977-984`). The
+                // single-player entry starts with the mode default (one human
+                // against the computers), like `menu_choose_player_menu_loop` after
+                // two `Done` presses.
+                if form.category == MissionCategory::MultiPlayerScenario && !form.single_player {
+                    let mut setup_form = GameSetupForm::scenario(request);
+                    setup_form.setup.player_name = ctx.preferences.player_name.clone();
+                    setup_form.world_dir = ctx.world_dir.clone();
+                    setup_form.offer_bt_tree_settings(ctx.bt_tree);
+                    if let Some(providers) = &ctx.llm_providers {
+                        setup_form.offer_llm_models(providers);
+                    }
+                    *self = Self::LocalSetup(setup_form);
+                    ctx.status = "Hot seat scenario: options, then players".to_string();
+
+                    return Transition::None;
+                }
+
+                ctx.status = String::new();
+                Transition::StartMission(Box::new(request))
             }
             _ => Transition::None,
         }

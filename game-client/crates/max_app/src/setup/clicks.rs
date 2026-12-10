@@ -119,7 +119,13 @@ impl GameSetupForm {
             return SetupTransition::Help(crate::helpmenu::HelpSection::Options);
         }
         if Self::inside(OPTIONS_DONE, x, y) {
-            self.screen = SetupScreen::Planet;
+            // A scenario mission's map comes from its file, so the `Planet`
+            // screen is skipped (`GameSetupMenu_Menu`, `menu.cpp:2061-2087`).
+            self.screen = if self.scenario_active() {
+                SetupScreen::Players
+            } else {
+                SetupScreen::Planet
+            };
             self.status.clear();
         }
 
@@ -217,7 +223,13 @@ impl GameSetupForm {
             }
             return match label {
                 "Cancel" => {
-                    self.screen = SetupScreen::Planet;
+                    // A scenario's player screen returns to its options screen (the
+                    // `Planet` screen does not exist for a mission).
+                    self.screen = if self.scenario_active() {
+                        SetupScreen::Options
+                    } else {
+                        SetupScreen::Planet
+                    };
                     SetupTransition::None
                 }
                 "Done" => self.done(),

@@ -217,10 +217,7 @@ impl QaRunner {
                     .missions
                     .clone()
                     .ok_or_else(|| "start_mission: нет реестра миссий".to_string())?;
-                let setup = LocalSetup {
-                    player_name: self.ctx.player_name.clone(),
-                    ..LocalSetup::default()
-                };
+                let setup = request.setup_for(&self.ctx.player_name);
 
                 let start = self
                     .app
