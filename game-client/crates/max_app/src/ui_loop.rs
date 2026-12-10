@@ -408,8 +408,7 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
         None => None,
     };
 
-    // The local match feeds the same frame probe as the lockstep driver, so the
-    // `NETPROF:` line carries `mode=local` (`MAX_NET_PROFILE=1`, log only).
+    // The local match feeds the shared probe: `mode=local` (`MAX_NET_PROFILE=1`).
     max_app::net::perf::set_mode(max_app::net::perf::SessionMode::Local);
 
     loop {
@@ -735,45 +734,15 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
             }
         }
 
-        // In the HD mode the session frame is rendered at `640·S × 480·S` by
-        // `render_session_hd`; the 1:1 frame would be discarded, so it is not
-        // built (that halves the CPU cost of an HD frame). `Screen::render` has
-        // exactly one side effect — it steps the button-press pulse
-        // (`press::advance`) — which is kept here so the interface timing is
-        // identical to the pixel-perfect path.
         let hd_session = presentation.is_hd() && matches!(screen, Screen::InSession { .. });
-
-        {
-            // Local phase probe (`MAX_NET_PROFILE=1`): the drawing phase of this
-            // frame, the network driver's `render` counterpart. Observation only.
-            let _render = max_app::net::perf::phase(max_app::net::perf::Phase::Render);
-
-            if hd_session {
-                max_app::press::advance();
-            } else {
-                presentation.begin_ui_capture();
-                screen.render(&mut buffer, ctx.view(Some(&app)));
-                presentation.end_ui_capture();
-            }
-
-            let presented = {
-                presentation.render_hd(&screen, ctx.view(Some(&app)), &buffer);
-
-                // Nested in `render`: `render - present` is the drawing cost.
-                let _present = max_app::net::perf::phase(max_app::net::perf::Phase::Present);
-                presentation.present(&buffer, bloom_regions_for(&screen, &app))
-            };
-
-            presented?;
-        }
-
-        // `MAX_NET_PROFILE=1`: the same cumulative `NETPROF:` line the lockstep
-        // driver writes, one every five seconds of a 60 Hz session; the final line
-        // is written when the loop exits.
-        let profiled_frame = max_app::net::perf::note_frame();
-        if profiled_frame > 0 && profiled_frame.is_multiple_of(300) {
-            tracing::info!("{}", max_app::net::perf::summary());
-        }
+        present_frame(
+            &mut presentation,
+            &screen,
+            &app,
+            &ctx,
+            &mut buffer,
+            hd_session,
+        )?;
 
         // Tracy frame graph (`--tracy` in a `profile-tracy` build): one
         // continuous frame per drawn iteration of the main loop. No-op otherwise.
@@ -805,18 +774,14 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
         // independent 200 fps ceiling. Neither wait advances the simulation — the
         // steps of the next frame come from `FixedStepClock`.
         {
-            // Local phase probe (`MAX_NET_PROFILE=1`): the pacer wait is the local
-            // match's `pump` counterpart (mostly an idle sleep). Observation only.
+            // The local match's `pump` phase: the pacer sleep.
             let _pump = max_app::net::perf::phase(max_app::net::perf::Phase::Pump);
             pacer.wait();
             limiter.wait();
         }
     }
 
-    // `MAX_NET_PROFILE=1`: the final cumulative line of the run.
-    if max_app::net::perf::enabled() {
-        tracing::info!("{}", max_app::net::perf::summary());
-    }
+    max_app::net::perf::log_summary();
 
     finish_recording(&mut recorder)?;
 

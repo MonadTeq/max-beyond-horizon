@@ -495,16 +495,10 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// (`origins/max-original-dasm/formats/unit-animation.md` §7.3). They are not part of the
     /// snapshot/CRC; `dt = 0` (QA/headless) leaves the palette original.
     color_cycles: max_render::palette::ColorCycles,
-    /// Whether the palette cycle clock follows the lockstep **turn** instead of
-    /// the local frame clock ([`PaletteClockPolicy`]).
-    ///
-    /// A lockstep match has no shared frame clock: the two clients draw a
-    /// different number of frames of the same turn, so a frame-driven palette
-    /// phase paints the same water/mine differently on them. The turn counter is
-    /// the clock they do share, so the phase of a turn is one step per cycle for
-    /// every client (see [`max_render::palette::turn_steps`]). The policy is set
-    /// once per session type; `Frame` for a local match, where the palette keeps
-    /// animating with real time as in the oracle.
+    /// The clock the palette animation follows ([`PaletteClockPolicy`]): `Frame`
+    /// for a local match (the oracle's real time), `Turn` anchored to the
+    /// lockstep turn for a network match. Set once per session type, never per
+    /// frame; presentation-only, not in the snapshot/CRC.
     palette_clock: anim::PaletteClockPolicy,
     /// The lockstep turn the palette clock was last anchored to
     /// ([`App::sync_palette_to_turn`]).
@@ -546,12 +540,8 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// `GameManager_GameSetup`): started by [`App::begin_match_landing_sequence`],
     /// advanced by [`App::advance_landing_animation`]. Frame-only, not in the CRC.
     landing_anim: landing_anim::LandingAnimation,
-    /// Game-over data of a finished network match (presentation only).
-    ///
-    /// The local path builds its record from [`crate::local::LocalGame`] on read
-    /// ([`crate::winloss::ResultRecord`]); a network session has no `LocalGame`,
-    /// so `run_client_session` stores its own record here and the one
-    /// `Screen::GameOver` path paints it. Reset by [`App::adopt_universe`].
+    /// Game-over data of a finished network match (presentation only; the local
+    /// path builds its record from [`crate::local::LocalGame`] on read).
     match_result: Option<winloss::ResultRecord>,
     /// User settings (`SETUP`/`PREFERENCES`/`OPTIONS` from
     /// `settings.cpp`). Not part of the snapshot/CRC: only `effects` (frames)
@@ -620,7 +610,6 @@ mod visual_types;
 // Re-exports of the moved items keep the crate paths unchanged.
 pub(crate) use self::anim::is_hovering_unit;
 pub(crate) use self::anim::is_water_bobbing_unit;
-pub use self::anim::PaletteClockPolicy;
 pub(crate) use self::boot::build_world_into;
 pub use self::types::fresh_match_seed;
 pub use self::types::AppConfig;

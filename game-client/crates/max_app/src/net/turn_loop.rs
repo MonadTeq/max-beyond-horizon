@@ -319,12 +319,9 @@ impl App<NetworkDispatcher> {
             self.send_frame_barrier(io, frame_counter).await?;
         }
 
-        // `MAX_NET_PROFILE=1`: one cumulative line every five seconds of a 60 Hz
-        // session; the final line is written when the session ends.
-        let profiled_frame = crate::net::perf::note_frame();
-        if profiled_frame > 0 && profiled_frame.is_multiple_of(300) {
-            tracing::info!("{}", crate::net::perf::summary());
-        }
+        // `MAX_NET_PROFILE=1`: the periodic cumulative line (every 300 frames);
+        // the final one is written when the session ends.
+        crate::net::perf::note_drawn_frame();
 
         if matches!(outcome, crate::session::StepOutcome::Leave) {
             tracing::info!("окно закрыто — завершаем сессию");

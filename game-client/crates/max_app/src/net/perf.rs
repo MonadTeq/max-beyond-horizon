@@ -249,6 +249,23 @@ pub fn reset() {
     LAST_FRAME_NS.store(0, Ordering::Relaxed);
 }
 
+/// Counts one drawn frame and writes the periodic cumulative line (one every
+/// five seconds of a 60 Hz session). Every driver calls this once per frame.
+pub fn note_drawn_frame() {
+    let frame = note_frame();
+
+    if frame > 0 && frame.is_multiple_of(300) {
+        tracing::info!("{}", summary());
+    }
+}
+
+/// Writes the final cumulative line of the run (`MAX_NET_PROFILE=1` only).
+pub fn log_summary() {
+    if enabled() {
+        tracing::info!("{}", summary());
+    }
+}
+
 /// One `NETPROF:` line for the game log.
 pub fn summary() -> String {
     let stats = snapshot();

@@ -105,6 +105,10 @@ mod session_ops;
 mod sinks;
 mod ui_loop;
 #[cfg(feature = "sdl")]
+mod ui_loop_frame;
+#[cfg(feature = "sdl")]
+pub(crate) use self::ui_loop_frame::present_frame;
+#[cfg(feature = "sdl")]
 mod window;
 
 // Re-exports of the moved items keep the crate paths unchanged.
