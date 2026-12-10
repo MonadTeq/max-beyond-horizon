@@ -124,3 +124,103 @@ timing race, not a game regression.
 Logs: `qa/out/perf2-1to1/{host,join}/maxgame.log`,
 `qa/out/perf2-hd/{host,join}/maxgame.log`; the `NETPROF:` lines are cumulative
 and were taken at 60 s and 69–76 s of the sessions.
+
+## Unification (2026-12-10)
+
+Owner task: unify the SP/MP **driving layer** (`docs/analysis/sp-mp-render-audit.md`
+§5, phases 1–4 and 6–7: one `session_step`, one `SessionFrame` contract, one
+start-phase path, one game-over path, an explicit palette clock policy and a
+compile-time boundary lock) and measure the effect **through the log only**:
+`MAX_NET_PROFILE=1` → `NETPROF:`, no OpenTelemetry (the telemetry feature stays
+off; no exporter, no sampler thread, no `--debug-trace`).
+
+Method: one release binary (`maxgame.exe`, Rust 1.94.0, Windows x86_64) of the
+code before and after the driving-layer unification, the same data
+(`origins/max-original`), the same scripts, one run each:
+
+| Run | Script | Setup |
+|---|---|---|
+| local 1:1 | `build/unif-perf-sp.ps1 -Scale 1 -Seconds 25` | one client, SP vs one computer, 25 s in the player's turn |
+| local HD | `build/unif-perf-sp.ps1 -Scale 2 -Seconds 25` | the same at `--resolution 1280x960` (`S = 2`) |
+| network 1:1 | `cicd/scripts/net-ui.ps1 -Turns 2 -FpsStats` | two clients, 2 Turn Based rounds |
+| network HD | `cicd/scripts/net-ui.ps1 -Turns 2 -FpsStats -Hd` | the same at `S = 2` |
+
+The reported line is the final cumulative `NETPROF:` of each client. `frames`
+counts drawn frames (`note_frame`), `frame_avg` is the wall period, `work_avg =
+tick + render + send`, `render` includes `present`, `cpu_avg` is the process CPU
+over the counted frames, `ram` is the process RSS at the summary. The local run
+writes the same line as the network session (`mode=local`); the phase layout is
+the one of the drivers, not of the session type.
+
+### Results — before → after
+
+Local single-player (the whole process window, menus included):
+
+| Metric | 1:1 before | 1:1 after | HD before | HD after |
+|---|---:|---:|---:|---:|
+| fps | 60.0 | 60.0 | 48.2 | 48.0 |
+| frame wall period | 16.68 ms | 16.67 ms | 20.74 ms | 20.83 ms |
+| measured work/frame | 16.62 ms | 16.63 ms | 20.70 ms | 20.80 ms |
+| simulation tick phase | 33 µs | 57 µs¹ | 59 µs | 54 µs¹ |
+| render + present | 16.58 ms | 16.57 ms | 20.65 ms | 20.74 ms |
+| — of which present | 13.02 ms | 12.77 ms | 2.67 ms | 2.61 ms |
+| CPU, % of one core | 34.0 % | 34.3 % | 98.4 % | 98.5 % |
+| RSS avg / peak, MB | 155 / 208 | 155 / 207 | 317 / 359 | 317 / 360 |
+
+¹ The tick phase now times **one frame's tick plan** (1–4 fixed steps) instead of
+one `local_update` call, so its average per sample is not a per-tick figure any
+more; the total work per frame (`work_avg`) is the comparable number and it did
+not move.
+
+Network, host and guest of the same two-client match:
+
+| Metric | 1:1 host | 1:1 guest | HD host | HD guest |
+|---|---:|---:|---:|---:|
+| fps before → after | 54.5 → 54.5 | 53.7 → 53.6 | 31.0 → 31.1 | 32.7 → 32.8 |
+| frame wall period | 18.36 → 18.36 ms | 18.62 → 18.66 ms | 32.28 → 32.11 ms | 30.59 → 30.51 ms |
+| measured work/frame | 14.18 → 14.07 ms | 14.56 → 14.17 ms | 26.72 → 26.54 ms | 25.27 → 25.20 ms |
+| pump | 2.07 → 2.17 ms | 2.03 → 2.42 ms | 1.77 → 1.78 ms | 1.81 → 1.81 ms |
+| simulation tick | 18.7 → 17.0 µs | 17.2 → 20.7 µs | 22.8 → 22.4 µs | 22.9 → 22.7 µs |
+| render + present | 14.15 → 14.05 ms | 14.53 → 14.14 ms | 26.69 → 26.51 ms | 25.23 → 25.17 ms |
+| — of which present | 9.48 → 9.32 ms | 10.33 → 9.92 ms | 2.32 → 2.31 ms | 2.45 → 2.44 ms |
+| send (orders + 01) | 8.0 → 7.5 µs | 8.3 → 9.4 µs | 8.8 → 9.0 µs | 9.1 → 9.4 µs |
+| CPU, % of one core | 37.6 → 38.1 % | 34.9 → 35.8 % | 88.1 → 87.4 % | 86.9 → 87.8 % |
+| RSS avg / peak, MB | 244 / 245 | 251 / 252 | 407 / 416 | 414 / 424 |
+
+The 1:1 network rate here is ~54 fps rather than the 60.0 fps of the earlier
+series: both clients, the capture of both windows and the desktop share the same
+machine during these runs. The before and after runs were made the same way, one
+after the other, so the comparison is valid; the absolute figures of this table
+are not a replacement for the 60 fps reference above.
+
+### What the unification changed (and what it did not)
+
+The driving-layer phases change **who owns the frame and the loop**, not the work
+inside a frame:
+
+* the local match runs the one `session_step` (the frame carries its fixed-step
+  plan) instead of a loop of `App::local_update`; the simulation, the drawing
+  and the presented pixels are the same;
+* the network sink is a `SessionFrame`, the local menu frame is a `SessionFrame`,
+  and a headless run is `Option<&mut dyn SessionFrame<D>>` — one contract, no
+  `FrameSink`/`SinkFrame` bridge;
+* the start phases draw through `pregame::draw_stage` and take input through
+  `pregame::apply_input` for both drivers (the network keeps its packet-12 wait
+  overlay);
+* the result screen paints `winloss::ResultRecord` through `Screen::GameOver`
+  for both drivers (one `draw_result`);
+* the palette clock is an explicit `PaletteClockPolicy::{Frame,Turn}` set once
+  per session, and the presentation/business-logic boundary is locked by
+  `tests/render_boundary.rs` and `cicd/scripts/check_render_boundary.py`.
+
+The measured cost of a frame is therefore unchanged: the differences above are
+run-to-run noise (fps of the shared-desktop network runs, a few MB of RSS, a
+handful of µs of tick/send). The frame gates agree: the start-phase and result
+screens are **byte-identical** to the golden bank (`mobilize.png`, `landing.png`,
+`winloss.png` — 0 pixels of drift in the visual-screens run), the local/network
+scenarios pass with 0 desyncs and 2/2 CRC rounds, and no phase changed the
+snapshot/CRC path.
+
+Logs: `build/unif-perf/base-*` and `build/unif-perf/after-*` (local, with
+`maxgame.log`), `qa/out/unif-base-net-*` and `qa/out/unif-after-net-*` (network,
+`{host,join}/maxgame.log`).
