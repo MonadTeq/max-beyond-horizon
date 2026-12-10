@@ -154,6 +154,7 @@ mod io;
 mod join;
 mod landing;
 mod lobby;
+pub mod perf;
 mod reconnect;
 mod run;
 mod turn_loop;

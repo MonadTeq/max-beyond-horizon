@@ -448,6 +448,12 @@ pub(crate) async fn run_client_session<I: HostIo>(
 
     let stats = game.run_game_loop(io, options, sink).await?;
 
+    // `MAX_NET_PROFILE=1`: the final per-frame profile of the session (the
+    // periodic lines are written every 300 frames by the play loop).
+    if crate::net::perf::enabled() {
+        tracing::info!("{}", crate::net::perf::summary());
+    }
+
     // A match that ended by its victory condition leaves the round's last barrier
     // packets in the transport queue: every client stops the loop at the same barrier,
     // but ENet only flushes while somebody pumps it. Without this drain the client that

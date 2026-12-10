@@ -232,12 +232,18 @@ impl App<NetworkDispatcher> {
         // Wait for the next frame (windowed) or one `event_wait` slice (headless)
         // while draining the transport: the loop sleeps exactly until the frame is
         // due instead of polling on a fixed timer.
-        let pumped = if interactive {
-            self.wait_next_frame(io, stats, options, frames).await?
-        } else {
-            match self.pump_events(io, stats, options).await? {
-                PumpOutcome::Continue => None,
-                outcome => Some(outcome),
+        let pumped = {
+            // Network phase probe (`MAX_NET_PROFILE=1`): the pump includes the
+            // idle wait up to the 60 Hz deadline, so it is reported separately
+            // from the work of the frame.
+            let _pump = crate::net::perf::phase(crate::net::perf::Phase::Pump);
+            if interactive {
+                self.wait_next_frame(io, stats, options, frames).await?
+            } else {
+                match self.pump_events(io, stats, options).await? {
+                    PumpOutcome::Continue => None,
+                    outcome => Some(outcome),
+                }
             }
         };
         match pumped {
@@ -270,8 +276,18 @@ impl App<NetworkDispatcher> {
         // Transport bookkeeping of the frame (not one of the four phases): the
         // commands the order stage submitted go out first, then packet 01 paces the
         // peers.
-        self.broadcast_outgoing(io).await?;
-        self.send_frame_barrier(io, frame_counter).await?;
+        {
+            let _send = crate::net::perf::phase(crate::net::perf::Phase::Send);
+            self.broadcast_outgoing(io).await?;
+            self.send_frame_barrier(io, frame_counter).await?;
+        }
+
+        // `MAX_NET_PROFILE=1`: one cumulative line every five seconds of a 60 Hz
+        // session; the final line is written when the session ends.
+        let profiled_frame = crate::net::perf::note_frame();
+        if profiled_frame > 0 && profiled_frame.is_multiple_of(300) {
+            tracing::info!("{}", crate::net::perf::summary());
+        }
 
         if matches!(outcome, crate::session::StepOutcome::Leave) {
             tracing::info!("окно закрыто — завершаем сессию");

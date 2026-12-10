@@ -1219,6 +1219,10 @@ function Start-Client([string]$who) {
 
     $env:MAX_DEBUG_INPUT = '1'
     $env:MAX_LOG = 'debug'
+    # `-FpsStats` also enables the network frame probe (`net/perf.rs`): the
+    # session log then gets a `NETPROF:` line every 300 frames with the
+    # pump/tick/render/present/send breakdown and the measured fps of the match.
+    if ($FpsStats) { $env:MAX_NET_PROFILE = '1' }
     $env:MAXBRH_LOG_FILE = $instance.Log
     $env:RUST_BACKTRACE = '1'
     if ($DiagDir) {

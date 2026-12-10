@@ -304,6 +304,40 @@ gate: **0**). The first frame of a run and the first frame after the focus retur
 are not included in the statistics: they have no real interval (`last_frame` is
 reset there).
 
+## Network session frame profile (`MAX_NET_PROFILE`)
+
+A windowed lockstep session is not covered by `PRESENT` (that line belongs to the
+menu/local loop): its frames are drawn by the session sink, one frame and one
+tick per `FRAME_INTERVAL` (60 Hz). `MAX_NET_PROFILE=1` enables the probe of
+`max_app/src/net/perf.rs`:
+
+* **pump** — the transport drain plus the wait for the frame deadline
+  (`wait_next_frame`; mostly idle);
+* **tick** — the simulation step (`App::session_tick`);
+* **render** — input poll, `render_frame`, `present`;
+* **present** — the upload/blit inside `render` (so `render − present` is the
+  drawing cost);
+* **send** — the outgoing command broadcast and the packet-01 frame barrier.
+
+The probe writes one cumulative line every 300 frames and a final line when the
+session ends:
+
+```text
+NETPROF: frames=<n> elapsed=<s>s fps=<f> frame_avg=<ms>ms work_avg=<ms>ms pump_avg=<ns> tick_avg=<ns> render_avg=<ns> present_avg=<ns> send_avg=<ns> tick_max=<ns> render_max=<ns>
+```
+
+`frame_avg` is the wall period, `work_avg` the measured work of the frame
+(`tick + render + send`; the small input/order stage is folded out), and `fps` is
+the real drawing rate. Because the driver sends exactly one packet `01` per drawn
+frame, `fps` is also the `01` packet rate; the barrier packets (00/45/52/53/54)
+are counted by `PacketHistogram` in the `network:` report line of the same run.
+`cicd/scripts/net-ui.ps1 -FpsStats` sets the variable for both clients and keeps
+`maxgame.log`, so the breakdown of a real UI match is reproducible.
+
+The probe follows the profiling rule above: it reads `Instant` around the
+existing calls, never branches on the values and costs one `OnceLock` read per
+hook when disabled.
+
 ## GPU load of the presentation (measurement 2026-11-30)
 
 The owner reported an **excessive GPU load** (RTX 3080 Ti) at `aa = Off` (the

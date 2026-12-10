@@ -368,7 +368,13 @@ impl max_app::net::FrameSink for UiSessionSink<'_> {
         // timeouts and turn timers are not affected by focus.
         if self.presentation.window.should_present() {
             let bloom_regions = bloom_regions_for(&self.screen, app);
-            if let Err(error) = self.presentation.present(&self.buffer, bloom_regions) {
+            let presented = {
+                // Network phase probe (`MAX_NET_PROFILE=1`): nested in the render
+                // phase, so `render - present` is the drawing cost.
+                let _present = max_app::net::perf::phase(max_app::net::perf::Phase::Present);
+                self.presentation.present(&self.buffer, bloom_regions)
+            };
+            if let Err(error) = presented {
                 eprintln!("SDL: {error}");
                 return false;
             }

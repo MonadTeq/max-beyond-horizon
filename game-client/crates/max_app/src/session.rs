@@ -90,10 +90,20 @@ where
     app.session_orders();
 
     // 3. Tick: the clock of this session.
-    let update = app.session_tick(dt);
+    let update = {
+        // Network session phase probe (`MAX_NET_PROFILE=1`): a no-op read
+        // without the variable, so a local match pays one `OnceLock` load.
+        let _tick = crate::net::perf::phase(crate::net::perf::Phase::Tick);
+        app.session_tick(dt)
+    };
 
     // 4. Render: the frame draws the state the tick just produced.
-    if !frame.render(app) {
+    let drawn = {
+        let _render = crate::net::perf::phase(crate::net::perf::Phase::Render);
+        frame.render(app)
+    };
+
+    if !drawn {
         return StepOutcome::Leave;
     }
 
