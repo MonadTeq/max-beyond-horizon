@@ -35,10 +35,23 @@ param(
     [int]$Turns = 12,
     # Seconds to wait for one computer team to start and close its turn.
     [int]$AiWait = 120,
+    # Party `Turn Time` to select in the lobby `Options` (0, 60, 120, 180, 240,
+    # 300 or 360 s). 0 keeps the lobby default. The run asserts that the match
+    # reports this value as the human turn clock.
+    [int]$TurnTime = 0,
+    # Do not press End Turn on the first human turn: wait for the party Turn Time
+    # to expire and close it. Proves that the human clock is the party setting.
+    # Requires -TurnTime > 0 and stops the run after the first round.
+    [switch]$HumanTimer,
     [switch]$KeepProcess
 )
 
 $ErrorActionPreference = 'Stop'
+if ($HumanTimer) {
+    if ($TurnTime -le 0) { throw 'net-ai: -HumanTimer requires -TurnTime <seconds>' }
+    # One round is enough to prove the human clock; the AI turns still follow it.
+    $Turns = 1
+}
 $root = 'D:\dev\max-port-debug'
 $exe = Join-Path $root 'game-client\target\release\maxgame.exe'
 $dataDir = Join-Path $root 'origins\max-original'
@@ -601,6 +614,26 @@ try {
     $hostLine = Get-LastLogLine 'host: ENet|host-lobby'
     Write-Log "  host lobby log: $hostLine"
 
+    if ($TurnTime -gt 0) {
+        # Lobby `Options` -> `Turn Time` row -> `Done` (packet 37): the party block
+        # the match reads the human clock from.
+        $timerValues = @(0, 60, 120, 180, 240, 300, 360)
+        $timerIndex = [array]::IndexOf($timerValues, $TurnTime)
+        if ($timerIndex -lt 0) {
+            throw ("-TurnTime {0} is not a GameConfigMenu row ({1})" -f `
+                $TurnTime, ($timerValues -join ', '))
+        }
+        Click-Logical 297 458 'Options'
+        Start-Sleep -Milliseconds 500
+        # `CONFIG_ITEMS[15 + index]`: the first Turn Time row is at y=105, step 15.
+        $rowY = 105 + 15 * $timerIndex
+        Click-Logical 267 ($rowY + 7) ("Turn Time: {0}" -f $TurnTime)
+        Start-Sleep -Milliseconds 250
+        Capture 'host-lobby-options' | Out-Null
+        Click-Logical 568 458 'Options Done'
+        Start-Sleep -Milliseconds 400
+    }
+
     Write-Log ''
     Write-Log '== 3. map: three clicks -> The Cooler (world 3, SNOW_4) =='
     for ($i = 1; $i -le 3; $i++) {
@@ -654,6 +687,18 @@ try {
     }
     $startUnits = Wait-LogMatch 'start_units=' 40000 'start units'
     Write-Log "  $startUnits"
+    # The human clock the match installed from the party block (`ini_timer`).
+    $timerLine = Wait-LogMatch 'network turn timer:' 20000 'party turn timer'
+    if (-not $timerLine) {
+        Write-Log '  WARNING: the match did not report the party turn timer'
+        $script:eventFailures++
+    } else {
+        Write-Log "  $timerLine"
+        if ($TurnTime -gt 0 -and $timerLine -notmatch ("timer: {0} s" -f $TurnTime)) {
+            Write-Log ("  FAIL: the human turn clock is not the party Turn Time ({0} s)" -f $TurnTime)
+            $script:eventFailures++
+        }
+    }
     Start-Sleep -Milliseconds 1000
     $first = Capture 'match-turn-1-first-frame' | Out-Null
     $firstFrame = (Join-Path $OutDir ("{0:D2}-match-turn-1-first-frame.png" -f $script:step))
@@ -733,7 +778,26 @@ try {
         foreach ($ai in $aiTeams) {
             $aiCloseBefore[$ai.Team] = Get-LogCount ("network AI: team {0} closed" -f $ai.Team)
         }
-        Click-Logical 426 12 'End Turn'
+        if ($HumanTimer -and $turn -eq 1) {
+            # The human clock gate: no End Turn, the party Turn Time must close it.
+            $humanTimerStart = Get-Date
+            Write-Log ("  human timer gate: no End Turn; waiting for the party Turn Time ({0} s)" -f $TurnTime)
+            $expired = Wait-LogMatch 'network turn timer expired' (($TurnTime + 15) * 1000) 'party turn timer expiry'
+            if (-not $expired) {
+                Write-Log ("  FAIL turn {0}: the party Turn Time did not close the human turn" -f $turn)
+                $script:eventFailures++
+            } else {
+                $elapsed = ((Get-Date) - $humanTimerStart).TotalSeconds
+                Write-Log ("  {0} (elapsed {1:N1} s)" -f $expired, $elapsed)
+                if ($elapsed -lt ($TurnTime - 10) -or $elapsed -gt ($TurnTime + 15)) {
+                    Write-Log ("  FAIL: the human clock ran {0:N1} s, the party Turn Time is {1} s" -f `
+                        $elapsed, $TurnTime)
+                    $script:eventFailures++
+                }
+            }
+        } else {
+            Click-Logical 426 12 'End Turn'
+        }
 
         # After 06 the round plays the three computer teams one by one, RED's
         # order GREEN -> BLUE -> GRAY: each one starts (`network turn: team N`) and
@@ -791,7 +855,7 @@ try {
     Write-Log '== 7. result =='
     Assert-ClientAlive
     $turnsAfter = Get-LogCount 'unit-positions turn='
-    $aiAfter = Get-LogCount 'network AI: team'
+    $aiAfter = Get-LogCount 'network AI: team [123] closed'
     Write-Log ("  turns closed: {0} (counter lines {1})" -f $script:turnsPlayed, $turnsAfter)
     Write-Log ("  AI turn closes: {0}" -f $aiAfter)
     $positions = Get-LastLogLine 'unit-positions turn='
