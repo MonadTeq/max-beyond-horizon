@@ -8,6 +8,14 @@ use super::*;
 // ---------------------------------------------------------------------------
 
 /// `UnitsManager_GetStealthChancePercentage` (`units_manager.cpp:1354`).
+///
+/// `pub(crate)` only: the argument type is the crate-private `GameState`. The UI
+/// reads the value through [`StateRef::stealth_chance_percentage`]
+/// (`GameManager_IsValidStealTarget`/`IsValidDisableTarget`,
+/// `game_manager.cpp:6125-6142`, pass it to
+/// `Cursor_DrawStealthActionChanceCursor`).
+///
+/// [`StateRef::stealth_chance_percentage`]: crate::universe::StateRef::stealth_chance_percentage
 pub(crate) fn get_stealth_chance_percentage(
     state: &GameState,
     unit: &UnitInfo,

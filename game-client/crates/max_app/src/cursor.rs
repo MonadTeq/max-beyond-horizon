@@ -31,6 +31,7 @@ use max_render::terrain::PaletteRgba;
 mod attack;
 mod context;
 mod mode;
+mod stealth;
 mod window;
 
 // Re-exports of the moved items keep the crate paths unchanged.
@@ -38,7 +39,10 @@ pub use self::attack::attack_power;
 pub use self::attack::attack_power_segments;
 pub use self::attack::attack_power_under_cursor;
 pub use self::attack::cursor_image_with_attack_power;
+pub use self::attack::cursor_image_with_bar;
+pub use self::attack::stealth_chance_pixels;
 pub use self::attack::AttackPower;
+pub use self::attack::CursorBar;
 pub use self::context::cursor_for_context;
 pub use self::context::cursor_image;
 pub use self::context::CursorImage;
@@ -51,6 +55,7 @@ pub use self::mode::is_valid_transfer_target;
 pub use self::mode::military_cursor;
 pub use self::mode::ready_to_take_orders;
 pub use self::mode::unit_action_cursor;
+pub use self::stealth::stealth_chance_under_cursor;
 pub use self::window::cursor_grid;
 pub use self::window::session_cursor;
 pub use self::window::window_cursor;

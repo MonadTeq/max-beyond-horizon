@@ -280,3 +280,146 @@ fn the_attack_power_comes_from_the_attack_damage() {
     );
     assert!(power.damage > 0, "an armed tank shows a damage segment");
 }
+
+/// `Cursor_DrawStealthActionChanceCursor` (`cursor.cpp:533-552`): the chance is
+/// scaled to the 35 px interior (`int32_t chance = experience_level * 35 / 100`,
+/// `:538`), a single index-1 segment — no index-2 "remaining" segment.
+#[test]
+fn the_stealth_chance_scales_to_the_bar_width() {
+    assert_eq!(stealth_chance_pixels(0), 0, "a zero chance fills nothing");
+    assert_eq!(
+        stealth_chance_pixels(50),
+        17,
+        "35 * 50 / 100 = 17 (integer division)"
+    );
+    assert_eq!(
+        stealth_chance_pixels(90),
+        31,
+        "the oracle caps the chance at 90 %, i.e. 31 px of 35"
+    );
+    assert_eq!(stealth_chance_pixels(100), 35);
+    // An out-of-range value cannot overflow the interior.
+    assert_eq!(stealth_chance_pixels(u32::MAX), 35);
+}
+
+/// The steal cursor carries the chance bar at the oracle geometry: the 37×5 black
+/// frame at `(ulx - 18, uly + 15)` and a 35×3 interior whose first
+/// `chance * 35 / 100` px are palette index 1 (`COLOR_RED`) and whose rest is the
+/// cursor's transparent index (`buf_fill(..., data[0])`, `:547-548`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn the_steal_cursor_carries_the_stealth_chance_bar() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../origins/max-original/MAX.RES");
+
+    let archive = max_assets::ResArchive::open(&path).expect("MAX.RES");
+    let cursors = CursorSet::load(&archive);
+    let mut palette = [[0u8, 0, 0, 255]; 256];
+
+    for (index, entry) in palette.iter_mut().enumerate() {
+        *entry = [index as u8, 17, 34, 255];
+    }
+
+    let cursor = cursors.get(CursorId::Steal.index()).expect("STEAL_PTR");
+    // The chance positions the bar like `lrx = cursor->ulx - 18`,
+    // `lry = cursor->uly + 15`; the stealth art must carry the whole 37×5 frame.
+    let (left, top) = (cursor.hot_x - 18, cursor.hot_y + 15);
+    assert!(
+        left >= 0 && top >= 0 && left + 36 < cursor.width && top + 4 < cursor.height,
+        "STEAL_PTR {}x{} hotspot ({}, {}) does not carry the bar at ({left}, {top})",
+        cursor.width,
+        cursor.height,
+        cursor.hot_x,
+        cursor.hot_y
+    );
+    let (left, top) = (left as u32, top as u32);
+
+    let chance = 90u32;
+    let filled = stealth_chance_pixels(chance);
+    let plain = cursor_image(&cursors, &palette, CursorId::Steal, 0).expect("STEAL_PTR");
+    let with_bar = cursor_image_with_bar(
+        &cursors,
+        &palette,
+        CursorId::Steal,
+        0,
+        Some(CursorBar::StealthChance(chance)),
+    )
+    .expect("STEAL_PTR with the chance bar");
+
+    let expected = |index: u8| -> [u8; 4] {
+        if index == cursor.transparent {
+            [0, 0, 0, 0]
+        } else {
+            let [r, g, b, _] = palette[usize::from(index)];
+            [r, g, b, 255]
+        }
+    };
+    let pixel = |image: &CursorImage, x: u32, y: u32| -> [u8; 4] {
+        let offset = (y as usize * image.width as usize + x as usize) * 4;
+
+        [
+            image.rgba[offset],
+            image.rgba[offset + 1],
+            image.rgba[offset + 2],
+            image.rgba[offset + 3],
+        ]
+    };
+
+    // `draw_box(data, width, 0, 0, 36, 4, COLOR_BLACK)`.
+    assert_eq!(
+        pixel(&with_bar, left, top),
+        expected(0),
+        "black frame, top-left"
+    );
+    assert_eq!(
+        pixel(&with_bar, left + 36, top + 4),
+        expected(0),
+        "black frame, bottom-right"
+    );
+
+    for row in 1..=3 {
+        for column in 0..ATTACK_POWER_BAR_WIDTH {
+            let index = if column < filled {
+                1
+            } else {
+                cursor.transparent
+            };
+
+            assert_eq!(
+                pixel(&with_bar, left + 1 + column, top + row),
+                expected(index),
+                "chance bar pixel ({column}, {row})"
+            );
+        }
+    }
+
+    // The geometry is exactly the shared bar: the same pixels as a two-segment
+    // attack bar with no "remaining" part.
+    assert_eq!(
+        with_bar,
+        cursor_image_with_attack_power(
+            &cursors,
+            &palette,
+            CursorId::Steal,
+            0,
+            Some(AttackPower {
+                remaining: 0,
+                damage: filled,
+            }),
+        )
+        .expect("STEAL_PTR with the attack bar")
+    );
+
+    // Outside the bar the art is untouched, and no bar means no change.
+    assert_eq!(pixel(&with_bar, 0, 0), pixel(&plain, 0, 0));
+    assert_eq!(
+        cursor_image_with_bar(&cursors, &palette, CursorId::Steal, 0, None),
+        Some(plain)
+    );
+}

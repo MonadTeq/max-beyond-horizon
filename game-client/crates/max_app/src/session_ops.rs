@@ -291,30 +291,37 @@ pub(crate) fn update_window_cursor<D: Dispatcher>(
         }
     };
     let palette = max_app::render::window_palette(assets);
-    // `Cursor_DrawAttackPowerCursor` (`cursor.cpp:520-531`): the attack cursor
-    // carries the expected damage bar of the shot at the unit under the cursor.
-    // `GameManager_GetMilitaryCursor` (`game_manager.cpp:6216-6218`) draws it for
-    // every `CURSOR_ENEMY`/`CURSOR_FAR_TARGET` result of `Access_GetAttackTarget`.
-    let power = match cursor {
+    // `Cursor_DrawAttackPowerCursor` (`cursor.cpp:520-531`) and
+    // `Cursor_DrawStealthActionChanceCursor` (`cursor.cpp:533-552`): the attack
+    // cursor carries the expected damage bar of the shot at the unit under the
+    // cursor, the steal/disable cursor the capture/disable success chance.
+    // `GameManager_GetMilitaryCursor` (`game_manager.cpp:6216-6218`) draws the
+    // attack bar for every `CURSOR_ENEMY`/`CURSOR_FAR_TARGET` result;
+    // `GameManager_IsValidStealTarget`/`IsValidDisableTarget` (`:6125-6142`) draw
+    // the chance bar before returning their cursor.
+    let bar = match cursor {
         max_app::CursorId::Enemy | max_app::CursorId::FarTarget => {
             max_app::cursor::cursor_grid(app, mouse)
                 .and_then(|grid| max_app::cursor::attack_power_under_cursor(app, grid))
+                .map(max_app::cursor::CursorBar::AttackPower)
+        }
+        max_app::CursorId::Steal | max_app::CursorId::Disable => {
+            max_app::cursor::cursor_grid(app, mouse)
+                .and_then(|grid| max_app::cursor::stealth_chance_under_cursor(app, grid, cursor))
+                .map(max_app::cursor::CursorBar::StealthChance)
         }
         _ => None,
     };
-    let Some(image) =
-        max_app::cursor::cursor_image_with_attack_power(cursors, &palette, cursor, frame, power)
+    let Some(image) = max_app::cursor::cursor_image_with_bar(cursors, &palette, cursor, frame, bar)
     else {
         return;
     };
-    // The cache key carries the bar segments: the damage preview changes the image
-    // even when the cursor id and its frame do not (`Cursor_RegenerateHardwareCursor`,
+    // The cache key carries the bar segments: the preview changes the image even
+    // when the cursor id and its frame do not (`Cursor_RegenerateHardwareCursor`,
     // `cursor.cpp:486-518`, regenerates the SDL cursor after the indexed edit).
     let key = cursor.index() as u32
         | ((frame as u32) << 8)
-        | power.map_or(0, |power| {
-            1 << 16 | (power.remaining & 0x3F) << 17 | (power.damage & 0x3F) << 23
-        });
+        | (bar.map_or(0, max_app::cursor::CursorBar::cache_key) << 16);
 
     if let Err(error) = window.set_cursor_rgba(
         key,

@@ -60,6 +60,17 @@ impl<'a> StateRef<'a> {
     pub fn is_valid_attack_target(&self, attacker: &UnitInfo, target: &UnitInfo) -> bool {
         crate::access::is_valid_attack_target(self.state, attacker, target)
     }
+    /// `UnitsManager_GetStealthChancePercentage` (`units_manager.cpp:1354`) — the
+    /// capture/disable success percentage drawn by the cursor preview
+    /// (`Cursor_DrawStealthActionChanceCursor`, `cursor.cpp:533-552`).
+    pub fn stealth_chance_percentage(
+        &self,
+        unit: &UnitInfo,
+        target: &UnitInfo,
+        order: UnitOrder,
+    ) -> i32 {
+        crate::combat::get_stealth_chance_percentage(self.state, unit, target, order)
+    }
     /// `Access_GetReceiverUnit` (`access.rs:1034`).
     pub fn get_receiver_unit(&self, unit: &UnitInfo, grid: Point) -> Option<UnitId> {
         crate::access::get_receiver_unit(self.state, unit, grid)

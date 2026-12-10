@@ -13,6 +13,51 @@ pub struct AttackPower {
     pub damage: u32,
 }
 
+/// The bar painted into the cursor's indexed data.
+///
+/// Both oracle functions share the geometry — a 37×5 `COLOR_BLACK` frame and a
+/// 35×3 interior at `(ulx - 18, uly + 15)`; only the interior differs:
+///
+/// * [`CursorBar::AttackPower`] — `Cursor_DrawAttackPowerCursorHelper`
+///   (`cursor.cpp:202-240`), two segments (index 2 — hits left, index 1 — damage);
+/// * [`CursorBar::StealthChance`] — `Cursor_DrawStealthActionChanceCursor`
+///   (`cursor.cpp:533-552`), one index-1 segment of `chance * 35 / 100` px.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CursorBar {
+    /// The damage preview of the attack cursor (`CURSOR_ENEMY`/`CURSOR_FAR_TARGET`).
+    AttackPower(AttackPower),
+    /// The capture/disable success chance (`0..90`) of the steal/disable cursor.
+    StealthChance(u32),
+}
+
+impl CursorBar {
+    /// Widths of the two interior segments in bar pixels: index 2, then index 1.
+    fn segments(self) -> (u32, u32) {
+        match self {
+            Self::AttackPower(power) => (power.remaining, power.damage),
+            Self::StealthChance(chance) => (0, stealth_chance_pixels(chance)),
+        }
+    }
+
+    /// Signature of the bar for the SDL cursor cache: the edited image depends on
+    /// it even when the cursor id and its frame do not
+    /// (`Cursor_RegenerateHardwareCursor`, `cursor.cpp:486-518`).
+    pub fn cache_key(self) -> u32 {
+        match self {
+            Self::AttackPower(power) => {
+                1 | ((power.remaining & 0x3F) << 1) | ((power.damage & 0x3F) << 7)
+            }
+            Self::StealthChance(chance) => 2 | ((chance & 0x7F) << 2),
+        }
+    }
+}
+
+/// `int32_t chance = experience_level * 35 / 100` (`cursor.cpp:538`): the filled
+/// width of the single-segment stealth-chance bar, in bar pixels.
+pub fn stealth_chance_pixels(chance: u32) -> u32 {
+    (chance.saturating_mul(ATTACK_POWER_BAR_WIDTH) / 100).min(ATTACK_POWER_BAR_WIDTH)
+}
+
 /// `Cursor_DrawAttackPowerCursorHelper` (`cursor.cpp:202-237`) without the blit:
 /// the widths of the "remaining" and "damage" segments of the 35 px bar.
 ///
@@ -81,21 +126,22 @@ pub fn attack_power_under_cursor<D: max_core::universe::Dispatcher>(
     attack_power(selected, state.unit(target)?)
 }
 
-/// `Cursor_DrawAttackPowerCursorHelper` drawing part (`cursor.cpp:220-235`): the
-/// 37×5 black frame and the 35×3 interior at `(ulx - 18, uly + 15)` of the cursor.
+/// `Cursor_DrawAttackPowerCursorHelper`/`Cursor_DrawStealthActionChanceCursor`
+/// drawing part: the 37×5 black frame and the 35×3 interior at
+/// `(ulx - 18, uly + 15)` of the cursor.
 ///
 /// The colors are palette **indices** of the system (`FRAMEPIC`) palette, exactly
 /// as C++ writes them into the cursor's indexed data: `COLOR_BLACK` (0) for the
-/// frame, `2` for the remaining hits, `1` for the damage and the cursor's own
-/// transparent index for the untouched rest.
-pub(crate) fn draw_attack_power_bar(
+/// frame, `2` for the remaining hits, `1` for the damage/the stealth chance and
+/// the cursor's own transparent index for the untouched rest.
+pub(crate) fn draw_cursor_bar(
     indices: &mut [u8],
     width: i32,
     height: i32,
     hot_x: i32,
     hot_y: i32,
     transparent: u8,
-    power: AttackPower,
+    bar: CursorBar,
 ) {
     if width <= 0 || height <= 0 {
         return;
@@ -128,10 +174,9 @@ pub(crate) fn draw_attack_power_bar(
         put(lrx + 36, lry + y, 0);
     }
 
-    let remaining = power.remaining.min(ATTACK_POWER_BAR_WIDTH);
-    let damage = power
-        .damage
-        .min(ATTACK_POWER_BAR_WIDTH.saturating_sub(remaining));
+    let (remaining, damage) = bar.segments();
+    let remaining = remaining.min(ATTACK_POWER_BAR_WIDTH);
+    let damage = damage.min(ATTACK_POWER_BAR_WIDTH.saturating_sub(remaining));
 
     for row in 1..=3 {
         for column in 0..ATTACK_POWER_BAR_WIDTH {
@@ -148,32 +193,32 @@ pub(crate) fn draw_attack_power_bar(
     }
 }
 
-/// [`cursor_image`] plus the attack-power bar of `Cursor_DrawAttackPowerCursor`
-/// (`cursor.cpp:520`).
+/// [`cursor_image`] plus the bar of the cursor (`Cursor_DrawAttackPowerCursor`,
+/// `cursor.cpp:520`, and `Cursor_DrawStealthActionChanceCursor`, `:533`).
 ///
-/// `power` is painted into the **indexed** frame before the palette lookup, so the
+/// `bar` is painted into the **indexed** frame before the palette lookup, so the
 /// bar uses the same system-palette colors as the original (indices 0/1/2) and the
-/// result is interchangeable with a plain [`cursor_image`] when `power` is `None`.
-pub fn cursor_image_with_attack_power(
+/// result is interchangeable with a plain [`cursor_image`] when `bar` is `None`.
+pub fn cursor_image_with_bar(
     cursors: &CursorSet,
     palette: &PaletteRgba,
     id: CursorId,
     frame: usize,
-    power: Option<AttackPower>,
+    bar: Option<CursorBar>,
 ) -> Option<CursorImage> {
     let cursor = cursors.get(id.index())?;
     let pixels = cursor.frame(frame)?;
     let mut indices = pixels.to_vec();
 
-    if let Some(power) = power {
-        draw_attack_power_bar(
+    if let Some(bar) = bar {
+        draw_cursor_bar(
             &mut indices,
             cursor.width,
             cursor.height,
             cursor.hot_x,
             cursor.hot_y,
             cursor.transparent,
-            power,
+            bar,
         );
     }
 
@@ -204,4 +249,22 @@ pub fn cursor_image_with_attack_power(
         hot_y: cursor.hot_y,
         rgba,
     })
+}
+
+/// [`cursor_image_with_bar`] with the attack-power preview of
+/// `Cursor_DrawAttackPowerCursor` (`cursor.cpp:520`).
+pub fn cursor_image_with_attack_power(
+    cursors: &CursorSet,
+    palette: &PaletteRgba,
+    id: CursorId,
+    frame: usize,
+    power: Option<AttackPower>,
+) -> Option<CursorImage> {
+    cursor_image_with_bar(
+        cursors,
+        palette,
+        id,
+        frame,
+        power.map(CursorBar::AttackPower),
+    )
 }

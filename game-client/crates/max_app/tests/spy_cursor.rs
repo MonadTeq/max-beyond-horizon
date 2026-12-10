@@ -26,7 +26,7 @@ mod original_data;
 
 use std::path::{Path, PathBuf};
 
-use max_app::cursor::{window_cursor, CursorId};
+use max_app::cursor::{stealth_chance_under_cursor, window_cursor, CursorId};
 use max_app::hud;
 use max_app::{App, AppConfig};
 use max_core::access;
@@ -34,7 +34,7 @@ use max_core::enums::{GameStateType, PlayMode, TeamClan, UnitOrder, UnitOrderSta
 use max_core::geo::Point;
 use max_core::team::{TeamId, TeamKind, TeamUnits};
 use max_core::unit::UnitId;
-use max_core::unit_values::{ATTRIB_AMMO, ATTRIB_HITS, ATTRIB_RANGE, ATTRIB_ROUNDS};
+use max_core::unit_values::{ATTRIB_AMMO, ATTRIB_HITS, ATTRIB_RANGE, ATTRIB_ROUNDS, ATTRIB_TURNS};
 use max_render::layout::MAIN_MAP;
 
 /// Repository root of the checkout (`game-client/..`).
@@ -370,4 +370,86 @@ fn a_disabled_stationary_enemy_is_not_a_steal_target() {
 fn lmb(app: &mut App, x: i32, y: i32) {
     let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseClick(x, y));
     let _ = max_app::handle_session_input(app, max_app::InputEvent::MouseRelease(x, y));
+}
+
+/// The capture/disable chance the cursor preview shows —
+/// `GameManager_IsValidStealTarget`/`GameManager_IsValidDisableTarget`
+/// (`game_manager.cpp:6125-6142`) through
+/// `UnitsManager_GetStealthChancePercentage` (`units_manager.cpp:1354-1368`).
+///
+/// The operand is the **derived** rank (`UnitInfo::GetExperience`,
+/// `max(0, isqrt(10 * raw) - 2)`), the capture cursor is one quarter of the
+/// disable chance and both are capped at 90.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn the_stealth_chance_under_the_cursor_uses_the_derived_rank() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut app = app().expect("test fixture is missing: app()");
+    let (spy, enemy) = world(&mut app, UnitType::Tank);
+
+    click(&mut app, Point::new(30, 22));
+    assert_eq!(app.hud().selected, Some(spy));
+
+    // The app fixture only zeroes the team table: a zero `ATTRIB_TURNS` hits the
+    // `0` guard and returns a constant 90, which would hide the operand. Set a
+    // realistic value for the values `UnitsManager_GetStealthChancePercentage`
+    // reads (`current_unit_values` of the **target's** team).
+    app.universe_mut().team_units_table_mut()[TeamId::BLUE.0 as usize]
+        .current_unit_values_mut(UnitType::Tank as u16)
+        .set_attribute(ATTRIB_TURNS, 20);
+
+    // Raw 16 → derived rank 10 (`isqrt(160) - 2`): the raw field and the rank give
+    // different operands, so the assertions below cannot pass on the raw formula.
+    let mut unit = app.state_ref().unit(spy).expect("commando").clone();
+    unit.experience = 16;
+    app.universe_mut().write_unit(spy, unit);
+    assert_eq!(app.state_ref().unit(spy).expect("commando").rank(), 10);
+
+    let turns = app.state_ref().team_units()[TeamId::BLUE.0 as usize]
+        .current_unit_values(UnitType::Tank as u16)
+        .get_attribute(ATTRIB_TURNS);
+    assert_eq!(turns, 20);
+    let expected = |rank: i32, steal: bool| {
+        let mut chance = (rank * 12 * 8 + 640) / turns;
+        if steal {
+            chance /= 4;
+        }
+        chance.min(90)
+    };
+    assert_ne!(
+        expected(16, false),
+        expected(10, false),
+        "the fixture separates the raw count from the derived rank"
+    );
+
+    assert_eq!(
+        stealth_chance_under_cursor(&app, Point::new(31, 22), CursorId::Disable),
+        Some(expected(10, false) as u32),
+        "the disable cursor shows the derived-rank chance"
+    );
+
+    // The steal cursor exists for an already disabled mobile target; the chance
+    // formula itself does not depend on the target order.
+    assert_eq!(
+        stealth_chance_under_cursor(&app, Point::new(31, 22), CursorId::Steal),
+        Some(expected(10, true) as u32),
+        "the capture cursor is the quarter chance"
+    );
+    set_target_state(&mut app, enemy, UnitOrder::Disable);
+    assert_eq!(
+        stealth_chance_under_cursor(&app, Point::new(31, 22), CursorId::Steal),
+        Some(expected(10, true) as u32),
+        "a disabled mobile target keeps the same quarter chance"
+    );
+
+    // Any other cursor carries no stealth chance.
+    assert_eq!(
+        stealth_chance_under_cursor(&app, Point::new(31, 22), CursorId::Enemy),
+        None
+    );
 }
