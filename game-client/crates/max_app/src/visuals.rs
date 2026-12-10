@@ -268,10 +268,10 @@ impl<D: Dispatcher> App<D> {
 
         // Separate field borrows: `retain` reads the state.
         let state = self.universe.snapshot();
-        let visual = &mut self.visual_units;
-        let goals = &mut self.visual_goals;
-        let paths = &mut self.visual_paths;
-        let speeds = &mut self.visual_speeds;
+        let visual = &mut self.presentation.visual_units;
+        let goals = &mut self.presentation.visual_goals;
+        let paths = &mut self.presentation.visual_paths;
+        let speeds = &mut self.presentation.visual_speeds;
         // Visual anchors of this frame (the cell the sprite stands in) — the input
         // of the frame-side vision (`App::vision`).
         let mut anchors: std::collections::BTreeMap<UnitId, (i16, i16)> =

@@ -389,30 +389,10 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// C++ help mode (`HelpMenu_Menu`, `helpmenu.cpp:315`): cursor
     /// `CURSOR_HELP`, the window opens on a click on an element. Not part of the snapshot/CRC.
     help_mode: Option<helpmenu::HelpMode>,
-    /// Visual unit positions in cells (fractional) — drawing only.
-    ///
-    /// A routed unit is drawn on its simulation position (the simulation itself
-    /// walks `x/y` 4-5 pixels per movement-budget window); this map still carries
-    /// the fallback position of a unit whose position changed without a walked
-    /// route (save/load, transport/state synchronization). These values are not part
-    /// of the CRC/snapshot.
-    visual_units: std::collections::HashMap<UnitId, (f32, f32)>,
-    /// Last known frame target of a unit in cells (fractional): the simulation cell
-    /// of a ground/sea unit, the **pixel** position (`unit->x/y / 64`) of an
-    /// aircraft — from its changes the fallback visual route is built. UI state, not
-    /// part of the snapshot.
-    visual_goals: std::collections::HashMap<UnitId, (f32, f32)>,
-    /// Queue of route cells the frame still has to pass — the fallback for a
-    /// position write the simulation did not walk. A routed unit is drawn on the
-    /// simulation position and never uses this queue. Each point stores the movement
-    /// direction toward it (`VisualStep.angle`), so that the sprite turns at the turn
-    /// cell, not earlier.
-    visual_paths: std::collections::HashMap<UnitId, std::collections::VecDeque<VisualStep>>,
-    /// Simulation speed of a unit at the previous frame (`UnitInfo::speed`), used by
-    /// the fallback route: the difference against the current value is the movement
-    /// points the simulation spent since the last frame. Frame-only, not part of the
-    /// snapshot/CRC.
-    visual_speeds: std::collections::HashMap<UnitId, u16>,
+    /// Frame-only presentation state: visual positions, routes and the frame
+    /// clocks. Never part of the snapshot/CRC, and the type cannot reach the
+    /// universe (`presentation_state.rs`).
+    presentation: presentation_state::PresentationState,
     /// Presentation corpses ([`CorpseVisual`]) — the fallback for a unit removed
     /// while its **frame** route (a save/load/transport jump) was still walking.
     ///
@@ -653,6 +633,7 @@ mod menus_research;
 mod menus_unit;
 mod menus_upgrade;
 mod menus_windows;
+mod presentation_state;
 mod selection;
 mod sounds;
 mod state;

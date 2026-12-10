@@ -42,10 +42,7 @@ impl<D: Dispatcher> App<D> {
     /// Called when loading a save and starting a new match: otherwise the frame could
     /// animate the "move" of units from the old match into the new one.
     pub(crate) fn reset_visual_state(&mut self) {
-        self.visual_units.clear();
-        self.visual_goals.clear();
-        self.visual_paths.clear();
-        self.visual_speeds.clear();
+        self.presentation.reset();
         self.corpse_visuals.clear();
         self.effect_offsets.clear();
         self.effect_parents.clear();
@@ -89,7 +86,8 @@ impl<D: Dispatcher> App<D> {
     pub fn visual_position(&self, id: UnitId) -> Option<(f32, f32)> {
         if let Some(unit) = self.state_ref().unit(id) {
             return Some(
-                self.visual_units
+                self.presentation
+                    .visual_units
                     .get(&id)
                     .copied()
                     .unwrap_or_else(|| visual_target(unit)),
@@ -97,7 +95,7 @@ impl<D: Dispatcher> App<D> {
         }
 
         self.corpse_visuals.get(&id)?;
-        self.visual_units.get(&id).copied()
+        self.presentation.visual_units.get(&id).copied()
     }
     /// Presentation corpses of the frame ([`CorpseVisual`]) — the dead units whose
     /// sprite still walks to the pixel where the simulation killed them.
@@ -173,7 +171,12 @@ impl<D: Dispatcher> App<D> {
         }
 
         Some(
-            match self.visual_paths.get(&id).and_then(|queue| queue.front()) {
+            match self
+                .presentation
+                .visual_paths
+                .get(&id)
+                .and_then(|queue| queue.front())
+            {
                 Some(step) => step.angle,
                 None => unit.angle,
             },
@@ -192,6 +195,7 @@ impl<D: Dispatcher> App<D> {
     pub fn displayed_speed(&self, id: UnitId) -> Option<u16> {
         let unit = self.state_ref().unit(id)?;
         let pending: u32 = self
+            .presentation
             .visual_paths
             .get(&id)
             .map(|queue| queue.iter().map(|step| u32::from(step.speed)).sum())
