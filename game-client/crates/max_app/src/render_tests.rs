@@ -119,6 +119,36 @@ fn the_water_bob_follows_shake_water() {
     );
 }
 
+/// `UnitInfo::ShakeSabotage` (`unitinfo.cpp:4680-4700`): the target of a
+/// capture/disable swings along `±DIRECTION_OFFSETS[shake_effect_state / 2]`,
+/// the sign alternating every state; state `0` is the resting state and a
+/// `BUILDING` never shakes.
+#[test]
+fn the_sabotage_shake_offset_follows_shake_sabotage() {
+    // State 0 — not shaking (the order state machine advances on the wrap).
+    assert_eq!(sabotage_shake_offset(0, false), (0, 0));
+
+    // State 1 — `DIRECTION_OFFSETS[0]`, odd: north.
+    assert_eq!(sabotage_shake_offset(1, false), (0, -1));
+    // State 2/3 — `DIRECTION_OFFSETS[1]`, negated on the even state.
+    assert_eq!(sabotage_shake_offset(2, false), (-1, 1));
+    assert_eq!(sabotage_shake_offset(3, false), (1, -1));
+    // State 4 — `DIRECTION_OFFSETS[2]`, negated on the even state.
+    assert_eq!(sabotage_shake_offset(4, false), (-1, 0));
+    // The last pair — north-west (`shake_effect_state / 2 == 7`).
+    assert_eq!(sabotage_shake_offset(14, false), (1, 1));
+    assert_eq!(sabotage_shake_offset(15, false), (-1, -1));
+
+    // `!(flags & BUILDING)`: a building target never shakes, whatever the state.
+    for state in 1..16 {
+        assert_eq!(
+            sabotage_shake_offset(state, true),
+            (0, 0),
+            "a BUILDING target must not shake (state {state})"
+        );
+    }
+}
+
 /// The z-layers repeat `UnitInfoGroup::RenderGroups`
 /// (`unitinfogroup.cpp:181-237`): mobiles, then stationary buildings, then
 /// aircraft and effects.

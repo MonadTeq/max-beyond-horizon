@@ -462,9 +462,81 @@ fn stealth_action_uses_dice_roll_and_reveals_on_failure() {
     assert_eq!(infiltrator.shots, 0);
 
     // Failure on a high roll: the saboteur is revealed.
+    state.take_sabotage_reports();
     infiltrator.stealth_dice_roll = 100;
     assert!(!attempt_stealth_action(&mut state, &mut infiltrator));
     assert!(infiltrator.is_visible_to_team(TeamId::GREEN));
+
+    // The reveal is reported to the client for the side-correct message + voice
+    // (`units_manager.cpp:4301-4332`, `game_manager.cpp:3503-3515`).
+    let failures = state.take_sabotage_failures();
+    assert_eq!(failures.len(), 1, "one report for the failed attempt");
+    assert_eq!(failures[0].attacker, TeamId::RED);
+    assert_eq!(failures[0].team, TeamId::GREEN);
+    assert_eq!(failures[0].unit_type, UnitType::GoldRefinery);
+    assert!(!failures[0].captured, "a disable attempt");
+    assert!(
+        !failures[0].already_disabled,
+        "the target was not disabled: the attempt is revealed"
+    );
+    assert!(state.take_sabotage_failures().is_empty());
+}
+
+/// A failed capture of an already-disabled target is reported to the saboteur
+/// only (`units_manager.cpp:4287-4299`): the `already_disabled` marker silences
+/// the voice and suppresses the victim's message.
+#[test]
+fn a_failed_capture_of_a_disabled_target_is_marked() {
+    let mut state = state();
+    let target = state
+        .spawn_unit(
+            UnitType::Tank,
+            TeamId::GREEN,
+            Point::new(8, 8),
+            MOBILE_LAND_UNIT | SELECTABLE,
+        )
+        .unwrap();
+    {
+        let unit = state.unit_mut(target).unwrap();
+        unit.orders = UnitOrder::Disable;
+        unit.state = UnitOrderState::ExecutingOrder;
+    }
+    let saboteur = state
+        .spawn_unit(
+            UnitType::Infiltrator,
+            TeamId::RED,
+            Point::new(8, 9),
+            MOBILE_LAND_UNIT | SELECTABLE,
+        )
+        .unwrap();
+    let mut infiltrator = state.unit(saboteur).unwrap().clone();
+    infiltrator.parent_unit = Some(target);
+    infiltrator.orders = UnitOrder::AwaitStealUnit;
+    infiltrator.state = UnitOrderState::ExecutingOrder;
+    infiltrator.stealth_dice_roll = 255;
+
+    assert!(!attempt_stealth_action(&mut state, &mut infiltrator));
+
+    // The report is a UI event, never snapshot/CRC state: draining it leaves the
+    // digest untouched.
+    let snapshot = state.snapshot_bytes();
+    let failures = state.take_sabotage_failures();
+    assert_eq!(
+        state.snapshot_bytes(),
+        snapshot,
+        "the failure report is not part of the snapshot/CRC"
+    );
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0].attacker, TeamId::RED);
+    assert_eq!(failures[0].team, TeamId::GREEN);
+    assert_eq!(failures[0].unit_type, UnitType::Tank);
+    assert!(failures[0].captured, "a capture attempt");
+    assert!(
+        failures[0].already_disabled,
+        "`parent->GetOrder() == ORDER_DISABLE` (no voice, saboteur only)"
+    );
+    // The already-disabled branch does not reveal the saboteur.
+    assert!(!infiltrator.is_visible_to_team(TeamId::GREEN));
 }
 
 #[test]

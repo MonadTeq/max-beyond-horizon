@@ -1,20 +1,28 @@
-//! The notification of a successful sabotage action — a captured or disabled enemy
-//! unit, and the same news on the victim's side.
+//! The notices of a sabotage action — a successful capture/disable and the failed
+//! attempt, on both sides of the action.
 //!
 //! Oracle: `GameManager_NotifyEvent` (`game_manager.cpp:3445-3527`) after
 //! `UnitsManager_CaptureUnit`/`UnitsManager_DisableUnit`
 //! (`units_manager.cpp:4339-4488`):
 //!
 //! * the saboteur's client — «%s has been captured!» (`_(3206)`, `V_M243`) /
-//!   «%s has been disabled!» (`_(20c3)`, `V_M249`);
+//!   «%s has been disabled!» (`_(20c3)`, `V_M249`), both with « Press F1.»
+//!   (`_(c719)`, `:3518-3520`);
 //! * the victim's client — «Enemy unit captured.» (`_(8c00)`,
 //!   `V_M239..V_F242`) / «Enemy unit disabled for %i turns.» (`_(ea13)`/`_(836d)`,
 //!   `V_M244`);
 //! * a third party hears nothing.
 //!
-//! The report leaves the simulation as [`max_core::universe::GameEvent::Sabotage`]
-//! and is turned into the message + voice by the application; it is not part of the
-//! snapshot/CRC (the test also pins that).
+//! A failed attempt (`UnitsManager_AttemptStealthAction`,
+//! `units_manager.cpp:4287-4332`) is reported differently: the revealed victim
+//! sees «Attempt to capture/disable %s! Press F1.» (`V_M012`), the revealed
+//! saboteur sees «Unable to capture/disable enemy unit.» (`V_M007`), and an
+//! already-disabled target tells the saboteur only, with no voice.
+//!
+//! The reports leave the simulation as [`max_core::universe::GameEvent::Sabotage`]
+//! / [`max_core::universe::GameEvent::SabotageFailed`] and are turned into the
+//! message + voice by the application; they are not part of the snapshot/CRC (the
+//! test also pins that).
 
 use std::path::{Path, PathBuf};
 
@@ -107,11 +115,26 @@ fn spawn(app: &mut App, unit_type: UnitType, team: TeamId, grid: Point) -> UnitI
 /// (`UnitOrder::AwaitDisableUnit`/`AwaitStealUnit`, `ORDER_STATE_EXECUTING_ORDER`) and
 /// makes the target visible to the saboteur's team, as after a successful approach.
 fn arm_saboteur(app: &mut App, saboteur: UnitId, target: UnitId, steal: bool) {
+    arm_saboteur_with(app, saboteur, target, steal, UnitOrder::Await, 0);
+}
+
+/// The same arming, with an explicit target order and dice roll:
+/// `stealth_dice_roll > chance` produces the failure branch of
+/// `UnitsManager_AttemptStealthAction` (`units_manager.cpp:4287-4332`), and
+/// `target_order = ORDER_DISABLE` selects its already-disabled arm.
+fn arm_saboteur_with(
+    app: &mut App,
+    saboteur: UnitId,
+    target: UnitId,
+    steal: bool,
+    target_order: UnitOrder,
+    dice_roll: u8,
+) {
     let team = app.state_ref().unit(saboteur).expect("saboteur").team;
     {
         let unit = app.universe_mut().unit_mut(target).expect("target");
         unit.set_visible_to_team(team, true);
-        unit.orders = UnitOrder::Await;
+        unit.orders = target_order;
         unit.state = UnitOrderState::ExecutingOrder;
     }
     let unit = app.universe_mut().unit_mut(saboteur).expect("saboteur");
@@ -122,7 +145,7 @@ fn arm_saboteur(app: &mut App, saboteur: UnitId, target: UnitId, steal: bool) {
         UnitOrder::AwaitDisableUnit
     };
     unit.state = UnitOrderState::ExecutingOrder;
-    unit.stealth_dice_roll = 0;
+    unit.stealth_dice_roll = dice_roll;
     unit.shots = 1;
     unit.experience = 0;
 }
@@ -166,8 +189,8 @@ fn disabling_an_enemy_unit_is_announced_to_the_saboteur() {
             "the sabotage succeeded and disabled the tank"
         );
         assert!(
-            log_has(&app, "Tank has been disabled!"),
-            "the saboteur's client must see «%s has been disabled!», log: {:?}",
+            log_has(&app, "Tank has been disabled! Press F1."),
+            "the saboteur's client must see «%s has been disabled! Press F1.», log: {:?}",
             app.hud().log.lines()
         );
         let hint = app.hud().hint.clone().unwrap_or_default();
@@ -259,13 +282,151 @@ fn capturing_an_enemy_unit_is_announced() {
             "the captured tank changes hands"
         );
         assert!(
-            log_has(&app, "Tank has been captured!"),
-            "log: {:?}",
+            log_has(&app, "Tank has been captured! Press F1."),
+            "the saboteur's client must see «%s has been captured! Press F1.», log: {:?}",
             app.hud().log.lines()
         );
         assert!(
             app.take_sounds().contains(&Sfx::CaptureAttacker),
             "the capture is voiced (`V_M243`)"
+        );
+    });
+}
+
+/// A revealed failed capture on the saboteur's side: «Unable to capture enemy
+/// unit.» + `V_M007` (`units_manager.cpp:4316-4327`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn a_revealed_failed_capture_is_reported_to_the_saboteur() {
+    with_big_stack(|| {
+        let Some(mut app) = local_game() else {
+            return;
+        };
+        let center = Point::new(
+            app.state_ref().map().size.width / 2,
+            app.state_ref().map().size.height / 2,
+        );
+        let target_grid = free_point(&app, center);
+        let target = spawn(&mut app, UnitType::Tank, TeamId(1), target_grid);
+        let saboteur_grid = free_point(&app, Point::new(target_grid.x + 1, target_grid.y));
+        let saboteur = spawn(&mut app, UnitType::Infiltrator, TeamId::RED, saboteur_grid);
+        arm_saboteur_with(&mut app, saboteur, target, true, UnitOrder::Await, 255);
+        app.take_sounds();
+
+        app.tick();
+
+        assert!(
+            log_has(&app, "Unable to capture enemy unit."),
+            "the saboteur's client must see «Unable to capture enemy unit.», log: {:?}",
+            app.hud().log.lines()
+        );
+        assert!(
+            app.state_ref()
+                .unit(saboteur)
+                .is_some_and(|unit| unit.is_visible_to_team(TeamId(1))),
+            "the failed attempt reveals the saboteur (`SpotByTeam(parent->team)`)"
+        );
+        let sounds = app.take_sounds();
+        assert!(
+            sounds.contains(&Sfx::SabotageFailedAttacker),
+            "the revealed failure is voiced (`V_M007`): {sounds:?}"
+        );
+        assert!(
+            !sounds.contains(&Sfx::SabotageAttemptVictim),
+            "the saboteur's client must not play the victim's voice"
+        );
+    });
+}
+
+/// A revealed failed disable on the victim's side: «Attempt to disable NAME!
+/// Press F1.» + `V_M012` (`GameManager_NotifyEvent(parent, 5)`,
+/// `game_manager.cpp:3511-3515`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn a_revealed_failed_disable_is_reported_to_the_victim() {
+    with_big_stack(|| {
+        let Some(mut app) = local_game() else {
+            return;
+        };
+        let center = Point::new(
+            app.state_ref().map().size.width / 2,
+            app.state_ref().map().size.height / 2,
+        );
+        let own_grid = free_point(&app, center);
+        let own = spawn(&mut app, UnitType::Tank, TeamId::RED, own_grid);
+        let saboteur_grid = free_point(&app, Point::new(own_grid.x + 1, own_grid.y));
+        let saboteur = spawn(&mut app, UnitType::Infiltrator, TeamId(1), saboteur_grid);
+        arm_saboteur_with(&mut app, saboteur, own, false, UnitOrder::Await, 255);
+        app.take_sounds();
+
+        // GREEN's turn work; the local player (and the victim) stays RED.
+        app.universe_mut().set_active_turn_team(TeamId(1));
+        app.tick();
+
+        assert_ne!(
+            app.state_ref().unit(own).map(|unit| unit.orders),
+            Some(UnitOrder::Disable),
+            "a failed disable must not disable the target"
+        );
+        assert!(
+            log_has(&app, "Attempt to disable Tank! Press F1."),
+            "the victim's client must see the «Attempt to disable %s!» line, log: {:?}",
+            app.hud().log.lines()
+        );
+        assert!(
+            app.take_sounds().contains(&Sfx::SabotageAttemptVictim),
+            "the victim's notification is voiced (`V_M012`)"
+        );
+    });
+}
+
+/// An already-disabled target: the saboteur sees «Unable to capture enemy unit.»
+/// with **no** voice, and the victim is not notified
+/// (`units_manager.cpp:4287-4299`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn a_failed_capture_of_an_already_disabled_target_is_silent() {
+    with_big_stack(|| {
+        let Some(mut app) = local_game() else {
+            return;
+        };
+        let center = Point::new(
+            app.state_ref().map().size.width / 2,
+            app.state_ref().map().size.height / 2,
+        );
+        let target_grid = free_point(&app, center);
+        let target = spawn(&mut app, UnitType::Tank, TeamId(1), target_grid);
+        let saboteur_grid = free_point(&app, Point::new(target_grid.x + 1, target_grid.y));
+        let saboteur = spawn(&mut app, UnitType::Infiltrator, TeamId::RED, saboteur_grid);
+        arm_saboteur_with(&mut app, saboteur, target, true, UnitOrder::Disable, 255);
+        app.take_sounds();
+
+        app.tick();
+
+        assert_eq!(
+            app.state_ref().unit(target).map(|unit| unit.orders),
+            Some(UnitOrder::Disable),
+            "the target stays disabled"
+        );
+        assert!(
+            log_has(&app, "Unable to capture enemy unit."),
+            "the saboteur's client must see the refusal, log: {:?}",
+            app.hud().log.lines()
+        );
+        let sounds = app.take_sounds();
+        assert!(
+            !sounds.contains(&Sfx::SabotageFailedAttacker)
+                && !sounds.contains(&Sfx::SabotageAttemptVictim),
+            "the already-disabled branch has no voice (§units_manager.cpp:4287-4299): {sounds:?}"
         );
     });
 }

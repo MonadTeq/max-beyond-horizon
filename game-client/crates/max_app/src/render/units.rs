@@ -192,9 +192,18 @@ impl<D: Dispatcher> App<D> {
             // shift of the sprite, the builder grid does not change.
             let (tape_offset_x, tape_offset_y) =
                 crate::buildsite::tape_center_offset(self.state_ref(), unit);
+            // Target shake of a capture/disable (`UnitInfo::ShakeSabotage`,
+            // `unitinfo.cpp:4680-4700`): the simulation advances
+            // `shake_effect_state`; the renderer turns it into the
+            // `±DIRECTION_OFFSETS[state / 2]` sprite shift. Buildings never shake
+            // (`:4685`), and state `0` is the resting state.
+            let (shake_x, shake_y) = sabotage_shake_offset(
+                unit.shake_effect_state,
+                unit.flags & unit_flags::BUILDING != 0,
+            );
             let anchor = viewport.world_to_screen(
-                world_x + tape_offset_x + bob_x,
-                world_y + tape_offset_y + bob_y,
+                world_x + tape_offset_x + bob_x + shake_x,
+                world_y + tape_offset_y + bob_y + shake_y,
             );
 
             let image_base = image_base_for(

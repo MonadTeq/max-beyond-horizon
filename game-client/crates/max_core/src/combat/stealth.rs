@@ -128,12 +128,36 @@ pub(crate) fn attempt_stealth_action(state: &mut GameState, unit: &mut UnitInfo)
         }
         true
     } else if parent.orders == UnitOrder::Disable {
+        // `units_manager.cpp:4287-4299`: the target is already disabled — only the
+        // saboteur's client draws the refusal, and it has no voice.
+        state
+            .sabotage_failures
+            .push(crate::game::SabotageFailureReport {
+                attacker: unit.team,
+                team: parent.team,
+                unit_type: parent.unit_type,
+                captured: unit.orders == UnitOrder::AwaitStealUnit,
+                already_disabled: true,
+            });
         false
     } else {
         // Failure: the saboteur is revealed, the target/its team sees it.
         unit.spot_by_team(parent.team);
         unit.set_visible_to_team(parent.team, true);
         state.add_to_delayed_reaction_list(unit.id);
+
+        // `units_manager.cpp:4301-4332`: the victim's client is notified through
+        // `GameManager_NotifyEvent` (event 4/5) and the saboteur's client draws the
+        // refusal; both sides are voiced (`V_M012` / `V_M007`).
+        state
+            .sabotage_failures
+            .push(crate::game::SabotageFailureReport {
+                attacker: unit.team,
+                team: parent.team,
+                unit_type: parent.unit_type,
+                captured: unit.orders == UnitOrder::AwaitStealUnit,
+                already_disabled: false,
+            });
         false
     }
 }

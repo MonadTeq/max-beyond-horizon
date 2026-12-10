@@ -2914,3 +2914,47 @@ fn the_pursuit_is_dropped_when_a_mobile_target_leaves_the_radar() {
         "the pursuit of an immobile enemy is kept"
     );
 }
+
+/// A **computer** pursuer drops the order when the target leaves the weapon
+/// attack range (`ATTRIB_RANGE`, never the scan):
+/// `UnitsManager_PursueEnemy` (`units_manager.cpp:3531-3538`) nulls
+/// `enemy_unit` for `TEAM_TYPE_COMPUTER`, and the null-enemy branch
+/// (`:3582-3593`) ends the pursuit.
+#[test]
+fn a_computer_pursuit_stops_when_the_target_leaves_the_attack_range() {
+    let (mut state, hunter, enemy) = pursuit_against(
+        UnitType::Tank,
+        MOBILE_LAND_UNIT | SELECTABLE,
+        UnitType::Tank,
+        MOBILE_LAND_UNIT | SELECTABLE,
+    );
+    state.teams[0].team_type = TeamKind::Computer;
+
+    // The target stays visible (the scan still sees it) but is far beyond the
+    // attacker's `ATTRIB_RANGE`: only the attack range may keep the pursuit.
+    {
+        let mut target = state.unit(enemy).expect("target").clone();
+        target.grid = Point::new(40, 40);
+        state.write_unit(enemy, target);
+    }
+    state.update_visibility_status(false);
+    assert!(
+        state.unit(enemy).unwrap().is_visible_to_team(TeamId::RED),
+        "the target must stay visible: the drop is keyed on the attack range"
+    );
+
+    state.tick();
+
+    let hunter_unit = state.unit(hunter).expect("pursuer");
+    assert_eq!(
+        (hunter_unit.orders, hunter_unit.state),
+        (UnitOrder::Await, UnitOrderState::ClearPath),
+        "out of attack range, a computer drops the pursuit"
+    );
+    assert_eq!(hunter_unit.enemy_unit, None, "`SetEnemy(nullptr)`");
+    assert_eq!(
+        hunter_unit.grid,
+        Point::new(10, 10),
+        "the unit must not walk after the out-of-range target"
+    );
+}

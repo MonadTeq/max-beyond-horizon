@@ -103,6 +103,7 @@ mod units;
 pub(crate) use self::digest::state_complex_pull;
 pub use self::types::LiveAttack;
 pub use self::types::OrderData;
+pub use self::types::SabotageFailureReport;
 pub use self::types::SabotageReport;
 pub use self::types::UnitSound;
 pub use self::types::UnitSoundKind;
@@ -580,6 +581,12 @@ pub(crate) struct GameState {
     /// A UI/QA report (like `spotted_reports`), **not** part of the snapshot/CRC:
     /// the client drains it into [`crate::universe::GameEvent::Sabotage`].
     pub(crate) sabotage_reports: Vec<SabotageReport>,
+    /// Failed capture/disable attempts for the UI report — the failure branches of
+    /// `UnitsManager_AttemptStealthAction` (`units_manager.cpp:4287-4332`).
+    ///
+    /// A UI/QA report (like `sabotage_reports`), **not** part of the snapshot/CRC:
+    /// the client drains it into [`crate::universe::GameEvent::SabotageFailed`].
+    pub(crate) sabotage_failures: Vec<crate::game::SabotageFailureReport>,
     /// The turn close in progress ([`ClosingTurn`]) — the incremental, drawing-paced
     /// walk of the closing team's routes. `None` when no turn is closing.
     ///

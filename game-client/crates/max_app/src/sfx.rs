@@ -23,6 +23,8 @@
 //! | «%s has been disabled!» (saboteur) | `V_M249` | `game_manager.cpp:3499` |
 //! | «Enemy unit captured.» (victim) | `V_M239` | `units_manager.cpp:4349` |
 //! | «Enemy unit disabled for %i turns.» (victim) | `V_M244` | `units_manager.cpp:4432` |
+//! | «Unable to capture/disable enemy unit.» (revealed saboteur) | `V_M007` | `units_manager.cpp:4326` |
+//! | «Attempt to capture/disable %s!» (revealed victim) | `V_M012` | `game_manager.cpp:3506/3513` |
 //! | turn announcement, one new long-build unit | `V_M215` | `game_manager.cpp:8162-8164` |
 //! | turn announcement, several | `V_M206` | `game_manager.cpp:8170-8172` |
 //!
@@ -131,6 +133,13 @@ pub enum Sfx {
     /// `V_M244` — «Enemy unit disabled for %i turns.» on the victim's client
     /// (`UnitsManager_DisableUnit`, `units_manager.cpp:4432`).
     DisableVictim,
+    /// `V_M007` — «Unable to capture/disable enemy unit.» on the revealed
+    /// saboteur's client (`UnitsManager_AttemptStealthAction`,
+    /// `units_manager.cpp:4326`).
+    SabotageFailedAttacker,
+    /// `V_M012` — «Attempt to capture/disable %s!» on the revealed victim's client
+    /// (`GameManager_NotifyEvent(parent, 4 | 5)`, `game_manager.cpp:3506/3513`).
+    SabotageAttemptVictim,
     /// `V_M215` — the turn-start announcement when **one** new unit with a build
     /// time above one turn is ready (`GameManager_ReportNewUnitsMessage`,
     /// `game_manager.cpp:8158-8165`).
@@ -164,6 +173,8 @@ impl Sfx {
             Self::CaptureVictim => "V_M239",
             Self::DisableAttacker => "V_M249",
             Self::DisableVictim => "V_M244",
+            Self::SabotageFailedAttacker => "V_M007",
+            Self::SabotageAttemptVictim => "V_M012",
             Self::TurnNewUnit => "V_M215",
             Self::TurnNewUnits => "V_M206",
         }
@@ -181,6 +192,8 @@ impl Sfx {
                 | Self::CaptureVictim
                 | Self::DisableAttacker
                 | Self::DisableVictim
+                | Self::SabotageFailedAttacker
+                | Self::SabotageAttemptVictim
                 | Self::TurnNewUnit
                 | Self::TurnNewUnits
         )

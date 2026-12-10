@@ -222,6 +222,15 @@ impl GameState {
     pub(crate) fn take_sabotage_reports(&mut self) -> Vec<SabotageReport> {
         std::mem::take(&mut self.sabotage_reports)
     }
+    /// Takes the failed sabotage reports — a revealed or already-disabled target
+    /// ([`SabotageFailureReport`]).
+    ///
+    /// The facade turns them into [`crate::universe::GameEvent::SabotageFailed`]; the
+    /// client draws the side-correct message and voice
+    /// (`units_manager.cpp:4287-4332`, `game_manager.cpp:3503-3515`).
+    pub(crate) fn take_sabotage_failures(&mut self) -> Vec<SabotageFailureReport> {
+        std::mem::take(&mut self.sabotage_failures)
+    }
     /// `UnitInfo::UpdateProduction` (`unitinfo.cpp:2904`) — reset of speeds,
     /// shots, supply and **distribution of the complex stock over building storages** at
     /// the start of the turn.

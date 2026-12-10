@@ -352,6 +352,14 @@ pub enum GameEvent {
     /// (`GameManager_NotifyEvent`, `game_manager.cpp:3489-3501`, `:3518-3526`).
     /// A UI report, never simulation state.
     Sabotage(crate::game::SabotageReport),
+    /// A failed sabotage action — a revealed attempt or an already-disabled target
+    /// (`UnitsManager_AttemptStealthAction`, `units_manager.cpp:4287-4332`).
+    ///
+    /// The client picks the message and the voice by the side of the report; the
+    /// already-disabled branch is saboteur-only and silent
+    /// (`game_manager.cpp:3503-3515`, `units_manager.cpp:4316-4327`). A UI report,
+    /// never simulation state.
+    SabotageFailed(crate::game::SabotageFailureReport),
     /// A complex power message.
     Industry(String),
     /// In-game chat (packet 18).

@@ -62,6 +62,7 @@ impl GameState {
             unit_sounds: Vec::new(),
             spotted_reports: Vec::new(),
             sabotage_reports: Vec::new(),
+            sabotage_failures: Vec::new(),
             closing_turn: None,
             movement_budget: std::collections::BTreeMap::new(),
             fast_movement: false,
@@ -190,6 +191,7 @@ impl GameState {
         self.live_attacks.clear();
         self.spotted_reports.clear();
         self.sabotage_reports.clear();
+        self.sabotage_failures.clear();
         self.path_requests.clear();
         self.chat_log.clear();
         for targets in &mut self.delayed_attack_targets {

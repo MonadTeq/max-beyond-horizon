@@ -283,6 +283,33 @@ pub fn shake_water_offset(moved: u32) -> (i32, i32) {
     (i32::from(direction.x), i32::from(direction.y))
 }
 
+/// `UnitInfo::ShakeSabotage` (`unitinfo.cpp:4680-4700`) — the target shake of a
+/// capture/disable action.
+///
+/// The oracle advances `shake_effect_state` once per order tick and, unless the
+/// unit is a `BUILDING`, shifts the draw zones by
+/// `±DIRECTION_OFFSETS[shake_effect_state / 2]`: the sign is positive on odd
+/// states and negative on even ones (`:4691-4696`). State `0` is the resting
+/// state (the state machine advances to `EXECUTING_ORDER` as soon as the counter
+/// wraps back to it), so it draws no offset. The simulation already advances the
+/// counter; the renderer only turns it into a sprite shift, and `dt = 0`
+/// (QA/headless) leaves a frozen state, so the golden frames do not drift.
+pub fn sabotage_shake_offset(shake_effect_state: u8, is_building: bool) -> (i32, i32) {
+    if shake_effect_state == 0 || is_building {
+        return (0, 0);
+    }
+
+    let distance = usize::from((shake_effect_state / 2) & 0x07);
+    let direction = max_core::geo::DIRECTION_OFFSETS[distance];
+    let sign = if shake_effect_state & 0x01 != 0 {
+        1
+    } else {
+        -1
+    };
+
+    (sign * i32::from(direction.x), sign * i32::from(direction.y))
+}
+
 /// Presentation shadow offset of a ship rocking on water.
 ///
 /// `UnitInfo::ShakeWater` (`unitinfo.cpp:4622-4623`) applies the hull's

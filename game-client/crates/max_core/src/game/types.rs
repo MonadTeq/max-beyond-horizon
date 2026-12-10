@@ -113,3 +113,34 @@ pub struct SabotageReport {
     /// `units_manager.cpp:4401-4413`).
     pub turns: u8,
 }
+
+/// A failed sabotage action — the failure branches of
+/// `UnitsManager_AttemptStealthAction` (`units_manager.cpp:4287-4332`).
+///
+/// Unlike a success, the oracle reports the failure to the sides differently:
+///
+/// * the target is already `ORDER_DISABLE` — the saboteur's client only, with a
+///   message and **no** voice (`:4287-4299`);
+/// * the target was not disabled — the action is revealed: the victim's client gets
+///   «Attempt to capture/disable %s!» + `V_M012` (`GameManager_NotifyEvent(parent,
+///   4 | 5)`, `game_manager.cpp:3503-3515`), the saboteur's client gets «Unable to
+///   capture/disable enemy unit.» + `V_M007` (`units_manager.cpp:4316-4327`).
+///
+/// Both sides are carried in the report, so the client picks the right message by its
+/// own player team; a third party hears nothing. A UI report and never part of the
+/// snapshot/CRC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SabotageFailureReport {
+    /// The saboteur's team (`unit->team`).
+    pub attacker: crate::team::TeamId,
+    /// The victim team (`parent->team`).
+    pub team: crate::team::TeamId,
+    /// The victim's type at the moment of the action (`GetUnitType`).
+    pub unit_type: crate::enums::UnitType,
+    /// `true` — the attempt was a capture (`ORDER_AWAIT_STEAL_UNIT`), `false` — a
+    /// disable.
+    pub captured: bool,
+    /// The target was already disabled (`parent->GetOrder() == ORDER_DISABLE`):
+    /// only the saboteur is told, without a voice (`units_manager.cpp:4287-4299`).
+    pub already_disabled: bool,
+}

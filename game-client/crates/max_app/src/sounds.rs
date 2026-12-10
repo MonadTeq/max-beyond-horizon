@@ -100,6 +100,7 @@ impl<D: Dispatcher> App<D> {
                     }
                 }
                 GameEvent::Sabotage(report) => self.report_sabotage(report),
+                GameEvent::SabotageFailed(report) => self.report_sabotage_failed(report),
                 _ => {}
             }
         }
@@ -127,14 +128,16 @@ impl<D: Dispatcher> App<D> {
         let name = crate::buildmenu::unit_name(report.unit_type);
 
         let (message, voice) = if report.attacker == player {
+            // `GameManager_NotifyEvent` appends « Press F1.» to every event string
+            // whose unit is still known (`_(c719)`, `game_manager.cpp:3518-3520`).
             if report.captured {
                 (
-                    format!("{name} has been captured!"),
+                    format!("{name} has been captured! Press F1."),
                     sfx::Sfx::CaptureAttacker,
                 )
             } else {
                 (
-                    format!("{name} has been disabled!"),
+                    format!("{name} has been disabled! Press F1."),
                     sfx::Sfx::DisableAttacker,
                 )
             }
@@ -158,10 +161,54 @@ impl<D: Dispatcher> App<D> {
             return;
         };
 
+        self.push_sabotage_notice(message);
+        self.play_sfx(voice);
+    }
+    /// The notification of a **failed** capture/disable — the two sides of
+    /// `UnitsManager_AttemptStealthAction` (`units_manager.cpp:4287-4332`).
+    ///
+    /// * the saboteur's client: «Unable to capture enemy unit.» / «Unable to disable
+    ///   enemy unit.» (`_(1141)`/`_(1c5c)`/`_(f876)`/`_(a939)`); the **revealed**
+    ///   attempt is voiced with `V_M007`, the already-disabled target is silent
+    ///   (`:4287-4299`, `:4316-4327`);
+    /// * the victim's client: «Attempt to capture %s!» / «Attempt to disable %s!»
+    ///   (`_(f900)`/`_(eb6c)`) with `V_M012`, only for a revealed attempt
+    ///   (`GameManager_NotifyEvent(parent, 4 | 5)`, `game_manager.cpp:3503-3520`);
+    ///   the already-disabled target is not reported to the victim;
+    /// * a third party hears nothing.
+    pub(crate) fn report_sabotage_failed(&mut self, report: max_core::game::SabotageFailureReport) {
+        let player = self.state_ref().player_team();
+
+        if report.attacker == player {
+            let message = if report.captured {
+                "Unable to capture enemy unit."
+            } else {
+                "Unable to disable enemy unit."
+            };
+
+            self.push_sabotage_notice(message.to_string());
+
+            if !report.already_disabled {
+                self.play_sfx(sfx::Sfx::SabotageFailedAttacker);
+            }
+        } else if report.team == player && !report.already_disabled {
+            let name = crate::buildmenu::unit_name(report.unit_type);
+            let message = if report.captured {
+                format!("Attempt to capture {name}! Press F1.")
+            } else {
+                format!("Attempt to disable {name}! Press F1.")
+            };
+
+            self.push_sabotage_notice(message);
+            self.play_sfx(sfx::Sfx::SabotageAttemptVictim);
+        }
+    }
+    /// Draws one sabotage message: the log line and the `MESSAGE_BOX_NOTICE`
+    /// window (`MessageManager_DrawMessage`, `GameManager_NotifyEvent`).
+    fn push_sabotage_notice(&mut self, message: String) {
         self.hud.push_log(message.clone());
         self.hud
             .set_hint_styled(message, panels::MessageBoxStyle::Notice);
-        self.play_sfx(voice);
     }
     /// Takes the facade events for the presentation music layer (D2).
     ///

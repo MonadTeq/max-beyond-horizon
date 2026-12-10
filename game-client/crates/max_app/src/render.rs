@@ -104,6 +104,7 @@ pub use self::sprites::draw_unit_sprites_with_base;
 pub use self::sprites::effect_pixel_anchor;
 pub use self::sprites::explosion_pixel_anchor;
 pub use self::sprites::missile_pixel_anchor;
+pub use self::sprites::sabotage_shake_offset;
 pub use self::sprites::shadow_render_offset;
 pub use self::sprites::shake_air_offset;
 pub use self::sprites::shake_water_offset;

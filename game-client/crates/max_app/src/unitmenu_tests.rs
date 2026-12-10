@@ -123,6 +123,42 @@ fn stop_appears_only_with_path() {
         .any(|item| item.id == ItemId::Stop && item.enabled));
 }
 
+/// `UnitsManager_Popup_InitCommons` (`units_manager.cpp:561-563`): the generic
+/// `stop` is shown only for a plotted route **and** an order other than
+/// `ORDER_CLEAR`/`ORDER_BUILD`; a clear/build unit has its own stop items.
+#[test]
+fn stop_is_hidden_for_clear_and_build_orders() {
+    let mut state = test_state();
+    let id = spawn(&mut state, UnitType::Tank);
+    let mut unit = state.snapshot().unit(id).expect("танк").clone();
+    unit.path = Some(max_core::unit::UnitPath::Ground(
+        max_core::unit::GroundPath {
+            end_x: 24,
+            end_y: 22,
+            step_index: 0,
+            steps: Vec::new(),
+        },
+    ));
+
+    for order in [UnitOrder::Clear, UnitOrder::Build] {
+        unit.orders = order;
+        assert!(
+            !items_for(StateRef::from(&state), &unit)
+                .iter()
+                .any(|item| item.id == ItemId::Stop),
+            "no generic stop for {order:?}"
+        );
+    }
+
+    unit.orders = UnitOrder::Move;
+    assert!(
+        items_for(StateRef::from(&state), &unit)
+            .iter()
+            .any(|item| item.id == ItemId::Stop && item.enabled),
+        "a moving unit with a path gets the stop"
+    );
+}
+
 #[test]
 fn builder_mid_build_offers_enabled_stop_instead_of_build() {
     let mut state = test_state();
