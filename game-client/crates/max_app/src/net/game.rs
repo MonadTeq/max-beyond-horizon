@@ -200,6 +200,14 @@ impl App<NetworkDispatcher> {
         // split: only a simultaneous round executes every team's orders at once,
         // a Turn Based round advances the active team between the barrier rounds.
         universe.set_play_mode(play_mode);
+        // `GameManager_InitGame`: `GameManager_TurnCounter = 1`
+        // (`game_manager.cpp:3035`). The local install already starts the round
+        // counter at 1 (`local/turn.rs`); a network match used to keep the empty
+        // world's 0, so the first round was shown as turn 0 in the HUD and the
+        // 53 barrier, the desync audit and the duration victory limit were all
+        // one turn behind the oracle. The counter is part of snapshot/CRC, and
+        // every peer sets the same value here, so the lockstep stays exact.
+        universe.set_turn_counter(1);
         // `GameManager_UpdateGui` sets `GameManager_ActiveTurnTeam` (`:2411`).
         // A simultaneous round enters through the local player's team
         // (`TeamTurnConcurrent`, `:530`); a Turn Based round replaces this value

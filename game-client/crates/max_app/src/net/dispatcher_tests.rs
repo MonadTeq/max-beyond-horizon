@@ -77,7 +77,7 @@ fn begin<D: Dispatcher>(
 }
 
 fn complex<D: Dispatcher>(fsm: &mut NetworkDispatcher, universe: &GameUniverse<D>) -> Vec<Packet> {
-    let turn = universe.snapshot().turn_counter() + 1;
+    let turn = universe.snapshot().turn_counter();
     fsm.record_complex(turn);
     vec![complex_summary_for(
         universe.snapshot(),
@@ -173,6 +173,8 @@ fn counters_start_at_one_and_are_pre_incremented_per_team() {
 fn fsm_walks_the_full_turn_sequence() {
     let local = TeamId::RED;
     let mut universe = synthetic_universe(local, &[TeamId::GREEN]);
+    // The match install starts the round at 1 (`game_manager.cpp:3035`).
+    universe.set_turn_counter(1);
     let mut fsm = NetworkDispatcher::new(local, PlayMode::TurnBased);
 
     // 00
@@ -264,7 +266,9 @@ fn same_kind_barriers_use_separate_counters() {
 fn complex_barrier_needs_53_from_every_peer_for_the_current_turn() {
     let local = TeamId::RED;
     let mut universe = synthetic_universe(local, &[TeamId::GREEN, TeamId::BLUE]);
-    // Rust turn_counter = 0 → C++ GameManager_TurnCounter = 1.
+    // The match install starts `turn_counter` at 1 (`game_manager.cpp:3035`), so
+    // the 53 packet carries the same number without an offset.
+    universe.set_turn_counter(1);
     let mut fsm = NetworkDispatcher::new(local, PlayMode::TurnBased);
     let packet = complex(&mut fsm, &universe);
     assert!(matches!(
@@ -279,7 +283,7 @@ fn complex_barrier_needs_53_from_every_peer_for_the_current_turn() {
     assert!(fsm.reached(&universe));
 
     // The 53 of the previous turn does not close the new one.
-    universe.set_turn_counter(1);
+    universe.set_turn_counter(2);
     let packet = complex(&mut fsm, &universe);
     assert!(matches!(
         &packet[0],

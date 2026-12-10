@@ -285,7 +285,7 @@ impl App<NetworkDispatcher> {
                 // compares every non-mining unit with its peers and writes
                 // `desync-turn<turn>.txt`; a guest answers 23 with 24 and waits for 49.
                 // Both sides stay at the same lockstep point.
-                let turn = self.state_ref().turn_counter() + 1;
+                let turn = self.state_ref().turn_counter();
                 let audit = if io.is_authority() {
                     self.run_host_desync_audit(io, &mut stats, turn, options.audit_dir.as_deref())
                         .await?

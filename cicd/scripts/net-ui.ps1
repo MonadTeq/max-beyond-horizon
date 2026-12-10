@@ -1770,12 +1770,12 @@ try {
         # --- the host's team opens the round ---------------------------------
         Write-Log ''
         Write-Log "== 8.$turn. host (RED) plays turn $turn =="
-        $redTurn = Wait-LogMatch 'host' ("network turn: team {0} turn={1}" -f $hostTeamTurn, ($turn - 1)) 30000 'host turn'
+        $redTurn = Wait-LogMatch 'host' ("network turn: team {0} turn={1}" -f $hostTeamTurn, $turn) 30000 'host turn'
         if (-not $redTurn) {
-            throw "the host's turn $turn did not start (no 'network turn: team $hostTeamTurn turn=$($turn - 1)' line)"
+            throw "the host's turn $turn did not start (no 'network turn: team $hostTeamTurn turn=$turn' line)"
         }
         Write-Log "  $redTurn"
-        $joinRedTurn = Wait-LogMatch 'join' ("network turn: team {0} turn={1}" -f $hostTeamTurn, ($turn - 1)) 15000 'host turn on the guest'
+        $joinRedTurn = Wait-LogMatch 'join' ("network turn: team {0} turn={1}" -f $hostTeamTurn, $turn) 15000 'host turn on the guest'
         if (-not $joinRedTurn) {
             Write-Log "  WARNING: the guest did not log the host's turn start"
         }
@@ -1816,9 +1816,9 @@ try {
         # --- the guest's team follows in the same round ----------------------
         Write-Log ''
         Write-Log "== 8.$turn. guest (GREEN) plays turn $turn =="
-        $greenTurn = Wait-LogMatch 'join' ("network turn: team {0} turn={1}" -f $joinTeamTurn, ($turn - 1)) 30000 'guest turn'
+        $greenTurn = Wait-LogMatch 'join' ("network turn: team {0} turn={1}" -f $joinTeamTurn, $turn) 30000 'guest turn'
         if (-not $greenTurn) {
-            Write-Log "  WARNING: the guest's turn $turn did not start (no 'network turn: team $joinTeamTurn turn=$($turn - 1)' line)"
+            Write-Log "  WARNING: the guest's turn $turn did not start (no 'network turn: team $joinTeamTurn turn=$turn' line)"
         } else {
             Write-Log "  $greenTurn"
         }

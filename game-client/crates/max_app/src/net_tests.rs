@@ -310,6 +310,8 @@ fn gate_a_barrier_path_is_packet_for_packet_the_legacy_bridge() {
     let local = TeamId::RED;
     let peer = TeamId::GREEN;
     let mut app = network_client(local, &[peer], PlayMode::TurnBased);
+    // The match install starts the round at 1 (`game_manager.cpp:3035`).
+    app.universe.set_turn_counter(1);
 
     // 00 — `++Remote_FrameSyncCounter`, the first report is 1.
     let begin = app.barrier_begin();

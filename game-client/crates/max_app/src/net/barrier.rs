@@ -14,8 +14,10 @@ impl App<NetworkDispatcher> {
     /// 53: the owner's complex totals for the 1-based `GameManager_TurnCounter`.
     pub(crate) fn barrier_complex(&mut self) -> Vec<Packet> {
         let team = self.universe.dispatcher().local_team();
-        // `GameManager_TurnCounter` is 1-based, `GameState::turn_counter` starts at 0.
-        let turn = self.universe.snapshot().turn_counter() + 1;
+        // The match installs `turn_counter = 1` (`GameManager_TurnCounter`,
+        // `game_manager.cpp:3035`) and the local install does the same, so the
+        // simulation counter **is** the 1-based oracle number; no offset here.
+        let turn = self.universe.snapshot().turn_counter();
         self.universe.dispatcher_mut().record_complex(turn);
         // Read-only projection after the record — the payload of the legacy `complex`.
         vec![complex_summary_for(self.universe.snapshot(), team, turn)]

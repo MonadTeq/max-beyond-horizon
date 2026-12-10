@@ -81,8 +81,8 @@ impl BarrierPhase {
 ///
 /// The counters are separate (`Remote_FrameSyncCounter`, `Remote_TurnIndices`,
 /// `Remote_StateSyncIndex`, `Remote_NextTurnIndices`), all pre-increment: the first
-/// report is **1**. `GameManager_TurnCounter` in C++ starts at 1, while
-/// `GameState::turn_counter` — at 0, so 53 carries `turn_counter + 1`.
+/// report is **1**. `GameManager_TurnCounter` in C++ starts at 1 and so does the
+/// match install of `GameState::turn_counter`, so 53 carries the counter as is.
 #[derive(Debug)]
 struct TurnBarrierFsm {
     local_team: TeamId,

@@ -685,9 +685,9 @@ try {
         # The round opens on the human RED team: `network turn: team 0 turn=N`
         # (`net/game_loop.rs`, the Turn Based team sequence RED -> GREEN -> BLUE ->
         # GRAY). Nothing may start the AI before the player presses End Turn.
-        $playerTurn = Wait-LogMatch ("network turn: team 0 turn={0}" -f ($turn - 1)) 30000 "player turn $turn"
+        $playerTurn = Wait-LogMatch ("network turn: team 0 turn={0}" -f $turn) 30000 "player turn $turn"
         if (-not $playerTurn) {
-            throw "the human turn $turn did not start (no 'network turn: team 0 turn=$($turn - 1)' line)"
+            throw "the human turn $turn did not start (no 'network turn: team 0 turn=$turn' line)"
         }
         Write-Log "  $playerTurn"
 
@@ -741,7 +741,7 @@ try {
         # matched by its round number, so a line of an earlier round cannot satisfy
         # the wait.
         foreach ($ai in $aiTeams) {
-            $started = Wait-LogMatch ("network turn: team {0} turn={1}" -f $ai.Team, ($turn - 1)) `
+            $started = Wait-LogMatch ("network turn: team {0} turn={1}" -f $ai.Team, $turn) `
                 ($AiWait * 1000) "$($ai.Name) turn"
             if (-not $started) {
                 Write-Log ("  WARNING turn {0}: {1} did not start its turn in {2} s" -f `
