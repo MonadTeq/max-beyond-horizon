@@ -153,106 +153,14 @@ impl Screen {
             return Transition::None;
         };
 
-        // The action is computed from the current screen, applied already without borrow.
-        // GNW: the press arms the picture, the action runs on the release over the
-        // pressed button (`button.c:670-760`); direct callers without a tracked press
-        // keep the complete-click behavior.
+        // The input mapping is the shared start-phase function
+        // (`pregame::apply_input`): the network start-phase frame runs the same
+        // one, so the two drivers accept exactly the same keys and clicks.
         let armed = crate::press::origin().is_some();
-        let action = match &mut flow.stage {
-            PreGameStage::Mobilize(_) => match event {
-                InputEvent::MouseMove(..)
-                | InputEvent::RightClick(..)
-                | InputEvent::MouseWheel(..) => PreGameInput::None,
-                InputEvent::MouseClick(x, y) if !armed => PreGameInput::MobilizeClick(x, y),
-                InputEvent::MouseRelease(x, y) if armed => PreGameInput::MobilizeClick(x, y),
-                InputEvent::MouseClick(..) | InputEvent::MouseRelease(..) => PreGameInput::None,
-                InputEvent::Key(key) => PreGameInput::MobilizeKey(key),
-            },
-            PreGameStage::Landing(_) => match event {
-                InputEvent::MouseMove(..)
-                | InputEvent::RightClick(..)
-                | InputEvent::MouseWheel(..) => PreGameInput::None,
-                InputEvent::Key(Key::Escape) => PreGameInput::Cancel,
-                InputEvent::Key(Key::Enter) => PreGameInput::LandingConfirm,
-                InputEvent::Key(Key::Left) => PreGameInput::LandingStep(-1, 0),
-                InputEvent::Key(Key::Right) => PreGameInput::LandingStep(1, 0),
-                InputEvent::Key(Key::Up) => PreGameInput::LandingStep(0, -1),
-                InputEvent::Key(Key::Down) => PreGameInput::LandingStep(0, 1),
-                InputEvent::Key(_) => PreGameInput::None,
-                InputEvent::MouseClick(x, y) if !armed => PreGameInput::LandingClick(x, y),
-                InputEvent::MouseRelease(x, y) if armed => PreGameInput::LandingClick(x, y),
-                InputEvent::MouseClick(..) | InputEvent::MouseRelease(..) => PreGameInput::None,
-            },
-            PreGameStage::Finished => PreGameInput::None,
-        };
-
-        let mut back_to_form = false;
-        let mut confirmed = false;
-        let mut open_help = false;
-
-        match action {
-            PreGameInput::None => {}
-            PreGameInput::Cancel => back_to_form = true,
-            PreGameInput::MobilizeClick(x, y) => {
-                if let PreGameStage::Mobilize(mobilization) = &mut flow.stage {
-                    match mobilization.handle_click(x, y) {
-                        CargoAction::None => {}
-                        CargoAction::Cancel => back_to_form = true,
-                        CargoAction::Done => {
-                            flow.commit_mobilization();
-                            confirmed = true;
-                        }
-                        CargoAction::Help => open_help = true,
-                    }
-                }
-            }
-            PreGameInput::MobilizeKey(key) => {
-                if let PreGameStage::Mobilize(mobilization) = &mut flow.stage {
-                    match mobilization.handle_key(key) {
-                        CargoAction::None => {}
-                        CargoAction::Cancel => back_to_form = true,
-                        CargoAction::Done => {
-                            flow.commit_mobilization();
-                            confirmed = true;
-                        }
-                        CargoAction::Help => open_help = true,
-                    }
-                }
-            }
-            PreGameInput::LandingConfirm => {
-                let ok = if let PreGameStage::Landing(landing) = &mut flow.stage {
-                    landing.confirm() == LandingAction::Confirm
-                } else {
-                    false
-                };
-
-                if ok {
-                    flow.commit_landing();
-                    confirmed = true;
-                }
-            }
-            PreGameInput::LandingStep(dx, dy) => {
-                if let PreGameStage::Landing(landing) = &mut flow.stage {
-                    landing.step(dx, dy);
-                }
-            }
-            PreGameInput::LandingClick(x, y) => {
-                let result = if let PreGameStage::Landing(landing) = &mut flow.stage {
-                    landing.click(x, y)
-                } else {
-                    LandingAction::None
-                };
-
-                match result {
-                    LandingAction::Confirm => {
-                        flow.commit_landing();
-                        confirmed = true;
-                    }
-                    LandingAction::Cancel => back_to_form = true,
-                    LandingAction::None => {}
-                }
-            }
-        }
+        let outcome = crate::pregame::apply_input(flow, event, armed);
+        let back_to_form = outcome == crate::pregame::PreGameOutcome::Back;
+        let confirmed = outcome == crate::pregame::PreGameOutcome::Confirmed;
+        let open_help = outcome == crate::pregame::PreGameOutcome::Help;
 
         if back_to_form {
             *self = Self::LocalSetup(flow.form.clone());

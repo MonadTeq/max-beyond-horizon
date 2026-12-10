@@ -201,32 +201,18 @@ impl UiSessionSink<'_> {
     ) {
         self.presentation.begin_ui_capture();
 
-        match (stage, app.assets()) {
-            (max_app::PreGameStage::Mobilize(mobilization), Some(assets)) => {
-                mobilization.draw(&mut self.buffer, assets, status, self.mouse);
-            }
-            (max_app::PreGameStage::Landing(landing), Some(assets)) => match assets.menu.as_ref() {
-                Some(menu) => {
-                    landing.draw(
-                        &mut self.buffer,
-                        menu,
-                        assets.cursors.as_ref(),
-                        assets.chrome.as_ref(),
-                        status,
-                        self.mouse,
-                    );
+        // The one start-phase draw path (`pregame::draw_stage`), the same the
+        // local `Screen::PreGame` arm uses.
+        max_app::pregame::draw_stage(&mut self.buffer, stage, app.assets(), status, self.mouse);
 
-                    if waiting {
-                        landing.draw_wait_message(&mut self.buffer, menu);
-                    }
+        // The oracle's wait box over the confirmed landing screen
+        // (`WAITING_TEXT`, `Remote_SiteSelectMenu`): the network-only overlay.
+        if waiting {
+            if let max_app::PreGameStage::Landing(landing) = stage {
+                if let Some(menu) = app.assets().and_then(|assets| assets.menu.as_ref()) {
+                    landing.draw_wait_message(&mut self.buffer, menu);
                 }
-                None => self
-                    .buffer
-                    .fill(max_render::buffer::Rgba::from_rgb([12, 14, 18])),
-            },
-            _ => self
-                .buffer
-                .fill(max_render::buffer::Rgba::from_rgb([12, 14, 18])),
+            }
         }
 
         self.presentation.end_ui_capture();
@@ -413,57 +399,13 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
             let input = input_event(event);
             self.track_mouse(input);
 
-            match input {
-                InputEvent::MouseClick(x, y) => match &mut flow.stage {
-                    max_app::PreGameStage::Mobilize(mobilization) => {
-                        if mobilization.handle_click(x, y) == max_app::mobilize::CargoAction::Done {
-                            flow.commit_mobilization();
-                        }
-                    }
-                    max_app::PreGameStage::Landing(landing) => {
-                        if landing.click(x, y) == max_app::landing::LandingAction::Confirm {
-                            flow.commit_landing();
-                        }
-                    }
-                    max_app::PreGameStage::Finished => {}
-                },
-                InputEvent::Key(Key::Enter) => match &mut flow.stage {
-                    max_app::PreGameStage::Mobilize(mobilization) => {
-                        if mobilization.handle_key(Key::Enter)
-                            == max_app::mobilize::CargoAction::Done
-                        {
-                            flow.commit_mobilization();
-                        }
-                    }
-                    max_app::PreGameStage::Landing(landing) => {
-                        if landing.confirm() == max_app::landing::LandingAction::Confirm {
-                            flow.commit_landing();
-                        }
-                    }
-                    max_app::PreGameStage::Finished => {}
-                },
-                InputEvent::Key(Key::Left) => {
-                    if let max_app::PreGameStage::Landing(landing) = &mut flow.stage {
-                        landing.step(-1, 0);
-                    }
-                }
-                InputEvent::Key(Key::Right) => {
-                    if let max_app::PreGameStage::Landing(landing) = &mut flow.stage {
-                        landing.step(1, 0);
-                    }
-                }
-                InputEvent::Key(Key::Up) => {
-                    if let max_app::PreGameStage::Landing(landing) = &mut flow.stage {
-                        landing.step(0, -1);
-                    }
-                }
-                InputEvent::Key(Key::Down) => {
-                    if let max_app::PreGameStage::Landing(landing) = &mut flow.stage {
-                        landing.step(0, 1);
-                    }
-                }
-                _ => {}
-            }
+            // The shared start-phase input mapping (`pregame::apply_input`), the
+            // same `Screen::handle_pregame` runs for a local match. A network
+            // match has no `Players` form and no help window to return to, so
+            // `Back`/`Help` are ignored; the only exit is closing the window.
+            // The frame does not track the GNW press (it never enters the menu
+            // input path), so a click is the complete action, as before.
+            let _ = max_app::pregame::apply_input(flow, input, false);
 
             // The rest of the queue belongs to the screen this frame started on.
             if flow.stage_label() != screen {

@@ -248,27 +248,16 @@ impl Screen {
                 );
             }
             Self::PreGame(flow) => {
-                if let (Some(menu_assets), true) = (menu_assets, native_frame) {
-                    match &flow.stage {
-                        PreGameStage::Mobilize(mobilization) => {
-                            // `CargoMenu` draws `I_*` icons and bars — a
-                            // full asset set is needed, not just the menu.
-                            if let Some(assets) = view.app.and_then(|app| app.assets()) {
-                                mobilization.draw(buffer, assets, view.status, mouse);
-                                return;
-                            }
-                        }
-                        PreGameStage::Landing(landing) => {
-                            let assets = view.app.and_then(|app| app.assets());
-                            let chrome = assets.and_then(|assets| assets.chrome.as_ref());
-                            let cursors = assets.and_then(|assets| assets.cursors.as_ref());
-                            landing.draw(buffer, menu_assets, cursors, chrome, view.status, mouse);
-                            return;
-                        }
-                        PreGameStage::Finished => {
-                            buffer.fill(Rgba::rgb(12, 14, 18));
-                        }
-                    }
+                if let (Some(_menu_assets), true) = (menu_assets, native_frame) {
+                    // The one start-phase draw path: the network start-phase frame
+                    // calls the same function (`crate::pregame::draw_stage`).
+                    crate::pregame::draw_stage(
+                        buffer,
+                        &flow.stage,
+                        view.app.and_then(|app| app.assets()),
+                        view.status,
+                        mouse,
+                    );
                     return;
                 }
 

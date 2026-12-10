@@ -41,10 +41,11 @@ use std::path::Path;
 use max_core::map::SurfaceMap;
 use max_core::team::{TeamId, TeamKind};
 
-use crate::landing::LandingScreen;
+use crate::landing::{LandingAction, LandingScreen};
 use crate::local::LocalSetup;
-use crate::mobilize::Mobilization;
+use crate::mobilize::{CargoAction, Mobilization};
 use crate::setup::{GameSetupForm, SetupScreen};
+use crate::ui::{InputEvent, Key, PreGameInput};
 
 /// Phase of one team.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -254,6 +255,172 @@ impl PreGameFlow {
                 PreGameStage::Finished => break,
             }
         }
+    }
+}
+
+/// What one start-phase input did — the shared result of [`apply_input`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreGameOutcome {
+    /// The input is not an action of this screen (a move, a wheel, a wrong key).
+    None,
+    /// A screen was confirmed and the flow moved to its next step.
+    Confirmed,
+    /// `Esc`/`Cancel` — the local driver returns to the `Players` form.
+    Back,
+    /// The `CargoMenu` `?` button — the local driver opens the help window.
+    Help,
+}
+
+/// The one mapping of a start-phase input event (`CargoMenu` / landing point).
+///
+/// `press_armed` is the GNW press/release split ([`crate::press`]): a tracked
+/// press runs the action on the release over the same control; without one a
+/// click is the complete action. The local screen (`Screen::handle_pregame`) and
+/// the network start-phase frame call this one function, so the two drivers
+/// cannot accept different keys or commit on different events.
+pub fn apply_input(flow: &mut PreGameFlow, event: InputEvent, press_armed: bool) -> PreGameOutcome {
+    let action = match &mut flow.stage {
+        PreGameStage::Mobilize(_) => match event {
+            InputEvent::MouseMove(..) | InputEvent::RightClick(..) | InputEvent::MouseWheel(..) => {
+                PreGameInput::None
+            }
+            InputEvent::MouseClick(x, y) if !press_armed => PreGameInput::MobilizeClick(x, y),
+            InputEvent::MouseRelease(x, y) if press_armed => PreGameInput::MobilizeClick(x, y),
+            InputEvent::MouseClick(..) | InputEvent::MouseRelease(..) => PreGameInput::None,
+            InputEvent::Key(key) => PreGameInput::MobilizeKey(key),
+        },
+        PreGameStage::Landing(_) => match event {
+            InputEvent::MouseMove(..) | InputEvent::RightClick(..) | InputEvent::MouseWheel(..) => {
+                PreGameInput::None
+            }
+            InputEvent::Key(Key::Escape) => PreGameInput::Cancel,
+            InputEvent::Key(Key::Enter) => PreGameInput::LandingConfirm,
+            InputEvent::Key(Key::Left) => PreGameInput::LandingStep(-1, 0),
+            InputEvent::Key(Key::Right) => PreGameInput::LandingStep(1, 0),
+            InputEvent::Key(Key::Up) => PreGameInput::LandingStep(0, -1),
+            InputEvent::Key(Key::Down) => PreGameInput::LandingStep(0, 1),
+            InputEvent::Key(_) => PreGameInput::None,
+            InputEvent::MouseClick(x, y) if !press_armed => PreGameInput::LandingClick(x, y),
+            InputEvent::MouseRelease(x, y) if press_armed => PreGameInput::LandingClick(x, y),
+            InputEvent::MouseClick(..) | InputEvent::MouseRelease(..) => PreGameInput::None,
+        },
+        PreGameStage::Finished => PreGameInput::None,
+    };
+
+    match action {
+        PreGameInput::None => PreGameOutcome::None,
+        PreGameInput::Cancel => PreGameOutcome::Back,
+        PreGameInput::MobilizeClick(x, y) => {
+            let action = match &mut flow.stage {
+                PreGameStage::Mobilize(mobilization) => mobilization.handle_click(x, y),
+                _ => CargoAction::None,
+            };
+
+            match action {
+                CargoAction::Done => {
+                    flow.commit_mobilization();
+                    PreGameOutcome::Confirmed
+                }
+                CargoAction::Cancel => PreGameOutcome::Back,
+                CargoAction::Help => PreGameOutcome::Help,
+                CargoAction::None => PreGameOutcome::None,
+            }
+        }
+        PreGameInput::MobilizeKey(key) => {
+            let action = match &mut flow.stage {
+                PreGameStage::Mobilize(mobilization) => mobilization.handle_key(key),
+                _ => CargoAction::None,
+            };
+
+            match action {
+                CargoAction::Done => {
+                    flow.commit_mobilization();
+                    PreGameOutcome::Confirmed
+                }
+                CargoAction::Cancel => PreGameOutcome::Back,
+                CargoAction::Help => PreGameOutcome::Help,
+                CargoAction::None => PreGameOutcome::None,
+            }
+        }
+        PreGameInput::LandingConfirm => {
+            let ok = match &mut flow.stage {
+                PreGameStage::Landing(landing) => landing.confirm() == LandingAction::Confirm,
+                _ => false,
+            };
+
+            if ok {
+                flow.commit_landing();
+                PreGameOutcome::Confirmed
+            } else {
+                PreGameOutcome::None
+            }
+        }
+        PreGameInput::LandingStep(dx, dy) => {
+            if let PreGameStage::Landing(landing) = &mut flow.stage {
+                landing.step(dx, dy);
+            }
+
+            PreGameOutcome::None
+        }
+        PreGameInput::LandingClick(x, y) => {
+            let action = match &mut flow.stage {
+                PreGameStage::Landing(landing) => landing.click(x, y),
+                _ => LandingAction::None,
+            };
+
+            match action {
+                LandingAction::Confirm => {
+                    flow.commit_landing();
+                    PreGameOutcome::Confirmed
+                }
+                LandingAction::Cancel => PreGameOutcome::Back,
+                LandingAction::None => PreGameOutcome::None,
+            }
+        }
+    }
+}
+
+/// Draws the current start-phase stage — the one draw path of
+/// `Screen::render` and of the network start-phase frame.
+///
+/// A missing asset set keeps the frame as it is on the mobilization screen and
+/// paints the dark fallback on a landing/finished screen, exactly like the
+/// screen arm it replaces.
+pub fn draw_stage(
+    buffer: &mut max_render::buffer::RgbaBuffer,
+    stage: &PreGameStage,
+    assets: Option<&crate::assets::Assets>,
+    status: &str,
+    mouse: Option<(i32, i32)>,
+) {
+    let dark = max_render::buffer::Rgba::rgb(12, 14, 18);
+
+    match stage {
+        PreGameStage::Mobilize(mobilization) => {
+            if let Some(assets) = assets {
+                mobilization.draw(buffer, assets, status, mouse);
+            }
+        }
+        PreGameStage::Landing(landing) => {
+            let Some(assets) = assets else {
+                buffer.fill(dark);
+                return;
+            };
+            let Some(menu) = assets.menu.as_ref() else {
+                buffer.fill(dark);
+                return;
+            };
+
+            landing.draw(
+                buffer,
+                menu,
+                assets.cursors.as_ref(),
+                assets.chrome.as_ref(),
+                status,
+                mouse,
+            );
+        }
+        PreGameStage::Finished => buffer.fill(dark),
     }
 }
 
