@@ -58,11 +58,6 @@ impl<D: Dispatcher> App<D> {
         // (`game_manager.cpp:3016`), and the next selection decodes frame 0.
         self.portrait = None;
         self.portrait_playing = false;
-        // The panel cover halves of the previous match: a new match starts with an
-        // uncovered panel and runs `OpenPanel` from its own first frame.
-        self.panel_anim.reset();
-        // The arrival zoom of the previous match (the same `GameSetup` sequence).
-        self.landing_anim.reset();
     }
     /// Visual unit position in cells (fractional) for the frame.
     ///

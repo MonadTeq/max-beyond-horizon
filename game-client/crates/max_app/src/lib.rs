@@ -429,16 +429,6 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// `PLAY_OF`/`PAUSE_OF` panel buttons (`:3866-3874`). Frame-only: not part of
     /// the snapshot/CRC.
     portrait_playing: bool,
-    /// Opening/closing animation of the left panel cover halves
-    /// ([`panel_anim::PanelAnimation`], `MenuLandingSequence`). Started by the
-    /// interactive driver ([`App::open_panel`]/[`App::close_panel`]) and advanced
-    /// by the real frame time ([`App::advance_panel_animation`]). Frame-only: not
-    /// part of the snapshot/CRC, and `dt = 0` leaves it frozen.
-    panel_anim: panel_anim::PanelAnimation,
-    /// Arrival zoom of the match start ([`landing_anim::LandingAnimation`],
-    /// `GameManager_GameSetup`): started by [`App::begin_match_landing_sequence`],
-    /// advanced by [`App::advance_landing_animation`]. Frame-only, not in the CRC.
-    landing_anim: landing_anim::LandingAnimation,
     /// Game-over data of a finished network match (presentation only; the local
     /// path builds its record from [`crate::local::LocalGame`] on read).
     match_result: Option<winloss::ResultRecord>,

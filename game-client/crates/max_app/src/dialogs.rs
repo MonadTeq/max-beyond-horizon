@@ -148,7 +148,7 @@ impl<D: Dispatcher> App<D> {
     ///
     /// `false` — the animation is already running (a repeated trigger is ignored).
     pub fn open_panel(&mut self) -> bool {
-        if !self.panel_anim.open() {
+        if !self.presentation.panel_anim.open() {
             return false;
         }
 
@@ -164,7 +164,7 @@ impl<D: Dispatcher> App<D> {
     /// initialized (`GameManager_DisplayControlsInitialized`, `:142`), i.e. only
     /// when the panel is really open — the same condition as `false` here.
     pub fn close_panel(&mut self) -> bool {
-        if !self.panel_anim.close() {
+        if !self.presentation.panel_anim.close() {
             return false;
         }
 
@@ -175,7 +175,7 @@ impl<D: Dispatcher> App<D> {
     /// Advances the panel animation by the real frame time; `true` when the phase
     /// ended. `dt = 0` (QA/golden/headless frames) keeps the current frame.
     pub fn advance_panel_animation(&mut self, dt: f32) -> bool {
-        self.panel_anim.advance(dt)
+        self.presentation.panel_anim.advance(dt)
     }
     /// The landing sequence of a match start — `GameManager_GameSetup`
     /// (`game_manager.cpp:1907-1927`): `GameManager_LandingSequence.OpenPanel()`
@@ -189,12 +189,12 @@ impl<D: Dispatcher> App<D> {
     /// `false` — the sequence already ran for this match (a repeated trigger is
     /// ignored).
     pub fn begin_match_landing_sequence(&mut self) -> bool {
-        if self.panel_anim.phase() != panel_anim::PanelPhase::Rest {
+        if self.presentation.panel_anim.phase() != panel_anim::PanelPhase::Rest {
             return false;
         }
 
         self.open_panel();
-        self.landing_anim.start();
+        self.presentation.landing_anim.start();
 
         true
     }
@@ -205,19 +205,19 @@ impl<D: Dispatcher> App<D> {
     /// `Viewport::MIN_ZOOM` is 8 (the original's 4 is below the port's scale
     /// range), so the first step of the oracle's series shows 8; `8 → 64` is exact.
     pub fn advance_landing_animation(&mut self, dt: f32) -> Option<u32> {
-        let level = self.landing_anim.advance(dt)?;
+        let level = self.presentation.landing_anim.advance(dt)?;
         self.viewport.set_zoom(level);
 
         Some(self.viewport.zoom())
     }
     /// `true` while the arrival zoom runs.
     pub fn landing_animation_running(&self) -> bool {
-        self.landing_anim.is_running()
+        self.presentation.landing_anim.is_running()
     }
     /// Offset of the panel cover halves in pixels, `None` — the plates are not on
     /// screen and the panel shows the interface.
     pub fn panel_cover_offset(&self) -> Option<i32> {
-        self.panel_anim.cover_offset()
+        self.presentation.panel_anim.cover_offset()
     }
     /// `true` while `OpenPanel` runs.
     ///
@@ -227,12 +227,12 @@ impl<D: Dispatcher> App<D> {
     /// the revealed strip shows the static `FRAMEPIC` chrome until the plates are
     /// gone.
     pub fn panel_opening(&self) -> bool {
-        self.panel_anim.phase() == panel_anim::PanelPhase::Opening
+        self.presentation.panel_anim.phase() == panel_anim::PanelPhase::Opening
     }
     /// `true` while `ClosePanel` runs — the driver defers leaving the match until
     /// the cover is back.
     pub fn panel_closing(&self) -> bool {
-        self.panel_anim.phase() == panel_anim::PanelPhase::Closing
+        self.presentation.panel_anim.phase() == panel_anim::PanelPhase::Closing
     }
     /// Whether the local player observes a peer's open turn in a **Turn Based**
     /// network match — `GameManager_IsActiveTurn` (`game_manager.cpp:8296`) is

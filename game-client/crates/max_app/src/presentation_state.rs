@@ -127,6 +127,16 @@ pub struct PresentationState {
     /// scale `2^-scaler`); here — only the visual transition to the full
     /// size by real `dt`. `dt = 0` (QA/headless) — full size.
     pub(crate) growth_anims: std::collections::HashMap<UnitId, GrowthAnim>,
+    /// Opening/closing animation of the left panel cover halves
+    /// ([`panel_anim::PanelAnimation`], `MenuLandingSequence`). Started by the
+    /// interactive driver ([`App::open_panel`]/[`App::close_panel`]) and advanced
+    /// by the real frame time ([`App::advance_panel_animation`]). Frame-only: not
+    /// part of the snapshot/CRC, and `dt = 0` leaves it frozen.
+    pub(crate) panel_anim: panel_anim::PanelAnimation,
+    /// Arrival zoom of the match start ([`landing_anim::LandingAnimation`],
+    /// `GameManager_GameSetup`): started by [`App::begin_match_landing_sequence`],
+    /// advanced by [`App::advance_landing_animation`]. Frame-only, not in the CRC.
+    pub(crate) landing_anim: landing_anim::LandingAnimation,
 }
 
 impl PresentationState {
@@ -150,5 +160,10 @@ impl PresentationState {
         self.hover_anims.clear();
         self.water_bob_anims.clear();
         self.growth_anims.clear();
+        // The panel cover halves of the previous match: a new match starts with an
+        // uncovered panel and runs `OpenPanel` from its own first frame.
+        self.panel_anim.reset();
+        // The arrival zoom of the previous match (the same `GameSetup` sequence).
+        self.landing_anim.reset();
     }
 }
