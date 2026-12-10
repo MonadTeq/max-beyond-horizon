@@ -153,8 +153,9 @@ the desync audit (23/24/49) and, on a real mismatch, `DesyncMenu`.
 
 **Multiplayer Menu** — 1:1 layout and hotkeys (`menu.rs:230-304`,
 `ui/pre_game.rs:262-338`). Working: `Host Network Game` and `Join Network Game`
-(→ `Screen::NetworkMenu`, `networkmenu.rs`), `Hot Seat Game` (M-HS setup), `Cancel`.
-`Hot Seat Scenarios` and `Load Hot Seat Game` do **not** open the original screens.
+(→ `Screen::NetworkMenu`, `networkmenu.rs`), `Hot Seat Game` (M-HS setup),
+`Hot Seat Scenarios` (the scenario list in the hot-seat mode, §13.1) and `Cancel`.
+`Load Hot Seat Game` does **not** open the original screen.
 
 **NetworkMenu (`MULTGAME`) — the Multiplayer Setup Menu** — `networkmenu.rs` with
 `networkmenu/form.rs` and `networkmenu/draw.rs`: the 24 controls, the party settings
@@ -205,8 +206,8 @@ popup (Restart/Quit) is **not** ported as a screen.
 | `NetworkMenu` (MULTGAME) sub-screens (`Map`/`Load`/`Scenarios`/`Options`) | the buttons are ported; `Map` cycles the 24 worlds, `Options` opens the party `GameConfigMenu` and applies it to the lobby (packet 37); `Load`/`Scenarios` still report a status line (P4 of §4) |
 | In-game `ChatMenu` window | only the HUD `ChatInput` line |
 | `DesyncMenu` popup (Restart/Quit) | only the headless audit; no UI |
-| `Hot Seat Scenarios` | `ui/pre_game.rs:390-393` — status "screen is not ported yet" |
-| `Load Hot Seat Game` | `ui/pre_game.rs:394-397` — status "screen is not ported yet" |
+| `Hot Seat Scenarios` | **ported (2026-12-10, §13.1)** — `MissionSelect` in the hot-seat mode (`ui/pre_game.rs`, `MenuAction::HotSeatScenarios`) |
+| `Load Hot Seat Game` | `ui/pre_game.rs` — status "screen is not ported yet" |
 | Host-mode settings UI (map/load/scenario/options) | `Options` — the lobby `GameConfigMenu` (§7); the `--host` CLI still owns the headless run (`host.rs:180-263`), and `Map`/`Load`/`Scenarios` are the P4 sub-screens |
 
 ---
@@ -219,7 +220,7 @@ popup (Restart/Quit) is **not** ported as a screen.
 | Multiplayer Menu | `menu.cpp:2361-2495` | **yes** — `menu.rs:230-304`, `ui/pre_game.rs:262` | none |
 | NetworkMenu host lobby (party settings + jars + chat + Start) | `networkmenu.cpp:331-343,1026,1108,986` | **yes** — `networkmenu.rs` over `HostLobby`/`LobbyInfo`; `Options` — `Screen::NetworkOptions` | the `Map`/`Load`/`Scenarios` sub-screens (P4; `Options` done, §7) |
 | NetworkMenu join lobby (host list + jars + Ready) | `networkmenu.cpp:1179,1215,511,582` | **yes** — `networkmenu.rs`: the live packet-28/44 discovery list, a click runs 28/29/30 and shows the host's packet-30 party | none (live P2P host/join done, §5.1) |
-| GameSetupMenu (scenario list) | `gamesetupmenu.cpp/.hpp` | **yes for other categories** — `Screen::MissionSelect` | wire `Hot Seat Scenarios` + lobby `Scenario` button |
+| GameSetupMenu (scenario list) | `gamesetupmenu.cpp/.hpp` | **yes** — `Screen::MissionSelect`; `Hot Seat Scenarios` wired (§13.1); the lobby `Scenario` button is still P4 | the lobby `Scenario` button |
 | SaveLoadMenu (load hot-seat / load network) | `saveloadmenu.cpp` | **yes** — `Screen::SaveLoad` | wire `Load Hot Seat Game` |
 | In-game ChatMenu (team chat window) | `chatmenu.cpp` | **partial** — HUD `ChatInput` line only | port `ChatMenu` window + team buttons |
 | End Turn / turn passing | `game_manager.cpp:500,878,3977` | **yes** — `hud/state.rs:352`, packet 06, barrier FSM | none |
@@ -246,9 +247,10 @@ is to the network flow.
    audit are done; add the popup on a confirmed mismatch with Restart (packet 51 /
    reload slot 10) and Quit (to the main menu).
 
-4. **P3 — `Hot Seat Scenarios` and `Load Hot Seat Game`.** The `GameSetupMenu` and
-   `SaveLoadMenu` screens already exist for other categories; these two are only
-   missing their `MultiplayerAction` wiring.
+4. **P3 — `Hot Seat Scenarios` and `Load Hot Seat Game`.** `Hot Seat Scenarios`
+   is wired (§13.1, 2026-12-10). `Load Hot Seat Game` is only missing its
+   `MultiplayerAction` wiring (`SaveLoadMenu` already exists for the other
+   categories).
 
 5. **P4 — host-mode settings UI.** The `Map`/`Load`/`Scenarios`/`Options` sub-screens
    (planet select, save load, scenario select, options). The buttons are ported with
@@ -810,5 +812,85 @@ computer bases building connector-linked complexes. The full report is
 [`docs/qa/network-ai-match-2026-12-09.md`](../qa/network-ai-match-2026-12-09.md).
 The original's own network lobby still has no computer control, so this is a
 port extension, not a restoration.
+
+---
+
+## 13. Scenario modes and the `FILES` menu in a network match (2026-12-10)
+
+### 13.1 `Custom Scenarios` (single player) versus `Hot Seat Scenarios`
+
+**Oracle.** `MISSION_CATEGORY_MULTI_PLAYER_SCENARIO` is the same mission bucket
+for both entries; only `is_single_player` differs:
+
+* `New Game` → `Custom Scenarios` — `GameSetupMenu_Menu(MISSION_CATEGORY_MULTI_PLAYER_SCENARIO)`
+  (`menu.cpp:2247`; the defaults are `flag1 = true, is_single_player = true`,
+  `menu.hpp:60`). After the list: `menu_options_menu_loop(2)`, then
+  `menu_choose_player_menu_loop(true)` — the single-player defaults are RED
+  human / GREEN computer (`menu.cpp:1880-1882`).
+* `Multiplayer Menu` → `Hot Seat Scenarios` —
+  `GameSetupMenu_Menu(MISSION_CATEGORY_MULTI_PLAYER_SCENARIO, true, false)`
+  (`menu.cpp:2424`): the same options and player screens with
+  `is_single_player = false`, whose defaults are RED and GREEN humans
+  (`menu.cpp:1883-1889`); computers may also be seated there.
+* The V70 loader does **not** take the team types of such a mission from the
+  file: `SaveLoad_LoadFormatV70` overrides them with the menu's
+  `menu_team_player_setting` values (`saveload.cpp:977-984`), because the `.mps`
+  file lists four human teams (it supports up to four players). Teams the menu
+  leaves empty lose their units (`SaveLoad_TeamClearUnitList`,
+  `saveload.cpp:1006-1029`), and the load runs `Ai_Init()` instead of
+  `Ai_FileLoad` (`saveload.cpp:1042-1043`).
+
+**Port root.** `start_local_game_from_save` used the file's team types for every
+category, so the `1,1,1,1` header of a `.mps` file made even the single-player
+entry a hot-seat match (four humans). `HotSeatScenarios` was a status-line stub.
+
+**Fix.** `LocalSetup` carries the mode; `App::scenario_setup` gives the oracle's
+`menu_choose_player_menu_loop` defaults; `MissionStartRequest` carries the mode
+and the setup chosen on the scenario screens. `start_local_game_from_save` now
+applies the MPS branch of the oracle (team types from the setup, `NONE` teams
+cleared, `Ai_Init`, first human as `player_team`). `Hot Seat Scenarios` opens
+`MissionSelectForm` with `single_player = false`; the chosen mission opens the
+options and player screens (the `Planet` screen is skipped — the mission file
+has its own map) and `Done` starts the mission with that setup.
+
+**Evidence.** Integration tests: `scenario_modes` (`a_custom_scenario_is_one_human_against_the_computer`,
+`a_hot_seat_scenario_is_players_against_players`,
+`the_hot_seat_scenarios_entry_opens_the_list_in_the_hot_seat_mode`,
+`a_hot_seat_scenario_asks_for_the_players_and_starts_the_mission`,
+`a_custom_scenario_starts_one_human_against_the_computer`). No golden frame
+changes: the scenario list is not in the golden bank and the existing flows draw
+the same screens.
+
+### 13.2 `FILES` in a network match
+
+**Oracle.** The panel `FILES` button and `Alt+F` always call
+`GameManager_MenuClickFileButton(true)` (`game_manager.cpp:3957-3965`,
+`:5524-5529`), i.e. the `Save/Load Menu` opens with saving allowed. In a network
+game saving broadcasts packet 16 and writes the file
+(`saveloadmenu.cpp:415-435`); loading is rejected with `_(1fc6)` «Unable to load
+a saved game while remote play in progress.» (`saveloadmenu.cpp:459-467`), and
+`Alt+L` shows the same warning (`game_manager.cpp:5531-5539`). `PREFERENCES` is
+also available and re-sends packet 17 after the window
+(`game_manager.cpp:3918-3946`).
+
+**Port root.** `App::open_save_menu` refused every lockstep session with
+«Save is not available in a network game (packet 16 is not ported)», so `FILES`
+did not open at all.
+
+**Fix.** The window opens in a lockstep session too. Saving writes the local
+file from the local state (no simulation mutation, so the peers cannot diverge;
+the original's packet-16 broadcast has no counterpart in our protocol); the
+header carries the match category and the party block
+(`SaveLoad_Save`, `saveload.cpp:391-434`; `initialize_game` writes the same
+`SaveMeta`). The `Load` action and `Alt+L` keep the oracle's refusal and the
+window stays open with the message. `Alt+S` (quick save) is allowed.
+
+**Evidence.** Integration tests: `network_files`
+(`the_files_button_opens_the_save_menu_in_a_network_match`,
+`a_network_save_writes_a_multiplayer_file_and_load_stays_forbidden` — the saved
+V70 header is `FileType::Multiplayer`, the Load action leaves the window open
+with the oracle message). The local `save_load` suite keeps the local flow
+unchanged; no golden frame is taken with the `FILES` window open in a network
+match.
 
 

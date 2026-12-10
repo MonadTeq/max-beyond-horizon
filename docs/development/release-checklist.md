@@ -1028,8 +1028,10 @@ font, the `GNW_TEXT_OUTLINE | 0xFF` color, the `HELPOK_U/D` button 65×24 at
 | Windows UI | `cicd\scripts\build-windows-ui.ps1` | zip + sha256 | `bin/release/max_app-1.0.0-windows-x86_64-ui.zip` |
 | Mode entry | `Screen::MultiplayerMenu` (`menu.cpp:2361`) | "Multiplayer Game" → `Hot Seat Game` → Options → Planet → Players | `build/hs-players.png` |
 
-M-HS limitations: `Hot Seat Scenarios` and `Load Hot Seat Game` are not
-ported (the buttons print the status); clans are chosen on the
+M-HS limitations: `Hot Seat Scenarios` is ported (2026-12-10; the
+`Multiplayer Menu` item opens the scenario list in the hot-seat mode and the
+mission starts with the menu's team types); `Load Hot Seat Game` is not ported
+yet (the button prints the status); clans are chosen on the
 `ClanSelectMenu` screen (8 cards, the bonuses apply to the starting units),
 under the cards the archetype description (`SC_CLANS description.en-US`) and
 the per-unit bonus table are shown (`CLAN_TRADEOFFS`,

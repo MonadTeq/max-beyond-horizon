@@ -231,9 +231,13 @@ the 640×480 frame and `Multiplayer Menu`.
 
 **M-HS open questions**
 
-* The `Hot Seat Scenarios` screen (`MISSION_CATEGORY_MULTI_PLAYER_SCENARIO`) and
-  `Load Hot Seat Game` (`SaveLoadMenu_MenuLoop(MISSION_CATEGORY_HOT_SEAT)`) are not
-  ported — the buttons print the status.
+* `Hot Seat Scenarios` is ported (2026-12-10): the button opens `GameSetupMenu`
+  with `is_single_player = false` (`menu.cpp:2424`), the chosen mission then shows
+  the options and choose-player screens and starts with the menu's team types
+  (`saveload.cpp:977-984`). The same list opened from `New Game` →
+  `Custom Scenarios` is the single-player variant (one human against the
+  computers). `Load Hot Seat Game` (`SaveLoadMenu_MenuLoop(MISSION_CATEGORY_HOT_SEAT)`)
+  is not ported yet — the button prints the status.
 * The clans (`ClanSelectMenu`) are implemented: 8 cards with logos, Random/
   Cancel/?/Done, the selected clan is written to `LocalSetup::team_clans` and
   applied to the starting attributes of the units (`NewGameConfig::clans`).
