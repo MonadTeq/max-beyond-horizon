@@ -46,6 +46,43 @@ pub struct PresentationState {
     /// points the simulation spent since the last frame. Frame-only, not part of the
     /// snapshot/CRC.
     pub(crate) visual_speeds: std::collections::HashMap<UnitId, u16>,
+    /// Presentation corpses ([`CorpseVisual`]) — the fallback for a unit removed
+    /// while its **frame** route (a save/load/transport jump) was still walking.
+    ///
+    /// A unit killed while it walks a route is already drawn on the simulation pixel
+    /// (the simulation paces the movement and the frame follows it), so the ordinary
+    /// combat death needs no record. The walk is finished from here only when the
+    /// frame is behind for an un-walked position write. Frame only, not part of the
+    /// snapshot/CRC.
+    pub(crate) corpse_visuals: std::collections::BTreeMap<UnitId, CorpseVisual>,
+    /// Frame-side offset in **pixels** of an explosion effect against the pixel the
+    /// simulation stored for it (`UnitsManager_StartExplosion`,
+    /// `units_manager.cpp:3991-3994`).
+    ///
+    /// The oracle deploys the blast on the dying unit's cell and then aligns it with
+    /// the unit's `x/y` — the pixel the sprite is drawn at. For a routed unit the
+    /// sprite is the simulation pixel, so the offset is zero. The fallback route
+    /// (save/load/transport) may still lag the cell, so the blast is drawn at the
+    /// corpse instead of jumping ahead. The offset (`frame pixel - simulation pixel`)
+    /// follows the walking corpse for the whole animation, so corpse and blast end on
+    /// the death pixel together. Frame-only, not part of the snapshot/CRC.
+    pub(crate) effect_offsets: std::collections::HashMap<UnitId, (i32, i32)>,
+    /// The unit a blast belongs to, remembered by the frame (`effect_offsets`).
+    ///
+    /// `unit_order::progress_explosion` clears `UnitInfo::parent_unit` half-way
+    /// through the animation; the frame keeps the link so the blast stays on the
+    /// corpse (which may still be walking to the death pixel) instead of freezing
+    /// in mid-air. Frame-only, not part of the snapshot/CRC.
+    pub(crate) effect_parents: std::collections::HashMap<UnitId, UnitId>,
+    /// The team whose turn closed on the previous frame (`max_core::ClosingTurn`).
+    ///
+    /// Routed units are drawn on the simulation position in every phase (the
+    /// simulation paces them by the movement budget), so the frame keeps the closing
+    /// team for one more frame only because the tick that enters the **last** cell
+    /// (the halt of an intercept) also ends the closing state: the last cell of the
+    /// closing team is drawn on the simulation position as well. Frame only, not part
+    /// of the snapshot/CRC.
+    pub(crate) closing_visual_team: Option<TeamId>,
 }
 
 impl PresentationState {
@@ -58,5 +95,9 @@ impl PresentationState {
         self.visual_goals.clear();
         self.visual_paths.clear();
         self.visual_speeds.clear();
+        self.corpse_visuals.clear();
+        self.effect_offsets.clear();
+        self.effect_parents.clear();
+        self.closing_visual_team = None;
     }
 }

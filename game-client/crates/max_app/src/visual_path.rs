@@ -14,7 +14,7 @@ use super::*;
 /// * Missiles: their `x/y` is the projectile pixel, but the oracle draws them
 ///   through the frame route (they are not paced — `Paths_DrawMissile` batches four
 ///   air steps per tick); the frame interpolates the projectile cell
-///   (`unit.grid`) through [`App::visual_paths`].
+///   (`unit.grid`) through the presentation route queue (`PresentationState`).
 pub(crate) fn visual_target(unit: &UnitInfo) -> (f32, f32) {
     if unit.flags & unit_flags::MISSILE_UNIT != 0 {
         return (f32::from(unit.grid.x), f32::from(unit.grid.y));
@@ -33,7 +33,7 @@ pub(crate) fn visual_target(unit: &UnitInfo) -> (f32, f32) {
 /// **is** the simulation: [`UnitInfo::route_pending`] selects those units, of every
 /// team and in every phase. Projectiles are excluded: the oracle flies them by
 /// `max_velocity` pixel steps — far faster than the budget — and they carry no
-/// route sprite, so the frame keeps their pixel route in [`App::visual_paths`].
+/// route sprite, so the frame keeps their pixel route in the presentation state.
 pub(crate) fn draws_on_simulation_position(unit: &UnitInfo) -> bool {
     unit.route_pending() && unit.flags & unit_flags::MISSILE_UNIT == 0
 }

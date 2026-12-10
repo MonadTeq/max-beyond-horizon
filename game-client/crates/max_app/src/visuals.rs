@@ -211,7 +211,7 @@ impl<D: Dispatcher> App<D> {
     ///
     /// **Death.** A unit killed while walking is already on the simulation pixel
     /// (its sprite followed the state), so the blast is drawn there too. The
-    /// presentation record [`CorpseVisual`] and [`Self::effect_offsets`] remain only
+    /// presentation record [`CorpseVisual`] and the effect offsets remain only
     /// for the fallback: a save/load/transport position write that leaves the
     /// sprite mid-route.
     ///
@@ -249,8 +249,8 @@ impl<D: Dispatcher> App<D> {
         // the closing state, and that cell must be drawn on the simulation position
         // too.
         let active_closing = self.universe.closing_turn_team();
-        let closing_team = active_closing.or(self.closing_visual_team.take());
-        self.closing_visual_team = active_closing;
+        let closing_team = active_closing.or(self.presentation.closing_visual_team.take());
+        self.presentation.closing_visual_team = active_closing;
 
         let ids = self.state_ref().unit_ids_in_order();
         let dt = dt.clamp(0.0, 0.1);
@@ -283,13 +283,13 @@ impl<D: Dispatcher> App<D> {
         // more call, so the arrival frame is drawn with the corpse exactly on the
         // death pixel; the next frame drops the record and with it the sprite.
         {
-            let corpses = &self.corpse_visuals;
+            let corpses = &self.presentation.corpse_visuals;
 
             visual.retain(|id, _| state.unit(*id).is_some() || corpses.contains_key(id));
             goals.retain(|id, _| state.unit(*id).is_some() || corpses.contains_key(id));
             paths.retain(|id, _| state.unit(*id).is_some() || corpses.contains_key(id));
             speeds.retain(|id, _| state.unit(*id).is_some() || corpses.contains_key(id));
-            self.corpse_visuals
+            self.presentation.corpse_visuals
                 .retain(|id, _| paths.get(id).is_some_and(|queue| !queue.is_empty()));
         }
 
@@ -307,7 +307,7 @@ impl<D: Dispatcher> App<D> {
                 speeds.insert(id, unit.speed);
             }
             // A pure snapshot has no presentation corpses (and no walk to finish).
-            self.corpse_visuals.clear();
+            self.presentation.corpse_visuals.clear();
             // No frame time: the vision is the simulation one (the radar, the fog
             // and the golden frames read exactly the scan of the tick).
             self.vision.reset_from_sim(state);
@@ -506,7 +506,7 @@ impl<D: Dispatcher> App<D> {
             if dead && !queue.is_empty() {
                 // The corpse of a unit the simulation has just killed (or killed
                 // earlier: it stays dead and stops getting cells).
-                self.corpse_visuals.insert(
+                self.presentation.corpse_visuals.insert(
                     id,
                     CorpseVisual {
                         unit: unit.clone(),
@@ -531,6 +531,7 @@ impl<D: Dispatcher> App<D> {
         // deleted in the middle of its blast. A killed routed unit needs no record —
         // its sprite already stands on the simulation death pixel.
         let ghost_ids: Vec<UnitId> = self
+            .presentation
             .corpse_visuals
             .keys()
             .copied()
@@ -538,7 +539,7 @@ impl<D: Dispatcher> App<D> {
             .collect();
 
         for id in ghost_ids {
-            let Some(death) = self.corpse_visuals.get(&id).map(|corpse| corpse.death) else {
+            let Some(death) = self.presentation.corpse_visuals.get(&id).map(|corpse| corpse.death) else {
                 continue;
             };
             let current = visual.entry(id).or_insert(death);
@@ -563,9 +564,9 @@ impl<D: Dispatcher> App<D> {
         // `unit_order::progress_explosion` releases the parent in the middle of the
         // animation; the frame remembers the link (`effect_parents`) so the blast keeps
         // riding the corpse for the rest of its walk and ends on the death pixel.
-        self.effect_offsets
+        self.presentation.effect_offsets
             .retain(|id, _| state.unit(*id).is_some());
-        self.effect_parents
+        self.presentation.effect_parents
             .retain(|id, _| state.unit(*id).is_some());
         for id in &ids {
             let Some(unit) = state.unit(*id) else {
@@ -578,16 +579,16 @@ impl<D: Dispatcher> App<D> {
 
             let parent_id = unit
                 .parent_unit
-                .or_else(|| self.effect_parents.get(id).copied());
+                .or_else(|| self.presentation.effect_parents.get(id).copied());
             let Some(parent_id) = parent_id else {
                 continue;
             };
-            self.effect_parents.insert(*id, parent_id);
+            self.presentation.effect_parents.insert(*id, parent_id);
             // A presentation corpse keeps its owner known after the simulation
             // removed it, so the blast stays on the walking corpse all the way to
             // the death pixel.
             let parent = state.unit(parent_id).or_else(|| {
-                self.corpse_visuals
+                self.presentation.corpse_visuals
                     .get(&parent_id)
                     .map(|corpse| &corpse.unit)
             });
@@ -599,7 +600,7 @@ impl<D: Dispatcher> App<D> {
             };
 
             let (frame_x, frame_y) = frame_pixel_anchor(parent, (visual_x, visual_y));
-            self.effect_offsets.insert(
+            self.presentation.effect_offsets.insert(
                 *id,
                 (
                     (frame_x - f32::from(parent.x)).round() as i32,

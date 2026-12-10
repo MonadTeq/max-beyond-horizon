@@ -43,10 +43,6 @@ impl<D: Dispatcher> App<D> {
     /// animate the "move" of units from the old match into the new one.
     pub(crate) fn reset_visual_state(&mut self) {
         self.presentation.reset();
-        self.corpse_visuals.clear();
-        self.effect_offsets.clear();
-        self.effect_parents.clear();
-        self.closing_visual_team = None;
         self.hover_anims.clear();
         self.water_bob_anims.clear();
         // The frame-side vision belongs to the previous match: the next frame
@@ -94,7 +90,7 @@ impl<D: Dispatcher> App<D> {
             );
         }
 
-        self.corpse_visuals.get(&id)?;
+        self.presentation.corpse_visuals.get(&id)?;
         self.presentation.visual_units.get(&id).copied()
     }
     /// Presentation corpses of the frame ([`CorpseVisual`]) — the dead units whose
@@ -105,7 +101,7 @@ impl<D: Dispatcher> App<D> {
     /// intercepted unit stops on the cell where the attack started. Not part of the
     /// snapshot/CRC.
     pub fn presentation_corpses(&self) -> &std::collections::BTreeMap<UnitId, CorpseVisual> {
-        &self.corpse_visuals
+        &self.presentation.corpse_visuals
     }
     /// Whether the local turn close is waiting for the closing team's movement
     /// (`max_core::universe::GameUniverse::turn_close_pending`).
@@ -156,7 +152,7 @@ impl<D: Dispatcher> App<D> {
     pub fn visual_angle(&self, id: UnitId) -> Option<u8> {
         let unit = match self.state_ref().unit(id) {
             Some(unit) => unit,
-            None => &self.corpse_visuals.get(&id)?.unit,
+            None => &self.presentation.corpse_visuals.get(&id)?.unit,
         };
 
         // A projectile keeps the launch angle for the whole flight: C++
@@ -476,6 +472,6 @@ impl<D: Dispatcher> App<D> {
     /// the corpse (`App::update_visual_units`). Read-only frame state — for the
     /// renderer and the frame tests.
     pub fn explosion_draw_offset(&self, id: UnitId) -> Option<(i32, i32)> {
-        self.effect_offsets.get(&id).copied()
+        self.presentation.effect_offsets.get(&id).copied()
     }
 }
