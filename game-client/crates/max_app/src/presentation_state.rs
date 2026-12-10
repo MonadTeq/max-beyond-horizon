@@ -3,7 +3,8 @@
 //! The fields here belong to the presentation layer: the frame clocks of [`App`]
 //! write them, the renderer reads them, and the simulation never sees them. They
 //! are excluded from `snapshot_bytes` and the CRC, so advancing them cannot change
-//! the state digest. The type deliberately has no access to the universe or to
+//! the state digest. That includes the palette cycle clock and the clock policy of
+//! this session. The type deliberately has no access to the universe or to
 //! `GameState`: it is plain per-frame data, reset by [`App::adopt_universe`] on
 //! every world install and advanced only by the frame.
 //!
@@ -20,7 +21,7 @@ use super::*;
 /// frame clocks and read by the renderer. [`App::reset_visual_state`] drops the
 /// frame state of the previous match on every install path.
 #[derive(Debug, Default)]
-pub struct PresentationState {
+pub(crate) struct PresentationState {
     /// Visual unit positions in cells (fractional) — drawing only.
     ///
     /// A routed unit is drawn on its simulation position (the simulation itself
@@ -137,6 +138,30 @@ pub struct PresentationState {
     /// `GameManager_GameSetup`): started by [`App::begin_match_landing_sequence`],
     /// advanced by [`App::advance_landing_animation`]. Frame-only, not in the CRC.
     pub(crate) landing_anim: landing_anim::LandingAnimation,
+    /// Palette cycle clock (`World::InitColorCycles` +
+    /// `World::UpdateColorAnimations`): 11 DAC slot ranges that
+    /// rotate at 2/6/8/9/10 fps. It is they that make the building beacons blink
+    /// and the drill indicator — the sprite frames are not advanced
+    /// (`origins/max-original-dasm/formats/unit-animation.md` §7.3). They are not part of the
+    /// snapshot/CRC; `dt = 0` (QA/headless) leaves the palette original.
+    pub(crate) color_cycles: max_render::palette::ColorCycles,
+    /// The clock the palette animation follows ([`PaletteClockPolicy`]): `Frame`
+    /// for a local match (the oracle's real time), `Turn` anchored to the
+    /// lockstep turn for a network match. Set once per session type, never per
+    /// frame; presentation-only, not in the snapshot/CRC.
+    pub(crate) palette_clock: anim::PaletteClockPolicy,
+    /// The lockstep turn the palette clock was last anchored to
+    /// ([`App::sync_palette_to_turn`]).
+    ///
+    /// `None` — the palette has not been anchored yet (a local match or the first
+    /// network frame). `Some(turn)` — the palette starts that turn at
+    /// [`max_render::palette::turn_steps`] and advances locally between turns.
+    pub(crate) palette_turn: Option<i32>,
+    /// Snapshot of the system palette with rotated ranges (frame cache).
+    ///
+    /// `None` — the cycles have not stepped yet (or `dt = 0`): the unchanged
+    /// `Assets::system_palette` is drawn.
+    pub(crate) cycle_palette: Option<max_render::palette::Palette>,
 }
 
 impl PresentationState {
@@ -165,5 +190,8 @@ impl PresentationState {
         self.panel_anim.reset();
         // The arrival zoom of the previous match (the same `GameSetup` sequence).
         self.landing_anim.reset();
+        // The palette of a new match starts at its own turn 0: the next locked
+        // frame re-anchors the cycle clock instead of continuing the old match.
+        self.palette_turn = None;
     }
 }

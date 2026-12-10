@@ -389,34 +389,10 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// C++ help mode (`HelpMenu_Menu`, `helpmenu.cpp:315`): cursor
     /// `CURSOR_HELP`, the window opens on a click on an element. Not part of the snapshot/CRC.
     help_mode: Option<helpmenu::HelpMode>,
-    /// Frame-only presentation state: visual positions, routes and the frame
-    /// clocks. Never part of the snapshot/CRC, and the type cannot reach the
-    /// universe (`presentation_state.rs`).
+    /// Frame-only presentation state: visual positions, routes, the frame clocks
+    /// and the palette clock. Never part of the snapshot/CRC, and the type cannot
+    /// reach the universe (`presentation_state.rs`).
     presentation: presentation_state::PresentationState,
-    /// Palette cycle clock (`World::InitColorCycles` +
-    /// `World::UpdateColorAnimations`): 11 DAC slot ranges that
-    /// rotate at 2/6/8/9/10 fps. It is they that make the building beacons blink
-    /// and the drill indicator — the sprite frames are not advanced
-    /// (`origins/max-original-dasm/formats/unit-animation.md` §7.3). They are not part of the
-    /// snapshot/CRC; `dt = 0` (QA/headless) leaves the palette original.
-    color_cycles: max_render::palette::ColorCycles,
-    /// The clock the palette animation follows ([`PaletteClockPolicy`]): `Frame`
-    /// for a local match (the oracle's real time), `Turn` anchored to the
-    /// lockstep turn for a network match. Set once per session type, never per
-    /// frame; presentation-only, not in the snapshot/CRC.
-    palette_clock: anim::PaletteClockPolicy,
-    /// The lockstep turn the palette clock was last anchored to
-    /// ([`App::sync_palette_to_turn`]).
-    ///
-    /// `None` — the palette has not been anchored yet (a local match or the first
-    /// network frame). `Some(turn)` — the palette starts that turn at
-    /// [`max_render::palette::turn_steps`] and advances locally between turns.
-    palette_turn: Option<i32>,
-    /// Snapshot of the system palette with rotated ranges (frame cache).
-    ///
-    /// `None` — the cycles have not stepped yet (or `dt = 0`): the unchanged
-    /// `Assets::system_palette` is drawn.
-    cycle_palette: Option<max_render::palette::Palette>,
     /// FLC animation of the selected unit's portrait (`WINDOW_CORNER_FLIC`).
     ///
     /// UI state: not part of the snapshot/CRC. `None` — no unit selected, the type

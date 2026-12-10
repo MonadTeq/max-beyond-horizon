@@ -43,9 +43,6 @@ impl<D: Dispatcher> App<D> {
     /// animate the "move" of units from the old match into the new one.
     pub(crate) fn reset_visual_state(&mut self) {
         self.presentation.reset();
-        // The palette of a new match starts at its own turn 0: the next locked
-        // frame re-anchors the cycle clock instead of continuing the old match.
-        self.palette_turn = None;
         // The site selection mode belongs to the previous match: the ghost must not
         // move into the new one.
         self.build_site = None;
@@ -264,7 +261,7 @@ impl<D: Dispatcher> App<D> {
     /// once (i.e. at `dt > 0`). Unit drawing takes this snapshot, otherwise —
     /// `Assets::system_palette`. The palette is frame-only: not part of the snapshot/CRC.
     pub fn animated_palette(&self) -> Option<&max_render::palette::Palette> {
-        self.cycle_palette.as_ref()
+        self.presentation.cycle_palette.as_ref()
     }
     /// The palette the terrain is drawn with: the `.WRL` palette with the cycle
     /// ranges rotated once the clock has stepped, else `None` (the static atlas
@@ -274,17 +271,20 @@ impl<D: Dispatcher> App<D> {
     /// the RGBA port has to apply that snapshot explicitly. Water is exactly
     /// those slots, so without this the water surface stands still.
     pub fn terrain_palette(&self) -> Option<max_render::terrain::PaletteRgba> {
-        if self.color_cycles.is_static() {
+        if self.presentation.color_cycles.is_static() {
             return None;
         }
 
         self.assets().map(|assets| {
-            max_render::palette::rotate_palette_rgba(assets.terrain.palette(), &self.color_cycles)
+            max_render::palette::rotate_palette_rgba(
+                assets.terrain.palette(),
+                &self.presentation.color_cycles,
+            )
         })
     }
     /// Palette cycle clock (for tests/diagnostics).
     pub fn color_cycles(&self) -> &max_render::palette::ColorCycles {
-        &self.color_cycles
+        &self.presentation.color_cycles
     }
     /// Advances the palette cycles by real `dt` and updates the palette snapshot.
     ///
@@ -302,7 +302,7 @@ impl<D: Dispatcher> App<D> {
     /// frame time ([`App::update_unit_animations`]), so a turn-anchored palette
     /// never freezes a unit, a building or an explosion frame.
     pub(crate) fn update_color_cycles(&mut self, dt: f32) {
-        match self.palette_clock {
+        match self.presentation.palette_clock {
             PaletteClockPolicy::Turn => {
                 self.sync_palette_to_turn(dt);
                 return;
@@ -315,20 +315,23 @@ impl<D: Dispatcher> App<D> {
         let dt = dt.clamp(0.0, 0.5);
 
         if !(dt > 0.0) {
-            self.color_cycles.reset();
-            self.cycle_palette = None;
+            self.presentation.color_cycles.reset();
+            self.presentation.cycle_palette = None;
             return;
         }
 
-        if !self.color_cycles.advance(dt) {
+        if !self.presentation.color_cycles.advance(dt) {
             return;
         }
 
         let palette = self.assets.as_ref().map(|assets| {
-            max_render::palette::rotate_palette(&assets.system_palette, &self.color_cycles)
+            max_render::palette::rotate_palette(
+                &assets.system_palette,
+                &self.presentation.color_cycles,
+            )
         });
 
-        self.cycle_palette = palette;
+        self.presentation.cycle_palette = palette;
     }
     /// Anchors the palette cycle clock to the current lockstep turn and keeps it
     /// running on the local frame time between turns.
@@ -346,10 +349,11 @@ impl<D: Dispatcher> App<D> {
     fn sync_palette_to_turn(&mut self, dt: f32) {
         let turn = self.state_ref().turn_counter();
 
-        if self.palette_turn != Some(turn) {
-            self.palette_turn = Some(turn);
+        if self.presentation.palette_turn != Some(turn) {
+            self.presentation.palette_turn = Some(turn);
             let steps = max_render::palette::turn_steps(turn);
-            self.color_cycles = max_render::palette::ColorCycles::from_step_counts(&steps);
+            self.presentation.color_cycles =
+                max_render::palette::ColorCycles::from_step_counts(&steps);
             self.rebuild_cycle_palette();
             return;
         }
@@ -359,7 +363,7 @@ impl<D: Dispatcher> App<D> {
         // steps at once.
         let dt = dt.clamp(0.0, 0.5);
 
-        if !(dt > 0.0) || !self.color_cycles.advance(dt) {
+        if !(dt > 0.0) || !self.presentation.color_cycles.advance(dt) {
             return;
         }
 
@@ -367,8 +371,11 @@ impl<D: Dispatcher> App<D> {
     }
     /// Rebuilds the rotated system-palette snapshot from the current cycle clock.
     fn rebuild_cycle_palette(&mut self) {
-        self.cycle_palette = self.assets.as_ref().map(|assets| {
-            max_render::palette::rotate_palette(&assets.system_palette, &self.color_cycles)
+        self.presentation.cycle_palette = self.assets.as_ref().map(|assets| {
+            max_render::palette::rotate_palette(
+                &assets.system_palette,
+                &self.presentation.color_cycles,
+            )
         });
     }
     /// Sets the palette clock policy of this session — the one explicit point of
@@ -379,12 +386,12 @@ impl<D: Dispatcher> App<D> {
     /// match keeps the default [`PaletteClockPolicy::Frame`]. The policy is
     /// presentation-only; it never enters the snapshot or the CRC.
     pub fn set_palette_clock(&mut self, policy: PaletteClockPolicy) {
-        self.palette_clock = policy;
+        self.presentation.palette_clock = policy;
     }
 
     /// The palette clock policy of this session.
     pub fn palette_clock(&self) -> PaletteClockPolicy {
-        self.palette_clock
+        self.presentation.palette_clock
     }
     /// Visual unit scale (`1.0` — full size).
     /// `2^-scaler_adjust`: `1/16 … 1` as `UnitsManager_ProcessOrderAwaitScaling` runs.
