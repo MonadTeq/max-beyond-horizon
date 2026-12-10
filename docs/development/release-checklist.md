@@ -1041,15 +1041,17 @@ item), the `MXLS` container — version 3 (the `hot_seat` flag +
 
 The remaster is **presentation only** (`development/remaster-hd.md` §R7): the
 simulation, the network, `snapshot_bytes`/`state_digest`/CRC and the 1:1
-golden do not change by a single byte. **The default mode is HD ×2** (`S=2`,
-the `1280×960` frame, the window auto-sized to the desktop; owner decision
-2026-11-30). Pixel-perfect (`S=1`) is explicit (`--hd-scale 1`,
-`--resolution 640x480`, `display.scale = 1`) and stays the byte-for-byte 1:1
-golden reference; the QA driver sets `S=1` explicitly.
+golden do not change by a single byte. **The default mode is pixel-perfect 1:1**
+(`S=1`, the `640×480` frame, the window auto-sized to the desktop; owner
+decision 2026-12-10 — HD is opt-in). HD (`S=2`, the `1280×960` frame) is explicit
+(`--hd`, `--hd-scale 2`, a standard HD target, the `Setup` dialog) and the
+byte-for-byte 1:1 golden reference is the default; the QA driver sets `S=1`
+explicitly.
 
 ```sh
 # The HD layer: client flags (GUI)
-maxgame.exe --ui                     # HD ×2 (S=2, 1280x960) — the default mode
+maxgame.exe --ui                     # 1:1 (S=1, 640x480) — the default mode
+maxgame.exe --ui --hd                 # HD ×2 (S=2, 1280x960)
 maxgame.exe --ui --hd-scale 1        # pixel-perfect S=1 (the 1:1 reference)
 maxgame.exe --ui --hd --hd-scale 4    # S=4 (the CPU renderer: ~12 fps in R0)
 maxgame.exe --ui --hd --remaster-dir D:\hd   # a custom asset/manifest directory

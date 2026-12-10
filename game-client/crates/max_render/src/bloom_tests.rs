@@ -452,7 +452,12 @@ fn the_settings_defaults_and_validation() {
     assert_eq!(off.flash_radius, 3);
     assert_eq!(off.fuel_intensity_percent, 30);
     assert_eq!(off.label(), BLOOM_OFF);
-    const { assert!(DEFAULT_BLOOM_ENABLED, "the launch default is on") };
+    const {
+        assert!(
+            !DEFAULT_BLOOM_ENABLED,
+            "the launch default is off (owner decision 2026-12-10)"
+        )
+    };
 
     let on = BloomSettings::on(50, 2).expect("50 %/2 px is the documented pair");
     assert!(on.enabled && on.is_on());

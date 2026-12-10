@@ -58,6 +58,14 @@ The defect record format: **the symptom (how it should be → what it is now)** 
 ### Open
 - 🔴 **No survey-recon circles** (IMPORTANT) — in the survey mode the original had circles on
   the cells (even without a resource you could see the surveyor had explored it); currently skipped.
+- 🔴 **Shaders / AA / bloom — backlog, review separately** (IMPORTANT) — owner decision
+  2026-12-10: the post-processing layer (SMAA/FXAA, bloom) is **disabled by default**:
+  the shipped `settings.jsonc` has `display.aa: "off"` and `display.bloom: "off"`, the
+  built-in defaults are `AaMode::Off` / `DEFAULT_BLOOM_ENABLED = false`, and the default
+  render scale is 1:1 (which forces both off anyway). The implementation is not removed:
+  it stays reachable explicitly (`--aa fxaa|smaa`, `--bloom on`, the `Setup` rows). The
+  separate task must review the AA/bloom visual acceptance, their measured GPU cost and
+  whether either effect returns to the default presentation at all.
 
 ### Fixed
 - **The "living" fog of war** — the memory is gone, only the current scan → ✅ `b174d12`

@@ -129,9 +129,10 @@ bugs may be fixed with documented justification + owner approval.
     (points/pixels/frame), `SDL_WINDOW_HIGH_PIXEL_DENSITY`, correct mouse
     recalculation at non-100 % DPI, `Alt+Enter`/`--fullscreen` (borderless
     desktop-fullscreen, returning to the previous window size), geometry-only
-    recalculation. Launching without flags — HD ×2 (`S=2`, `1280×960`, owner
-    decision 2026-11-30); pixel-perfect — explicit and stays the 1:1
-    reference.
+    recalculation. Launching without flags — pixel-perfect 1:1 (`S=1`,
+    `640×480`, owner decision 2026-12-10: HD is opt-in); HD — explicit
+    (`--hd`/`--hd-scale`, a standard target), the byte-for-byte 1:1 stays the
+    golden reference.
   - ~~Alt-tab, multi-monitor~~ **done for focus/DPI changes**:
     `PresentationState` — drawing only, state/pause are not reset;
     `DisplayChanged`/`PixelSizeChanged` recalculate the geometry. Left: a

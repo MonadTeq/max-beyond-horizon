@@ -39,16 +39,18 @@
     // Scale factor S: 1 = 640x480 (pixel-perfect, byte-for-byte 1:1 golden),
     //                 2 = 1280x960 (HD x2), 4 = 2560x1920 (HD x4).
     // The remaster ships in x2 and x4 only; other values are rejected.
+    // DEFAULT — S=1 (1:1): a fresh install starts pixel-perfect, without the HD
+    // render frame (owner decision 2026-12-10: HD is opt-in). HD stays a
+    // presentation option: set "scale": 2 (or 4), pass --hd/--hd-scale 2, pick a
+    // standard target with "resolution", or choose a target in the Setup dialog.
     // UNSET — AUTO mode (adaptive-scale.md): at start, on window resize and on
-    // entering/leaving fullscreen, S is the largest of {1,2} whose 640x480·S
-    // render frame covers the window content area — the frame is shown 1:1 or
-    // downscaled (supersampling); a window larger than the x2 frame upscales
-    // it. Auto-S never goes up to 4: the CPU frame at 2560x1920 takes ~67 ms
-    // (~15 fps, stutter), so S=4 is an explicit choice only (display.scale: 4
-    // or --hd-scale 4). An explicit value (either "resolution", or
-    // --hd/--hd-scale/--resolution/--scale N, or Resolution in Setup) disables
-    // the adaptive mode and pins S.
-    // "scale": 2,
+    // entering/leaving fullscreen, the window measures its 4:3 content area and
+    // keeps the pixel-perfect 640x480 frame (S=1), fitted fractionally — the
+    // automatic mode never turns HD back on (owner decision 2026-12-10). An
+    // explicit value (either "resolution", or --hd/--hd-scale/--resolution/
+    // --scale N, or Resolution in Setup) pins S. Remove the line below to get
+    // AUTO mode back.
+    "scale": 1,
     // Target WINDOW resolution as a string (window-resolutions.md): the window
     // opens at exactly WxH points, S is derived from the target — the largest
     // S of {1,2,4} whose 640·S × 480·S render frame still fits the window.
@@ -81,8 +83,10 @@
     "aa": "off",
 
     // Soft glow (bloom-design.md):
-    //   "bloom": "off" | "on" — the effect itself (default "on": owner decision
-    //     2026-12-05; "off" — the frame is byte-for-byte);
+    //   "bloom": "off" | "on" — the effect itself (default "off": owner decision
+    //     2026-12-10, the shader/post-processing passes are a backlog item and
+    //     stay off by default; "on" restores the halo, "off" — the frame is
+    //     byte-for-byte);
     //   "bloom_intensity": 0..100 (%) — halo strength of factory lights
     //     (default 50);
     //   "bloom_radius": 1..4 — halo size in 640x480 logical pixels
@@ -117,7 +121,7 @@
     // replace these values; the Glow:/Glow intensity:/Glow radius: rows of the
     // main-menu Setup dialog change the base values on the fly (the file is not
     // rewritten).
-    "bloom": "on",
+    "bloom": "off",
     "bloom_intensity": 50,
     "bloom_radius": 2,
     "bloom_flash_intensity": 80,

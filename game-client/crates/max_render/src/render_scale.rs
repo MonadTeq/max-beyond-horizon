@@ -4,8 +4,8 @@
 //! 640×480 space for every `S`. The scale only changes the *render target*:
 //!
 //! * [`RenderScale::PixelPerfect`] — `S = 1`, a 640×480 frame, the byte-for-byte
-//!   path of the original game and the golden 1:1 reference (the launch default
-//!   is HD ×2, `max_app::settings::DEFAULT_RENDER_SCALE`);
+//!   path of the original game and the golden 1:1 reference (also the launch
+//!   default, `max_app::settings::DEFAULT_RENDER_SCALE`);
 //! * [`RenderScale::Hd2`] / [`RenderScale::Hd4`] — `S = 2` / `S = 4`, a
 //!   1280×960 / 2560×1920 frame with HD textures.
 //!
@@ -308,9 +308,9 @@ impl RenderScale {
 /// The remaster is a switch, not a replacement: the historical 1:1 renderer is
 /// the byte-for-byte reference and every HD asset falls back to it. The
 /// **type** default stays [`PresentationMode::PixelPerfect`] (a caller with no
-/// configuration gets the reference pipeline); the **launch** default is HD ×2
-/// through `max_app::settings::DEFAULT_RENDER_SCALE` (owner decision
-/// 2026-11-30).
+/// configuration gets the reference pipeline); the **launch** default is the
+/// same 1:1 through `max_app::settings::DEFAULT_RENDER_SCALE` (owner decision
+/// 2026-12-10 — HD is opt-in).
 ///
 /// * [`PresentationMode::PixelPerfect`] — `S = 1`, the original 640×480 frame,
 ///   the golden concept of the project;

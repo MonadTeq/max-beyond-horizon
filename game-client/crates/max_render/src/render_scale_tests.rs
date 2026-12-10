@@ -141,8 +141,8 @@ fn labels_are_distinct() {
 // ---------------------------------------------------------------------------
 
 /// The **type** default is the reference pipeline: a caller with no
-/// configuration gets `S = 1`. The launch default of the window is HD ×2
-/// (`max_app::settings::DEFAULT_RENDER_SCALE`), not this `Default` — the two are
+/// configuration gets `S = 1`. The launch default of the window is the same 1:1
+/// (`max_app::settings::DEFAULT_RENDER_SCALE`); HD is explicit — the two are
 /// deliberately separate.
 #[test]
 fn the_type_default_presentation_mode_is_pixel_perfect() {

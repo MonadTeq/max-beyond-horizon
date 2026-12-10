@@ -19,10 +19,10 @@ pub(crate) enum Mode {
 impl Cli {
     /// The presentation mode and render scale of `--hd` / `--hd-scale`
     /// (`remaster-hd.md` §R7), **flags only**: an empty flag set normalizes to
-    /// `S = 1`. The launch default is HD ×2 through
-    /// [`Self::presentation_settings`] and `settings::DEFAULT_RENDER_SCALE`; the
-    /// pixel-perfect `640×480` pipeline is the explicit reference path and never
-    /// loads a remaster asset.
+    /// `S = 1`. The launch default is the same 1:1 through
+    /// [`Self::presentation_settings`] and `settings::DEFAULT_RENDER_SCALE`; HD
+    /// is an explicit presentation choice, and the pixel-perfect `640×480`
+    /// pipeline never loads a remaster asset.
     ///
     /// This is the CLI-only normalization used by the tests of the flags;
     /// [`Self::presentation_settings`] adds the `settings.jsonc` layer.

@@ -26,9 +26,10 @@
 //!   the mode is forced to `Off` — the pixel-perfect frame stays byte-for-byte.
 //!   `bloom` (`"off"`/`"on"`), `bloom_intensity` (`0..=100` percent) and
 //!   `bloom_radius` (`1..=4` logical `640×480` pixels) select the presentation
-//!   glow of `bloom-design.md` — a second output-layer pass, **on** by default
-//!   (owner decision 2026-12-05), validated the same way and forced off at
-//!   `S = 1`. `bloom_flash_intensity`/`bloom_flash_radius` tune the
+//!   glow of `bloom-design.md` — a second output-layer pass, **off** by default
+//!   (owner decision 2026-12-10: the shader/post-processing passes are a backlog
+//!   item), validated the same way and forced off at `S = 1`.
+//!   `bloom_flash_intensity`/`bloom_flash_radius` tune the
 //!   explosion/muzzle halo (defaults larger than the base ones) and
 //!   `bloom_fuel_intensity` the modest green halo of the fuel strip.
 //!   `gpu_adapter` (`"auto"`, an adapter name or a `high-performance`/`low-power`
@@ -46,13 +47,11 @@
 //! When neither the CLI nor the file names a render scale or a window target
 //! (`--hd`/`--hd-scale`, `--resolution`, `--scale N`, `display.*`,
 //! `window.scale`), [`PresentationSettings::auto_scale`] is set: the window
-//! chooses the largest `S ∈ {1, 2}` whose render frame covers its 4:3 content
-//! area at `k <= 1`, so the frame is shown 1:1 or **downscaled** (sharp
-//! super-sampling); a window larger than the `×2` frame is upscaled. The rule
-//! is capped at `×2` — `S = 4` is an explicit choice only (`--hd-scale 4`,
-//! `display.scale: 4`), because its CPU frame is ~15 fps (`adaptive-scale.md`).
-//! The rule is re-evaluated on a resize and on a fullscreen transition; a
-//! `Setup` video choice is explicit and stops it for the rest of the run.
+//! measures its 4:3 content area on start, resize and fullscreen enter/leave.
+//! Since owner decision 2026-12-10 the automatic multiplier is **`1`** — the
+//! frame stays pixel-perfect and is fitted into the window; HD is an explicit
+//! presentation choice only. Auto mode is therefore the opt-in path of a file
+//! that does not name `display.scale`; the shipped `settings.jsonc` pins `1`.
 //!
 //! # Priority
 //!
@@ -61,9 +60,10 @@
 //! `--bloom-radius`/`--bloom-flash-intensity`/`--bloom-flash-radius`/
 //! `--bloom-fuel-intensity`, `--scale`, `--fullscreen`)
 //! replaces the value of the same parameter from the file; a parameter absent
-//! from the file keeps the built-in default ([`DEFAULT_RENDER_SCALE`] — HD ×2,
+//! from the file keeps the built-in default ([`DEFAULT_RENDER_SCALE`] — 1:1,
 //! `AaMode::Off`, auto window scale, windowed). When **no** render scale or
-//! window target is named at all, `S` is adaptive (`auto_scale`). `--resolution`
+//! window target is named at all, `S` is adaptive (`auto_scale`, which resolves
+//! to `1`). `--resolution`
 //! and `--hd-scale` are only accepted together when the target's `S` matches;
 //! `--resolution` and `--scale` are mutually exclusive (the target is already a
 //! window size). A legacy `--scale N` (`N > 0`) keeps the historical
@@ -114,15 +114,15 @@ pub use self::presentation::resolve;
 pub use self::presentation::CliPresentation;
 pub use self::presentation::PresentationSettings;
 
-/// Presentation scale of a launch without flags: HD ×2 (owner decision
-/// 2026-11-30).
+/// Presentation scale of a launch that names no scale: pixel-perfect `S = 1`
+/// (owner decision 2026-12-10 — HD is opt-in).
 ///
-/// The remaster presents the HD assets by default, so a large or fullscreen
-/// window shows the `1280×960` render frame instead of stretching the `640×480`
-/// pixel-perfect frame. The byte-for-byte `S = 1` path stays reachable through
-/// the same switches: `--hd-scale 1`, `--resolution 640x480` or
-/// `display.scale = 1` (the golden 1:1 references are drawn in that mode).
-pub const DEFAULT_RENDER_SCALE: RenderScale = RenderScale::Hd2;
+/// A fresh install and a launch without a `settings.jsonc` start with the
+/// `640×480` frame; HD remains an explicit presentation choice (`--hd`,
+/// `--hd-scale 2`/`4`, `display.scale: 2`/`4`, a standard HD target, the
+/// `Setup` dialog). The byte-for-byte `S = 1` path is the default now, and the
+/// golden 1:1 references are drawn in exactly this mode.
+pub const DEFAULT_RENDER_SCALE: RenderScale = RenderScale::PixelPerfect;
 
 /// One video setting as the `Setup` dialog edits it: the standard window target
 /// and the output-layer anti-aliasing mode.
@@ -138,8 +138,10 @@ pub const DEFAULT_RENDER_SCALE: RenderScale = RenderScale::Hd2;
 /// the nine standard targets; the hidden `2560×1920` alias is accepted as a
 /// launch value but is not offered by the dialog ([`TargetResolution::ALL`]).
 ///
-/// The default is HD ×2 ([`DEFAULT_RENDER_SCALE`]): `1280×960`, the `×2` render
-/// frame itself, so a fresh install is not pixelated on a modern desktop.
+/// The default is pixel-perfect 1:1 ([`DEFAULT_RENDER_SCALE`]): `640×480`, the
+/// historical frame, so a fresh install starts without the HD render frame
+/// (owner decision 2026-12-10). HD is an explicit choice of the dialog or of a
+/// launch switch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VideoChoice {
     /// The window target (size in points + the derived render scale).
@@ -153,7 +155,7 @@ pub struct VideoChoice {
 }
 
 impl Default for VideoChoice {
-    /// The launch default: the target of [`DEFAULT_RENDER_SCALE`] (`1280×960`).
+    /// The launch default: the target of [`DEFAULT_RENDER_SCALE`] (`640×480`).
     fn default() -> Self {
         Self::new_target(
             TargetResolution::for_render_scale(DEFAULT_RENDER_SCALE),
@@ -464,7 +466,7 @@ pub struct Settings {
 
 impl Settings {
     /// The presentation scale selected by `display`, or
-    /// [`DEFAULT_RENDER_SCALE`] (HD ×2) when the file names neither `scale` nor
+    /// [`DEFAULT_RENDER_SCALE`] (1:1) when the file names neither `scale` nor
     /// `resolution`.
     ///
     /// `scale` wins over `resolution` when both are named; the parser already

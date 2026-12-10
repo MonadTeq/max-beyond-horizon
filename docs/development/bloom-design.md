@@ -17,7 +17,7 @@ document, the forks are in §7.
 | Formats | 4 quarter-res RGBA8 masks (two chains, ping-pong) + a full-size RGBA8 composite (§3.6). |
 | Settings | `display.bloom` (`"off"/"on"`), `bloom_intensity` (0–100 %), `bloom_radius` (1–4), `bloom_flash_intensity` (0–100 %), `bloom_flash_radius` (1–4), `bloom_fuel_intensity` (0–100 %) + CLI + the `Setup` rows (base ones) (§4). |
 | Modes | HD only (`S = 2/4`); `S = 1` forces off (golden 1:1 byte-for-byte). The bloom works with `aa = Off` too (it enables the GPU path itself). |
-| Default | **on** (owner decision 2026-12-05): base 50 %/2 px, flashes 80 %/3 px, fuel 30 %; `S = 1` — off. |
+| Default | **off** (owner decision 2026-12-10: the post-processing passes are a backlog item and are not enabled by default; the shipped `settings.jsonc` keeps `display.bloom: "off"`). The documented values remain base 50 %/2 px, flashes 80 %/3 px, fuel 30 %; `S = 1` — off unconditionally. |
 | Budget | the chain ≤ **0.5 ms** at `S = 4`: measured 0.175 ms on the defaults, 0.189 ms in the worst case (a 2.6× margin); the measurement — `gpu_aa --bench`, `profiling.md` §"Bloom bench". |
 | VRAM | +5.9 MiB (`S = 2`) / +23.4 MiB (`S = 4`) of transient GPU targets outside the `HdStats` quota (the AA texture convention, §3.6). |
 
@@ -32,7 +32,9 @@ glow** to them in the spirit of the remaster: a halo of the same color as the
 light, blinking together with the phase of the palette cycle. By the owner
 decision of 2026-12-05 **explosion/shot flashes** (an intense halo of a large
 radius) and the **green fuel bar** in the mine allocation and at the fuel
-trucks (a moderate halo) were added to it; the effect is on by default.
+trucks (a moderate halo) were added to it. The effect is **off by default**
+since 2026-12-10 (backlog: the shader/AA/bloom layer is reviewed separately);
+`display.bloom: "on"`, `--bloom on` or the `Setup` dialog still enables it.
 
 **Boundaries (all — as with GPU AA, `gpu-aa-design.md` §"Key decisions"):**
 
@@ -438,7 +440,7 @@ quality (the emissive is point-like anyway).
 | SDL | `max_render::gpu_present` | `GpuPresenter` stores `BloomSettings`; `BloomChain { bright, blur, composite }` + the 4 masks and the composite of §3.4; `present_frame` — the scheme of §3.1; `aa = Off` is no longer an error if the bloom is on (the error «Off is the Canvas path» moves into the routing) |
 | SDL | `max_render::sdl_window` | the `bloom` field + `set_bloom` (release_backend on a change); `present()`: Canvas only with `aa == Off && bloom == off`, otherwise GPU; the fallback log line is extended with a quoted log line (RU) «…сглаживание/свечение переключено на off» |
 | application | `max_app::main::WindowPresentation` | `set_bloom`, passing `video.bloom` into the window (next to `set_aa`, `main.rs:1394`) |
-| application | `max_app::settings` | the keys `display.bloom`/`bloom_intensity`/`bloom_radius`/`bloom_flash_intensity`/`bloom_flash_radius`/`bloom_fuel_intensity`, the errors `UnsupportedBloom`/`BloomIntensity`/`BloomRadius`/`BloomFlash*`/`BloomFuelIntensity`, `resolve()`: CLI > jsonc > default (`on` since 2026-12-05), `S = 1` → `enabled = false` forcibly |
+| application | `max_app::settings` | the keys `display.bloom`/`bloom_intensity`/`bloom_radius`/`bloom_flash_intensity`/`bloom_flash_radius`/`bloom_fuel_intensity`, the errors `UnsupportedBloom`/`BloomIntensity`/`BloomRadius`/`BloomFlash*`/`BloomFuelIntensity`, `resolve()`: CLI > jsonc > default (`off` since 2026-12-10), `S = 1` → `enabled = false` forcibly |
 | application | `max_app::preferences` | `VideoChoice::bloom: BloomSettings` (Eq-safe: the percentages are integers), the rows `Glow:`/`Glow intensity:`/`Glow radius:` (the base ones; the flash/fuel — file/CLI only), inert at `S = 1` (§4.3) |
 
 ## 4. Settings
@@ -447,8 +449,9 @@ quality (the emissive is point-like anyway).
 
 ```jsonc
 // Soft glow (bloom-design.md):
-//   "bloom": "off" | "on" — the effect itself (default "on", owner decision
-//     2026-12-05; "off" — the frame is byte-for-byte);
+//   "bloom": "off" | "on" — the effect itself (default "off", owner decision
+//     2026-12-10: the post-processing layer is a backlog item; "off" — the
+//     frame is byte-for-byte);
 //   "bloom_intensity": 0..100 (%) — the base halo intensity (default 50);
 //   "bloom_radius": 1..4 — the base halo size in logical pixels of
 //     640x480 (default 2);
@@ -505,7 +508,7 @@ After `Antialiasing`, before `GPU adapter` three rows are added
 ### 4.3 Conflict resolution and S = 1
 
 `settings::resolve` is extended symmetrically to the AA: every value —
-`cli.or(file)`, the default `on` with base 50/2, flash 80/3 and fuel 30; if the
+`cli.or(file)`, the default `off` with base 50/2, flash 80/3 and fuel 30; if the
 resulting `S = 1` — `BloomSettings::off()`. `VideoChoice::new_target` turns the
 bloom off for pixel-perfect targets; `VideoChoice::with_aa`/`with_bloom` return
 `None` at `S = 1`. The gate
@@ -637,8 +640,11 @@ at the fuel trucks glows green moderately. The acceptance — an owner decision.
 
 ## 7. Owner forks (the decisions are recorded here)
 
-1. **The default `bloom = on`** — the owner decision of 2026-12-05. The
-   byte-for-byte gates are not affected: `S = 1` forcibly off, and the HD gate
+1. **The default `bloom = off`** — the owner decision of 2026-12-10 (the
+   post-processing layer — bloom/AA/shaders — is reviewed as a separate backlog
+   item). The implementation stays complete and is enabled explicitly
+   (`display.bloom: "on"`, `--bloom on`, the `Setup` rows); the byte-for-byte
+   gates are not affected: `S = 1` forcibly off, and the HD gate
    compares the frame with an explicit `bloom = off`.
 2. **The composition of the emissive set**: fire (180,100,0) + teal (20,96,132) +
    flashes (4 colors) + fuel (3 greens) — the owner decision of 2026-12-05.

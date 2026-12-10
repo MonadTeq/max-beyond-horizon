@@ -321,40 +321,51 @@ fn cli_presentation_overrides_the_file() {
     assert_eq!(resolved.mode, PresentationMode::PixelPerfect);
 }
 
-/// A launch without flags is HD ×2: the remaster default (`DEFAULT_RENDER_SCALE`)
-/// with the auto-fit window and no explicit target. The pixel-perfect mode stays
-/// reachable explicitly — it is the golden 1:1 reference, not the default.
+/// A launch without flags is pixel-perfect 1:1: the default
+/// (`DEFAULT_RENDER_SCALE`, owner decision 2026-12-10) with the auto-fit window
+/// and no explicit target. HD is an explicit presentation choice — it is not
+/// the default.
 #[test]
-fn defaults_are_hd_two_when_neither_cli_nor_file_names_a_resolution() {
+fn defaults_are_pixel_perfect_when_neither_cli_nor_file_names_a_resolution() {
     let resolved = resolve(CliPresentation::default(), &Settings::default()).expect("resolve");
 
-    assert_eq!(DEFAULT_RENDER_SCALE, RenderScale::Hd2);
-    assert_eq!(resolved.render_scale, RenderScale::Hd2);
-    assert_eq!(resolved.mode, PresentationMode::Hd);
+    assert_eq!(DEFAULT_RENDER_SCALE, RenderScale::PixelPerfect);
+    assert_eq!(resolved.render_scale, RenderScale::PixelPerfect);
+    assert_eq!(resolved.mode, PresentationMode::PixelPerfect);
     assert_eq!(
         resolved.resolution, None,
         "the window auto-fits the desktop"
     );
     assert_eq!(resolved.window_scale, None);
     assert!(!resolved.fullscreen);
-    assert_eq!(resolved.render_scale.render_size(), (1280, 960));
+    assert_eq!(resolved.render_scale.render_size(), (640, 480));
+    assert!(
+        resolved.auto_scale,
+        "no presentation switch named: auto mode"
+    );
 
-    // The `Setup` dialog default names the same presentation: 1280×960 is the
-    // `×2` render frame itself (no letterbox, `k = 1`).
+    // The `Setup` dialog default names the same presentation: 640×480 is the
+    // pixel-perfect frame itself.
     assert_eq!(
         VideoChoice::default().resolution,
-        TargetResolution::R1280x960
+        TargetResolution::R640x480
     );
-    assert_eq!(VideoChoice::default().render_scale(), RenderScale::Hd2);
+    assert_eq!(
+        VideoChoice::default().render_scale(),
+        RenderScale::PixelPerfect
+    );
 
-    // An explicit pixel-perfect value is not overridden by the default.
-    for file in [
-        r#"{ "display": { "scale": 1 } }"#,
-        r#"{ "display": { "resolution": "640x480" } }"#,
+    // HD stays reachable: an explicit value is not overridden by the default.
+    for (file, expected) in [
+        (r#"{ "display": { "scale": 2 } }"#, RenderScale::Hd2),
+        (
+            r#"{ "display": { "resolution": "1280x960" } }"#,
+            RenderScale::Hd2,
+        ),
     ] {
         let resolved = resolve(CliPresentation::default(), &parse(file)).expect("resolve");
-        assert_eq!(resolved.render_scale, RenderScale::PixelPerfect, "{file}");
-        assert_eq!(resolved.mode, PresentationMode::PixelPerfect, "{file}");
+        assert_eq!(resolved.render_scale, expected, "{file}");
+        assert_eq!(resolved.mode, PresentationMode::Hd, "{file}");
     }
 
     let resolved = resolve(
@@ -404,7 +415,7 @@ fn the_legacy_scale_window_path_keeps_pixel_perfect() {
         }
     }
 
-    // `--scale 0` means "fit the desktop" and keeps the resolved (HD) scale.
+    // `--scale 0` means "fit the desktop" and keeps the resolved (1:1) scale.
     let resolved = resolve(
         CliPresentation {
             window_scale: Some(0),
@@ -413,7 +424,7 @@ fn the_legacy_scale_window_path_keeps_pixel_perfect() {
         &Settings::default(),
     )
     .expect("--scale 0 resolves");
-    assert_eq!(resolved.render_scale, RenderScale::Hd2);
+    assert_eq!(resolved.render_scale, RenderScale::PixelPerfect);
     assert_eq!(resolved.window_scale, None);
 
     // HD named on the command line keeps the HD frame with the same multiplier.
@@ -724,20 +735,23 @@ fn pixel_perfect_forces_antialiasing_off() {
     assert_eq!(resolved.aa, AaMode::Off, "S=1 must ignore display.aa");
     assert_eq!(resolved.render_scale.scale(), 1);
 
-    // A CLI `--aa fxaa` cannot turn it on either, and it stays on when the HD
-    // default is in force (only `S = 1` forces it off).
+    // A CLI `--aa fxaa` cannot turn it on either: a launch without a presentation
+    // switch is the automatic 1:1 default, so AA is forced off. HD carries it
+    // only when the HD frame is named explicitly.
     let resolved = resolve(
         CliPresentation {
             aa: Some(AaMode::Fxaa),
             ..CliPresentation::default()
         },
-        &parse(r#"{ "display": { "scale": 1 } }"#),
+        &Settings::default(),
     )
     .expect("resolve");
-    assert_eq!(resolved.aa, AaMode::Off);
+    assert_eq!(resolved.render_scale, RenderScale::PixelPerfect);
+    assert_eq!(resolved.aa, AaMode::Off, "the 1:1 default forces AA off");
 
     let resolved = resolve(
         CliPresentation {
+            hd: true,
             aa: Some(AaMode::Fxaa),
             ..CliPresentation::default()
         },
@@ -784,15 +798,15 @@ fn the_settings_file_carries_bloom_off_on_intensity_and_radius() {
         DEFAULT_BLOOM_FUEL_INTENSITY, DEFAULT_BLOOM_INTENSITY, DEFAULT_BLOOM_RADIUS,
     };
 
-    // Absent: the launch default is **on** (owner decision 2026-12-05) with the
+    // Absent: the launch default is **off** (owner decision 2026-12-10) with the
     // documented base/flash/fuel values.
     for text in ["{}", r#"{ "display": {} }"#] {
         let resolved =
             resolve(CliPresentation::default(), &Settings::parse(text).unwrap()).expect("resolve");
 
         assert!(
-            resolved.bloom.is_on(),
-            "the launch default of the glow is on (owner decision 2026-12-05)"
+            resolved.bloom.is_off(),
+            "the launch default of the glow is off (owner decision 2026-12-10)"
         );
         assert_eq!(resolved.bloom.intensity_percent, DEFAULT_BLOOM_INTENSITY);
         assert_eq!(resolved.bloom.radius, DEFAULT_BLOOM_RADIUS);
@@ -805,7 +819,7 @@ fn the_settings_file_carries_bloom_off_on_intensity_and_radius() {
             resolved.bloom.fuel_intensity_percent,
             DEFAULT_BLOOM_FUEL_INTENSITY
         );
-        assert_eq!(resolved.bloom, BloomSettings::off().with_enabled(true));
+        assert_eq!(resolved.bloom, BloomSettings::off());
     }
 
     // The documented token, the base strength/radius and the per-class values
@@ -1116,7 +1130,8 @@ fn the_bloom_keys_survive_the_gpu_adapter_rewrite() {
 // ---------------------------------------------------------------------------
 
 /// A launch that names no presentation switch is the auto mode: the window
-/// picks `S` itself. Every explicit `S`/window-target switch disables it.
+/// measures itself and stays pixel-perfect (owner decision 2026-12-10). Every
+/// explicit `S`/window-target switch disables it.
 #[test]
 fn the_adaptive_rule_is_on_only_when_nothing_presentation_was_named() {
     // A plain launch (and the shipped template after its `display.scale` is

@@ -812,9 +812,9 @@ fn setup_video_rows_fit_the_free_block() {
 #[test]
 fn clicking_the_resolution_cell_cycles_the_nine_targets() {
     let mut dialog = dialog(PreferencesVariant::Setup);
-    // The default is HD ×2; pin the cycle to the first position so the test
-    // checks the full wrap regardless of the default target.
-    assert!(VideoChoice::default().is_hd());
+    // The default is now the 1:1 target (the first cell); the cycle still covers
+    // all nine positions and wraps.
+    assert!(!VideoChoice::default().is_hd());
     dialog.set_video(VideoChoice::new_target(
         TargetResolution::R640x480,
         AaMode::Off,
@@ -952,10 +952,10 @@ fn the_tab_order_reaches_the_video_rows() {
 /// mode in HD; going back to a pixel-perfect target drops it.
 #[test]
 fn antialiasing_needs_hd_and_reports_the_choice() {
-    // The launch default is HD, so the AA row starts enabled; the `S = 1`
-    // target disables it (the pixel-perfect frame has no HD geometry to smooth).
-    assert!(VideoChoice::default().is_hd());
-    assert!(VideoRow::AntiAliasing.is_enabled(VideoChoice::default()));
+    // The launch default is pixel-perfect, so the AA row starts disabled; the
+    // HD target enables it (the pixel-perfect frame has no HD geometry to smooth).
+    assert!(!VideoChoice::default().is_hd());
+    assert!(!VideoRow::AntiAliasing.is_enabled(VideoChoice::default()));
 
     let mut dialog = dialog(PreferencesVariant::Setup);
     dialog.set_video(VideoChoice::new_target(
@@ -1163,8 +1163,8 @@ fn setup_video_captions_cover_the_shipped_settings() {
     assert_eq!(VideoRow::AntiAliasing.selected(hd), Some(2));
     assert_eq!(
         VideoRow::Resolution.selected(VideoChoice::default()),
-        Some(3),
-        "the HD ×2 default is the 1280x960 cell"
+        Some(0),
+        "the 1:1 default is the 640x480 cell"
     );
     assert_eq!(
         VideoRow::Resolution.current_caption(hd),

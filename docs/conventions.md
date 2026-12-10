@@ -499,7 +499,8 @@ Norms (new, summary):
   pipeline `lossless → basisu (pinned, one CI machine) → .ktx2 + manifest
   (content-hash) → target/remaster/ → pure-Rust transcoder → substitution in
   `sdl_window` → fallback to MAX.RES`; per-asset fallback; ×2/×4;
-  default HD ×2 (owner decision 2026-11-30); shader `.spv` files are committed.
+  default 1:1 (owner decision 2026-12-10; HD is opt-in); shader `.spv` files are
+  committed.
 - [C] HD design — Graphics Programmer (v4 Pro), implementation —
   Developer (v4 Flash); forks go to the owner (AGENTS.md).
 

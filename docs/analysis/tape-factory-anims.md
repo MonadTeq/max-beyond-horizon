@@ -256,7 +256,8 @@ of the same zone: not the double rotation, but a **foreign palette at the bank
 build stage** (the frame indices were written by `COLOR.PAL`, but are colored with
 the system palette). The water/tile index-map fix (`a3241769`) does not cause it —
 it touches the `HdTile` tiles, not the sprites. The defect shows only in the HD
-mode (since `c578b6e0` HD S=2 is the default mode); in 1:1 the smoke is gray,
+mode (at the time of the analysis HD S=2 was the default; since 2026-12-10 the
+default is 1:1); in 1:1 the smoke is gray,
 because the original frames and the system palette are drawn.
 
 ### 2.3 What the Developer must change

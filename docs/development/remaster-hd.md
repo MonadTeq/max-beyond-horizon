@@ -8,11 +8,12 @@ Version 0.1 (Architect's draft) · 2026-11-26. A separate track.
 `snapshot_bytes`/
 `state_digest`/CRC and the 1:1 golden sets **do not change by a single byte**. The
 remaster is an optional texture-substitution layer over the 1:1 render, with
-per-asset fallback. Since 2026-11-30 **the default mode is HD ×2** (`S = 2`, frame
-`1280×960`): a fresh install is not pixelated in a large window/fullscreen.
-Pixel-perfect `S = 1` remains the byte-for-byte golden reference and is enabled
-explicitly (`--hd-scale 1`, `--resolution
-640x480`, `display.scale = 1`).
+per-asset fallback. Since 2026-12-10 **the default mode is pixel-perfect 1:1**
+(`S = 1`): HD is an explicit presentation choice (`--hd`/`--hd-scale 2|4`, a
+standard HD target, or the `Setup` dialog; owner decision 2026-12-10, the
+performance measurement is in `net-performance.md`). HD `S = 2` (`1280×960`)
+remains the remaster presentation and the byte-for-byte 1:1 frame is the golden
+reference and the default.
 
 ## Assessment outcome
 
@@ -321,20 +322,17 @@ with a mode.
 switch; `×3`/`×8` are rejected when the arguments are parsed, there is no asset tag
 for them), `--remaster-dir DIR` (by default `game-client/target/remaster`).
 `PresentationMode::from_flags` is the only normalization of the flags;
-**the launch mode without flags is HD ×2** (`settings::DEFAULT_RENDER_SCALE =
-RenderScale::Hd2`, the target `VideoChoice::default()` — `1280×960`), pixel-perfect
-is enabled explicitly and in it `HdPresenter::load` **resolves nothing**.
+**the launch mode without flags is pixel-perfect 1:1** (`settings::DEFAULT_RENDER_SCALE =
+RenderScale::PixelPerfect`, the target `VideoChoice::default()` — `640×480`, owner
+decision 2026-12-10), HD is enabled explicitly and in pixel-perfect
+`HdPresenter::load` **resolves nothing**.
 
-**Auto mode (2026-11-30).** `DEFAULT_RENDER_SCALE` is only the starting
-multiplier: a launch without presentation switches (`--hd`/`--hd-scale`,
+**Auto mode.** `DEFAULT_RENDER_SCALE` is only the starting multiplier: a launch
+without presentation switches (`--hd`/`--hd-scale`,
 `--resolution`, `--scale N`, `display.*`, `window.scale`, a Setup choice) enables the
-adaptive `S` (`adaptive-scale.md`): at startup, on resize and in fullscreen
-the largest `S ∈ {1,2}` is chosen whose frame `640·S × 480·S` covers
-the window's content area (`k <= 1`, 1:1 or a downscale), and the HD layers are
-reloaded on the fly. Auto-S is limited to `×2`: a CPU frame at `×4` is ~67 ms
-(~15 fps), so `S = 4` remains an explicit choice (`--hd-scale 4`, `display.scale: 4`),
-and a window larger than the `×2` frame stretches it. An explicit switch or a choice
-in `Setup` disables the rule.
+automatic `S` (`adaptive-scale.md`), which is **always `1`** since 2026-12-10:
+the frame stays pixel-perfect, no HD layer is loaded, and HD needs an explicit
+switch or a choice in `Setup`.
 
 **Owner of the layers.** `max_app::hd::HdPresenter` builds once per launch
 `HdTerrainAtlas` (tags `terrain_tile_<WORLD>_<ID>_x<S>`), `HdChrome`
@@ -364,8 +362,9 @@ draws `640·S × 480·S`:
    matches the HD atlas if the atlas is an exact upscale).
 
 `PixelPerfect` does not enter this layer: `render_frame` remains byte-for-byte
-as before, the HD frame is built in HD mode (the default) or on an explicit
-`--hd`; the pixel-perfect path is an explicit `--hd-scale 1`/`--resolution 640x480`.
+as before, the HD frame is built only on an explicit `--hd`/HD target (the
+default is 1:1); the pixel-perfect path is `--hd-scale 1`/`--resolution 640x480`
+or the default launch.
 
 **Presentation.** `SdlWindow::set_render_scale` (R3) enables the `×S` frame and the
 final-upload filter: `Nearest` in `PixelPerfect` and `PixelArt` in HD

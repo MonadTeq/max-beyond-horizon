@@ -32,7 +32,7 @@ The target resolution = the size of the WINDOW in dots (not of the render frame)
    render frame, the blit into content_rect: for Canvas the filter of the mode,
    for the GPU path nearest at `k >= 1` and linear at `k < 1`.
 5. Parameter: `--resolution WxH` (9 values), `settings.jsonc display.resolution` (semantics: the target window size), Setup — 9 positions. Priority CLI > jsonc > default. Conflicts (--resolution+--scale, +--hd-scale S mismatch, display.scale↔resolution) — visible errors.
-6. **Default launch without flags (2026-11-30) — HD ×2.** `settings::DEFAULT_RENDER_SCALE = RenderScale::Hd2`, `VideoChoice::default()` — `1280×960` (an exact ×2 frame, `k = 1`, no bars), the window — auto-fitting to the desktop (the previous rule). In the `settings.jsonc` template `display.scale` is **commented out**: a launch without presentation switches is auto mode (`adaptive-scale.md`), where `S` follows the window; `DEFAULT_RENDER_SCALE` is the starting multiplier until the window is measured. Pixel-perfect remains explicit (`--hd-scale 1`, `--resolution 640x480`, `display.scale = 1`) and the byte-for-byte golden 1:1 reference; the QA driver sets `S = 1` explicitly. The obsolete `--scale N` (`N>0`) does not change: it is a pixel-perfect window `640·N × 480·N` (S=1), `--scale 0` — auto at the current S.
+6. **Default launch without flags (2026-12-10) — pixel-perfect 1:1.** `settings::DEFAULT_RENDER_SCALE = RenderScale::PixelPerfect`, `VideoChoice::default()` — `640×480`, the `settings.jsonc` template pins `display.scale: 1`, and the window auto-fits the desktop. HD is an explicit choice (`--hd`/`--hd-scale 2|4`, a standard HD `--resolution`/`display.resolution`, or the Setup dialog). A launch that names no presentation switch is still auto mode (`adaptive-scale.md`), but the automatic multiplier is now always `1`; `DEFAULT_RENDER_SCALE` is only the starting value until the window is measured. The byte-for-byte golden 1:1 reference is the default presentation; the QA driver sets `S = 1` explicitly. The obsolete `--scale N` (`N>0`) does not change: it is a pixel-perfect window `640·N × 480·N` (S=1), `--scale 0` — auto at the current S.
 
 ## Stages (Developer)
 
@@ -51,24 +51,18 @@ A: the table == the rule; equality with FrameScale; the geometry of the 9 target
 4. DPI≠100% — a **fractional fill** (no bars).
 5. The term «letterbox» is retained (the side bars of 16:9).
 
-## Auto mode: adaptive S (decision 2026-11-30)
+## Auto mode: adaptive S (decision 2026-11-30; 1:1 since 2026-12-10)
 
 The table rule above applies only to an **explicitly chosen** target
 (`--resolution`/`display.resolution`/Setup): the target sets the exact window
 size and `S`, and this is a deliberate user choice. A launch **without**
 presentation switches (`--resolution`, `--hd`, `--hd-scale`, `--scale N`,
 `display.scale`, `display.resolution`, `window.scale`, a Setup choice) is the
-**AUTO mode**: the window picks the largest `S ∈ {1,2}` whose render frame
-covers the content area of the window at `k <= 1` (1:1 or downscale), with
-protection against overspending «less than 2× the content along each axis».
-Auto-S is capped at `×2` (a `×4` CPU frame ~67 ms/15 fps); a window larger than
-the `×2` frame stretches it, and `S = 4` remains an explicit choice
-(`--hd-scale 4`, `display.scale: 4`). The rule is recomputed on resize and on
-entering/leaving fullscreen, the HD layers are reloaded. Full description —
-`adaptive-scale.md`. For the standard targets the answers of the rule coincide
-with the table at 4:3 (`1024×768` → S=2 in auto, `S=1` in the table — the
-difference is deliberate: auto prefers supersampling, an explicit target — the
-historical 1:1).
+**AUTO mode**: the window measures its content area and keeps the
+**pixel-perfect** `S = 1` frame, fitted fractionally (owner decision 2026-12-10:
+HD is opt-in). The rule is recomputed on resize and on entering/leaving
+fullscreen; an explicit HD switch or a `Setup` choice loads the HD layers.
+Full description — `adaptive-scale.md`.
 
 ## Implementation (2026-11-28)
 
@@ -87,11 +81,10 @@ Stages E0–E4 are done; the 1:1 reference of the game frame does not change.
 Gates per DoD: 640×480 byte-for-byte (A4 + `upscale_does_not_touch_the_source_frame`
 + golden 1:1); each of the 9 targets — a correct window/`content_rect`/letterbox;
 clicks in the bars → `None`; determinism (`presentation_gate`); FXAA is compatible
-with the fractional blit. Auto mode: the rule examples (`1024×768` → S=2,
-`1280×960` → S=2, fullscreen `1920×1080` → S=2, `2560×1440` → S=2, `640×480` → S=1;
-`S = 4` is never chosen automatically), the geometry round-trip at `k < 1`, the
-linear downscale filter, VRAM at explicit S=4 within the quota, auto mode fps ~53
-at S=2.
+with the fractional blit. Auto mode: every measured content area (0×0, 640×480,
+1280×960, 1920×1080, 2560×1440, 4K) keeps `S = 1` — the automatic mode can never
+choose HD (`S = 4` is explicit only); the geometry round-trip at `k < 1` and the
+linear downscale filter are unchanged.
 
 ## Zoom towards the cursor (owner decision 2026-12-01)
 

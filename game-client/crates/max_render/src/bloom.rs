@@ -153,9 +153,10 @@ pub const BLOOM_INTENSITY_MIN: u8 = 0;
 pub const BLOOM_INTENSITY_MAX: u8 = 100;
 /// `bloom_intensity` of a launch that names none.
 pub const DEFAULT_BLOOM_INTENSITY: u8 = 50;
-/// Launch default of `display.bloom`: the effect is on (`bloom-design.md` §7.1,
-/// owner decision 2026-12-05).
-pub const DEFAULT_BLOOM_ENABLED: bool = true;
+/// Launch default of `display.bloom`: the effect is off (`bloom-design.md` §7.1,
+/// owner decision 2026-12-10 — the post-processing passes are a backlog item and
+/// stay off until they are reviewed separately).
+pub const DEFAULT_BLOOM_ENABLED: bool = false;
 /// Lowest accepted `bloom_radius`, in logical `640×480` pixels.
 pub const BLOOM_RADIUS_MIN: u8 = 1;
 /// Highest accepted `bloom_radius`, in logical `640×480` pixels.
@@ -350,8 +351,8 @@ impl std::error::Error for BloomFlagError {}
 /// ([`Self::sigma`]).
 ///
 /// The default is [`Self::off`] with the documented values ([`Self::off`]).
-/// The launch default of the game is **on** ([`DEFAULT_BLOOM_ENABLED`]); `off`
-/// is the explicit "byte-for-byte" state and the value at `S = 1`.
+/// The launch default of the game is **off** ([`DEFAULT_BLOOM_ENABLED`]); `on`
+/// is the explicit halo state, and `S = 1` forces `off`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BloomSettings {

@@ -52,8 +52,8 @@ fn no_fow_flag_is_parsed() {
 /// R7 presentation switch: `--hd` / `--hd-scale N` / `--remaster-dir DIR`.
 ///
 /// This is the **flags-only** normalization (`PresentationMode::from_flags`): an
-/// empty flag set is the historical `S = 1`, while the launch default of the
-/// window is HD ×2 through `settings.jsonc`/`Settings::default()` — see
+/// empty flag set is the historical `S = 1`, which is also the launch default of
+/// the window through `settings.jsonc`/`Settings::default()` — see
 /// [`settings_file_fills_in_the_presentation_unless_the_cli_overrides_it`].
 /// `--hd` alone is the R0-recommended `S = 2`, `--hd-scale` implies `--hd`, and
 /// `--hd-scale 1` is the historical pipeline through the same switch. An
@@ -363,15 +363,15 @@ fn settings_file_fills_in_the_presentation_unless_the_cli_overrides_it() {
 
     assert_eq!(resolved.render_scale, RenderScale::Hd2);
 
-    // No file and no CLI flags: the HD ×2 default (`DEFAULT_RENDER_SCALE`).
+    // No file and no CLI flags: the 1:1 default (`DEFAULT_RENDER_SCALE`).
     let cli = parse(&[]).expect("пустой список аргументов разбирается");
     let resolved = cli
         .presentation_settings(&Settings::default())
         .expect("the default resolves");
 
-    assert_eq!(resolved.render_scale, RenderScale::Hd2);
-    assert_eq!(resolved.mode, PresentationMode::Hd);
-    assert_eq!(resolved.render_scale.render_size(), (1280, 960));
+    assert_eq!(resolved.render_scale, RenderScale::PixelPerfect);
+    assert_eq!(resolved.mode, PresentationMode::PixelPerfect);
+    assert_eq!(resolved.render_scale.render_size(), (640, 480));
 
     // The explicit byte-for-byte mode through the same launch path.
     let cli = parse(&["--hd-scale", "1"]).expect("--hd-scale 1 разбирается");
