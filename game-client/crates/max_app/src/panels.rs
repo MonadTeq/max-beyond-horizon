@@ -32,7 +32,7 @@
 //! checks the panels (including End Turn, which deliberately extends onto the map).
 
 use max_assets::image::SimpleImage;
-use max_core::enums::{UnitOrder, UnitOrderState, UnitType, VictoryType};
+use max_core::enums::{PlayMode, UnitOrder, UnitOrderState, UnitType, VictoryType};
 use max_core::game::PLAYER_TEAM_COUNT;
 use max_core::team::{TeamId, TeamKind};
 use max_core::unit::{UnitInfo, UnitListKind};

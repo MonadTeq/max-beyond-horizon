@@ -150,43 +150,46 @@ fn end_turn_press_follows_the_passed_turn() {
     );
 }
 
-/// The observer gate applies on the **first** turn too.
+/// The observer gate applies on the **first** turn of a sequential round.
 ///
-/// A lockstep round opens with every team's `finished_turn` false, so the old
-/// "local `active_turn_team` while my turn is open" branch painted every client's
-/// button released on turn 1: the host could not see that the guest was playing
-/// and the guest could not see the host. The acting team is the first playing team
-/// in slot order that has not passed; the local client releases the button only on
-/// its own turn and shows the peer's press and colour otherwise.
+/// A Turn Based network round is `GameManager_TeamTurnTurnBased`
+/// (`game_manager.cpp:451-498`): it opens on RED and advances the team machine
+/// only when the acting team's packet 06 is in, so `active_turn_team` names the
+/// playing team on every client. The host releases the button on its own turn;
+/// the guest observes the host's press and colour. After the host's 06 both
+/// clients advance the round to GREEN and the guest's own turn releases it.
 #[test]
 fn the_observer_gate_works_on_the_first_turn() {
     use max_core::events::command_finished_turn;
     use max_core::universe::GameUniverse;
 
-    // The host: local RED, peer GREEN, neither team has passed yet.
+    // The host: local RED, peer GREEN, neither team has passed yet. The round
+    // entry arms the team machine on RED exactly as the match install does.
     let mut host = GameUniverse::default();
     host.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Player;
     host.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Remote;
     host.set_player_team(TeamId::RED);
-    host.set_active_turn_team(TeamId::RED);
+    host.begin_round();
+    host.start_next_team().expect("RED opens the round");
 
     let state = StateRef::from(&host);
     assert_eq!(
         end_turn_shown_team(state),
         TeamId::RED,
-        "turn 1: the first playing team is the acting one"
+        "turn 1: the round's active team is the host"
     );
     assert!(
         !end_turn_shown_pressed(state),
         "the host's own open turn: the button is released"
     );
 
-    // The guest: local GREEN, peer RED, the same unfinished teams.
+    // The guest: local GREEN, peer RED, the same round entry on RED.
     let mut guest = GameUniverse::default();
     guest.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Remote;
     guest.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Player;
     guest.set_player_team(TeamId::GREEN);
-    guest.set_active_turn_team(TeamId::GREEN);
+    guest.begin_round();
+    guest.start_next_team().expect("RED opens the round");
 
     let state = StateRef::from(&guest);
     assert_eq!(
@@ -204,10 +207,12 @@ fn the_observer_gate_works_on_the_first_turn() {
         "the pressed caption takes the acting team's colour"
     );
 
-    // The host closes its turn: the guest's own turn is now the shown one and the
-    // host observes the guest; no packet 06 of the local team is involved yet.
-    host.apply_now(command_finished_turn(TeamId::RED));
-    guest.apply_now(command_finished_turn(TeamId::RED));
+    // The host closes its turn: packet 06 plus the next team start, exactly the
+    // network loop's step. The guest's own turn is now the shown one.
+    for universe in [&mut host, &mut guest] {
+        universe.apply_now(command_finished_turn(TeamId::RED));
+        universe.start_next_team().expect("GREEN follows RED");
+    }
 
     let host_state = StateRef::from(&host);
     assert_eq!(end_turn_shown_team(host_state), TeamId::GREEN);
@@ -223,18 +228,28 @@ fn the_observer_gate_works_on_the_first_turn() {
         "the guest's own turn: the button is released"
     );
 
-    // Both teams passed: the local team the last 06 left behind stays shown.
-    host.apply_now(command_finished_turn(TeamId::GREEN));
-    guest.apply_now(command_finished_turn(TeamId::GREEN));
+    // Both teams passed: the last started team stays active until the round
+    // close, and the local 06 keeps the press.
+    for universe in [&mut host, &mut guest] {
+        universe.apply_now(command_finished_turn(TeamId::GREEN));
+    }
     assert_eq!(
         end_turn_shown_team(StateRef::from(&host)),
-        TeamId::RED,
-        "all passed: the host keeps its own team"
+        TeamId::GREEN,
+        "all passed: the last active team stays shown"
+    );
+    assert!(
+        end_turn_shown_pressed(StateRef::from(&host)),
+        "the host's turn is passed: the button is pressed"
     );
     assert_eq!(
         end_turn_shown_team(StateRef::from(&guest)),
         TeamId::GREEN,
-        "all passed: the guest keeps its own team"
+        "all passed: the guest sees the same active team"
+    );
+    assert!(
+        end_turn_shown_pressed(StateRef::from(&guest)),
+        "the guest's turn is passed too"
     );
 }
 
@@ -288,44 +303,63 @@ fn a_peers_finished_turn_does_not_press_the_local_button() {
 /// The observer of a foreign turn draws the button for the **active** team.
 ///
 /// `GameManager_MenuClickEndTurnButton` copies `R_ENDT_D + ActiveTurnTeam` and the
-/// caption is baked per team (`game_manager.cpp:3977-3983`, `:7860-7883`), so after
-/// the local team's packet 06 the pressed button reports the peer that is still
-/// playing, not the local team.
+/// caption is baked per team (`game_manager.cpp:3977-3983`, `:7860-7883`), so once
+/// the local team's turn is closed the pressed button reports the team the
+/// sequential round starts next (RED → GREEN → BLUE), not the local team.
 #[test]
 fn a_foreign_turn_is_reported_after_the_local_turn_is_passed() {
     use max_core::events::command_finished_turn;
     use max_core::universe::GameUniverse;
 
+    // Three human teams: RED plays before the local GREEN, BLUE after it.
     let mut universe = GameUniverse::default();
-    universe.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Player;
     universe.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Remote;
+    universe.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Player;
+    universe.team_mut(TeamId::BLUE).expect("BLUE").team_type = TeamKind::Remote;
     universe.set_player_team(TeamId::GREEN);
-    universe.set_active_turn_team(TeamId::GREEN);
+    // The round entry and the host's turn: the team machine is now on GREEN.
+    universe.begin_round();
+    universe.start_next_team().expect("RED opens the round");
+    universe.apply_now(command_finished_turn(TeamId::RED));
+    universe.start_next_team().expect("GREEN follows RED");
 
-    // The local player closes GREEN's turn; RED is still playing.
+    let state = StateRef::from(&universe);
+    assert_eq!(end_turn_shown_team(state), TeamId::GREEN);
+    assert!(
+        !end_turn_shown_pressed(state),
+        "the local GREEN turn is open: the button is released"
+    );
+
+    // The local player closes GREEN's turn; BLUE is the next playing team.
     universe.apply_now(command_finished_turn(TeamId::GREEN));
+    universe.start_next_team().expect("BLUE follows GREEN");
 
     let state = StateRef::from(&universe);
     assert!(end_turn_shown_pressed(state), "the local turn is passed");
     assert_eq!(
         end_turn_shown_team(state),
-        TeamId::RED,
-        "the peer that is still playing is the shown team"
+        TeamId::BLUE,
+        "the peer that plays now is the shown team"
     );
     assert_eq!(
         end_turn_caption_color(end_turn_shown_team(state)),
-        end_turn_caption_color(TeamId::RED),
+        end_turn_caption_color(TeamId::BLUE),
         "the caption takes the acting team's colour, not the local one"
     );
 
-    // RED closes its turn too: no team is playing, the local team stays shown.
-    universe.apply_now(command_finished_turn(TeamId::RED));
+    // BLUE closes its turn too: the last started team stays active until the
+    // round close, and the button keeps its press and colour.
+    universe.apply_now(command_finished_turn(TeamId::BLUE));
+    assert!(
+        universe.start_next_team().is_none(),
+        "the round is complete"
+    );
 
     let state = StateRef::from(&universe);
     assert_eq!(
         end_turn_shown_team(state),
-        TeamId::GREEN,
-        "every team passed: the state the local 06 left stays"
+        TeamId::BLUE,
+        "every team passed: the last active team stays shown"
     );
     assert!(end_turn_shown_pressed(state), "the button stays pressed");
 }
@@ -358,6 +392,8 @@ fn the_end_turn_caption_is_team_colored_only_when_pressed() {
     host.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Remote;
     host.set_player_team(TeamId::RED);
     host.set_network_game(true);
+    host.begin_round();
+    host.start_next_team().expect("RED opens the round");
 
     let state = StateRef::from(&host);
     assert_eq!(end_turn_shown_team(state), TeamId::RED);
@@ -378,6 +414,8 @@ fn the_end_turn_caption_is_team_colored_only_when_pressed() {
     guest.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Player;
     guest.set_player_team(TeamId::GREEN);
     guest.set_network_game(true);
+    guest.begin_round();
+    guest.start_next_team().expect("RED opens the round");
     let guest_state = StateRef::from(&guest);
 
     assert!(
@@ -392,8 +430,10 @@ fn the_end_turn_caption_is_team_colored_only_when_pressed() {
 
     // The acting team passes: the host now observes GREEN pressed; the guest's own
     // open turn releases the button with the yellowish label again.
-    host.apply_now(command_finished_turn(TeamId::RED));
-    guest.apply_now(command_finished_turn(TeamId::RED));
+    for universe in [&mut host, &mut guest] {
+        universe.apply_now(command_finished_turn(TeamId::RED));
+        universe.start_next_team().expect("GREEN follows RED");
+    }
 
     let host_state = StateRef::from(&host);
     assert_eq!(end_turn_shown_team(host_state), TeamId::GREEN);

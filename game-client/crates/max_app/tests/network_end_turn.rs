@@ -182,25 +182,13 @@ fn the_observers_button_shows_the_playing_peers_colour() {
         return;
     }
 
-    // The local turn closes; the peer is still playing.
+    // Turn 1 of the sequential round: the host (RED) plays, the guest observes.
     let mut app = network_app();
     assert_eq!(app.player_team(), TeamId::GREEN);
-    app.universe_mut()
-        .apply_now(command_finished_turn(TeamId::GREEN));
-
-    let state = app.state_ref();
-    assert!(
-        !state.team(TeamId::RED).expect("RED").finished_turn,
-        "the host's turn is still open"
-    );
     assert_eq!(
-        max_app::panels::end_turn_shown_team(state),
+        app.state_ref().active_turn_team(),
         TeamId::RED,
-        "the playing peer is the team the button reports"
-    );
-    assert!(
-        max_app::panels::end_turn_shown_pressed(state),
-        "my turn is passed: the button is pressed for the peer's turn"
+        "the round opens on the host"
     );
 
     let palette = UiPalette::from_assets(app.assets().expect("assets")).expect("FRAMEPIC palette");
@@ -229,21 +217,35 @@ fn the_observers_button_shows_the_playing_peers_colour() {
         "the local (GREEN) team's colour is not drawn while the peer plays"
     );
 
-    // The peer closes its turn too: no team is playing, the local state stays and
-    // the button carries the local (GREEN) colour again.
+    // The host closes its turn (packet 06) and the sequential round starts the
+    // local GREEN team: the button is released with the yellowish raised label
+    // again (`GameManager_TeamTurnTurnBased`, `game_manager.cpp:451-498`).
     app.universe_mut()
         .apply_now(command_finished_turn(TeamId::RED));
-    let (after, _) = app.render_frame_with_stats();
-    save_frame(&after, "end-turn-every-team-passed");
-
-    assert!(
-        count_color(&after, END_TURN_RECT, green) > 0,
-        "every team passed: the caption returns to the local team's colour"
-    );
+    app.universe_mut()
+        .start_next_team()
+        .expect("the local team follows the host");
     assert_eq!(
-        count_color(&after, END_TURN_RECT, red),
+        max_app::panels::end_turn_shown_team(app.state_ref()),
+        TeamId::GREEN,
+        "the host has passed: the local team is the acting one"
+    );
+    assert!(
+        !max_app::panels::end_turn_shown_pressed(app.state_ref()),
+        "my own open turn releases the button"
+    );
+
+    let (after, _) = app.render_frame_with_stats();
+    save_frame(&after, "end-turn-my-turn");
+
+    assert_eq!(
+        count_color(&after, END_TURN_RECT, green),
         0,
-        "the peer's colour is not drawn any more"
+        "my turn: the released caption is not team-coloured"
+    );
+    assert!(
+        count_color(&after, END_TURN_RECT, usual) > 0,
+        "my turn: the yellowish raised label is back"
     );
 }
 
@@ -418,18 +420,22 @@ fn end_turn_is_pressed_with_the_active_team_colour_after_the_turn_is_passed() {
     // --- The next round: the round clears `finished_turn` ----------------------
     //
     // `GameState::finish_turn` resets the flag for every team (`game/turn.rs:432-434`)
-    // and `start_team` re-enters `InGame`; the 45 barrier and the next 53/06 round
-    // are the peer wait this test skips. With no team finished, the first playing
-    // team (RED) is shown again on the GREEN client.
-    app.universe_mut()
-        .team_mut(TeamId::GREEN)
-        .expect("GREEN")
-        .finished_turn = false;
-    app.universe_mut()
-        .team_mut(TeamId::RED)
-        .expect("RED")
-        .finished_turn = false;
+    // and the network loop re-enters the round with `begin_round` +
+    // `start_next_team` (`net/game_loop.rs`), which starts RED again
+    // (`GameManager_TeamTurnTurnBased` starts its loop at `PLAYER_TEAM_RED`,
+    // `game_manager.cpp:458`). The 45 barrier and the next 53/06 round are the
+    // peer wait this test skips.
+    for team in [TeamId::GREEN, TeamId::RED] {
+        app.universe_mut()
+            .team_mut(team)
+            .expect("playing team")
+            .finished_turn = false;
+    }
     app.universe_mut().set_game_state(GameStateType::InGame);
+    app.universe_mut().begin_round();
+    app.universe_mut()
+        .start_next_team()
+        .expect("RED opens the next round");
 
     let (back, _) = app.render_frame_with_stats();
     save_frame(&back, "end-turn-returned");

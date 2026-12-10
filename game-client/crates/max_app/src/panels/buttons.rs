@@ -478,24 +478,32 @@ pub fn end_turn_turn_passed(state: StateRef<'_>) -> bool {
 /// `FontColor(team + 1, …)` (`game_manager.cpp:3977-3983`, `:7860-7883`), so the
 /// **pressed look and its colour follow the active team**, not the local one.
 ///
-/// In a lockstep match every peer's turn is open in the same round (the
-/// concurrent round of `GameManager_TeamTurnConcurrent`,
-/// `game_manager.cpp:500-570`): the local team is the active one while its turn is
-/// open, and once the local player has passed it (packet `06`,
-/// [`end_turn_turn_passed`]) the still playing team is a peer — its `finished_turn`
-/// is not set yet. The observer's button then shows that team's press and colour;
-/// when every team has passed, the state the local `06` left (the local team)
-/// stays, exactly like the oracle's `TEAM_TYPE_REMOTE` branch, which does not
-/// touch the button (`:2483-2487`).
-/// In a lockstep match every peer's turn is open in the same round (the
-/// concurrent round of `GameManager_TeamTurnConcurrent`,
-/// `game_manager.cpp:500-570`), so the acting team is the first playing team in
-/// slot order whose `finished_turn` is not set. That predicate needs no packet 06
-/// and no local `active_turn_team`: it names the same team on every client from
-/// turn 1, the local button is released while that team is the local one and
-/// pressed with its colour while it is a peer, and when every team has passed the
-/// local team the last `06` left stays — exactly like the oracle's
-/// `TEAM_TYPE_REMOTE` branch, which does not touch the button (`:2483-2487`).
+/// # Turn Based network round (sequential teams)
+///
+/// `GameManager_TeamTurnTurnBased` (`game_manager.cpp:451-498`) plays the teams
+/// one after another, RED → GRAY: the lockstep loop starts the next team with
+/// `GameState::start_next_team` after the previous team's packet 06, so the
+/// simulation's `active_turn_team` is the team that plays **now** on every
+/// client (`net/turn_loop.rs`). The button reports exactly that team: while the
+/// local human's own turn is open it is released and carries the yellowish raised
+/// label; while a peer's human team plays it is pressed in the peer's colour; a
+/// computer team's turn presses it in that team's colour. Keying the button on
+/// the local team (or on "the first playing team in slot order") painted the
+/// wrong colour as soon as the sequence left RED — the defect this predicate
+/// fixes.
+///
+/// When every team of the round has passed, the round closes right after the
+/// 52/54/45 barriers (`net/game_loop.rs`), so the last started team stays the
+/// active one for that short window; the button keeps its press and colour, as
+/// the oracle's `TEAM_TYPE_REMOTE` branch leaves the latched state untouched
+/// (`:2483-2487`).
+///
+/// # Simultaneous Moves network round (concurrent teams)
+///
+/// Every peer's turn is open at the same time (`GameManager_TeamTurnConcurrent`,
+/// `game_manager.cpp:500-570`): the acting team is the first playing team in slot
+/// order whose `finished_turn` is not set, which is the same on every client,
+/// and when every team has passed the local team the last `06` left stays.
 ///
 /// A local/hot-seat match keeps the turn machine: the button follows
 /// `active_turn_team` while the local turn is open, and after the local `06` the
@@ -503,15 +511,20 @@ pub fn end_turn_turn_passed(state: StateRef<'_>) -> bool {
 pub fn end_turn_shown_team(state: StateRef<'_>) -> TeamId {
     let player = state.player_team();
 
-    // A lockstep round is the oracle's concurrent round: every peer's turn is open
-    // at the same time (`GameManager_TeamTurnConcurrent`, `game_manager.cpp:500-570`),
-    // but the frames show the button for the team that is *still playing*. The first
-    // playing team in slot order that has not closed its turn is that team, and it
-    // is the same on every client — from the first turn on, before any packet 06
-    // (`finished_turn` is false for every team at match start). The old branch keyed
-    // the shown team on the local `active_turn_team`, so every client painted its
-    // own button released on turn 1 and an observer could not see that the peer was
-    // playing.
+    // A Turn Based lockstep round is sequential: `active_turn_team` is the team
+    // whose turn the team machine has started, and every client advances it in
+    // the same order (the previous team's packet 06 + `start_next_team`). This is
+    // the team that plays by fact — never the local team and never the first
+    // playing slot.
+    if state.network_game() && state.play_mode() == PlayMode::TurnBased {
+        return state.active_turn_team();
+    }
+
+    // A concurrent lockstep round is the oracle's `TeamTurnConcurrent`: every
+    // peer's turn is open at the same time, so the shown team is the first player
+    // in slot order that is still playing. That predicate is identical on every
+    // client from the first turn, before any packet 06, and falls back to the
+    // local team once every team has passed (the state the local 06 left).
     if state.network_game() {
         return (0..PLAYER_TEAM_COUNT)
             .map(|team| TeamId(team as u8))
