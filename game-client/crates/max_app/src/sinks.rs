@@ -17,9 +17,9 @@ pub(crate) struct WindowSink {
 }
 
 #[cfg(feature = "sdl")]
-impl max_app::net::FrameSink for WindowSink {
+impl max_app::session::SessionFrame<NetworkDispatcher> for WindowSink {
     /// The window-only sink has no input: `--connect --sdl` without the HUD.
-    fn poll_input(&mut self, _app: &mut App<NetworkDispatcher>) -> bool {
+    fn poll_input(&mut self, _app: &mut App<NetworkDispatcher>, _dt: f32) -> bool {
         true
     }
 
@@ -50,8 +50,8 @@ impl max_app::net::FrameSink for WindowSink {
 /// Session frames: input (mouse/keys) → HUD, map + HUD → window.
 ///
 /// The two hooks are the phases of the shared session step (SDL/UI Stage C1):
-/// [`max_app::net::FrameSink::poll_input`] and
-/// [`max_app::net::FrameSink::render`], run by `net::run_game_loop` around the one
+/// [`max_app::session::SessionFrame::poll_input`] and
+/// [`max_app::session::SessionFrame::render`], run by `net::run_game_loop` around the one
 /// tick. Input is handled by [`handle_session_input`]: a click on an own unit —
 /// selection (a repeated click opens its menu), LMB on a cell — a move order
 /// (packet 38), a click on an enemy — attack (08), RMB — select/inspect or cancel
@@ -97,7 +97,7 @@ pub(crate) struct UiSessionSink<'a> {
     /// The phase advances to `Finished` the moment the player confirms the landing
     /// site, but the match starts only after the peers' packet 12; until then the
     /// confirmed screen is repainted from this copy, so the window neither freezes
-    /// nor falls back to a black frame (`FrameSink::mission_setup_wait_frame`).
+    /// nor falls back to a black frame (`SessionFrame::mission_setup_wait_frame`).
     pub(crate) last_stage: Option<max_app::PreGameStage>,
 }
 
@@ -255,8 +255,8 @@ impl UiSessionSink<'_> {
 }
 
 #[cfg(feature = "sdl")]
-impl max_app::net::FrameSink for UiSessionSink<'_> {
-    fn poll_input(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
+impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
+    fn poll_input(&mut self, app: &mut App<NetworkDispatcher>, _dt: f32) -> bool {
         app.update_visual_units(1.0 / 60.0);
         self.begin_match_frame(app);
 

@@ -108,7 +108,7 @@ pub async fn run_host_game_with_sink(
     config: &AppConfig,
     lobby: &LobbyInfo,
     options: &HostRunOptions,
-    mut sink: Option<&mut dyn FrameSink>,
+    mut sink: Option<NetFrame<'_>>,
 ) -> Result<HostGameReport> {
     let local_team = local_team_of(lobby, options.host_team);
     let play_mode = lobby

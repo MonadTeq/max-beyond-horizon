@@ -87,8 +87,8 @@ use max_net::{
 
 use crate::assets::world_asset_name;
 use crate::net::{
-    handshake_data_hashes, local_team_of, play_mode_from_settings, DisconnectOutcome, FrameSink,
-    HostIo, IoEvent, LobbyInfo, NetworkDispatcher, NetworkOptions, PacketHistogram, SharedDigest,
+    handshake_data_hashes, local_team_of, play_mode_from_settings, DisconnectOutcome, HostIo,
+    IoEvent, LobbyInfo, NetFrame, NetworkDispatcher, NetworkOptions, PacketHistogram, SharedDigest,
 };
 use crate::{App, AppConfig, AppDigest};
 

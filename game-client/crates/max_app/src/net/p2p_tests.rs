@@ -533,7 +533,7 @@ async fn gate_run_client(
 ) -> (GameLoopStats, SharedDigest) {
     let mut app = gate_app_for(nodes, local_team);
     let mut io = io;
-    let mut sink: Option<&mut dyn crate::net::FrameSink> = None;
+    let mut sink: Option<crate::net::NetFrame<'_>> = None;
     let stats = app
         .run_game_loop(&mut io, &gate_options(max_turns), &mut sink)
         .await
@@ -703,7 +703,7 @@ fn gate_h5_guest_standalone_reconnect_resumes_with_resume54() {
         let host_fut = async move {
             let mut app = gate_app_for(nodes, TeamId(0));
             let mut io = host;
-            let mut sink: Option<&mut dyn crate::net::FrameSink> = None;
+            let mut sink: Option<crate::net::NetFrame<'_>> = None;
             let stats = app
                 .run_game_loop(&mut io, &host_options, &mut sink)
                 .await
@@ -714,7 +714,7 @@ fn gate_h5_guest_standalone_reconnect_resumes_with_resume54() {
         let guest_fut = async move {
             let mut app = gate_app_for(nodes, TeamId(1));
             let mut io = g1;
-            let mut sink: Option<&mut dyn crate::net::FrameSink> = None;
+            let mut sink: Option<crate::net::NetFrame<'_>> = None;
             let stats = app
                 .run_game_loop(&mut io, &options, &mut sink)
                 .await
@@ -798,7 +798,7 @@ fn gate_v_killed_host_successor_plays_to_ten_turns() {
         let host_fut = async move {
             let mut app = gate_app(TeamId(0));
             let mut io = host;
-            let mut sink: Option<&mut dyn crate::net::FrameSink> = None;
+            let mut sink: Option<crate::net::NetFrame<'_>> = None;
             let stats = app
                 .run_game_loop(&mut io, &gate_options(5), &mut sink)
                 .await
@@ -955,7 +955,7 @@ fn gate_g_split_brain_pauses_both_sides_and_resumes_after_merge() {
         let host_fut = async move {
             let mut app = gate_app(TeamId(0));
             let mut io = host;
-            let mut sink: Option<&mut dyn crate::net::FrameSink> = None;
+            let mut sink: Option<crate::net::NetFrame<'_>> = None;
             let stats = app
                 .run_game_loop(&mut io, &host_options, &mut sink)
                 .await
@@ -967,7 +967,7 @@ fn gate_g_split_brain_pauses_both_sides_and_resumes_after_merge() {
         let g1_fut = async move {
             let mut app = gate_app(TeamId(1));
             let mut io = g1;
-            let mut sink: Option<&mut dyn crate::net::FrameSink> = None;
+            let mut sink: Option<crate::net::NetFrame<'_>> = None;
             let stats = app
                 .run_game_loop(&mut io, &g1_options, &mut sink)
                 .await
@@ -979,7 +979,7 @@ fn gate_g_split_brain_pauses_both_sides_and_resumes_after_merge() {
         let g2_fut = async move {
             let mut app = gate_app(TeamId(2));
             let mut io = g2;
-            let mut sink: Option<&mut dyn crate::net::FrameSink> = None;
+            let mut sink: Option<crate::net::NetFrame<'_>> = None;
             let stats = app
                 .run_game_loop(&mut io, &g2_options, &mut sink)
                 .await

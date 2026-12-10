@@ -103,7 +103,7 @@ pub(crate) async fn run_lobby(
     session_config: &SessionConfig,
     config: &AppConfig,
     options: &NetworkOptions,
-    sink: &mut Option<&mut dyn FrameSink>,
+    sink: &mut Option<NetFrame<'_>>,
 ) -> Result<LobbyInfo> {
     let deadline = Instant::now() + options.lobby_timeout;
     let mut info = LobbyInfo::default();
@@ -318,7 +318,7 @@ pub(crate) async fn run_lobby(
 /// The status line is the current lobby phase (`status`) followed by the
 /// countdown, so a guest waiting for the host sees that the wait is finite (F5).
 fn report_lobby_wait(
-    sink: &mut Option<&mut dyn FrameSink>,
+    sink: &mut Option<NetFrame<'_>>,
     status: &str,
     deadline: Instant,
 ) -> Result<()> {
@@ -334,7 +334,7 @@ fn report_lobby_wait(
 }
 
 /// Draws the lobby status frame over the window sink (no-op for a headless run).
-fn report_lobby_status(sink: &mut Option<&mut dyn FrameSink>, status: &str) -> Result<()> {
+fn report_lobby_status(sink: &mut Option<NetFrame<'_>>, status: &str) -> Result<()> {
     let Some(sink) = sink.as_deref_mut() else {
         return Ok(());
     };

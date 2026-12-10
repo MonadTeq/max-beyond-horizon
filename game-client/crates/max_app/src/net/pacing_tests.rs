@@ -130,8 +130,8 @@ impl PacingSink {
     }
 }
 
-impl FrameSink for PacingSink {
-    fn poll_input(&mut self, _app: &mut App<NetworkDispatcher>) -> bool {
+impl crate::session::SessionFrame<NetworkDispatcher> for PacingSink {
+    fn poll_input(&mut self, _app: &mut App<NetworkDispatcher>, _dt: f32) -> bool {
         true
     }
 
@@ -229,7 +229,7 @@ fn measure_match() -> (Vec<Duration>, GameLoopStats, u32) {
                     let host_fut = async move {
                         let mut app = pacing_app(TeamId(0));
                         let mut io = host;
-                        let mut sink: Option<&mut dyn FrameSink> = None;
+                        let mut sink: Option<NetFrame<'_>> = None;
                         let stats = app
                             .run_game_loop(&mut io, &host_options, &mut sink)
                             .await
@@ -242,7 +242,7 @@ fn measure_match() -> (Vec<Duration>, GameLoopStats, u32) {
                         let mut io = guest;
                         let mut sink = PacingSink::new();
                         let stats = {
-                            let mut frame: Option<&mut dyn FrameSink> = Some(&mut sink);
+                            let mut frame: Option<NetFrame<'_>> = Some(&mut sink);
                             app.run_game_loop(&mut io, &guest_options, &mut frame)
                                 .await
                                 .expect("guest game loop")

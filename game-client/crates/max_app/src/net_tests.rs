@@ -1571,7 +1571,7 @@ async fn mission_setup_sends_its_record_and_accepts_the_peers() {
         script,
         authority: false,
     };
-    let mut sink: Option<&mut dyn FrameSink> = None;
+    let mut sink: Option<NetFrame<'_>> = None;
 
     let supplies = super::landing::run_mission_setup(
         &mut app,

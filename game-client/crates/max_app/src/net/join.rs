@@ -251,8 +251,8 @@ pub(crate) fn join_failure(error: JoinAttemptError, tried_hashes: usize) -> anyh
     }
 }
 
-/// Reports connection progress to the log and to the window (if there is a [`FrameSink`]).
-pub(crate) fn report_join_progress(sink: &mut Option<&mut dyn FrameSink>, progress: JoinProgress) {
+/// Reports connection progress to the log and to the window (if there is a [`crate::session::SessionFrame`]).
+pub(crate) fn report_join_progress(sink: &mut Option<NetFrame<'_>>, progress: JoinProgress) {
     match progress {
         JoinProgress::Attempt { attempt, total } => {
             tracing::warn!("join: сессия разогревается — попытка {attempt}/{total}");
@@ -275,7 +275,7 @@ pub(crate) async fn open_network_session(
     config: &AppConfig,
     options: &NetworkOptions,
     hashes: &[DataHash],
-    sink: &mut Option<&mut dyn FrameSink>,
+    sink: &mut Option<NetFrame<'_>>,
 ) -> Result<(GameJoined, SessionConfig, SessionHandle, DataHash, u32)> {
     let mut notify = |progress: JoinProgress| report_join_progress(sink, progress);
 
@@ -320,7 +320,7 @@ pub(crate) async fn open_direct_session(
     endpoint: &DirectEndpoint,
     options: &NetworkOptions,
     hashes: &[DataHash],
-    sink: &mut Option<&mut dyn FrameSink>,
+    sink: &mut Option<NetFrame<'_>>,
 ) -> Result<(SessionConfig, SessionHandle, DataHash, u32)> {
     let mut notify = |progress: JoinProgress| report_join_progress(sink, progress);
 

@@ -201,8 +201,8 @@ impl PlayerSink {
     }
 }
 
-impl FrameSink for PlayerSink {
-    fn poll_input(&mut self, _app: &mut App<NetworkDispatcher>) -> bool {
+impl crate::session::SessionFrame<NetworkDispatcher> for PlayerSink {
+    fn poll_input(&mut self, _app: &mut App<NetworkDispatcher>, _dt: f32) -> bool {
         true
     }
 
@@ -343,7 +343,7 @@ fn run_match() -> (ClientRun, ClientRun) {
                         let mut io = host;
                         let mut sink = PlayerSink::new(TeamId(0));
                         let stats = {
-                            let mut frame: Option<&mut dyn FrameSink> = Some(&mut sink);
+                            let mut frame: Option<NetFrame<'_>> = Some(&mut sink);
                             app.run_game_loop(&mut io, &options, &mut frame)
                                 .await
                                 .expect("host game loop")
@@ -361,7 +361,7 @@ fn run_match() -> (ClientRun, ClientRun) {
                         let mut io = guest;
                         let mut sink = PlayerSink::new(TeamId(1));
                         let stats = {
-                            let mut frame: Option<&mut dyn FrameSink> = Some(&mut sink);
+                            let mut frame: Option<NetFrame<'_>> = Some(&mut sink);
                             app.run_game_loop(&mut io, &guest_options, &mut frame)
                                 .await
                                 .expect("guest game loop")

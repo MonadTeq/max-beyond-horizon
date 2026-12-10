@@ -235,6 +235,26 @@ impl PreGameFlow {
         self.form.screen = SetupScreen::Players;
         self.form.status.clear();
     }
+
+    /// Confirms the default screens without a UI — the headless driver of the
+    /// start phases (network host/guest without a window, QA runs).
+    ///
+    /// The default `CargoMenu` loadout and the default landing point are exactly
+    /// what a match without the start phases used, so a headless run keeps its
+    /// world. One function for every driver: the `SessionFrame` default of the
+    /// start-phase frame calls it.
+    pub fn auto_confirm(&mut self) {
+        while !self.finished() {
+            match &mut self.stage {
+                PreGameStage::Mobilize(_) => self.commit_mobilization(),
+                PreGameStage::Landing(landing) => {
+                    landing.confirm();
+                    self.commit_landing();
+                }
+                PreGameStage::Finished => break,
+            }
+        }
+    }
 }
 
 /// How many humans pass the phases (for logs/tests).

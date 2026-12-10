@@ -102,7 +102,7 @@
 //! `ENet connect` fails (`connect timed out after 10s`). [`open_network_session`]
 //! repeats `SessionHandle::start` per [`JoinRetryPolicy`] (backoff
 //! 1,2,3,5,8,11 s, window ~30 s), without returning the player to the game list; progress
-//! goes to [`FrameSink::join_status`] ("Session warming up — attempt N/M").
+//! goes to [`crate::session::SessionFrame::join_status`] ("Session warming up — attempt N/M").
 //!
 //! `data_hash` is negotiated without `--handshake-patches`: [`handshake_data_hashes`]
 //! gives the full hash (`MAX.RES` + `PATCHES.RES`), then the `MAX.RES`-only hash;
@@ -504,128 +504,15 @@ impl JoinAttemptError {
     }
 }
 
-/// Frame sink of the network loop.
+/// The session frame of the network driver — the one shared contract
+/// ([`crate::session::SessionFrame`]), object-safe for the boxed slot.
 ///
-/// The library knows nothing about SDL: the binary behind the `sdl` feature passes
-/// a wrapper over [`max_render::SdlWindow`], tests — a frame counter. `false`
-/// means "close the window" and finish the session correctly.
-///
-/// Stage C §4.2: after the lobby the match is an [`App<NetworkDispatcher>`], so the
-/// frame receives the **network** application — the interactive client (`--ui`)
-/// handles the mouse right here: unit selection and orders live in
-/// [`crate::hud::HudState`] (outside `GameState`), and the assembled packets
-/// `38`/`08`/`18` are taken and sent by [`App::flush_hud_orders`] /
-/// [`App::broadcast_outgoing`].
-///
-/// SDL/UI Stage C1: the sink is split into the two hooks of the shared session step
-/// ([`crate::session::SessionFrame`]): input polling and drawing. The step — and
-/// therefore `poll input → order → tick → render` — is the same for a guest and for
-/// the host; only the sink (a window, a QA frame, `None` for a headless host)
-/// differs.
-pub trait FrameSink {
-    /// Phase 1 of the session step: polls this frame's input and feeds it to the
-    /// session input (`ui::handle_session_input`). `false` — leave the session.
-    fn poll_input(&mut self, app: &mut App<NetworkDispatcher>) -> bool;
-
-    /// Phase 4 of the session step: draws the frame. `false` — the window is gone.
-    fn render(&mut self, app: &mut App<NetworkDispatcher>) -> bool;
-
-    /// Presentation-only frame while a barrier waits for the peers.
-    ///
-    /// The lockstep driver is blocked at `wait_barrier` between two session steps;
-    /// a windowed client must keep painting (and keep its panel-open animation
-    /// running) instead of freezing on the last frame. The default renders the
-    /// current state, which is enough for a sink without an animation; the UI sink
-    /// overrides it to advance the presentation clock and pump the window queue.
-    /// `false` — the window is gone.
-    fn wait_frame(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
-        self.render(app)
-    }
-
-    /// One frame of a network start phase (mobilization / landing site), drawn by
-    /// a windowed sink. `false` — the window was closed.
-    ///
-    /// The default confirms the default screens and returns: a headless run, a
-    /// frame counter sink and the window-only sink have no start-phase UI and must
-    /// not block the match on a screen nobody can see. The UI session sink
-    /// overrides it with the real `CargoMenu`/landing screens and their input.
-    fn mission_setup_frame(
-        &mut self,
-        _app: &mut App<NetworkDispatcher>,
-        flow: &mut crate::pregame::PreGameFlow,
-    ) -> bool {
-        self::landing::auto_confirm(flow);
-        true
-    }
-
-    /// One frame of a network start phase after the local screens are confirmed
-    /// while the peers' packet 12 is still missing.
-    ///
-    /// The phase owns that wait (it polls the transport in the same loop), so the
-    /// sink only has to keep the window alive: `poll_input` must keep the message
-    /// queue running and the drawing must stay on screen. A client that stops here
-    /// freezes on the landing map until the other player confirms, which reads as
-    /// "the match hung at the landing site".
-    ///
-    /// The default — a headless run or a sink without a start-phase UI — has nothing
-    /// to keep alive. `false` — the window is gone.
-    fn mission_setup_wait_frame(
-        &mut self,
-        _app: &mut App<NetworkDispatcher>,
-        _flow: &crate::pregame::PreGameFlow,
-    ) -> bool {
-        true
-    }
-
-    /// The match is over: shows the victory/defeat screen and lets the player close it.
-    ///
-    /// Called once by `net::landing::run_client_session` after the game loop returns,
-    /// while the application still holds the final state (`WinLoss_EvaluateStatus` of
-    /// the round that closed the match). A windowed client paints the same
-    /// `menu_draw_game_over_screen` table a local match does, with its own team's
-    /// place: 1st is a victory, the other places are a defeat.
-    ///
-    /// The default (a headless run, a frame-count sink) shows nothing — those drivers
-    /// have no player to show it to. `false` — the window is gone; the caller returns
-    /// the report anyway.
-    fn session_over(&mut self, _app: &mut App<NetworkDispatcher>) -> bool {
-        true
-    }
-
-    /// First-connection status (retry/fallback `data_hash`).
-    ///
-    /// Called before the first match frame, while `SessionHandle::start`
-    /// is repeated. `false` means "close the window"; by default — no-op,
-    /// so the headless smoke and test sinks change nothing.
-    fn join_status(&mut self, _message: &str) -> bool {
-        true
-    }
-}
-
-/// Adapter from the public [`FrameSink`] to the dispatcher-generic session frame
-/// ([`crate::session::SessionFrame`]).
-///
-/// A headless run (the host and a headless guest) has no sink: the adapter then
-/// behaves like [`crate::session::HeadlessFrame`].
-struct SinkFrame<'a, 'b> {
-    sink: &'a mut Option<&'b mut dyn FrameSink>,
-}
-
-impl crate::session::SessionFrame<NetworkDispatcher> for SinkFrame<'_, '_> {
-    fn poll_input(&mut self, app: &mut App<NetworkDispatcher>, _dt: f32) -> bool {
-        match self.sink.as_deref_mut() {
-            Some(sink) => sink.poll_input(app),
-            None => true,
-        }
-    }
-
-    fn render(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
-        match self.sink.as_deref_mut() {
-            Some(sink) => sink.render(app),
-            None => true,
-        }
-    }
-}
+/// There is no separate network sink trait: a window sink, the UI session sink,
+/// a QA frame counter and a headless run implement exactly the steps the local
+/// match runs (`poll input → order → tick → render`) plus the presentation-only
+/// lifecycle hooks of the driver (barrier frame, start phases, result screen,
+/// join status), whose defaults are the no-ops.
+pub type NetFrame<'a> = &'a mut dyn crate::session::SessionFrame<NetworkDispatcher>;
 
 /// Result of the network run (`--connect`).
 #[derive(Debug, Clone, PartialEq, Eq)]

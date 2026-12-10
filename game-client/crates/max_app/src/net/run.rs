@@ -12,7 +12,7 @@ pub async fn run_network(app: &mut App, options: &NetworkOptions) -> Result<Netw
 /// Full network mode: Horizon → ENet → lobby → game loop.
 ///
 /// `sink` gets a frame after each turn (an SDL window in the binary). If
-/// [`FrameSink::frame`] returned `false`, the loop ends and the session closes
+/// [`crate::session::SessionFrame::render`] returned `false`, the loop ends and the session closes
 /// cleanly.
 ///
 /// With [`NetworkOptions::endpoint`] the Horizon step is skipped (P2P host mode):
@@ -22,7 +22,7 @@ pub async fn run_network(app: &mut App, options: &NetworkOptions) -> Result<Netw
 pub async fn run_network_with_sink(
     app: &mut App,
     options: &NetworkOptions,
-    mut sink: Option<&mut dyn FrameSink>,
+    mut sink: Option<NetFrame<'_>>,
 ) -> Result<NetworkReport> {
     let config = app.config().clone();
     // The handshake counts PATCHES.RES at its own path: the server's `game_data` may

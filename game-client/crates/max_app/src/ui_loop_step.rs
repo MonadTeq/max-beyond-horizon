@@ -16,18 +16,21 @@ pub(crate) fn step_local_session(
         && app.local_active()
         && !leaving_after_panel_close
     {
-        // Fixed-step simulation: a slow or fast render frame only decides
-        // how many 60 Hz steps run, never how much time one tick covers.
-        let mut update = max_app::local::LocalUpdate::default();
-
-        for _ in 0..simulation_steps {
-            let step = app.local_update(max_app::presentation::SIMULATION_DT);
-
-            update.ticked |= step.ticked;
-            update.turn_closed |= step.turn_closed;
-            update.ai_started |= step.ai_started;
-            update.finished |= step.finished;
-        }
+        // The one session skeleton (`poll input → order → fixed ticks → render`).
+        // The menu loop already polled the shared event queue above and draws the
+        // frame below, so the frame carries only this frame's fixed-step plan:
+        // the shared step owns the loop for the local and the lockstep match.
+        let update = match max_app::session::session_step(
+            app,
+            max_app::presentation::SIMULATION_DT,
+            &mut max_app::session::LocalMenuFrame {
+                steps: simulation_steps,
+            },
+        ) {
+            max_app::session::StepOutcome::Continue(update) => update,
+            // The local frame never asks to leave; kept exhaustive for the step.
+            max_app::session::StepOutcome::Leave => max_app::local::LocalUpdate::default(),
+        };
 
         if std::env::var_os("MAX_DEBUG_INPUT").is_some() {
             let tick = app.ticks();

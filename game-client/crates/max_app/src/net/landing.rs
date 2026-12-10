@@ -22,7 +22,7 @@
 //! [`crate::App::initialize_game_with_supplies`]: every client builds the same
 //! deployments, so the generated world and the landing are identical.
 //!
-//! A headless client auto-confirms the default screens (`FrameSink` default); a
+//! A headless client auto-confirms the default screens (`SessionFrame` default); a
 //! windowed one draws the real `CargoMenu`/landing screens and accepts the same
 //! keys as the local start phases (`Enter` — done/confirm).
 //!
@@ -63,7 +63,7 @@ const MISSION_SETUP_POLL: Duration = Duration::from_millis(2);
 /// transport poll).
 const MISSION_SETUP_LIVENESS: Duration = Duration::from_secs(1);
 
-/// Confirms the default screens of a headless client (`FrameSink` without a UI).
+/// Confirms the default screens of a headless client (`SessionFrame` without a UI).
 ///
 /// The default `CargoMenu` loadout and the default landing point are exactly what
 /// the pre-phase-less network match used, so a headless smoke keeps its world.
@@ -195,7 +195,7 @@ fn accept_supply(
 /// packet 12 is applied while the local screens are still open, and a lost link ends
 /// the phase at once. The local record goes out the moment the local screens are
 /// confirmed, and the client then keeps drawing (and pumping)
-/// [`FrameSink::mission_setup_wait_frame`] until the peers' records are in: a client
+/// [`crate::session::SessionFrame::mission_setup_wait_frame`] until the peers' records are in: a client
 /// must never stand still on the landing screen while it waits for the other player
 /// — the freeze that read as "the match hung at the landing site".
 pub(crate) async fn run_mission_setup<I: HostIo>(
@@ -203,7 +203,7 @@ pub(crate) async fn run_mission_setup<I: HostIo>(
     io: &mut I,
     lobby: &LobbyInfo,
     config: &AppConfig,
-    sink: &mut Option<&mut dyn FrameSink>,
+    sink: &mut Option<NetFrame<'_>>,
 ) -> Result<[Option<Packet12MissionSupply>; TEAM_SLOTS]> {
     let local_team = game.universe.dispatcher().local_team();
     let Some(settings) = lobby.settings.as_ref() else {
@@ -417,7 +417,7 @@ pub(crate) async fn run_client_session<I: HostIo>(
     lobby: &LobbyInfo,
     config: &AppConfig,
     options: &NetworkOptions,
-    sink: &mut Option<&mut dyn FrameSink>,
+    sink: &mut Option<NetFrame<'_>>,
 ) -> Result<GameLoopStats> {
     let supplies = run_mission_setup(game, io, lobby, config, sink).await?;
     game.initialize_game_with_supplies(lobby, supplies);

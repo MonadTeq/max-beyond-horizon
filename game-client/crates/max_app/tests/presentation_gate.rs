@@ -987,3 +987,70 @@ fn the_frame_pacer_targets_sixty_hertz() {
 
     assert!((pacer.period().as_secs_f64() - 1.0 / 60.0).abs() < 1e-6);
 }
+
+// ---------------------------------------------------------------------------
+// The one session step owns the fixed-step loop of a local match
+// ---------------------------------------------------------------------------
+
+/// A local match runs the shared `session_step` with the frame's fixed-step
+/// plan: N steps of one call tick the simulation N times, exactly like the
+/// lockstep driver's one step per frame, and the headless frame keeps `1`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn the_shared_session_step_owns_the_fixed_step_plan() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    // Two started local matches exceed the default 2 MiB test-thread stack in a
+    // debug build (the same pattern as the gates above).
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(fixed_step_plan_body)
+        .expect("test thread")
+        .join()
+        .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
+}
+
+fn fixed_step_plan_body() {
+    let mut app = started_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(started_app())
+    ));
+
+    let before = app.ticks();
+    let outcome = session_step(
+        &mut app,
+        SIMULATION_DT,
+        &mut max_app::session::LocalMenuFrame { steps: 3 },
+    );
+    assert!(matches!(outcome, StepOutcome::Continue(_)));
+    assert_eq!(
+        app.ticks(),
+        before + 3,
+        "the frame's three-step plan did not run three ticks"
+    );
+
+    let before = app.ticks();
+    let outcome = session_step(
+        &mut app,
+        SIMULATION_DT,
+        &mut max_app::session::LocalMenuFrame { steps: 0 },
+    );
+    assert!(matches!(outcome, StepOutcome::Continue(_)));
+    assert_eq!(app.ticks(), before, "a zero-step frame ticked the match");
+
+    let before = app.ticks();
+    session_step(
+        &mut app,
+        SIMULATION_DT,
+        &mut max_app::session::HeadlessFrame,
+    );
+    assert_eq!(
+        app.ticks(),
+        before + 1,
+        "the headless frame lost its one-step contract"
+    );
+}

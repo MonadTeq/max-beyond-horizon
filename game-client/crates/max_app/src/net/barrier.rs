@@ -138,7 +138,7 @@ impl App<NetworkDispatcher> {
         stats: &mut GameLoopStats,
         frame_counter: &mut u8,
         options: &NetworkOptions,
-        sink: &mut Option<&mut dyn FrameSink>,
+        sink: &mut Option<NetFrame<'_>>,
         frames: &mut FrameClock,
         phase: BarrierPhase,
         packets: Vec<Packet>,

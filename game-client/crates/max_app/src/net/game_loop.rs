@@ -15,7 +15,7 @@ impl App<NetworkDispatcher> {
         &mut self,
         io: &mut I,
         options: &NetworkOptions,
-        sink: &mut Option<&mut dyn FrameSink>,
+        sink: &mut Option<NetFrame<'_>>,
     ) -> Result<GameLoopStats> {
         let local_team = self.universe.dispatcher().local_team();
         // The lockstep driver feeds the shared frame probe (`MAX_NET_PROFILE=1`,

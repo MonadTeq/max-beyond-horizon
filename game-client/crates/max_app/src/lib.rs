@@ -183,7 +183,7 @@ pub use mem::{
 pub use mission::MissionStart;
 pub use mobilize::Mobilization;
 pub use net::{
-    connect_horizon, run_network, run_network_with_sink, DirectEndpoint, FrameSink, LobbyInfo,
+    connect_horizon, run_network, run_network_with_sink, DirectEndpoint, LobbyInfo, NetFrame,
     NetworkOptions, NetworkReport, PacketHistogram, SharedDigest,
 };
 pub use panel_anim::{PanelAnimation, PanelPhase};

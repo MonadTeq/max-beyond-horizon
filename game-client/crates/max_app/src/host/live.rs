@@ -52,7 +52,7 @@ use super::{
     HostRunOptions, HostSessionSettings, LobbyTarget, SessionPolicy, DEFAULT_HOST_LOBBY_TIMEOUT,
     DEFAULT_MIN_PLAYERS,
 };
-use crate::net::{handshake_data_hashes, DirectEndpoint, FrameSink, LobbyInfo};
+use crate::net::{handshake_data_hashes, DirectEndpoint, LobbyInfo, NetFrame};
 use crate::networkmenu::{
     slot_kind, LobbyAttachment, NetworkMenuForm, NetworkMenuMode, TeamSlot, TEAM_SLOTS,
 };
@@ -442,7 +442,7 @@ impl LiveHostGame {
     }
 
     /// Plays the host's match with the given presentation sink.
-    pub fn run(self, sink: Option<&mut dyn FrameSink>) -> Result<HostGameReport> {
+    pub fn run(self, sink: Option<NetFrame<'_>>) -> Result<HostGameReport> {
         self.run_to_turn_limit(0, sink)
     }
 
@@ -452,7 +452,7 @@ impl LiveHostGame {
     pub fn run_to_turn_limit(
         mut self,
         max_turns: u32,
-        sink: Option<&mut dyn FrameSink>,
+        sink: Option<NetFrame<'_>>,
     ) -> Result<HostGameReport> {
         self.options.max_turns = max_turns;
 

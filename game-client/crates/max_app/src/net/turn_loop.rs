@@ -43,7 +43,7 @@ impl App<NetworkDispatcher> {
         io: &mut I,
         stats: &mut GameLoopStats,
         options: &NetworkOptions,
-        sink: &mut Option<&mut dyn FrameSink>,
+        sink: &mut Option<NetFrame<'_>>,
         frames: &mut FrameClock,
         frame_counter: &mut u8,
         last_closed: &[Packet],
@@ -263,7 +263,7 @@ impl App<NetworkDispatcher> {
         io: &mut I,
         stats: &mut GameLoopStats,
         options: &NetworkOptions,
-        sink: &mut Option<&mut dyn FrameSink>,
+        sink: &mut Option<NetFrame<'_>>,
         frames: &mut FrameClock,
         frame_counter: &mut u8,
         last_closed: &[Packet],
@@ -308,10 +308,7 @@ impl App<NetworkDispatcher> {
         // routes the orders: `session_orders` submits this frame's `hud.pending`
         // (SDL/UI Stage C2), the tick queues them for the facade and the broadcast
         // below sends them.
-        let outcome = {
-            let mut frame = SinkFrame { sink: &mut *sink };
-            crate::session::session_step(self, SESSION_FRAME_DT, &mut frame)
-        };
+        let outcome = crate::session::session_step(self, SESSION_FRAME_DT, sink);
 
         // Transport bookkeeping of the frame (not one of the four phases): the
         // commands the order stage submitted go out first, then packet 01 paces the

@@ -178,7 +178,7 @@ pub struct NetFrameStats {
     pub pump: MeterStats,
     /// Simulation step (`App::session_tick`).
     pub tick: MeterStats,
-    /// Input poll + draw + present (`FrameSink::render`).
+    /// Input poll + draw + present (`SessionFrame::render`).
     pub render: MeterStats,
     /// Outgoing broadcast + packet 01.
     pub send: MeterStats,
