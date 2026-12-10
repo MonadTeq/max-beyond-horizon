@@ -442,9 +442,19 @@ pub(crate) async fn run_client_session<I: HostIo>(
             .unwrap_or_else(|| config.player_name.clone());
     }
     game.set_match_team_names(names);
-    if let Some(settings) = lobby.settings.as_ref() {
-        game.set_network_turn_timer(settings.ini_timer);
+    // The human turn clock is **the party Turn Time**: `ini_timer` of the lobby
+    // block (`Turn Time` of the `Options` screen / the host's packet 30/37), never
+    // a compiled-in default. A match without a party block has no human clock at
+    // all (`0` — no limit), so the port does not silently fall back to 180 s.
+    let party_timer = lobby.settings.as_ref().map(|settings| settings.ini_timer);
+    let turn_timer = party_timer.unwrap_or(0);
+    if party_timer.is_none() {
+        tracing::warn!(
+            "network turn timer: the lobby has no party settings block; human turn limit is off"
+        );
     }
+    tracing::info!("network turn timer: {turn_timer} s (party settings[\"timer\"])");
+    game.set_network_turn_timer(turn_timer);
 
     let stats = game.run_game_loop(io, options, sink).await?;
 

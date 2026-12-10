@@ -314,6 +314,11 @@ impl Screen {
                 // C++ `menu_choose_player_menu_loop`: the human name is taken from
                 // `settings["player_name"]` (`menu.cpp:1944`), not from the CLI.
                 form.setup.player_name = ctx.preferences.player_name.clone();
+                // The party `Turn Time`/`End Turn` start from the client `Options`
+                // (the same `settings` block in the oracle), not from the compiled
+                // defaults.
+                form.setup.timer = ctx.preferences.turn_timer.max(0) as u32;
+                form.setup.endturn = ctx.preferences.endturn.max(0) as u32;
                 form.world_dir = ctx.world_dir.clone();
                 form.offer_bt_tree_settings(ctx.bt_tree);
                 if let Some(providers) = &ctx.llm_providers {
@@ -447,6 +452,11 @@ impl Screen {
                 // player setup screens, unchanged.
                 let mut form = GameSetupForm::default();
                 form.setup.player_name = ctx.preferences.player_name.clone();
+                // The party timers come from the client `Options` (the oracle's
+                // `GameConfigMenu` reads the same `settings["timer"]`/
+                // `settings["endturn"]` block), not from `LocalSetup::default`.
+                form.setup.timer = ctx.preferences.turn_timer.max(0) as u32;
+                form.setup.endturn = ctx.preferences.endturn.max(0) as u32;
                 form.world_dir = ctx.world_dir.clone();
                 form.offer_bt_tree_settings(ctx.bt_tree);
                 if let Some(providers) = &ctx.llm_providers {

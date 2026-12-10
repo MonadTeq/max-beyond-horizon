@@ -658,6 +658,19 @@ impl SessionLocal for App<crate::net::NetworkDispatcher> {
     /// End Turn button does (`GameManager_RequestMenuExit`).
     fn session_tick(&mut self, dt: f32) -> LocalUpdate {
         if dt > 0.0 && self.advance_network_turn_timer(dt) {
+            // The party Turn Time of the **local human's** turn ran out: the same
+            // end-turn request the End Turn button raises (`GameManager_RequestMenuExit`,
+            // `game_manager.cpp:5048-5051`). One line, so a playtest can prove that
+            // the human clock is the party setting (and that it closes the turn).
+            if self.state_ref().active_turn_team() == self.state_ref().player_team() {
+                tracing::info!(
+                    "network turn timer expired: team {} turn={} after {} s \
+                     (party settings[\"timer\"])",
+                    self.state_ref().player_team().0,
+                    self.state_ref().turn_counter(),
+                    self.network_turn_timer_party_limit()
+                );
+            }
             self.hud_mut().request_end_turn();
         }
 

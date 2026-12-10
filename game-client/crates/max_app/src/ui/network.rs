@@ -29,7 +29,11 @@ use crate::setup::ClanControl;
 pub(crate) fn open_network_menu(ctx: &mut UiContext, host: bool) -> Screen {
     let name = ctx.preferences.player_name.clone();
     let clan = u8::from(LocalSetup::default().team_clans[0]);
-    let settings = networkmenu::default_party_settings();
+    let mut settings = networkmenu::default_party_settings();
+    // The party `Turn Time` starts from the client `Options` (the oracle keeps
+    // both in the same `settings["timer"]`, `gameconfigmenu.cpp:273-274`), not
+    // from a compiled-in default. The lobby `Options` still overrides it.
+    settings.ini_timer = ctx.preferences.turn_timer.max(0);
     let mut form = if host {
         networkmenu::NetworkMenuForm::host(name, clan, settings)
     } else {
