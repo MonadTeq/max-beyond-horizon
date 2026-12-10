@@ -682,6 +682,12 @@ fn disable_turns_follows_cpp_formula() {
     // turns(TANK)=4, speed=6: ((6*(4+8)) - (4*6)) / (4*6) = (72-24)/24 = 2.
     assert_eq!(access::disable_turns(&infiltrator, &target), 2);
     assert!(target.base_values.get_attribute(ATTRIB_TURNS) > 0);
+
+    // A veteran: raw 16 → rank 10, ((6*(10+8)) - 24) / 24 = 3 (the raw count
+    // would give (6*24 - 24) / 24 = 5).
+    infiltrator.experience = 16;
+    assert_eq!(infiltrator.rank(), 10);
+    assert_eq!(access::disable_turns(&infiltrator, &target), 3);
 }
 
 // -----------------------------------------------------------------------
@@ -1020,7 +1026,7 @@ fn stealth_chance_boundaries() {
     let mut saboteur = state.unit(infiltrator).unwrap().clone();
     let target_unit = state.unit(target).unwrap().clone();
 
-    // turns(TANK) = 4: (experience * 96 + 640) / 4, capped at 90.
+    // turns(TANK) = 4: (rank * 96 + 640) / 4, capped at 90.
     saboteur.experience = 0;
     assert_eq!(
         get_stealth_chance_percentage(&state, &saboteur, &target_unit, UnitOrder::AwaitDisableUnit),
@@ -1037,6 +1043,25 @@ fn stealth_chance_boundaries() {
         get_stealth_chance_percentage(&state, &saboteur, &target_unit, UnitOrder::AwaitDisableUnit),
         90,
         "capped"
+    );
+
+    // A veteran (raw 16 → rank 10) and a long target turns value expose the
+    // derived operand: `(10*96 + 640) / 100 = 16`, while the raw count would
+    // give `(16*96 + 640) / 100 = 21`.
+    state.team_units[TeamId::GREEN.0 as usize]
+        .current_unit_values_mut(UnitType::Tank as u16)
+        .turns = 100;
+    saboteur.experience = 16;
+    assert_eq!(saboteur.rank(), 10);
+    assert_eq!(
+        get_stealth_chance_percentage(&state, &saboteur, &target_unit, UnitOrder::AwaitDisableUnit),
+        16,
+        "the chance uses `GetExperience()`, not the raw experience"
+    );
+    assert_eq!(
+        get_stealth_chance_percentage(&state, &saboteur, &target_unit, UnitOrder::AwaitStealUnit),
+        4,
+        "capture still divides the derived chance by four"
     );
 
     // A team without values yields `turns == 0`; the function guards the division.

@@ -338,6 +338,29 @@ impl Default for UnitInfo {
     }
 }
 
+/// The derived rank of a raw experience value — `UnitInfo::GetExperience`
+/// (`origins/max-cpp-port/src/unitinfo.cpp:3608-3616`).
+///
+/// The oracle stores only the raw counter (`UnitInfo::experience`, seeded by the
+/// clan "Experience" bonus and incremented by every successful sabotage action).
+/// The value every consumer draws is this derived one:
+///
+/// ```text
+/// result = sqrt(experience * 10) - 2.0;
+/// if (result < 0) result = 0;
+/// ```
+///
+/// The port keeps the integer square root ([`crate::pathfinding::isqrt`]) so the
+/// result is bit-exact and free of `f64` rounding: `max(0, isqrt(10 * raw) - 2)`.
+/// The raw field stays the serialized state — the `+1` increments keep going to
+/// it, and the save/load round-trip is unchanged.
+pub fn derived_experience(experience: i16) -> i32 {
+    let raw = u32::try_from(i32::from(experience)).unwrap_or(0);
+    let root = i32::try_from(crate::pathfinding::isqrt(raw * 10)).unwrap_or(i32::MAX);
+
+    (root - 2).max(0)
+}
+
 impl UnitInfo {
     /// Minimal constructor (C++ `UnitInfo()` in "special cases"):
     /// orders `AWAIT/EXECUTING_ORDER`, position (-1, -1).
@@ -495,6 +518,16 @@ impl UnitInfo {
     #[inline]
     pub fn experience(&self) -> i16 {
         self.experience
+    }
+
+    /// The infiltrator rank drawn in the corner portrait — `UnitInfo::GetExperience`
+    /// (`unitinfo.cpp:3608-3616`), i.e. [`derived_experience`] of the raw field.
+    ///
+    /// This is the value the stealth/disable formulas and the rank text consume;
+    /// the raw [`Self::experience`] remains the serialized counter.
+    #[inline]
+    pub fn rank(&self) -> i32 {
+        derived_experience(self.experience)
     }
 
     /// The "unit is a complex member" predicate (`UnitInfo::IsComplexMember`).

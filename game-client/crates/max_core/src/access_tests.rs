@@ -681,6 +681,14 @@ fn disable_turns_boundaries() {
             "experience {experience}"
         );
     }
+
+    // The stationary branch uses the **derived** rank: raw 16 → rank 10,
+    // `(10 + 8) / 4 = 4`; the raw count would give `(16 + 8) / 4 = 6`.
+    target.base_values.speed = 0;
+    target.base_values.turns = 4;
+    infiltrator.experience = 16;
+    assert_eq!(infiltrator.rank(), 10);
+    assert_eq!(disable_turns(&infiltrator, &target), 4);
 }
 
 /// `Access_GetModifiedSurfaceType` returns the raw byte when no overlay is

@@ -30,7 +30,10 @@ pub(crate) fn get_stealth_chance_percentage(
         return 90;
     }
 
-    let mut chance = (i32::from(unit.experience) * 12 * 8 + 640) / unit_turns;
+    // `unit1->GetExperience()` in the oracle — the **derived** rank, not the raw
+    // counter (`units_manager.cpp:1354-1368`). The capture quarter and the `90`
+    // cap below are unchanged.
+    let mut chance = (unit.rank() * 12 * 8 + 640) / unit_turns;
 
     if order == UnitOrder::AwaitStealUnit {
         chance /= 4;

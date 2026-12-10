@@ -547,7 +547,9 @@ pub(crate) fn is_unload_site_taken(state: &GameState, unit: &UnitInfo) -> bool {
 pub fn disable_turns(infiltrator: &UnitInfo, target: &UnitInfo) -> i32 {
     let target_speed = target.base_values.get_attribute(ATTRIB_SPEED);
     let target_turns = target.base_values.get_attribute(ATTRIB_TURNS);
-    let experience = i32::from(infiltrator.experience);
+    // `unit->GetExperience()` in the oracle — the **derived** rank, not the raw
+    // counter (`units_manager.cpp:4395-4413`).
+    let experience = infiltrator.rank();
     let mut turns;
 
     if target_turns == 0 {

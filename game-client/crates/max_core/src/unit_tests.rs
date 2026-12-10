@@ -270,6 +270,39 @@ fn list_kind_priority_matches_cpp_allocation_order() {
     );
 }
 
+/// `UnitInfo::GetExperience` (`unitinfo.cpp:3608-3616`): the derived rank is
+/// `max(0, isqrt(10 * raw) - 2)`, not the raw counter. The table pins the integer
+/// square root at the points where it departs from the raw value (`6` → `5`,
+/// `16` → `10`, `17` → `11` — the Elite threshold).
+#[test]
+fn derived_experience_is_the_cpp_rank() {
+    for (raw, rank) in [
+        (-5i16, 0),
+        (0, 0),
+        (1, 1),
+        (2, 2),
+        (3, 3),
+        (4, 4),
+        (5, 5),
+        (6, 5),
+        (7, 6),
+        (9, 7),
+        (10, 8),
+        (16, 10),
+        (17, 11),
+        (24, 13),
+        (25, 13),
+        (100, 29),
+    ] {
+        assert_eq!(derived_experience(raw), rank, "raw experience {raw}");
+    }
+
+    let mut unit = UnitInfo::new(UnitType::Infiltrator, TeamId::RED, UnitId::NO_ID);
+    unit.experience = 17;
+    assert_eq!(unit.rank(), 11);
+    assert_eq!(unit.experience(), 17, "the raw counter is untouched");
+}
+
 /// `is_complex_member` requires a real id, one of the three structural flags
 /// and absence of `GROUND_COVER` (`UnitInfo::IsComplexMember`, `unitinfo.hpp:255`).
 #[test]
