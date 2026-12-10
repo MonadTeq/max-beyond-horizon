@@ -255,6 +255,21 @@ Extract the frame-only state — `visual_units`, `visual_goals`, `visual_paths`,
 universe). This makes "presentation-only" structurally enforced instead of
 convention-enforced, and removes the `ColorCycles` presentation type from `App`.
 
+**Status (2026-12-10): done.** The frame-only state lives in
+`max_app::presentation_state::PresentationState` (`App.presentation`), a type
+with no access to the universe or `GameState`: visual positions, targets, routes
+and speeds, presentation corpses, explosion offsets and parents, the closing
+team, the frame-side vision, the unit animation clocks (`frame_anims`,
+`hover_anims`, `water_bob_anims`, `growth_anims`), the panel and landing
+animations, and the palette clock and policy (`color_cycles`, `palette_clock`,
+`palette_turn`, `cycle_palette`). The frame clocks still read the match through
+`App::state_ref` and write only presentation fields; `App` no longer names
+`ColorCycles` as its own field. The extraction was made in six behaviour-neutral
+steps (one commit per field group), each gated by `cargo nextest`, the QA golden
+bank, the phase 4/5/p7 CRC pins and the NETPROF frame numbers: no CRC/golden
+re-pin, and the 1:1 frames of the visual-screens scenario are pixel-identical to
+the pre-change commit (19/19 frames, 0 differing pixels).
+
 ### Phase 6 — Make the palette clock policy explicit
 
 Model the local/network palette divergence as a clock policy
