@@ -92,6 +92,41 @@ pub struct PresentationState {
     /// explored memory. Frame-only: it is not part of the snapshot/CRC, and
     /// `dt = 0` copies the simulation exactly.
     pub(crate) vision: vision::VisionView,
+    /// Visual frame clock of units (`FrameAnimation`).
+    ///
+    /// Three mechanisms: the builder cycle (`ProcessOrderBuild`), the animation of
+    /// `ANIMATED` buildings (`ProcessOrderSentry`, e.g. RADAR) and the
+    /// `SPINNING_TURRET` radar (`SpinningTurretAdvanceAnimation`, AWAC/SCANNER).
+    /// Factory and mine
+    /// frames are **not advanced** by time (DOS capture §7.2): they have state
+    /// frames, and the visible blinking comes from palette cycles
+    /// [`App::color_cycles`]. They are not part of the snapshot/CRC: the simulation does not store
+    /// a "frame number" — it stores only `moved`/`image_index`, which C++
+    /// uses as a counter. `dt = 0` (QA/headless) — the static C++ frame,
+    /// deterministically.
+    pub(crate) frame_anims: std::collections::HashMap<UnitId, FrameAnim>,
+    /// Flight-bob clock of the hovering air units (`UnitInfo::ShakeAir`).
+    ///
+    /// `UnitInfo::Animate` shifts the sprite of a `HOVERING` unit by one pixel
+    /// every second order tick and the shadow by twice that amount
+    /// (`unitinfo.cpp:4636-4678`). The port keeps the C++ 64-step counter from
+    /// real `dt`; frame-only, not part of the snapshot/CRC, and `dt = 0`
+    /// (QA/headless) leaves the sprite at rest.
+    pub(crate) hover_anims: std::collections::HashMap<UnitId, HoverAnim>,
+    /// Water-bob clock of the sea units standing on water (`UnitInfo::ShakeWater`).
+    ///
+    /// `UnitInfo::Animate` shifts the sprite of a `MOBILE_SEA_UNIT`/`SEAMINE` unit
+    /// on water by one pixel every 32nd order tick and pulls it back on the next
+    /// 32nd (`unitinfo.cpp:4592-4634`). The port keeps the C++ `moved` counter from
+    /// real `dt`; frame-only, not part of the snapshot/CRC, and `dt = 0`
+    /// (QA/headless) leaves the sprite at rest.
+    pub(crate) water_bob_anims: std::collections::HashMap<UnitId, WaterBobAnim>,
+    /// "Growth" of a just-placed unit (`UnitsManager_ScaleUnit`).
+    ///
+    /// `scaler_adjust` — a **simulation** field (`UnitInfo::RenderSprite`:
+    /// scale `2^-scaler`); here — only the visual transition to the full
+    /// size by real `dt`. `dt = 0` (QA/headless) — full size.
+    pub(crate) growth_anims: std::collections::HashMap<UnitId, GrowthAnim>,
 }
 
 impl PresentationState {
@@ -111,5 +146,9 @@ impl PresentationState {
         // The frame-side vision belongs to the previous match: the next frame
         // reseeds it from the new simulation (`App::update_visual_units`).
         self.vision.reset();
+        self.frame_anims.clear();
+        self.hover_anims.clear();
+        self.water_bob_anims.clear();
+        self.growth_anims.clear();
     }
 }

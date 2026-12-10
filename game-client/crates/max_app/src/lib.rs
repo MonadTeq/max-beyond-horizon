@@ -393,35 +393,6 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// clocks. Never part of the snapshot/CRC, and the type cannot reach the
     /// universe (`presentation_state.rs`).
     presentation: presentation_state::PresentationState,
-    /// Visual frame clock of units (`FrameAnimation`).
-    ///
-    /// Three mechanisms: the builder cycle (`ProcessOrderBuild`), the animation of
-    /// `ANIMATED` buildings (`ProcessOrderSentry`, e.g. RADAR) and the
-    /// `SPINNING_TURRET` radar (`SpinningTurretAdvanceAnimation`, AWAC/SCANNER).
-    /// Factory and mine
-    /// frames are **not advanced** by time (DOS capture §7.2): they have state
-    /// frames, and the visible blinking comes from palette cycles
-    /// [`App::color_cycles`]. They are not part of the snapshot/CRC: the simulation does not store
-    /// a "frame number" — it stores only `moved`/`image_index`, which C++
-    /// uses as a counter. `dt = 0` (QA/headless) — the static C++ frame,
-    /// deterministically.
-    frame_anims: std::collections::HashMap<UnitId, FrameAnim>,
-    /// Flight-bob clock of the hovering air units (`UnitInfo::ShakeAir`).
-    ///
-    /// `UnitInfo::Animate` shifts the sprite of a `HOVERING` unit by one pixel
-    /// every second order tick and the shadow by twice that amount
-    /// (`unitinfo.cpp:4636-4678`). The port keeps the C++ 64-step counter from
-    /// real `dt`; frame-only, not part of the snapshot/CRC, and `dt = 0`
-    /// (QA/headless) leaves the sprite at rest.
-    hover_anims: std::collections::HashMap<UnitId, HoverAnim>,
-    /// Water-bob clock of the sea units standing on water (`UnitInfo::ShakeWater`).
-    ///
-    /// `UnitInfo::Animate` shifts the sprite of a `MOBILE_SEA_UNIT`/`SEAMINE` unit
-    /// on water by one pixel every 32nd order tick and pulls it back on the next
-    /// 32nd (`unitinfo.cpp:4592-4634`). The port keeps the C++ `moved` counter from
-    /// real `dt`; frame-only, not part of the snapshot/CRC, and `dt = 0`
-    /// (QA/headless) leaves the sprite at rest.
-    water_bob_anims: std::collections::HashMap<UnitId, WaterBobAnim>,
     /// Palette cycle clock (`World::InitColorCycles` +
     /// `World::UpdateColorAnimations`): 11 DAC slot ranges that
     /// rotate at 2/6/8/9/10 fps. It is they that make the building beacons blink
@@ -446,12 +417,6 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// `None` — the cycles have not stepped yet (or `dt = 0`): the unchanged
     /// `Assets::system_palette` is drawn.
     cycle_palette: Option<max_render::palette::Palette>,
-    /// "Growth" of a just-placed unit (`UnitsManager_ScaleUnit`).
-    ///
-    /// `scaler_adjust` — a **simulation** field (`UnitInfo::RenderSprite`:
-    /// scale `2^-scaler`); here — only the visual transition to the full
-    /// size by real `dt`. `dt = 0` (QA/headless) — full size.
-    growth_anims: std::collections::HashMap<UnitId, GrowthAnim>,
     /// FLC animation of the selected unit's portrait (`WINDOW_CORNER_FLIC`).
     ///
     /// UI state: not part of the snapshot/CRC. `None` — no unit selected, the type

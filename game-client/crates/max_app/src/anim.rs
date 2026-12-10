@@ -43,10 +43,6 @@ impl<D: Dispatcher> App<D> {
     /// animate the "move" of units from the old match into the new one.
     pub(crate) fn reset_visual_state(&mut self) {
         self.presentation.reset();
-        self.hover_anims.clear();
-        self.water_bob_anims.clear();
-        self.frame_anims.clear();
-        self.growth_anims.clear();
         // The palette of a new match starts at its own turn 0: the next locked
         // frame re-anchors the cycle clock instead of continuing the old match.
         self.palette_turn = None;
@@ -210,7 +206,8 @@ impl<D: Dispatcher> App<D> {
     /// [`App::update_unit_animations`] by real `dt`; `dt = 0` leaves
     /// `0`, so QA frames are deterministic.
     pub fn build_animation_step(&self, id: UnitId) -> u8 {
-        self.frame_anims
+        self.presentation
+            .frame_anims
             .get(&id)
             .map(|anim| anim.builder_step)
             .unwrap_or(0)
@@ -225,7 +222,8 @@ impl<D: Dispatcher> App<D> {
     /// by real `dt`; `dt = 0` — all counters zero, i.e. the static
     /// C++ frame (the goldens do not drift).
     pub fn unit_animation(&self, id: UnitId) -> crate::render::FrameAnimation {
-        self.frame_anims
+        self.presentation
+            .frame_anims
             .get(&id)
             .map(|anim| crate::render::FrameAnimation {
                 builder_step: anim.builder_step,
@@ -243,7 +241,8 @@ impl<D: Dispatcher> App<D> {
     /// `OffsetDrawZones(offset)`). `(0, 0)` for a grounded unit and for `dt = 0`
     /// frames — the goldens do not drift. Frame only, not part of the snapshot/CRC.
     pub fn hover_offset(&self, id: UnitId) -> (i32, i32) {
-        self.hover_anims
+        self.presentation
+            .hover_anims
             .get(&id)
             .map(|anim| crate::render::shake_air_offset(anim.step))
             .unwrap_or((0, 0))
@@ -258,7 +257,8 @@ impl<D: Dispatcher> App<D> {
     /// `dt = 0` frames — the goldens do not drift. Frame only, not part of the
     /// snapshot/CRC.
     pub fn sea_bob_offset(&self, id: UnitId) -> (i32, i32) {
-        self.water_bob_anims
+        self.presentation
+            .water_bob_anims
             .get(&id)
             .map(|anim| crate::render::shake_water_offset(anim.step))
             .unwrap_or((0, 0))
@@ -396,7 +396,7 @@ impl<D: Dispatcher> App<D> {
     /// In the interactive mode the transition is smoothed by real `dt`
     /// ([`GROWTH_ANIM_SECONDS`]); `dt = 0` and units without `scaler_adjust` — `1.0`.
     pub fn unit_growth_scale(&self, id: UnitId) -> f32 {
-        self.growth_anims.get(&id).map_or(1.0, |anim| {
+        self.presentation.growth_anims.get(&id).map_or(1.0, |anim| {
             let progress = (anim.elapsed / GROWTH_ANIM_SECONDS).clamp(0.0, 1.0);
             anim.start + (1.0 - anim.start) * progress
         })

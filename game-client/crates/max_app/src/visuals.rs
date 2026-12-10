@@ -14,10 +14,10 @@ impl<D: Dispatcher> App<D> {
         let dt = dt.clamp(0.0, 0.1);
 
         if !(dt > 0.0) {
-            self.frame_anims.clear();
-            self.hover_anims.clear();
-            self.water_bob_anims.clear();
-            self.growth_anims.clear();
+            self.presentation.frame_anims.clear();
+            self.presentation.hover_anims.clear();
+            self.presentation.water_bob_anims.clear();
+            self.presentation.growth_anims.clear();
             return;
         }
 
@@ -30,7 +30,9 @@ impl<D: Dispatcher> App<D> {
         let effects = self.preferences.effects;
         let state = self.universe.snapshot();
 
-        self.frame_anims.retain(|id, _| state.unit(*id).is_some());
+        self.presentation
+            .frame_anims
+            .retain(|id, _| state.unit(*id).is_some());
 
         for id in &ids {
             let Some(unit) = state.unit(*id) else {
@@ -46,11 +48,11 @@ impl<D: Dispatcher> App<D> {
             let turret = effects && crate::render::spinning_turret_animation_active(unit);
 
             if !(builder || sentry || turret) {
-                self.frame_anims.remove(id);
+                self.presentation.frame_anims.remove(id);
                 continue;
             }
 
-            let anim = self.frame_anims.entry(*id).or_default();
+            let anim = self.presentation.frame_anims.entry(*id).or_default();
 
             if builder {
                 anim.builder_elapsed += dt;
@@ -95,7 +97,8 @@ impl<D: Dispatcher> App<D> {
         // `settings["effects"]` enabled (`unitinfo.cpp:5056-5062`), so the clock
         // follows [`ORDER_TICK_SECONDS`] of real frame time.
         if effects {
-            self.hover_anims
+            self.presentation
+                .hover_anims
                 .retain(|id, _| state.unit(*id).is_some_and(is_hovering_unit));
 
             for id in &ids {
@@ -107,7 +110,7 @@ impl<D: Dispatcher> App<D> {
                     continue;
                 }
 
-                let anim = self.hover_anims.entry(*id).or_default();
+                let anim = self.presentation.hover_anims.entry(*id).or_default();
 
                 anim.elapsed += dt;
 
@@ -117,7 +120,7 @@ impl<D: Dispatcher> App<D> {
                 }
             }
         } else {
-            self.hover_anims.clear();
+            self.presentation.hover_anims.clear();
         }
 
         // Water bob of sea units — `UnitInfo::ShakeWater`. C++ calls it from
@@ -126,7 +129,7 @@ impl<D: Dispatcher> App<D> {
         // (`unitinfo.cpp:5056-5067`). The clock counts real frame time at the same
         // [`ORDER_TICK_SECONDS`] pace.
         if effects {
-            self.water_bob_anims.retain(|id, _| {
+            self.presentation.water_bob_anims.retain(|id, _| {
                 state.unit(*id).is_some_and(|unit| {
                     is_water_bobbing_unit(unit)
                         && state.modified_surface_type(unit.grid, false)
@@ -146,7 +149,7 @@ impl<D: Dispatcher> App<D> {
                     continue;
                 }
 
-                let anim = self.water_bob_anims.entry(*id).or_default();
+                let anim = self.presentation.water_bob_anims.entry(*id).or_default();
 
                 anim.elapsed += dt;
 
@@ -156,7 +159,7 @@ impl<D: Dispatcher> App<D> {
                 }
             }
         } else {
-            self.water_bob_anims.clear();
+            self.presentation.water_bob_anims.clear();
         }
 
         // "Growth": start from the simulation `scaler_adjust` (C++ 2^-n).
@@ -171,20 +174,24 @@ impl<D: Dispatcher> App<D> {
                 continue;
             }
 
-            self.growth_anims.entry(*id).or_insert(GrowthAnim {
-                start: crate::render::scaler_scale(unit.scaler_adjust),
-                elapsed: 0.0,
-            });
+            self.presentation
+                .growth_anims
+                .entry(*id)
+                .or_insert(GrowthAnim {
+                    start: crate::render::scaler_scale(unit.scaler_adjust),
+                    elapsed: 0.0,
+                });
         }
 
-        for anim in self.growth_anims.values_mut() {
+        for anim in self.presentation.growth_anims.values_mut() {
             anim.elapsed = (anim.elapsed + dt).min(GROWTH_ANIM_SECONDS);
         }
 
         // Ready animations live until the unit is removed: otherwise a unit with a not yet
         // reset `scaler_adjust` (in QA the simulation does not tick between frames)
         // would start "growing" anew on every frame.
-        self.growth_anims
+        self.presentation
+            .growth_anims
             .retain(|id, _| universe.snapshot().unit(*id).is_some());
     }
     /// Pulls the visual positions toward the simulation ones.
@@ -289,7 +296,8 @@ impl<D: Dispatcher> App<D> {
             goals.retain(|id, _| state.unit(*id).is_some() || corpses.contains_key(id));
             paths.retain(|id, _| state.unit(*id).is_some() || corpses.contains_key(id));
             speeds.retain(|id, _| state.unit(*id).is_some() || corpses.contains_key(id));
-            self.presentation.corpse_visuals
+            self.presentation
+                .corpse_visuals
                 .retain(|id, _| paths.get(id).is_some_and(|queue| !queue.is_empty()));
         }
 
@@ -539,7 +547,12 @@ impl<D: Dispatcher> App<D> {
             .collect();
 
         for id in ghost_ids {
-            let Some(death) = self.presentation.corpse_visuals.get(&id).map(|corpse| corpse.death) else {
+            let Some(death) = self
+                .presentation
+                .corpse_visuals
+                .get(&id)
+                .map(|corpse| corpse.death)
+            else {
                 continue;
             };
             let current = visual.entry(id).or_insert(death);
@@ -564,9 +577,11 @@ impl<D: Dispatcher> App<D> {
         // `unit_order::progress_explosion` releases the parent in the middle of the
         // animation; the frame remembers the link (`effect_parents`) so the blast keeps
         // riding the corpse for the rest of its walk and ends on the death pixel.
-        self.presentation.effect_offsets
+        self.presentation
+            .effect_offsets
             .retain(|id, _| state.unit(*id).is_some());
-        self.presentation.effect_parents
+        self.presentation
+            .effect_parents
             .retain(|id, _| state.unit(*id).is_some());
         for id in &ids {
             let Some(unit) = state.unit(*id) else {
@@ -588,7 +603,8 @@ impl<D: Dispatcher> App<D> {
             // removed it, so the blast stays on the walking corpse all the way to
             // the death pixel.
             let parent = state.unit(parent_id).or_else(|| {
-                self.presentation.corpse_visuals
+                self.presentation
+                    .corpse_visuals
                     .get(&parent_id)
                     .map(|corpse| &corpse.unit)
             });
