@@ -148,6 +148,82 @@ fn cursor_id_matches_the_cpp_validity_check() {
     );
 }
 
+/// Palette with the two window colors of the proximity bands (`COLOR_RED` and
+/// `COLOR_YELLOW`); every other slot stays black.
+fn zone_palette() -> crate::panels::UiPalette {
+    let mut colors = [[0u8, 0, 0]; 256];
+    colors[usize::from(crate::overlays::COLOR_RED)] = [220, 0, 0];
+    colors[usize::from(crate::overlays::COLOR_YELLOW)] = [255, 255, 0];
+    crate::panels::UiPalette::from_colors(colors)
+}
+
+#[test]
+fn the_landing_site_gets_the_red_and_yellow_proximity_circles() {
+    let mut landing = LandingScreen::new(TeamId::RED, 0, surface());
+    landing.cursor = Point::new(30, 22);
+
+    let palette = zone_palette();
+    let background = Rgba::rgb(1, 2, 3);
+    let mut frame = RgbaBuffer::filled(640, 480, background);
+
+    let painted = landing.draw_proximity_zones(&mut frame, &palette);
+    assert!(painted > 0, "the proximity bands are drawn");
+
+    // The `MASTER` center at zoom 4: `grid × 4 + 2` inside `MAIN_MAP`.
+    let half = LANDING_CELL / 2;
+    let cx = LANDING_AREA.ulx + i32::from(landing.cursor.x) * LANDING_CELL + half;
+    let cy = LANDING_AREA.uly + i32::from(landing.cursor.y) * LANDING_CELL + half;
+
+    // `exclude_range` (3 cells) × zoom 4 — the red RANGE ring.
+    assert_eq!(
+        frame.get(cx + EXCLUDE_RANGE * LANDING_CELL, cy),
+        Some(palette.rgba(crate::overlays::COLOR_RED)),
+        "the red range ring is 3 cells from the site"
+    );
+    // `proximity_range` (14 cells) × zoom 4 + 1 — the yellow SCAN ring.
+    assert_eq!(
+        frame.get(cx + PROXIMITY_RANGE * LANDING_CELL + 1, cy),
+        Some(palette.rgba(crate::overlays::COLOR_YELLOW)),
+        "the yellow scan ring is 14 cells from the site"
+    );
+    // The space between the two bands is untouched.
+    assert_eq!(
+        frame.get(cx + 30, cy),
+        Some(background),
+        "the bands are outlines, not a filled disc"
+    );
+}
+
+#[test]
+fn the_proximity_circles_stay_inside_the_map_window() {
+    let mut landing = LandingScreen::new(TeamId::RED, 0, surface());
+    // A cell near the left edge: the 14-cell scan ring would leave the map.
+    landing.cursor = Point::new(1, 30);
+
+    let palette = zone_palette();
+    let background = Rgba::rgb(1, 2, 3);
+    let mut frame = RgbaBuffer::filled(640, 480, background);
+
+    landing.draw_proximity_zones(&mut frame, &palette);
+
+    let half = LANDING_CELL / 2;
+    let cx = LANDING_AREA.ulx + i32::from(landing.cursor.x) * LANDING_CELL + half;
+    let cy = LANDING_AREA.uly + i32::from(landing.cursor.y) * LANDING_CELL + half;
+
+    // `Gfx_RenderCircle` clips to the map window; the port must not paint the
+    // left panel with the ring.
+    assert_eq!(
+        frame.get(cx - PROXIMITY_RANGE * LANDING_CELL, cy),
+        Some(background),
+        "the scan ring is clipped at the map's left edge"
+    );
+    assert_eq!(
+        frame.get(cx + PROXIMITY_RANGE * LANDING_CELL + 1, cy),
+        Some(palette.rgba(crate::overlays::COLOR_YELLOW)),
+        "the scan ring is still drawn where it lies inside the map"
+    );
+}
+
 #[test]
 fn message_box_is_one_line_and_darkens_the_map() {
     let landing = LandingScreen::new(TeamId::RED, 0, surface());

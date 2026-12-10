@@ -51,6 +51,7 @@ pub(crate) use self::bars::draw_status_icons;
 #[cfg(test)]
 pub(crate) use self::bars::fill_bar;
 pub(crate) use self::frames::draw_circle;
+pub(crate) use self::frames::draw_circle_in;
 pub(crate) use self::frames::draw_color_frame;
 pub use self::frames::draw_group_member_frame;
 pub use self::frames::draw_multi_select_frame;

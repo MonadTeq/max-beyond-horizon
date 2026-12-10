@@ -46,6 +46,11 @@
 //!   `Gfx_DecodeMapTile` sampling ([`TerrainAtlas::render_tile_cpp_into`]).
 //! * The covered left panel: the same two blank plates the in-game cover uses.
 //! * The `MASTER` site marker and its selection frame at the chosen cell.
+//! * The two proximity bands around the chosen cell —
+//!   `GameManager_DrawProximityZones` (`game_manager.cpp:8209-8244`): a red RANGE
+//!   ring of radius `exclude_range` (3) and a yellow SCAN ring of radius
+//!   `proximity_range` (14), each at `n × 64` world pixels, drawn as the
+//!   `Gfx_RenderCircle` midpoint outline ([`LandingScreen::draw_proximity_zones`]).
 //! * The C++ message window (one line, palette darkening).
 //! * The cursor `CURSOR_UNIT_GO`/`NO_GO`/`HAND` — both in the SDL layer (`main.rs`) and in
 //!   the frame (for headless QA shots, like `Cursor_RenderToBuffer` in
@@ -60,8 +65,12 @@
 //! * A click on a valid cell immediately confirms the choice (like C++), but in the QA
 //!   driver `landing grid` moves the point without a click, to take a shot.
 //! * The `Cancel`/`Done` buttons of the bottom row are removed — they are not in C++.
-//! * `GameManager_HandleProximityOverlaps`/`GameManager_CheckLandingZones` are not
-//!   ported (together with them, the proximity warning zones are not drawn).
+//! * `GameManager_HandleProximityOverlaps`/`GameManager_CheckLandingZones` (the
+//!   overlap negotiation between human teams) are not ported. The oracle draws the
+//!   proximity bands only while a proximity alert is active
+//!   (`game_manager.cpp:1396-1399`); the port draws the same two bands on every
+//!   site select, because they are the landing-zone distance markers the owner
+//!   asked to restore, and there is no alert state to gate them yet.
 //! * If there is no `.WRL` data (headless tests), the map is drawn in a simplified way
 //!   with [`TileStyle`] colors — the only remaining fallback.
 
@@ -78,6 +87,7 @@ use max_render::terrain::TerrainAtlas;
 use max_render::text::{draw_text_gnw, draw_text_gnw_shadowed, GnwFontId};
 
 use crate::menu::MenuAssets;
+use crate::overlays::{draw_circle_in, COLOR_RED, COLOR_YELLOW};
 
 /// Cell size on the point-selection screen — zoom 4 of the original
 /// (`GameManager_UpdateMainMapView(MAP_VIEW_ZOOM, 4, …)`).
@@ -85,6 +95,13 @@ pub const LANDING_CELL: i32 = 4;
 
 /// Map area on the screen: 112 × 4 = 448 — exactly `MAIN_MAP`.
 pub const LANDING_AREA: PixelRect = MAIN_MAP;
+
+/// `proximity_range` (`settings.cpp:43`): the SCAN radius of the landing-zone
+/// warning band, in map cells.
+pub const PROXIMITY_RANGE: i32 = 14;
+/// `exclude_range` (`settings.cpp:42`): the RANGE radius of the hard landing-site
+/// exclusion band, in map cells.
+pub const EXCLUDE_RANGE: i32 = 3;
 
 /// Vertical offset of the message window from the top of the map area (`offset_y = 10`
 /// in `MessageManager_DrawMessage`).
@@ -318,6 +335,10 @@ impl LandingScreen {
 
         painted += self.draw_map(frame);
 
+        // `GameManager_DrawProximityZones` of the site select: the two
+        // concentric distance bands around the chosen cell, under the marker.
+        painted += self.draw_proximity_zones(frame, palette);
+
         // The temporary `MASTER` site marker over the chosen cell
         // (`GameManager_SelectSite`, `game_manager.cpp:1366-1398`).
         if let Some(chrome) = chrome.filter(|chrome| chrome.is_ready()) {
@@ -388,6 +409,63 @@ impl LandingScreen {
         let palette = crate::panels::UiPalette::from_big_image(&chrome.frame);
 
         crate::panels::draw_panel_cover(frame, &palette, top, bottom, 0)
+    }
+
+    /// The landing proximity bands — `GameManager_DrawProximityZones`
+    /// (`game_manager.cpp:8209-8244`).
+    ///
+    /// The oracle loops `proximity_range = 1 .. ini_proximity_range` and sets the
+    /// temporary `MASTER` attributes to `ATTRIB_SCAN = proximity_range` and
+    /// `ATTRIB_RANGE = min(proximity_range, ini_exclude_range)`, so the settled
+    /// picture is two concentric circles around the chosen cell:
+    ///
+    /// * the red RANGE ring of radius `exclude_range` (3 cells) — the hard ban
+    ///   band (`COLOR_RED`, `GameManager_RenderScanRangeIndicators:947-954`);
+    /// * the yellow SCAN ring of radius `proximity_range` (14 cells) — the warning
+    ///   band (`COLOR_YELLOW`, `:956-958`).
+    ///
+    /// `GameManager_DrawCircle` multiplies the cell radius by `GFX_MAP_TILE_SIZE`
+    /// (64) and scales it to the site-select zoom 4, i.e. `n × 4` screen pixels,
+    /// plus one pixel for `COLOR_YELLOW` (`:7065-7070`). The site marker center is
+    /// the sprite center of the `MASTER`: `grid × 64 + 32` world pixels, or
+    /// `grid × 4 + 2` screen pixels at zoom 4. The port clips to the map window,
+    /// as `Gfx_RenderCircle` does.
+    ///
+    /// Port difference: the oracle draws the bands only while a proximity alert is
+    /// active (`game_manager.cpp:1396-1399`); the port shows them for every site
+    /// select (see the module documentation).
+    fn draw_proximity_zones(
+        &self,
+        frame: &mut RgbaBuffer,
+        palette: &crate::panels::UiPalette,
+    ) -> u32 {
+        let half = LANDING_CELL / 2;
+        let cx = LANDING_AREA.ulx + i32::from(self.cursor.x) * LANDING_CELL + half;
+        let cy = LANDING_AREA.uly + i32::from(self.cursor.y) * LANDING_CELL + half;
+        let zoom = LANDING_CELL;
+        let mut painted = 0;
+
+        // `GameManager_DrawCircle(unit, …, ATTRIB_RANGE, COLOR_RED)`.
+        painted += draw_circle_in(
+            frame,
+            cx,
+            cy,
+            EXCLUDE_RANGE * zoom,
+            palette.rgba(COLOR_RED),
+            LANDING_AREA,
+        );
+        // `GameManager_DrawCircle(unit, …, ATTRIB_SCAN, COLOR_YELLOW)`, where the
+        // yellow circle gets the oracle's `++scaled_radius`.
+        painted += draw_circle_in(
+            frame,
+            cx,
+            cy,
+            PROXIMITY_RANGE * zoom + 1,
+            palette.rgba(COLOR_YELLOW),
+            LANDING_AREA,
+        );
+
+        painted
     }
 
     /// The temporary `MASTER` site marker — `GameManager_SelectSite`

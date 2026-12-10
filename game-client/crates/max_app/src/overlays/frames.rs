@@ -198,17 +198,33 @@ pub(crate) fn draw_circle(
     radius: i32,
     color: Rgba,
 ) -> u32 {
+    let full = PixelRect::new(0, 0, frame.width() as i32, frame.height() as i32);
+
+    draw_circle_in(frame, xc, yc, radius, color, full)
+}
+
+/// [`draw_circle`] clipped to `clip` — the oracle's `Gfx_RenderCircle` plots only
+/// inside the main-map window (`width`/`height` of `Gfx_RenderCircle`), while the
+/// port draws the same circle over the full frame buffer.
+pub(crate) fn draw_circle_in(
+    frame: &mut RgbaBuffer,
+    xc: i32,
+    yc: i32,
+    radius: i32,
+    color: Rgba,
+    clip: PixelRect,
+) -> u32 {
     if radius <= 0 {
         return 0;
     }
 
     let mut painted = 0u32;
 
-    fn plot(frame: &mut RgbaBuffer, x: i32, y: i32, color: Rgba, painted: &mut u32) {
-        if frame.set(x, y, color) {
+    let plot = |frame: &mut RgbaBuffer, x: i32, y: i32, color: Rgba, painted: &mut u32| {
+        if clip.contains(x, y) && frame.set(x, y, color) {
             *painted += 1;
         }
-    }
+    };
 
     let mut x = 0;
     let mut y = radius;
