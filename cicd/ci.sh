@@ -83,7 +83,7 @@ started=$(date +%s)
 # The QA save-fixture lock (`qa/saves/README.md`): the committed V70 bank is
 # declared in the schema-v1 manifest and every bound test exists; the self-test
 # guards the lock itself.
-step "0/4 locks: max_net boundary + English code comments + read-only render layer + UTF-8/BOM/mojibake + test placement + insta policy + file sizes + unsafe justification + saves manifest"
+step "0/4 locks: max_net boundary + English code comments + read-only render layer + presentation boundary + UTF-8/BOM/mojibake + test placement + insta policy + file sizes + unsafe justification + saves manifest"
 bash "$ROOT/cicd/scripts/check_maxnet_boundary.sh"
 PYTHON=""
 if command -v python3 >/dev/null 2>&1; then
@@ -94,6 +94,8 @@ fi
 if [ -n "$PYTHON" ]; then
     "$PYTHON" "$ROOT/cicd/scripts/check_comments_language.py"
     "$PYTHON" "$ROOT/cicd/scripts/check_render_readonly.py"
+    "$PYTHON" "$ROOT/cicd/scripts/check_render_boundary.py"
+    "$PYTHON" "$ROOT/cicd/scripts/check_render_boundary.py" --self-test
     "$PYTHON" "$ROOT/cicd/scripts/check_utf8_bom.py"
     "$PYTHON" "$ROOT/cicd/scripts/check_test_placement.py"
     "$PYTHON" "$ROOT/cicd/scripts/check_insta_policy.py"
@@ -102,7 +104,7 @@ if [ -n "$PYTHON" ]; then
     "$PYTHON" "$ROOT/cicd/scripts/check_saves_manifest.py"
     "$PYTHON" "$ROOT/cicd/scripts/check_saves_manifest.py" --self-test
 else
-    echo "WARN: python not found — the Python locks (comments, render, UTF-8/BOM/mojibake, test placement, insta policy, file sizes, unsafe justification, saves manifest) skipped"
+    echo "WARN: python not found — the Python locks (comments, render, presentation boundary, UTF-8/BOM/mojibake, test placement, insta policy, file sizes, unsafe justification, saves manifest) skipped"
 fi
 
 step "1/4 game-client: cargo check + nextest (PR-fast lane; sound/headless feature lanes)"

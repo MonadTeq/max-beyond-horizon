@@ -178,8 +178,8 @@ impl<D: Dispatcher> SessionFrame<D> for LocalMenuFrame {
 /// permissive no-op, exactly like [`HeadlessFrame`].
 ///
 /// One frame contract for every driver: the network loop passes
-/// `Option<&mut dyn SessionFrame<NetworkDispatcher>>` to [`session_step`] and to
-/// the start-phase/result hooks, so there is no separate sink trait between the
+/// `Option<&mut dyn SessionFrame<D>>` to [`session_step`] and to the
+/// start-phase/result hooks, so there is no separate sink trait between the
 /// window and the headless run.
 impl<D: Dispatcher> SessionFrame<D> for Option<&mut dyn SessionFrame<D>> {
     fn poll_input(&mut self, app: &mut App<D>, dt: f32) -> bool {
