@@ -38,8 +38,6 @@ use max_app::host::{
     DEFAULT_MIN_PLAYERS,
 };
 #[cfg(feature = "sdl")]
-use max_app::local::LocalSetup;
-#[cfg(feature = "sdl")]
 use max_app::local::SessionLocal;
 #[cfg(feature = "sdl")]
 use max_app::music::{MusicDirector, MusicScene};
