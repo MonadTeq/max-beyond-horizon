@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 use max_app::render::{
     draw_unit_sprites_with_animation, unit_frame_index_with_animation, BUSTED_COMMANDO_IMAGE_BASE,
-    INFANTRY_WALK_BLOCKS, INFANTRY_WALK_IMAGE_INDEX_MAX,
+    DEATH_ANIMATION_IMAGE_BASE, INFANTRY_WALK_BLOCKS, INFANTRY_WALK_IMAGE_INDEX_MAX,
 };
 use max_app::{App, AppConfig, Assets, ORDER_TICK_SECONDS};
 use max_core::access::unit_type_flags;
@@ -322,5 +322,160 @@ fn the_walk_and_busted_blocks_are_drawn_differently() {
     assert!(
         changed(&stand, &busted) > 0,
         "the busted block is a new frame"
+    );
+}
+
+/// `UnitsManager_StartExplosion` (`units_manager.cpp:3932-3946`): a dying
+/// `INFANTRY`/`COMMANDO` gets `image_base = 168 + (angle / 2) * 8` and
+/// `image_index_max = image_base + 7`. The eight angles collapse to four poses
+/// (frames 168..199); `UnitsManager_ProgressExplosion` (`:4006-4033`) advances
+/// `image_index` one frame every two ticks and `UnitInfo::Render`
+/// (`unitinfo.cpp:3138-3141`) draws exactly that stored frame.
+#[test]
+fn the_death_block_plays_its_eight_stored_frames() {
+    for (angle, base) in [
+        (0u8, 168usize),
+        (1, 168),
+        (2, 176),
+        (3, 176),
+        (4, 184),
+        (5, 184),
+        (6, 192),
+        (7, 192),
+    ] {
+        let (mut app, id) = app_with(UnitType::Infiltrator, UnitOrder::Await);
+        let mut unit = app.state_ref().unit(id).cloned().expect("unit");
+        unit.angle = angle;
+        unit.hits = 0;
+        unit.state = UnitOrderState::Destroy;
+        unit.image_base = base as i16;
+        unit.image_index_max = base as i16 + 7;
+        app.universe_mut().write_unit(id, unit);
+
+        for offset in 0..8usize {
+            // The simulation frame, advanced by `ProgressExplosion`.
+            let mut unit = app.state_ref().unit(id).cloned().expect("unit");
+            unit.image_index = (base + offset) as i16;
+            app.universe_mut().write_unit(id, unit);
+
+            assert_eq!(
+                drawn_frame(&app, id),
+                base + offset,
+                "angle {angle} must draw death frame {offset} of its pose block"
+            );
+        }
+    }
+}
+
+/// The stored-frame rule is the `INFANTRY`/`COMMANDO` special case only
+/// (`plays_own_death_animation`): another type keeps its `image_base + angle`
+/// frame even if the save carries a death-block `image_base`.
+#[test]
+fn the_death_frames_belong_to_the_infantry_class_only() {
+    let (mut app, id) = app_with(UnitType::Tank, UnitOrder::Await);
+    let mut unit = app.state_ref().unit(id).cloned().expect("unit");
+    unit.angle = 1;
+    unit.image_base = 168;
+    unit.image_index = 175;
+    app.universe_mut().write_unit(id, unit);
+
+    assert_eq!(
+        drawn_frame(&app, id),
+        169,
+        "a tank keeps image_base + angle, not the stored death frame"
+    );
+}
+
+/// The frames are real sprite blocks: the `COMMANDO` sheet carries 208 frames
+/// (death 168..199, busted 200..207), the `INFANTRY` sheet 200 (the death block
+/// ends exactly at the last frame). Each of the eight death frames draws
+/// different pixels from the next one and from the standing pose.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn the_death_block_frames_are_real_sprite_frames() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
+
+    let commando = assets.sprite(UnitType::Infiltrator).expect("COMMANDO");
+    assert!(
+        commando.sheet.len() >= 208,
+        "the COMMANDO sheet carries the death block (168..199) and the busted block (200..207)"
+    );
+    let infantry = assets.sprite(UnitType::Infantry).expect("INFANTRY");
+    assert!(
+        infantry.sheet.len() >= 200,
+        "the INFANTRY sheet ends at the last death frame (199)"
+    );
+
+    let mut unit = UnitInfo::new(UnitType::Infiltrator, TeamId::RED, UnitId(1));
+    unit.flags = unit_type_flags(UnitType::Infiltrator);
+    unit.angle = 2;
+    unit.hits = 0;
+    unit.state = UnitOrderState::Destroy;
+    // `(angle / 2) * 8` — pose 1 for the east-facing frame.
+    unit.image_base = DEATH_ANIMATION_IMAGE_BASE + 8;
+    unit.image_index_max = unit.image_base + 7;
+
+    let mut presentation = UnitPresentation::new();
+    presentation.brightness = 7;
+
+    let render = |unit: &UnitInfo| {
+        let mut frame = RgbaBuffer::new(512, 512);
+        draw_unit_sprites_with_animation(
+            &assets,
+            &assets.system_palette,
+            unit,
+            &presentation,
+            unit.image_base,
+            unit.angle,
+            max_app::render::FrameAnimation::default(),
+            true,
+            0,
+            &mut frame,
+            (256, 256),
+            128,
+        )
+        .expect("COMMANDO drawn");
+        frame
+    };
+
+    let mut frames = Vec::new();
+    for offset in 0..8i16 {
+        unit.image_index = unit.image_base + offset;
+        frames.push(render(&unit));
+    }
+
+    let changed = |a: &RgbaBuffer, b: &RgbaBuffer| {
+        a.pixels()
+            .chunks_exact(4)
+            .zip(b.pixels().chunks_exact(4))
+            .filter(|(left, right)| left != right)
+            .count()
+    };
+
+    for (offset, pair) in frames.windows(2).enumerate() {
+        assert!(
+            changed(&pair[0], &pair[1]) > 0,
+            "death frames {offset} and {} are different sprite frames",
+            offset + 1
+        );
+    }
+
+    let mut standing = unit.clone();
+    standing.hits = 1;
+    standing.state = UnitOrderState::ExecutingOrder;
+    standing.image_base = 0;
+    assert!(
+        changed(&frames[0], &render(&standing)) > 0,
+        "the first death frame is not the standing pose"
     );
 }

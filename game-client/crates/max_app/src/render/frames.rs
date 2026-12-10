@@ -656,6 +656,21 @@ pub fn unit_frame_index_with_animation(
             .min(last);
     }
 
+    // `UnitsManager_StartExplosion` (`units_manager.cpp:3932-3946`): an
+    // `INFANTRY`/`COMMANDO` dies with its own hull sprite. The block is
+    // `image_base = 168 + (angle / 2) * 8`, `image_index_max = image_base + 7` —
+    // eight frames per pose, four poses (168..199). `UnitsManager_ProgressExplosion`
+    // (`:4006-4033`) advances `image_index` one frame every two order ticks, and
+    // `UnitInfo::Render` (`unitinfo.cpp:3138-3141`) draws exactly that frame, so the
+    // stored `image_index` **is** the death animation. Without this branch the frame
+    // fell through to `image_base + angle` (a static first death pose) and the
+    // sequence never played.
+    if plays_own_death_animation(unit) {
+        return usize::try_from(unit.image_index.max(0))
+            .unwrap_or(0)
+            .min(last);
+    }
+
     let angle = usize::from(angle % 8);
 
     // `DrawBustedCommando` (`unitinfo.cpp:5013`): a spotted infiltrator standing
