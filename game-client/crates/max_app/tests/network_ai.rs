@@ -219,6 +219,54 @@ fn the_computer_teams_do_not_act_during_the_humans_turn() {
     ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
+fn a_busy_computer_turn_can_be_forced_closed() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let mut app = network_app();
+    // RED closes; GREEN is the first computer team of the round.
+    advance_to_next_team(&mut app, TeamId::RED);
+    assert_eq!(app.state_ref().active_turn_team(), TeamId::GREEN);
+
+    // A few frames of a real AI turn: the team is acting and has not closed yet.
+    for _ in 0..30 {
+        app.universe_mut().tick();
+    }
+    assert!(
+        !app.state_ref()
+            .team(TeamId::GREEN)
+            .expect("GREEN")
+            .finished_turn,
+        "the AI turn is still open"
+    );
+
+    // A human team is never force-closed through the AI entry.
+    assert!(!app.universe_mut().force_finish_ai_turn(TeamId::RED));
+    // The forced close is the oracle's `RefreshOrders(force)` path: the flag is
+    // set and the team sequence can advance.
+    assert!(app.universe_mut().force_finish_ai_turn(TeamId::GREEN));
+    assert!(
+        app.state_ref()
+            .team(TeamId::GREEN)
+            .expect("GREEN")
+            .finished_turn,
+        "the forced close sets finished_turn"
+    );
+    assert!(
+        !app.universe_mut().force_finish_ai_turn(TeamId::GREEN),
+        "an already closed turn is a no-op"
+    );
+
+    app.universe_mut().start_next_team();
+    assert_eq!(app.state_ref().active_turn_team(), TeamId::BLUE);
+}
+
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
 fn every_computer_team_acts_and_closes_only_its_own_turn() {
     if original_data::original_data_missing() {
         return;

@@ -265,6 +265,41 @@ impl GameState {
         result
     }
 
+    /// Closes a computer team's turn by force — the owner rule that a network AI
+    /// never holds the round past its budget.
+    ///
+    /// The oracle has no dedicated AI deadline: `AiPlayer::CheckEndTurn` closes
+    /// when its tasks are done, and the `> 120` retry branch falls back to
+    /// `GameManager_RefreshOrders(player_team, true)` (`aiplayer.cpp:2845-2848`).
+    /// This method is that same forced close, called by the network loop when the
+    /// 20 s budget expires: the end-of-turn economy/attack-order pass runs and
+    /// `finished_turn` is set, so the team sequence advances exactly as after the
+    /// AI's own close.
+    ///
+    /// Returns `false` when `team` is not a playing computer team or its turn is
+    /// already closed (nothing to force).
+    pub fn force_finish_ai_turn(&mut self, team: TeamId) -> bool {
+        let Some(info) = self.teams.get(team.0 as usize) else {
+            return false;
+        };
+
+        if info.team_type != TeamKind::Computer || info.finished_turn {
+            return false;
+        }
+
+        self.refresh_orders(team);
+        self.teams[team.0 as usize].finished_turn = true;
+
+        // The same DEBUG evidence as `AiPlayer::CheckEndTurn`'s own network close:
+        // a computer team has no client and no packet 06, so this line is the only
+        // turn-close fact the playtest harness can count.
+        if self.network_game {
+            tracing::debug!("network AI: team {} closed its turn", team.0);
+        }
+
+        true
+    }
+
     /// `Ai_BeginTurn` (`ai.cpp:148`).
     pub fn ai_begin_turn(&mut self, team: TeamId) {
         if self.teams[team.0 as usize].team_type != TeamKind::Computer {

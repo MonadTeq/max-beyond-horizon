@@ -51,3 +51,48 @@ fn a_zero_timer_never_expires() {
     }
     assert_eq!(timer.remaining(), 0, "no limit — 00:00, as in C++");
 }
+
+#[test]
+fn a_human_team_turn_restarts_from_the_party_turn_time() {
+    let mut timer = NetworkTurnTimer::new(90);
+
+    // The party block is the only source of the human budget (no default 180).
+    assert_eq!(timer.party_limit(), 90);
+
+    // The first frame only arms the clock; fifteen more are 3.75 s.
+    for _ in 0..16 {
+        timer.advance(FRAME, 0);
+    }
+    assert_eq!(timer.remaining(), 87, "the clock has been running");
+
+    timer.restart(false);
+    assert_eq!(
+        timer.remaining(),
+        90,
+        "a new human team turn gets the full time"
+    );
+}
+
+#[test]
+fn a_computer_team_turn_always_gets_twenty_seconds() {
+    // Even `Turn Time: No Limit` does not extend the AI turn.
+    let mut timer = NetworkTurnTimer::new(0);
+    timer.restart(true);
+    assert_eq!(timer.remaining(), 20);
+
+    // A party with a long human timer keeps the AI at its own fixed budget.
+    let mut timer = NetworkTurnTimer::new(360);
+    timer.restart(true);
+    assert_eq!(timer.remaining(), 20);
+
+    // Twenty seconds of quarter-second frames expire exactly once.
+    assert!(!timer.advance(FRAME, 0));
+    let mut expired = 0;
+    for _ in 0..80 {
+        if timer.advance(FRAME, 0) {
+            expired += 1;
+        }
+    }
+    assert_eq!(expired, 1, "the AI turn close is raised once");
+    assert_eq!(timer.remaining(), 0);
+}

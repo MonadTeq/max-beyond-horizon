@@ -77,6 +77,24 @@ impl<D: Dispatcher> GameUniverse<D> {
     pub fn ai_begin_turn(&mut self, team: TeamId) {
         self.state.ai_begin_turn(team);
     }
+    /// Forces a computer team's turn closed — the analog of
+    /// `GameManager_RefreshOrders(team, true)` in the AI's `> 120` retry branch
+    /// (`aiplayer.cpp:2845-2848`).
+    ///
+    /// The network Turn Based loop calls it when the fixed 20 s AI budget expires,
+    /// so a busy or stuck AI can never hold the round. Returns `false` when the
+    /// team is not a playing computer or its `finished_turn` is already set.
+    pub fn force_finish_ai_turn(&mut self, team: TeamId) -> bool {
+        let closed = self.state.force_finish_ai_turn(team);
+
+        if closed {
+            // The turn transition is an observable state change: bump the facade
+            // version once per atomic facade operation.
+            self.seq += 1;
+        }
+
+        closed
+    }
     /// `GameState::update_map_status` (`ai/threat.rs:708`) — the scan of one unit.
     pub fn update_map_status(&mut self, id: UnitId, mode: bool) {
         self.state.update_map_status(id, mode);

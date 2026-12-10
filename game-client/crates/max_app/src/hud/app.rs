@@ -4,20 +4,34 @@
 
 use super::*;
 
+/// Hard cap of one network **computer** team's turn, seconds.
+///
+/// Owner decision 2026-12-10: the AI of a network party always gets a 20 s
+/// budget and must pass the turn at its expiry, even when the human Turn Time is
+/// `No Limit`. The value is a fixed match rule of the port, not a party setting.
+pub const NETWORK_AI_TURN_SECONDS: u32 = 20;
+
 /// Countdown of the network turn timer — `GameManager_TurnTimerValue` of
 /// `GameManager_SyncTurnTimer` (`game_manager.cpp:5033-5061`).
 ///
-/// The oracle starts the clock at the beginning of every round with
-/// `settings["timer"]` seconds (`GameManager_UpdateGui`, `:2490-2492`) and
-/// decrements it once per second while the pause timer is active; at zero it
-/// raises `GameManager_RequestMenuExit`, which closes the local turn (`:5048-5051`).
-/// The port runs the clock on the fixed session frames (`SESSION_FRAME_DT`), so
-/// the value does not depend on the render rate. Presentation only — it never
-/// enters the snapshot/CRC.
+/// The oracle starts the clock at the beginning of every **team turn**:
+/// `GameManager_UpdateGui` runs at each `start_team` and calls
+/// `GameManager_UpdateTurnTimer(true, ini_timer_setting)` (`:2490-2492`) with
+/// `settings["timer"]` for a human team and `max(settings["endturn"], 45)` for a
+/// computer team (`:2416-2476`). The port keeps the human value from the party
+/// settings and gives every computer team [`NETWORK_AI_TURN_SECONDS`]; the team
+/// turn start calls [`App::restart_network_turn_timer`]. At zero the countdown
+/// raises `GameManager_RequestMenuExit`, which closes the local human turn
+/// (`:5048-5051`). The port runs the clock on the fixed session frames
+/// (`SESSION_FRAME_DT`), so the value does not depend on the render rate.
+/// Presentation only — it never enters the snapshot/CRC.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NetworkTurnTimer {
-    /// Seconds of one turn (`settings["timer"]`); `0` — no limit.
+    /// Seconds of the current team turn: the party `timer` for a human team,
+    /// [`NETWORK_AI_TURN_SECONDS`] for a computer team; `0` — no limit.
     limit: u32,
+    /// The party Turn Time (`settings["timer"]`) — the human team budget.
+    party_limit: u32,
     /// Whole seconds left — the integer `GameManager_TurnTimerValue` prints.
     left: u32,
     /// Sub-second remainder of the frame clock.
@@ -33,10 +47,31 @@ impl NetworkTurnTimer {
 
         Self {
             limit,
+            party_limit: limit,
             left: limit,
             accum: 0.0,
             turn: i32::MIN,
         }
+    }
+
+    /// The party Turn Time of this match (`settings["timer"]`, seconds).
+    pub const fn party_limit(self) -> u32 {
+        self.party_limit
+    }
+
+    /// Restarts the countdown for a new **team turn**.
+    ///
+    /// A human team gets the party Turn Time; a computer team gets the fixed
+    /// [`NETWORK_AI_TURN_SECONDS`] budget, independent of the party setting (a
+    /// `No Limit` human timer does not extend the AI turn).
+    pub fn restart(&mut self, computer: bool) {
+        self.limit = if computer {
+            NETWORK_AI_TURN_SECONDS
+        } else {
+            self.party_limit
+        };
+        self.left = self.limit;
+        self.accum = 0.0;
     }
 
     /// Remaining whole seconds, as `GameManager_DrawTurnTimer` shows them.
@@ -245,8 +280,32 @@ impl<D: Dispatcher> App<D> {
     }
 
     /// Starts the match turn timer (`settings["timer"]`, seconds; `0` — no limit).
+    ///
+    /// The value is the **party** Turn Time: the lobby block (`ini_timer` of
+    /// packet 30/37) or the `Turn Time` row of the `Options` screen, which writes
+    /// the same block back to the live lobby. It is not a compiled-in default.
     pub fn set_network_turn_timer(&mut self, seconds: i32) {
         self.net_turn_timer = Some(NetworkTurnTimer::new(seconds));
+    }
+
+    /// The party Turn Time of the running match, seconds (`0` — no limit).
+    ///
+    /// A match without a lobby clock (`net_turn_timer` is `None`, e.g. a unit
+    /// fixture) reports `0`: no limit, never an invented default.
+    pub fn network_turn_timer_party_limit(&self) -> u32 {
+        self.net_turn_timer.map_or(0, |timer| timer.party_limit())
+    }
+
+    /// Restarts the network countdown for a new team turn — the oracle's
+    /// `GameManager_UpdateTurnTimer(true, ini_timer_setting)` at each
+    /// `GameManager_UpdateGui` (`game_manager.cpp:2490-2492`).
+    ///
+    /// `computer` selects the team's budget: a computer team always gets
+    /// [`NETWORK_AI_TURN_SECONDS`]; a human team gets the party Turn Time.
+    pub fn restart_network_turn_timer(&mut self, computer: bool) {
+        if let Some(timer) = self.net_turn_timer.as_mut() {
+            timer.restart(computer);
+        }
     }
 
     /// One frame of the network turn timer; `true` when the countdown expired and

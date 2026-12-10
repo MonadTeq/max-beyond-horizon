@@ -62,6 +62,19 @@ impl App<NetworkDispatcher> {
                 .unwrap_or(TeamKind::None);
             let local_turn = team == local_team;
             let local_human = local_turn && kind == TeamKind::Player;
+            let computer_turn = kind == TeamKind::Computer;
+            // The turn clock restarts at every team turn, exactly as
+            // `GameManager_UpdateGui` calls `GameManager_UpdateTurnTimer(true, …)`
+            // per started team (`game_manager.cpp:2490-2492`): a human team gets
+            // the party Turn Time, a computer team the fixed AI budget.
+            self.restart_network_turn_timer(computer_turn);
+            // Owner rule 2026-12-10: a network AI turn is closed forcibly when its
+            // 20 s budget runs out, even if the AI still has pending actions — the
+            // turn must never hold the round. A normal `AiPlayer::CheckEndTurn`
+            // close earlier (or the elimination) wins.
+            let ai_deadline = computer_turn.then(|| {
+                Instant::now() + Duration::from_secs(u64::from(crate::hud::NETWORK_AI_TURN_SECONDS))
+            });
             // The open-turn deadline is per **team turn**: `--turn-wait N` gives
             // the local human N seconds in its own turn, not in the whole round.
             let play_deadline = Instant::now().checked_add(options.turn_wait);
@@ -136,6 +149,33 @@ impl App<NetworkDispatcher> {
                 // button) is dropped, so it cannot close the local turn as soon as
                 // it opens.
                 let end_requested = self.hud_mut().take_end_turn_request();
+
+                // The 20 s AI cap: the turn is closed by force once the budget is
+                // spent, whether or not `AiPlayer::CheckEndTurn` ever reaches its
+                // own close. The oracle analog is `RefreshOrders(force)` (the
+                // `RequestMenuExit → 1003 → RefreshOrders(true)` path, and the
+                // `> 120` retry branch of `AiPlayer::CheckEndTurn`,
+                // `aiplayer.cpp:2845-2848`).
+                let ai_timed_out = computer_turn
+                    && !finished
+                    && !eliminated
+                    && ai_deadline.is_some_and(|deadline| Instant::now() >= deadline);
+                if ai_timed_out {
+                    tracing::warn!(
+                        "network AI: team {} turn={} hit the {}-second limit \
+                         (orders_pending={} tasks_pending={} counter={} finished_turn={}); \
+                         the turn is closed by force",
+                        team.0,
+                        self.state_ref().turn_counter(),
+                        crate::hud::NETWORK_AI_TURN_SECONDS,
+                        self.state_ref().orders_pending(),
+                        self.state_ref().ai().players[team.0 as usize].tasks_pending,
+                        self.state_ref().ai().players[team.0 as usize].end_turn_retry_counter,
+                        self.state_ref().teams()[team.0 as usize].finished_turn,
+                    );
+                    self.universe.force_finish_ai_turn(team);
+                    break;
+                }
 
                 if local_human {
                     if end_requested {
