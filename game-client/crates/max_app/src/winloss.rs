@@ -192,6 +192,101 @@ pub fn draw_background(frame: &mut RgbaBuffer, menu: &MenuAssets, index: usize) 
     }
 }
 
+/// Owned game-over data of a finished match — the one input of the result screen
+/// for every driver.
+///
+/// A local match builds it from [`LocalOutcome`](crate::local::LocalOutcome)
+/// ([`local_result`]); a network session builds it from its final state and the
+/// lobby roster ([`session_result`]). The screen itself is
+/// [`Screen::GameOver`](crate::ui::Screen::GameOver) + [`draw_game_over`] for
+/// both, so there is no parallel result renderer.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ResultRecord {
+    /// The local team (`GameManager_PlayerTeam`).
+    pub team: TeamId,
+    /// `WinLoss_EvaluateStatus` of the round that closed the match.
+    pub status: WinLossStatus,
+    /// Team column names in slot order (`*_team_name`, or the player name in a
+    /// single game) — not `Copy`, so the record is cloned on read.
+    pub names: [String; LOCAL_TEAM_COUNT],
+    /// `ENDGAME1..9` background index.
+    pub background: usize,
+}
+
+impl ResultRecord {
+    /// The borrowed view `draw_result` paints.
+    pub fn view(&self) -> ResultView<'_> {
+        ResultView {
+            team: self.team,
+            status: &self.status,
+            names: &self.names,
+            background: self.background,
+        }
+    }
+}
+
+impl Clone for ResultRecord {
+    fn clone(&self) -> Self {
+        Self {
+            team: self.team,
+            status: self.status,
+            names: self.names.clone(),
+            background: self.background,
+        }
+    }
+}
+
+/// The result of a finished local match, in the shape the one screen paints.
+pub fn local_result(local: &LocalGame) -> Option<ResultRecord> {
+    let outcome = local.outcome.as_ref()?;
+    let names: [String; LOCAL_TEAM_COUNT] =
+        std::array::from_fn(|team| display_name(local, TeamId(team as u8)));
+
+    Some(ResultRecord {
+        team: outcome.team,
+        status: outcome.status,
+        names,
+        background: background_index(local),
+    })
+}
+
+/// The result of a finished network match, from the client's final state.
+///
+/// `names` are the lobby team names (a network party has player names); an empty
+/// slot falls back to the canonical `Red Team`/`Green Team` label of the same
+/// table. `turn`/`team` pick the deterministic `ENDGAME` background, exactly like
+/// a local match ([`background_index`]).
+pub fn session_result(
+    team: TeamId,
+    status: WinLossStatus,
+    names: [String; LOCAL_TEAM_COUNT],
+    turn: i32,
+) -> ResultRecord {
+    ResultRecord {
+        team,
+        status,
+        names,
+        background: (turn.max(0) as usize + usize::from(team.0)) % BACKGROUND_COUNT,
+    }
+}
+
+/// The result of the local match, if any — the one accessor of the screen.
+impl<D: max_core::universe::Dispatcher> crate::App<D> {
+    /// The result the game-over screen paints: a network record when the session
+    /// set one, otherwise the local match's own outcome.
+    pub fn result_record(&self) -> Option<ResultRecord> {
+        self.match_result
+            .clone()
+            .or_else(|| self.local.as_ref().and_then(local_result))
+    }
+
+    /// Stores the result of a finished network match (`run_client_session`), so
+    /// `Screen::GameOver` paints it through the local path.
+    pub fn set_match_result(&mut self, result: ResultRecord) {
+        self.match_result = Some(result);
+    }
+}
+
 /// Draws the victory/defeat screen from [`ResultView`].
 pub fn draw_result(
     frame: &mut RgbaBuffer,
@@ -394,29 +489,15 @@ pub fn draw_result(
     painted
 }
 
-/// Draws the victory/defeat screen of a local match.
+/// Draws the victory/defeat screen of a finished match.
 pub fn draw_game_over(
     frame: &mut RgbaBuffer,
     menu: &MenuAssets,
     state: StateRef<'_>,
-    local: &LocalGame,
+    result: &ResultRecord,
     _mouse: Option<(i32, i32)>,
 ) -> u32 {
-    let Some(outcome) = local.outcome.as_ref() else {
-        // No result yet: the background alone is what the oracle paints first.
-        return draw_background(frame, menu, background_index(local));
-    };
-
-    let names: [String; LOCAL_TEAM_COUNT] =
-        std::array::from_fn(|team| display_name(local, TeamId(team as u8)));
-    let view = ResultView {
-        team: outcome.team,
-        status: &outcome.status,
-        names: &names,
-        background: background_index(local),
-    };
-
-    draw_result(frame, menu, state, &view)
+    draw_result(frame, menu, state, &result.view())
 }
 
 /// Hit on the OK button.

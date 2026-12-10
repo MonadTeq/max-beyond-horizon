@@ -480,9 +480,18 @@ pub(crate) async fn run_client_session<I: HostIo>(
     }
 
     // The match is over (`check_end_game_conditions`): the result of the round that
-    // closed it is in the state, so every client can report its own place and a
-    // windowed one paints the oracle's game-over screen — the same result a local
-    // match shows, instead of dropping straight back to the menu.
+    // closed it is in the state. Store it as the same `ResultRecord` a local match
+    // builds, so `Screen::GameOver` paints both through the one result path.
+    let local = game.universe.dispatcher().local_team();
+    let status = game.state_ref().evaluate_status();
+    let turn = game.state_ref().turn_counter();
+    game.set_match_result(crate::winloss::session_result(
+        local,
+        status,
+        result_team_names(game),
+        turn,
+    ));
+
     log_match_result(game);
     if let Some(frame_sink) = sink.as_deref_mut() {
         if !frame_sink.session_over(game) {
@@ -491,6 +500,23 @@ pub(crate) async fn run_client_session<I: HostIo>(
     }
 
     Ok(stats)
+}
+
+/// The team names of the result table (`*_team_name`, or the lobby player name).
+///
+/// A network party has the lobby `team_names` (player names); an empty slot keeps
+/// the canonical `Red Team`/`Green Team` label of the same table, exactly like a
+/// hot-seat match.
+fn result_team_names(game: &App<NetworkDispatcher>) -> [String; crate::LOCAL_TEAM_COUNT] {
+    std::array::from_fn(|team| {
+        let lobby = &game.match_team_names()[team];
+
+        if lobby.is_empty() {
+            crate::hotseat::team_display_name(TeamId(team as u8)).to_string()
+        } else {
+            lobby.clone()
+        }
+    })
 }
 
 /// How long the finished session keeps pumping the transport for the last barriers.

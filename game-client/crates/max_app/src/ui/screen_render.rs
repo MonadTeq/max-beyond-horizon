@@ -332,8 +332,28 @@ impl Screen {
             }
             Self::GameOver => {
                 if let (Some(menu_assets), Some(app)) = (menu_assets, view.app) {
+                    // The one result path for a local and a network match: the
+                    // record is built from the local outcome or stored by the
+                    // network session (`winloss::ResultRecord`).
+                    if let Some(result) = app.result_record() {
+                        winloss::draw_game_over(
+                            buffer,
+                            menu_assets,
+                            app.state_ref(),
+                            &result,
+                            mouse,
+                        );
+                        return;
+                    }
+
+                    // No result yet: the background alone is what the oracle
+                    // paints first (the pre-result frame of a local match).
                     if let Some(local) = app.local() {
-                        winloss::draw_game_over(buffer, menu_assets, app.state_ref(), local, mouse);
+                        winloss::draw_background(
+                            buffer,
+                            menu_assets,
+                            winloss::background_index(local),
+                        );
                         return;
                     }
                 }

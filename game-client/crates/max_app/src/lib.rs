@@ -546,6 +546,13 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// `GameManager_GameSetup`): started by [`App::begin_match_landing_sequence`],
     /// advanced by [`App::advance_landing_animation`]. Frame-only, not in the CRC.
     landing_anim: landing_anim::LandingAnimation,
+    /// Game-over data of a finished network match (presentation only).
+    ///
+    /// The local path builds its record from [`crate::local::LocalGame`] on read
+    /// ([`crate::winloss::ResultRecord`]); a network session has no `LocalGame`,
+    /// so `run_client_session` stores its own record here and the one
+    /// `Screen::GameOver` path paints it. Reset by [`App::adopt_universe`].
+    match_result: Option<winloss::ResultRecord>,
     /// User settings (`SETUP`/`PREFERENCES`/`OPTIONS` from
     /// `settings.cpp`). Not part of the snapshot/CRC: only `effects` (frames)
     /// and sound affect the simulation.

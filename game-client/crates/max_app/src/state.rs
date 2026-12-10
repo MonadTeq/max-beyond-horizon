@@ -122,6 +122,7 @@ impl<D: Dispatcher> App<D> {
             water_bob_anims: std::collections::HashMap::new(),
             color_cycles: max_render::palette::ColorCycles::new(),
             palette_clock: anim::PaletteClockPolicy::Frame,
+            match_result: None,
             palette_turn: None,
             cycle_palette: None,
             growth_anims: std::collections::HashMap::new(),
@@ -208,6 +209,8 @@ impl<D: Dispatcher> App<D> {
         self.help = None;
         self.help_mode = None;
         self.zoom_anchor = None;
+        // The result screen belongs to the match that produced it.
+        self.match_result = None;
         self.reset_visual_state();
         self.focus_player();
         // Starting snapshot of the visual positions (see `load_game`).

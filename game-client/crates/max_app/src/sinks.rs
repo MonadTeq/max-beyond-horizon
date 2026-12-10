@@ -455,38 +455,13 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
 
     /// Victory/defeat frame of a finished network match.
     ///
-    /// The session loop has returned, so the result of the round that closed the match
-    /// is in the state: this frame paints the same `menu_draw_game_over_screen` table a
-    /// local match paints, with this client's own place (1st — a victory, the other
-    /// places — a defeat), and stays until `OK`/`Enter`/`Esc` — exactly like the local
-    /// `GameOver` screen. Without the menu assets there is nothing to paint.
+    /// The one result path: the session stored its [`max_app::winloss::ResultRecord`]
+    /// (`net::landing::run_client_session`), so `Screen::GameOver` paints it
+    /// through the same `winloss::draw_game_over`/`draw_result` a local match
+    /// uses. Stays until `OK`/`Enter`/`Esc`, exactly like the local screen.
     fn session_over(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
-        let Some(menu) = app.assets().and_then(|assets| assets.menu.clone()) else {
-            return true;
-        };
-
-        let local = app.state_ref().player_team();
-        let status = app.state_ref().evaluate_status();
-        // `menu_draw_game_over_screen` prints `*_team_name`; a network party has the
-        // lobby `team_names` (player names), a hot-seat/local match keeps the
-        // canonical `Red Team`/`Green Team` labels of the same table.
-        let names: [String; max_app::LOCAL_TEAM_COUNT] = std::array::from_fn(|team| {
-            let lobby = &app.match_team_names()[team];
-
-            if lobby.is_empty() {
-                max_app::hotseat::team_display_name(max_core::team::TeamId(team as u8)).to_string()
-            } else {
-                lobby.clone()
-            }
-        });
-        let view = max_app::winloss::ResultView {
-            team: local,
-            status: &status,
-            names: &names,
-            // `background_index`: the same deterministic pick a local match uses.
-            background: (app.state_ref().turn_counter().max(0) as usize + usize::from(local.0))
-                % max_app::winloss::BACKGROUND_COUNT,
-        };
+        self.screen = Screen::GameOver;
+        let status = "Game over - Enter/Esc returns to the menu";
 
         loop {
             let (running, events) = self.presentation.window.poll_input();
@@ -508,20 +483,31 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
 
             self.presentation.sync_auto_scale(app.assets());
             self.presentation.begin_ui_capture();
-            max_app::winloss::draw_result(&mut self.buffer, &menu, app.state_ref(), &view);
+            {
+                let view = ScreenView {
+                    width: self.buffer.width(),
+                    height: self.buffer.height(),
+                    status,
+                    mouse: self.mouse.map(|(x, y)| max_render::ui::Point::new(x, y)),
+                    focus: 0,
+                    app: Some(app),
+                    missions: None,
+                };
+                self.screen.render(&mut self.buffer, view);
+            }
             self.presentation.end_ui_capture();
 
-            let frame_view = ScreenView {
+            let view = ScreenView {
                 width: self.buffer.width(),
                 height: self.buffer.height(),
-                status: "Game over - Enter/Esc returns to the menu",
-                mouse: self.mouse.map(|(x, y)| max_render::ui::Point::new(x, y)),
+                status,
+                mouse: None,
                 focus: 0,
                 app: Some(app),
                 missions: None,
             };
             self.presentation
-                .render_hd(&self.screen, frame_view, &self.buffer);
+                .render_hd(&self.screen, view, &self.buffer);
 
             if self.presentation.window.should_present() {
                 if let Err(error) = self
