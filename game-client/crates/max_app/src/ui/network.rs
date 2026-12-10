@@ -655,13 +655,15 @@ impl Screen {
             Ok(game) => {
                 ctx.status = "Host: entering the match".to_string();
                 ctx.host_game = Some(game);
-                *self = Self::InSession {
-                    request: SessionRequest {
-                        game_id: "p2p-host".to_string(),
-                        password: None,
-                        endpoint: None,
-                    },
-                };
+                // The screen stays the Multiplayer Setup Menu until the first
+                // match frame, exactly like the guest's `Ready` path: the
+                // session sink clones this screen and replaces it with
+                // `InSession` on that frame (`sinks.rs::begin_match_frame`).
+                // Entering `Screen::InSession` here would make
+                // `WindowPresentation::render_hd` draw the native in-game HD
+                // frame over the start phases and lose the landing map, its
+                // message and the site marker (only recorded interface
+                // pictures survive that path).
                 Transition::None
             }
             Err(failure) => {

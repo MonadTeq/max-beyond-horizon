@@ -97,11 +97,13 @@ $script:runInfo = @{
     Started = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
     Exe     = $exe
     Data    = $dataDir
-    Options = ("Turns={0} TurnWait={1} VictoryLimit={2} FirstChooser={3} SiteConfirm={4} FullCapture={5}" -f `
-        $Turns, $TurnWait, $VictoryLimit, $FirstChooser, $SiteConfirm, $FullCapture)
+    Options = ("Turns={0} TurnWait={1} VictoryLimit={2} FirstChooser={3} SiteConfirm={4} FullCapture={5} Hd={6}" -f `
+        $Turns, $TurnWait, $VictoryLimit, $FirstChooser, $SiteConfirm, $FullCapture, $Hd)
 }
 $script:gates = [ordered]@{
     'start-phase screens'      = 'not reached'
+    'landing screens'          = 'not reached'
+    'landing host=guest'       = 'not reached'
     'phase liveness'           = 'not reached'
     'turn-1 observer button'   = 'not reached'
     'observer End Turn button' = 'not reached'
@@ -121,6 +123,12 @@ $script:phaseLiveness = $true
 # Start-phase screen gate (step 6): `$false` when a client showed a dark frame
 # where its own `CargoMenu`, landing map or wait screen must be.
 $script:startScreensOk = $true
+# Landing content gate (step 6): `$false` when a landing/wait frame is not the
+# real start-phase picture (map colours, team marker, message window) or carries
+# the in-game HUD. The per-client measurements are kept for the parity gate.
+$script:landingScreensOk = $true
+$script:landingParityOk = $true
+$script:landingContent = @{}
 # Result gate (step 10.5): `$false` when the finished match did not report the same
 # winner on both clients, or a client showed no victory/defeat screen.
 $script:resultOk = $true
@@ -134,6 +142,7 @@ function Write-Log([string]$text) {
 Add-Type -AssemblyName System.Drawing
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
@@ -182,6 +191,33 @@ public static class Cap {
     // Places the window at (x, y) without resizing it and without activating it.
     public static void MoveTo(IntPtr hwnd, int x, int y) {
         SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    // Places the CLIENT area origin at screen (x, y): the window frame border is
+    // measured and subtracted, so two clients sit exactly side by side whatever
+    // the DPI scaling is (the 1280x960 HD targets need every desktop point).
+    public static void MoveClientTo(IntPtr hwnd, int x, int y) {
+        RECT window; GetWindowRect(hwnd, out window);
+        POINT origin = new POINT(); origin.x = 0; origin.y = 0;
+        ClientToScreen(hwnd, ref origin);
+        int borderX = origin.x - window.Left;
+        int borderY = origin.y - window.Top;
+        SetWindowPos(hwnd, IntPtr.Zero, x - borderX, y - borderY, 0, 0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    // The client area in screen coordinates: the placement check compares these,
+    // not the window frames (two adjacent HD clients share only their borders).
+    public static RECT ClientScreenRect(IntPtr hwnd) {
+        RECT client; GetClientRect(hwnd, out client);
+        POINT origin = new POINT(); origin.x = 0; origin.y = 0;
+        ClientToScreen(hwnd, ref origin);
+        RECT result;
+        result.Left = origin.x;
+        result.Top = origin.y;
+        result.Right = origin.x + client.Right;
+        result.Bottom = origin.y + client.Bottom;
+        return result;
     }
 
     // Raises the window above the other non-topmost windows without touching
@@ -341,6 +377,60 @@ public static class Cap {
                         int i = y * data.Stride + x * 4;
                         int brightest = Math.Max(bytes[i], Math.Max(bytes[i + 1], bytes[i + 2]));
                         if (brightest > threshold) { count++; }
+                    }
+                }
+                return count;
+            } finally { bmp.UnlockBits(data); }
+        }
+    }
+
+    // Distinct RGB colours of a rectangle: the content probe of the landing map.
+    //
+    // The real `.WRL` terrain at 4 px/cell has ~120 distinct colours in the map
+    // view on both presentations; the native in-game HD frame that the host used
+    // to draw instead has 71 (a uniform "unknown" blue field with its dither).
+    public static int CountColours(string path, int x0, int y0, int w, int h) {
+        using (Bitmap bmp = new Bitmap(path)) {
+            Rectangle rect = new Rectangle(0, 0, bmp.Width, bmp.Height);
+            BitmapData data = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try {
+                byte[] bytes = new byte[data.Stride * bmp.Height];
+                Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+                HashSet<int> colours = new HashSet<int>();
+                int maxY = Math.Min(y0 + h, bmp.Height);
+                int maxX = Math.Min(x0 + w, bmp.Width);
+                for (int y = Math.Max(0, y0); y < maxY; y++) {
+                    for (int x = Math.Max(0, x0); x < maxX; x++) {
+                        int i = y * data.Stride + x * 4;
+                        colours.Add(bytes[i] | (bytes[i + 1] << 8) | (bytes[i + 2] << 16));
+                    }
+                }
+                return colours.Count;
+            } finally { bmp.UnlockBits(data); }
+        }
+    }
+
+    // Pixels of a rectangle whose brightest channel is at most `threshold`.
+    //
+    // The landing message window darkens the map through the palette
+    // (`ResourceManager_DarkeningColorIndexTable`) and is the only near-black
+    // element of the start phase: the real screen has thousands of such pixels,
+    // the native in-game field that replaced it has none.
+    public static int CountNearBlack(string path, int x0, int y0, int w, int h, int threshold) {
+        using (Bitmap bmp = new Bitmap(path)) {
+            Rectangle rect = new Rectangle(0, 0, bmp.Width, bmp.Height);
+            BitmapData data = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try {
+                byte[] bytes = new byte[data.Stride * bmp.Height];
+                Marshal.Copy(data.Scan0, bytes, 0, bytes.Length);
+                int count = 0;
+                int maxY = Math.Min(y0 + h, bmp.Height);
+                int maxX = Math.Min(x0 + w, bmp.Width);
+                for (int y = Math.Max(0, y0); y < maxY; y++) {
+                    for (int x = Math.Max(0, x0); x < maxX; x++) {
+                        int i = y * data.Stride + x * 4;
+                        int brightest = Math.Max(bytes[i], Math.Max(bytes[i + 1], bytes[i + 2]));
+                        if (brightest <= threshold) { count++; }
                     }
                 }
                 return count;
@@ -581,23 +671,31 @@ function Place-Windows {
     $hostInstance = $script:inst['host']
     $joinInstance = $script:inst['join']
     for ($attempt = 1; $attempt -le 4; $attempt++) {
-        [Cap]::MoveTo($hostInstance.Hwnd, 0, 0) | Out-Null
-        [Cap]::MoveTo($joinInstance.Hwnd, 680, 0) | Out-Null
+        if ($Hd) {
+            # Two 1280x960 HD clients exactly fill a 2560-point desktop: the CLIENT
+            # areas are placed at 0 and at the host's client width. The window
+            # frames then share only their borders, which is why the overlap check
+            # below compares client rectangles, not window rectangles.
+            [Cap]::MoveClientTo($hostInstance.Hwnd, 0, 0) | Out-Null
+            [Cap]::MoveClientTo($joinInstance.Hwnd, $hostInstance.W, 0) | Out-Null
+        } else {
+            [Cap]::MoveTo($hostInstance.Hwnd, 0, 0) | Out-Null
+            [Cap]::MoveTo($joinInstance.Hwnd, 680, 0) | Out-Null
+        }
         [Cap]::Topmost($hostInstance.Hwnd, $true) | Out-Null
         [Cap]::Topmost($joinInstance.Hwnd, $true) | Out-Null
         Start-Sleep -Milliseconds 500
-        $hostRect = New-Object Cap+RECT
-        $joinRect = New-Object Cap+RECT
-        [Cap]::GetWindowRect($hostInstance.Hwnd, [ref]$hostRect) | Out-Null
-        [Cap]::GetWindowRect($joinInstance.Hwnd, [ref]$joinRect) | Out-Null
+        $hostRect = [Cap]::ClientScreenRect($hostInstance.Hwnd)
+        $joinRect = [Cap]::ClientScreenRect($joinInstance.Hwnd)
         $overlap = ($hostRect.Left -lt $joinRect.Right -and $joinRect.Left -lt $hostRect.Right)
         if (-not $overlap) {
-            Write-Log ("  windows placed: host at ({0},{1}), guest at ({2},{3})" -f `
-                $hostRect.Left, $hostRect.Top, $joinRect.Left, $joinRect.Top)
+            Write-Log ("  windows placed: host client at ({0},{1})-({2},{3}), guest client at ({4},{5})-({6},{7})" -f `
+                $hostRect.Left, $hostRect.Top, $hostRect.Right, $hostRect.Bottom,
+                $joinRect.Left, $joinRect.Top, $joinRect.Right, $joinRect.Bottom)
             return
         }
-        Write-Log ("  placement attempt {0}: still overlapping (host {1}, guest {2}); retry" -f `
-            $attempt, $hostRect.Left, $joinRect.Left)
+        Write-Log ("  placement attempt {0}: client areas still overlap (host {1}..{2}, guest {3}..{4}); retry" -f `
+            $attempt, $hostRect.Left, $hostRect.Right, $joinRect.Left, $joinRect.Right)
     }
     Write-Log '  WARNING: the two windows may still overlap; the captures can show the other client'
 }
@@ -726,6 +824,144 @@ function Assert-StartScreen($frame, [string]$who, [string]$what) {
     }
 }
 
+# --- landing content gate --------------------------------------------------
+# The bug class: the host HD landing screen drew the native in-game frame (a
+# uniform blue "unknown" field with the HUD) instead of the 1:1 landing picture.
+# A bright-pixel gate cannot see that - the native frame is bright - so the
+# landing/wait frames are checked for their actual content, in the map view of
+# the client area (the same code works for 1:1 and HD captures):
+#   * map colours: ~120 on the real `.WRL` terrain (1:1 and HD), 71 on the
+#     native in-game field;
+#   * team marker: 16 px at 1:1, 48-64 px at S=2, 0 when the landing screen was
+#     not drawn;
+#   * message window: 5 238 near-black px at 1:1, 20 952 at S=2, 0 in the defect.
+$script:landingMapColoursMin = 100
+$script:landingMarkerMin = 8
+$script:landingDarkMin = 200
+
+# Team marker colours of `MARKER_COLORS` (render.rs): RED, GREEN, BLUE, GRAY.
+$script:teamMarkers = @{
+    0 = @{ Name = 'RED';   R = 224; G = 48;  B = 48 }
+    1 = @{ Name = 'GREEN'; R = 48;  G = 192; B = 72 }
+    2 = @{ Name = 'BLUE';  R = 64;  G = 112; B = 224 }
+    3 = @{ Name = 'GRAY';  R = 192; G = 192; B = 192 }
+}
+
+# The local team of a client: the start-phase log names it
+# (`mission-setup: landing (team N, local=N)`), the default lobby is host RED and
+# guest GREEN.
+function Get-LocalTeam([string]$who) {
+    $line = Get-LastLogLine $who 'mission-setup: landing \(team \d+'
+    if ($line -match 'landing \(team (\d+)') { return [int]$matches[1] }
+    return $(if ($who -eq 'host') { 0 } else { 1 })
+}
+
+# Measures the three content probes of one landing frame. The regions are the
+# logical 640x480 rectangles scaled by the client geometry (`Sx`/`Sy`).
+function Measure-LandingContent([string]$path, $instance, [int]$team) {
+    $view = $script:mapView
+    $x = [int][math]::Round($view.X * $instance.Sx)
+    $y = [int][math]::Round($view.Y * $instance.Sy)
+    $w = [int][math]::Round($view.W * $instance.Sx)
+    $h = [int][math]::Round($view.H * $instance.Sy)
+    $colour = $script:teamMarkers[$team]
+    if (-not $colour) { $colour = $script:teamMarkers[3] }
+    # The message window sits at the top-left of the map area: `MAIN_MAP` +0,+10,
+    # 250x48 logical px covers both the one-line and the two-line wait box.
+    $darkX = [int][math]::Round(180 * $instance.Sx)
+    $darkY = [int][math]::Round(28 * $instance.Sy)
+    $darkW = [int][math]::Round(250 * $instance.Sx)
+    $darkH = [int][math]::Round(48 * $instance.Sy)
+    return @{
+        Team       = $team
+        Colours    = [Cap]::CountColours($path, $x, $y, $w, $h)
+        Marker     = [Cap]::CountColor($path, $x, $y, $w, $h, $colour.R, $colour.G, $colour.B, 8)
+        Dark       = [Cap]::CountNearBlack($path, $darkX, $darkY, $darkW, $darkH, 24)
+        MarkerName = $colour.Name
+    }
+}
+
+# Gate: the landing and wait frames of both clients must be the real start-phase
+# picture - terrain map (not a solid field), the selecting team's site marker and
+# the dark message window - and must carry no in-game HUD. The measurement is
+# remembered per client and stage (`kind`: `landing`/`wait`) for the parity gate.
+#
+# "No HUD" is the painted End Turn caption: the in-game HUD fills the button with
+# `team + 1` (pressed) or the released white, while every start-phase screen only
+# has the bare FRAMEPIC chrome (whose base colours match a few of the seven HUD
+# marker probes by accident, so the probe count is logged but not gated).
+function Assert-LandingContent($frame, [string]$who, [string]$what, [string]$kind) {
+    $path = if ($who -eq 'host') { $frame.HostPath } else { $frame.JoinPath }
+    $markers = if ($who -eq 'host') { $frame.HostMarkers } else { $frame.JoinMarkers }
+    $look = if ($who -eq 'host') { $frame.HostLook } else { $frame.JoinLook }
+    $team = Get-LocalTeam $who
+    $content = Measure-LandingContent $path $script:inst[$who] $team
+    $content.Markers = $markers
+    $content.Look = $look
+    $content.Path = $path
+    $content.Step = $frame.Step
+    $content.Kind = $kind
+    $script:landingContent["$who-$kind"] = $content
+
+    $fail = New-Object System.Collections.ArrayList
+    if ($content.Colours -lt $script:landingMapColoursMin) {
+        [void]$fail.Add(("map colours {0} < {1} (solid field)" -f $content.Colours, $script:landingMapColoursMin))
+    }
+    if ($content.Marker -lt $script:landingMarkerMin) {
+        [void]$fail.Add(("team marker {0} < {1} px ({2})" -f $content.Marker, $script:landingMarkerMin, $content.MarkerName))
+    }
+    if ($content.Dark -lt $script:landingDarkMin) {
+        [void]$fail.Add(("message window {0} < {1} near-black px" -f $content.Dark, $script:landingDarkMin))
+    }
+    if ($look.Released -ne 0 -or $look.Red -ne 0 -or $look.Green -ne 0) {
+        [void]$fail.Add(("in-game HUD: End Turn caption red={0} green={1} released={2}" -f `
+            $look.Red, $look.Green, $look.Released))
+    }
+
+    if ($fail.Count -gt 0) {
+        $script:landingScreensOk = $false
+        Write-Log ("  LANDING GATE FAIL [{0}] {1} (step-{2}): {3}" -f `
+            $who, $what, $frame.Step, ($fail -join '; '))
+    } else {
+        Write-Log ("  landing [{0}] {1}: map colours {2}, {3} marker {4} px, message {5} px, HUD End Turn red={6} green={7} released={8} -> PASS" -f `
+            $who, $what, $content.Colours, $content.MarkerName, $content.Marker, $content.Dark,
+            $look.Red, $look.Green, $look.Released)
+    }
+}
+
+# Parity gate: the host and the guest must see the same start-phase screen (the
+# task's "host HD landing = guest HD landing"). The two windows show their own
+# terrain and their own team marker, so the gate compares the three content
+# probes plus "no HUD" and requires every probe to pass on both sides.
+function Assert-LandingParity {
+    # The landing-site frames of both clients: the wait frames carry the extra
+    # two-line box and are gated separately, but the parity is the actual screen
+    # the player chose the site on.
+    $hostContent = $script:landingContent['host-landing']
+    $joinContent = $script:landingContent['join-landing']
+    if (-not $hostContent -or -not $joinContent) {
+        $script:landingParityOk = $false
+        Write-Log '  LANDING PARITY GATE FAIL: a client has no landing-site frame'
+        return
+    }
+    $hostHud = ($hostContent.Look.Released -ne 0 -or $hostContent.Look.Red -ne 0 -or
+        $hostContent.Look.Green -ne 0)
+    $joinHud = ($joinContent.Look.Released -ne 0 -or $joinContent.Look.Red -ne 0 -or
+        $joinContent.Look.Green -ne 0)
+    $ok = ($hostContent.Colours -ge $script:landingMapColoursMin) -and
+        ($joinContent.Colours -ge $script:landingMapColoursMin) -and
+        ($hostContent.Marker -ge $script:landingMarkerMin) -and
+        ($joinContent.Marker -ge $script:landingMarkerMin) -and
+        ($hostContent.Dark -ge $script:landingDarkMin) -and
+        ($joinContent.Dark -ge $script:landingDarkMin) -and
+        (-not $hostHud) -and (-not $joinHud)
+    if (-not $ok) { $script:landingParityOk = $false }
+    Write-Log ("  landing parity: host (map {0}, {1} marker {2} px, message {3} px, HUD released={4}) vs guest (map {5}, {6} marker {7} px, message {8} px, HUD released={9}) -> {10}" -f `
+        $hostContent.Colours, $hostContent.MarkerName, $hostContent.Marker, $hostContent.Dark, $hostContent.Look.Released,
+        $joinContent.Colours, $joinContent.MarkerName, $joinContent.Marker, $joinContent.Dark, $joinContent.Look.Released,
+        $(if ($ok) { 'PASS (host landing = guest landing)' } else { 'FAIL' }))
+}
+
 # Buys one unit on the CargoMenu the way a player does: selects the first row of
 # the "Available" list and presses `Buy` (cargomenu.cpp layout: the list rows are
 # 32 px from y = 80 in 482..605; the Buy button is 590,386 41x22). A purchase the
@@ -785,6 +1021,7 @@ function Invoke-LandingScreen([string]$who, [string]$slugPrefix, [string]$peerDe
         -HostDesc $landingHost -JoinDesc $landingJoin
     $landing = $script:lastFrame
     Assert-StartScreen $landing $who 'landing site'
+    Assert-LandingContent $landing $who 'landing site' 'landing'
     Confirm-Site $who
 
     $sent = Wait-LogMatch $who 'mission-setup: supplies sent' 30000 "supplies sent ($who)"
@@ -956,7 +1193,15 @@ function Start-Client([string]$who) {
     $script:inst[$who] = $instance
 
     $arguments = @('--data-dir', $dataDir)
-    if ($Hd) { $arguments += '--hd' } else { $arguments += @('--scale', '1') }
+    if ($Hd) {
+        # The exact 1280x960 target: `--hd` alone picks a window scale for the
+        # desktop, and at S=2 that opens a 2560x1920 window - too large for the
+        # two-window playtest. The standard target fixes the window to
+        # 1280x960 points with the S=2 frame, so both clients fit side by side.
+        $arguments += @('--resolution', '1280x960')
+    } else {
+        $arguments += @('--scale', '1')
+    }
     if ($TurnWait -gt 0) { $arguments += @('--turn-wait', "$TurnWait") }
     if ($NoFow) { $arguments += '--no-fow' }
     if ($Aa) { $arguments += @('--aa', $Aa) }
@@ -1403,6 +1648,7 @@ try {
         -HostDesc $waitHostDesc -JoinDesc $waitJoinDesc
     $waitFrame = $script:lastFrame
     Assert-StartScreen $waitFrame $firstPlayer 'wait screen'
+    Assert-LandingContent $waitFrame $firstPlayer 'wait screen' 'wait'
     $script:phaseLiveness = $script:phaseLiveness -and $alive
     if ($alive) {
         Write-Log "  [$firstPlayer] $(Get-LastLogLine $firstPlayer 'mission-setup: waiting for packet 12')"
@@ -1414,6 +1660,9 @@ try {
     # 6b. The second chooser: it must get its OWN landing screen, independent of
     # the peer's packet 12 that is already in.
     Invoke-LandingScreen $secondPlayer $secondPlayer 'wait screen on the host: "Waiting for remote player to select starting location..."'
+    # Both clients have now shown their landing picture: the host's must be the
+    # same start-phase screen as the guest's (map, marker, message, no HUD).
+    Assert-LandingParity
 
     foreach ($who in @('host', 'join')) {
         if ((Get-LogCount $who 'mission-setup: supplies sent') -eq 0) {
@@ -1717,8 +1966,10 @@ try {
     $joinReport = Get-LastLogLine 'join' '(?m)^network:'
     Write-Log "  host report: $hostReport"
     Write-Log "  guest report: $joinReport"
-    Write-Log ("  start-phase screens: {0}; phase liveness: {1}" -f `
+    Write-Log ("  start-phase screens: {0}; landing screens: {1}; landing host=guest: {2}; phase liveness: {3}" -f `
         $(if ($script:startScreensOk) { 'PASS' } else { 'FAIL' }), `
+        $(if ($script:landingScreensOk) { 'PASS' } else { 'FAIL' }), `
+        $(if ($script:landingParityOk) { 'PASS' } else { 'FAIL' }), `
         $(if ($script:phaseLiveness) { 'PASS' } else { 'FAIL' }))
     if ($VictoryLimit -gt 0) {
         Write-Log ("  match result: {0}" -f $(if ($script:resultOk) { 'PASS' } else { 'FAIL' }))
@@ -1726,6 +1977,8 @@ try {
 
     # Gate verdicts for summary.txt.
     $script:gates['start-phase screens'] = if ($script:startScreensOk) { 'PASS' } else { 'FAIL' }
+    $script:gates['landing screens'] = if ($script:landingScreensOk) { 'PASS' } else { 'FAIL' }
+    $script:gates['landing host=guest'] = if ($script:landingParityOk) { 'PASS' } else { 'FAIL' }
     $script:gates['phase liveness'] = if ($script:phaseLiveness) { 'PASS' } else { 'FAIL' }
     $script:gates['turn-1 observer button'] = if ($firstTurnObserverOk) { 'PASS' } else { 'FAIL' }
     $script:gates['observer End Turn button'] = if ($observerChecks.Count -eq 0) {
@@ -1774,6 +2027,14 @@ try {
     }
     if (-not $script:startScreensOk) {
         Write-Log 'net-ui: FAIL: a start-phase screen was not drawn - a black CargoMenu/landing/wait window'
+        $script:exitCode = 1
+    }
+    if (-not $script:landingScreensOk) {
+        Write-Log 'net-ui: FAIL: a landing screen lacks its map, team marker or message window, or shows the in-game HUD'
+        $script:exitCode = 1
+    }
+    if (-not $script:landingParityOk) {
+        Write-Log 'net-ui: FAIL: the host and the guest are not showing the same landing screen'
         $script:exitCode = 1
     }
     if (-not $script:resultOk) {

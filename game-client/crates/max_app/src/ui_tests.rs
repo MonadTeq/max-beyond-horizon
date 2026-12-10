@@ -1465,7 +1465,15 @@ fn both_ready_and_start_enter_the_ordinary_network_loop_from_the_screen() {
     assert_eq!(transition, Transition::None);
     let game = host_ctx.host_game.take().expect("lobby reached packet 34");
     assert_eq!(game.lobby().team_nodes, [10, 11, 0, 0]);
-    assert!(matches!(host_screen, Screen::InSession { .. }));
+    // The host stays on the Multiplayer Setup Menu after `Start`: the session
+    // sink replaces the screen with `InSession` on the first match frame
+    // (`sinks.rs::begin_match_frame`), exactly like the guest. The start-phase
+    // screens (`CargoMenu`, the landing map) are then rendered from their 1:1
+    // picture instead of the native in-game HD frame.
+    let Screen::NetworkMenu(form) = &host_screen else {
+        panic!("the host must stay on the Multiplayer Setup Menu until the first match frame");
+    };
+    assert!(form.shows_party(), "the host keeps the party screen");
 
     // The host's own match (H3) — the same generic loop, one turn.
     let host_report = game.run_to_turn_limit(1, None).expect("host game loop");

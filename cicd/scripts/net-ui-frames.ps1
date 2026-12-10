@@ -143,6 +143,20 @@ function Write-CaptureSummary([string]$path) {
     }
     [void]$lines.Add('')
 
+    [void]$lines.Add('Landing screen content (measured on the captured frame)')
+    if (-not $script:landingContent -or $script:landingContent.Count -eq 0) {
+        [void]$lines.Add('  (no landing frame was measured)')
+    } else {
+        foreach ($key in @('host-landing', 'host-wait', 'join-landing', 'join-wait')) {
+            $content = $script:landingContent[$key]
+            if (-not $content) { continue }
+            [void]$lines.Add(("  {0}: step {1} - map colours {2}, {3} marker {4} px, message {5} near-black px, HUD End Turn released={6}" -f `
+                $key, $content.Step, $content.Colours, $content.MarkerName, $content.Marker, $content.Dark,
+                $content.Look.Released))
+        }
+    }
+    [void]$lines.Add('')
+
     [void]$lines.Add('Gates')
     foreach ($name in $script:gates.Keys) {
         [void]$lines.Add(("  {0,-34} {1}" -f $name, $script:gates[$name]))
