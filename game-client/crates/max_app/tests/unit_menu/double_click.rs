@@ -1,12 +1,20 @@
-//! QoL double click on the map: the repeated click on an already selected unit
-//! opens the type's screen directly — `BuildMenu` for a builder/factory,
-//! `RepairShopMenu` for a container/transport, `AllocMenu` for a mine.
+//! QoL double click on the map: a **real** double click on an own unit (two left
+//! presses at the same place no more than 500 ms apart) opens the type's screen
+//! directly — `BuildMenu` for a builder/factory, `RepairShopMenu` for a
+//! container/transport, `AllocMenu` for a mine.
 //!
 //! The oracle mapping is the command-menu item of hotkey `1`:
 //! `UnitsManager_Popup_OnClick_Build` (`units_manager.cpp:816-831`),
 //! `UnitsManager_Popup_OnClick_Activate` (`:997-1009`) and
-//! `UnitsManager_Popup_OnClick_PowerOnAllocate` (`:1035-1046`); the click trigger
-//! is `GameManager_ClickUnit` (`game_manager.cpp:6265-6290`).
+//! `UnitsManager_Popup_OnClick_PowerOnAllocate` (`:1035-1046`); the trigger is
+//! `GameManager_ClickUnit` (`game_manager.cpp:6265-6290`) reached by the second
+//! press of the pair.
+//!
+//! The window layer reports the pair as an [`InputEvent::MouseDoubleClick`] marker
+//! right before the second press (`SDL_MouseButtonEvent::clicks >= 2` with
+//! `SDL_HINT_MOUSE_DOUBLE_CLICK_TIME` = 500 ms, or the 500 ms fallback detector);
+//! the tests reproduce that stream with [`double_click_press`]. A plain repeated
+//! click — a second press after the window — keeps the oracle's command menu.
 //!
 //! The shared helpers and the `original_data` guard live in the parent
 //! `unit_menu` integration test.
@@ -21,8 +29,17 @@ enum Screen {
     Allocate,
 }
 
-/// Selects the unit with the first click, then repeats the click — the QoL
-/// double click (no timer: `GameManager_ClickUnit`, `unit1 == unit2`).
+/// The second press of a real double click: the window layer's marker, then the
+/// press/release pair (the marker always arrives **before** the press it belongs
+/// to).
+fn double_click_press(app: &mut App, point: (i32, i32)) -> Transition {
+    let _ = handle_session_input(app, InputEvent::MouseDoubleClick(point.0, point.1));
+
+    click(app, point)
+}
+
+/// Selects the unit with the first click, then makes a real double click on it —
+/// two presses at the same place inside the 500 ms window.
 fn double_click(app: &mut App, id: UnitId) {
     app.close_unit_menu();
     app.hud_mut().select(None);
@@ -34,7 +51,7 @@ fn double_click(app: &mut App, id: UnitId) {
     assert_eq!(app.hud().selected, Some(id), "the first click selects");
     assert!(app.unit_menu().is_none(), "the first click opens no menu");
 
-    let _ = click(app, point);
+    let _ = double_click_press(app, point);
 }
 
 fn assert_screen(app: &App, id: UnitId, screen: Screen) {
@@ -235,4 +252,81 @@ fn double_click_keeps_the_command_menu_for_a_building_builder() {
         "the stop item is available"
     );
     assert!(app.build_menu().is_none());
+}
+
+/// The owner's timing rule: a second press **after** the 500 ms window is a new
+/// click, not a double click. It must keep the oracle's command menu and never
+/// open the type's screen directly — the reported defect was that a click a second
+/// later still opened the QoL screen.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn a_slow_repeat_click_keeps_the_command_menu() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
+    let builder = spawn(&mut app, UnitType::Constructor);
+    let grid = app.state_ref().unit(builder).expect("builder").grid;
+    let point = screen_point(&app, grid);
+
+    // Two separate clicks: the window layer sends no double-click marker for a
+    // press past the 500 ms window (only a fresh pair gets one).
+    let _ = click(&mut app, point);
+    assert_eq!(app.hud().selected, Some(builder), "the first click selects");
+    let _ = click(&mut app, point);
+
+    assert!(
+        app.build_menu().is_none(),
+        "a second press after the window must not open BuildMenu"
+    );
+    assert_eq!(
+        app.unit_menu().map(|menu| menu.unit),
+        Some(builder),
+        "the oracle's command menu stays the slow-repeat path"
+    );
+}
+
+/// A double click on an **already selected** unit: the first press opens the
+/// command menu (C++ `GameManager_ClickUnit`), the second press of the pair
+/// replaces it with the direct screen (`App::open_double_click_menu`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn a_double_click_on_an_already_selected_unit_opens_the_direct_screen() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
+    let builder = spawn(&mut app, UnitType::Constructor);
+    let grid = app.state_ref().unit(builder).expect("builder").grid;
+    let point = screen_point(&app, grid);
+
+    let _ = click(&mut app, point);
+    assert_eq!(app.hud().selected, Some(builder), "the first click selects");
+
+    // The first press of the pair — a plain click on the selected unit opens the
+    // oracle's command menu.
+    let _ = click(&mut app, point);
+    assert!(
+        app.unit_menu().is_some(),
+        "the first press of the pair opens the command menu"
+    );
+
+    // The second press is the real double click: the marker arrives before it, so
+    // the command menu is replaced by `BuildMenu` instead of cycling the stack.
+    let _ = double_click_press(&mut app, point);
+
+    assert!(app.unit_menu().is_none(), "the command menu is replaced");
+    assert_eq!(
+        app.build_menu().map(|menu| menu.unit),
+        Some(builder),
+        "the double click opens BuildMenu"
+    );
 }

@@ -208,6 +208,7 @@ impl QuickBuildMenu {
             },
             InputEvent::MouseMove(..)
             | InputEvent::MouseRelease(..)
+            | InputEvent::MouseDoubleClick(..)
             | InputEvent::RightClick(..)
             | InputEvent::MouseWheel(..)
             | InputEvent::Key(_) => QuickBuildAction::None,

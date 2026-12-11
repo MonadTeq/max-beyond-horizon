@@ -442,7 +442,9 @@ impl StoryScreen {
         }
 
         match event {
-            InputEvent::MouseMove(..) | InputEvent::MouseRelease(..) => StoryAction::None,
+            InputEvent::MouseMove(..)
+            | InputEvent::MouseDoubleClick(..)
+            | InputEvent::MouseRelease(..) => StoryAction::None,
             InputEvent::MouseWheel(..) => StoryAction::None,
             InputEvent::MouseClick(x, y) => match self.phase {
                 StoryPhase::Text => {

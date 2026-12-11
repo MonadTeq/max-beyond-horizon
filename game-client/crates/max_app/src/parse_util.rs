@@ -81,6 +81,7 @@ pub(crate) fn input_event(input: WindowInput) -> InputEvent {
         WindowInput::Key(WindowKey::Alt(character)) => InputEvent::Key(Key::Alt(character)),
         WindowInput::Key(WindowKey::Other) => InputEvent::Key(Key::Other),
         WindowInput::MouseMove { x, y } => InputEvent::MouseMove(x, y),
+        WindowInput::MouseDoubleClick { x, y } => InputEvent::MouseDoubleClick(x, y),
         WindowInput::MouseClick { x, y } => InputEvent::MouseClick(x, y),
         WindowInput::MouseRelease { x, y } => InputEvent::MouseRelease(x, y),
         WindowInput::MouseRightClick { x, y } => InputEvent::RightClick(x, y),

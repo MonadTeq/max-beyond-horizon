@@ -551,6 +551,10 @@ pub fn menu_event(menu: &UnitMenu, event: crate::ui::InputEvent) -> MenuEvent {
         },
         crate::ui::InputEvent::RightClick(..) => MenuEvent::Close,
         crate::ui::InputEvent::MouseRelease(..) => MenuEvent::None,
+        // The double-click marker is a flag of the press that follows and is taken
+        // by the session before the menu sees the press; the arm keeps the match
+        // exhaustive.
+        crate::ui::InputEvent::MouseDoubleClick(..) => MenuEvent::None,
         // The wheel zooms the map and closes the popup before the menu sees it
         // (`session_mouse_wheel`); the arm keeps the match exhaustive.
         crate::ui::InputEvent::MouseWheel(..) => MenuEvent::None,

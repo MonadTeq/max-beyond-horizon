@@ -54,6 +54,18 @@ pub enum WindowInput {
         /// y coordinate.
         y: i32,
     },
+    /// The second press of a **real double click** (SDL `MouseButtonEvent.clicks >= 2`
+    /// inside the hint window, or the 500 ms fallback detector).
+    ///
+    /// Pushed **immediately before** the matching [`Self::MouseClick`]: the UI attaches
+    /// the flag to the press that follows and never treats the marker as a separate
+    /// click (a marker without a click is dropped).
+    MouseDoubleClick {
+        /// x coordinate.
+        x: i32,
+        /// y coordinate.
+        y: i32,
+    },
     /// Left mouse button press.
     MouseClick {
         /// x coordinate.
@@ -127,6 +139,80 @@ fn window_key_mod(code: Keycode, modifiers: Mod) -> WindowKey {
             }
         }
     }
+}
+
+/// Longest gap between the two presses of a real double click, in milliseconds
+/// (owner rule for the QoL direct screen).
+///
+/// The same value is published to SDL as `SDL_HINT_MOUSE_DOUBLE_CLICK_TIME` before
+/// `SDL_Init`, so `SDL_MouseButtonEvent.clicks` counts a repeat inside this window.
+pub const DOUBLE_CLICK_TIME_MS: u64 = 500;
+
+/// Position tolerance of the fallback double-click detector, in **frame** pixels.
+///
+/// SDL's own radius is expressed in window points and is set to the same number;
+/// the fallback compares the already converted frame points, so it is independent
+/// of the window scale.
+pub const DOUBLE_CLICK_RADIUS_FRAME_PX: i32 = 4;
+
+/// A left press as the double-click detector sees it: the SDL event timestamp
+/// (converted from SDL's nanoseconds to milliseconds) and the point in logical
+/// frame pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClickSample {
+    /// SDL event timestamp in milliseconds (`SDL_GetTicksNS` / 1_000_000).
+    pub timestamp: u64,
+    /// x coordinate in frame pixels.
+    pub x: i32,
+    /// y coordinate in frame pixels.
+    pub y: i32,
+}
+
+/// SDL3 event timestamps are **nanoseconds** (`SDL_CommonEvent.timestamp`,
+/// `SDL_GetTicksNS`); the double-click detector compares milliseconds.
+pub(crate) fn event_timestamp_ms(timestamp_ns: u64) -> u64 {
+    timestamp_ns / 1_000_000
+}
+
+/// Whether `press` is the second press of a real double click.
+///
+/// The primary signal is SDL's click counter: with `SDL_HINT_MOUSE_DOUBLE_CLICK_TIME`
+/// (500 ms) and `SDL_HINT_MOUSE_DOUBLE_CLICK_RADIUS` applied, SDL reports
+/// `clicks >= 2` only for a repeat inside the window at the same place.
+///
+/// `clicks == 1` means SDL did not see a repeat. The fallback — the owner's rule —
+/// accepts the press anyway when the previous press is at most
+/// [`DOUBLE_CLICK_TIME_MS`] old and within [`DOUBLE_CLICK_RADIUS_FRAME_PX`] on both
+/// axes, so a stack without a working click counter still gets the QoL behaviour.
+pub fn is_double_click(last: Option<ClickSample>, press: ClickSample, clicks: u8) -> bool {
+    if clicks >= 2 {
+        return true;
+    }
+
+    last.is_some_and(|last| {
+        press.timestamp.saturating_sub(last.timestamp) <= DOUBLE_CLICK_TIME_MS
+            && (press.x - last.x).abs() <= DOUBLE_CLICK_RADIUS_FRAME_PX
+            && (press.y - last.y).abs() <= DOUBLE_CLICK_RADIUS_FRAME_PX
+    })
+}
+
+/// Publishes the double-click hints to SDL — call it **before** `SDL_Init`, so
+/// every window of the process computes `SDL_MouseButtonEvent.clicks` with the
+/// owner's 500 ms window.
+///
+/// The radius hint uses the fallback tolerance: SDL counts it in window points,
+/// the fallback in frame pixels, and both cover a small hand jitter without
+/// reaching a neighbouring map cell.
+pub(crate) fn set_double_click_hints() {
+    // `SDL_SetHint` is safe before `SDL_Init`.
+    sdl3::hint::set(
+        "SDL_MOUSE_DOUBLE_CLICK_TIME",
+        &DOUBLE_CLICK_TIME_MS.to_string(),
+    );
+    sdl3::hint::set(
+        "SDL_MOUSE_DOUBLE_CLICK_RADIUS",
+        &DOUBLE_CLICK_RADIUS_FRAME_PX.to_string(),
+    );
 }
 
 /// `mouse_quantize_wheel_axis` (`origins/max-cpp-port/src/mouse.c:302`) — keeps the
@@ -209,7 +295,9 @@ impl SdlWindow {
                     inputs.push(WindowInput::MouseMove { x, y });
                 }
                 sdl3::event::Event::MouseButtonDown {
+                    timestamp,
                     mouse_btn: MouseButton::Left,
+                    clicks,
                     x,
                     y,
                     ..
@@ -217,6 +305,25 @@ impl SdlWindow {
                     let (x, y) = geometry
                         .window_to_frame(x.round() as i32, y.round() as i32)
                         .unwrap_or((-1, -1));
+
+                    // The QoL marker precedes the press it belongs to, so the UI sees
+                    // the flag before it arms the click (`WindowInput::MouseDoubleClick`).
+                    if x >= 0 && y >= 0 {
+                        // SDL3 timestamps are nanoseconds (`SDL_CommonEvent.timestamp`,
+                        // `SDL_GetTicksNS`); the detector compares milliseconds.
+                        let press = ClickSample {
+                            timestamp: event_timestamp_ms(timestamp),
+                            x,
+                            y,
+                        };
+
+                        if is_double_click(self.last_click, press, clicks) {
+                            inputs.push(WindowInput::MouseDoubleClick { x, y });
+                        }
+
+                        self.last_click = Some(press);
+                    }
+
                     inputs.push(WindowInput::MouseClick { x, y });
                 }
                 sdl3::event::Event::MouseButtonDown {

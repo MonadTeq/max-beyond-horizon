@@ -183,9 +183,10 @@ impl ReportsMenu {
                 }
                 _ => ReportAction::None,
             },
-            InputEvent::MouseMove(..) | InputEvent::RightClick(..) | InputEvent::MouseWheel(..) => {
-                ReportAction::None
-            }
+            InputEvent::MouseMove(..)
+            | InputEvent::RightClick(..)
+            | InputEvent::MouseDoubleClick(..)
+            | InputEvent::MouseWheel(..) => ReportAction::None,
         }
     }
 }

@@ -427,6 +427,7 @@ impl Screen {
                 InputEvent::MouseMove(..)
                 | InputEvent::RightClick(..)
                 | InputEvent::MouseRelease(..)
+                | InputEvent::MouseDoubleClick(..)
                 | InputEvent::MouseWheel(..) => {}
                 InputEvent::MouseClick(x, y) => {
                     if tips.is_some() {
@@ -582,6 +583,7 @@ impl Screen {
                 InputEvent::MouseMove(..)
                 | InputEvent::RightClick(..)
                 | InputEvent::MouseRelease(..)
+                | InputEvent::MouseDoubleClick(..)
                 | InputEvent::MouseWheel(..) => {}
                 InputEvent::MouseClick(x, y) if native_frame => {
                     action = gamesetupmenu::mission_select_at(x, y);

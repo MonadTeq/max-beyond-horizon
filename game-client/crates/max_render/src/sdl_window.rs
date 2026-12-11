@@ -79,6 +79,11 @@ mod present;
 mod state;
 
 // Re-exports of the moved items keep the crate paths unchanged.
+#[cfg(test)]
+pub(crate) use self::input::{
+    event_timestamp_ms, is_double_click, ClickSample, DOUBLE_CLICK_RADIUS_FRAME_PX,
+    DOUBLE_CLICK_TIME_MS,
+};
 pub use self::input::{
     is_toggle_fullscreen_shortcut, quantize_wheel_axis, window_event_is_input_neutral, WindowInput,
     WindowKey,
@@ -325,6 +330,11 @@ pub struct SdlWindow {
     display_refresh_rate: f32,
     /// Sub-notch part of the wheel delta (`mouse_wheel_remainder_y`, `mouse.c:47`).
     wheel_remainder: f32,
+    /// Last left press of the double-click detector: the event timestamp in
+    /// milliseconds and the frame point. `SDL_MouseButtonEvent.clicks` is the
+    /// primary signal; this sample is the 500 ms fallback
+    /// (`sdl_window::is_double_click`).
+    last_click: Option<input::ClickSample>,
     /// A layout or visibility change asks for one extra frame.
     /// Cursor cache: key (`CursorId | frame << 8`) → SDL cursor.
     cursors: HashMap<u32, Cursor>,

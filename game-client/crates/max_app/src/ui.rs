@@ -157,6 +157,7 @@ pub(crate) use self::input_mouse::session_multi_select_track;
 pub(crate) use self::input_mouse::session_panel_button;
 pub(crate) use self::input_mouse::session_panel_zoom_drag;
 pub(crate) use self::input_mouse::session_panel_zoom_release;
+pub(crate) use self::input_mouse::session_popup_close_click;
 pub(crate) use self::input_mouse::session_zoom_key;
 pub use self::input_session::handle_session_input;
 pub(crate) use self::map_actions::session_chrome_right_click;

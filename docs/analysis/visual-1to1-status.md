@@ -1941,16 +1941,21 @@ port the menu opens only by the repeated click — otherwise the existing golden
 frames would change (`mine-selected` in `move-input.qa`/`visual-screens.qa`),
 where a building is selected without the popup.
 
-**QoL double click (owner decision 2026-12-11):** on a builder/factory, a repair
-shop or a mine the repeated click now opens the screen of the oracle's first
-command item directly — `BuildMenu`, `RepairShopMenu`, `AllocMenu`
-(`App::open_double_click_menu`, `unitmenu::direct_screen`, the per-type item
-tables at `units_manager.cpp:816-1058`). A unit without such an item, or a state
-where the oracle would register `stop`/`start`/`Launch` instead (a building
-builder, a powered-off shop/mine, a `UNIT_READY` factory), keeps the command
-menu. The popup items remain reachable with the menu closed through the global
-hotkeys (`GameManager_ProcessPopupMenuInput`, `game_manager.cpp:2661-2692`), and
-the QA `unit-menu open` command now calls `App::open_unit_menu` directly.
+**QoL double click (owner decision 2026-12-11):** a **real** double click — two
+left presses at the same place no more than 500 ms apart
+(`SDL_HINT_MOUSE_DOUBLE_CLICK_TIME`, `SDL_MouseButtonEvent.clicks >= 2`, or the
+window layer's fallback detector) — on a builder/factory, a repair shop or a mine
+opens the screen of the oracle's first command item directly — `BuildMenu`,
+`RepairShopMenu`, `AllocMenu` (`App::open_double_click_menu`,
+`unitmenu::direct_screen`, the per-type item tables at `units_manager.cpp:816-1058`).
+A plain repeated click (a second press after the 500 ms window) keeps the oracle's
+command menu, so a click a second later no longer opens the direct screen. A unit
+without such an item, or a state where the oracle would register
+`stop`/`start`/`Launch` instead (a building builder, a powered-off shop/mine, a
+`UNIT_READY` factory), keeps the command menu. The popup items remain reachable
+with the menu closed through the global hotkeys
+(`GameManager_ProcessPopupMenuInput`, `game_manager.cpp:2661-2692`), and the QA
+`unit-menu open` command now calls `App::open_unit_menu` directly.
 
 ### 18.2 The layout (by the C++ code)
 
@@ -2080,9 +2085,13 @@ in the HUD log on an activation attempt (the QA command).
   a click on the `sentry` item gives `ORDER_SENTRY`, a hotkey removes it,
   `Build` opens `BuildMenu`, a disabled item does not fire, the menu visibly
   changes the frame, the order processor levels (`P1/P2/P3`), the cursor
-  `repair` and `enter`; the double click opens `BuildMenu` for the builders and
-  factories, `RepairShopMenu` for the containers/transports and `AllocMenu` for
-  a mine, and keeps the command menu when no direct screen applies.
+  `repair` and `enter`; a real double click (two presses within 500 ms) opens
+  `BuildMenu` for the builders and factories, `RepairShopMenu` for the
+  containers/transports and `AllocMenu` for a mine, and keeps the command menu
+  when no direct screen applies; a second press after the 500 ms window keeps the
+  command menu instead of the direct screen. The timing rule itself is unit-tested
+  in `max_render::sdl_window` (`is_double_click`: 500 ms accepted, 501/600 ms
+  rejected, the position radius and the SDL click counter).
 * QA `qa/scripts/unit-menu.qa`: buying a tank and a builder in the
   mobilization → the landing → `select type Tank` → `unit-menu open` (the menu
   API, `App::open_unit_menu`) → the item checks → `unit-menu item sentry`

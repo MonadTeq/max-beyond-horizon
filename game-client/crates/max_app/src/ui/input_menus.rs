@@ -170,9 +170,13 @@ pub(crate) fn unit_menu_control<D: Dispatcher>(app: &App<D>, x: i32, y: i32) -> 
 /// (`GameManager_ProcessPopupMenuInput`) invoke the item handler
 /// (`App::activate_unit_menu_item`). Arrows and Enter do not work in the C++ menu —
 /// neither here (they go to `MenuEvent::None`).
+///
+/// `double_click` — the second press of a real double click replaces the opened
+/// command menu with the QoL direct screen (`App::open_double_click_menu`).
 pub(crate) fn session_unit_menu_input<D: Dispatcher>(
     app: &mut App<D>,
     event: InputEvent,
+    double_click: bool,
 ) -> Transition
 where
     App<D>: SessionLocal,
@@ -204,13 +208,7 @@ where
 
             if let Some(cell) = cycle {
                 if let Some(selected) = app.hud().selected {
-                    let label = app
-                        .state_ref()
-                        .unit(selected)
-                        .map(unit_label)
-                        .unwrap_or_else(|| format!("unit {selected:?}"));
-
-                    return session_click_selected_unit(app, selected, &label, cell, true);
+                    return session_popup_close_click(app, selected, cell, double_click);
                 }
             }
         }

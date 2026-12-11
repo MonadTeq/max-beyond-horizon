@@ -198,11 +198,12 @@ fn open_build_menu_via_key(app: &mut App, builder: UnitId) {
     assert!(app.unit_menu().is_none(), "попап не открывался");
 }
 
-/// Opens `BuildMenu` with a **double click** on the builder — the QoL player
+/// Opens `BuildMenu` with a **real double click** on the builder — the QoL player
 /// path (`GameManager_ClickUnit` → `App::open_double_click_menu` → `BuildMenu`).
 ///
-/// The first click selects the builder, the second one opens the screen directly
-/// (the command popup is skipped, `App::open_double_click_menu`).
+/// The first click selects the builder; the second press is the second press of the
+/// pair, so the window layer's marker (`InputEvent::MouseDoubleClick`, two presses
+/// at the same place within 500 ms) precedes it. The command popup is skipped.
 fn open_build_menu_via_double_click(app: &mut App, builder: UnitId) {
     app.hud_mut().select(None);
     app.close_unit_menu();
@@ -211,6 +212,9 @@ fn open_build_menu_via_double_click(app: &mut App, builder: UnitId) {
 
     lmb(app, x, y);
     assert_eq!(app.hud().selected, Some(builder), "первый клик выделяет");
+
+    // The marker precedes the second press, exactly like the window layer sends it.
+    let _ = handle_session_input(app, InputEvent::MouseDoubleClick(x, y));
     lmb(app, x, y);
 
     assert!(app.unit_menu().is_none(), "попап не открывался");

@@ -73,7 +73,10 @@ where
                     crate::quickbuild::quick_build_build_order(app, cell);
                 }
             }
-            InputEvent::MouseRelease(..) | InputEvent::MouseWheel(..) | InputEvent::Key(_) => {}
+            InputEvent::MouseRelease(..)
+            | InputEvent::MouseDoubleClick(..)
+            | InputEvent::MouseWheel(..)
+            | InputEvent::Key(_) => {}
         }
 
         return Some(Transition::None);

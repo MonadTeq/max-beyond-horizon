@@ -99,6 +99,13 @@ pub struct HudState {
     /// UI state: not part of the snapshot/CRC — the released rectangle becomes a
     /// [`max_types::input::Packet55GroupSelect`] command.
     pub multi_select: Option<MultiSelectDrag>,
+    /// Pending double-click marker of the window layer:
+    /// `Some((x, y))` — the next left press at `(x, y)` is the second press of a
+    /// real double click (SDL `MouseButtonEvent::clicks >= 2`, or the 500 ms
+    /// fallback detector). The marker arrives **before** its press and is taken by
+    /// it ([`Self::take_double_click`]); a marker without a press is dropped by the
+    /// next one. UI state: not part of the snapshot/CRC.
+    double_click: Option<(i32, i32)>,
 }
 
 impl Default for HudState {
@@ -132,6 +139,7 @@ impl HudState {
             locked_units: Vec::new(),
             rename: None,
             multi_select: None,
+            double_click: None,
         }
     }
 
@@ -302,14 +310,36 @@ impl HudState {
     /// `RenderState = 1`, both corners of `MultiSelectBounds` are the press point.
     ///
     /// `press_screen`/`anchor` are map-window pixels; `unit` is the unit selected
-    /// at press (`GameManager_SelectedUnit`).
+    /// at press (`GameManager_SelectedUnit`); `double_click` carries the QoL marker
+    /// of [`Self::take_double_click`].
     pub fn begin_multi_select(
         &mut self,
         press_screen: (i32, i32),
         anchor: (i32, i32),
         unit: Option<UnitId>,
+        double_click: bool,
     ) {
-        self.multi_select = Some(MultiSelectDrag::new(press_screen, anchor, unit));
+        self.multi_select = Some(MultiSelectDrag::new(
+            press_screen,
+            anchor,
+            unit,
+            double_click,
+        ));
+    }
+
+    /// Records the double-click marker of the window layer for the press that
+    /// follows (`InputEvent::MouseDoubleClick`).
+    pub fn note_double_click(&mut self, x: i32, y: i32) {
+        self.double_click = Some((x, y));
+    }
+
+    /// Takes the double-click marker for the left press at `(x, y)` — the press
+    /// consumes it, and a marker of another point (a lost press) is dropped.
+    pub fn take_double_click(&mut self, x: i32, y: i32) -> bool {
+        let double_click = self.double_click == Some((x, y));
+        self.double_click = None;
+
+        double_click
     }
 
     /// Tracks the pointer for the armed drag — `GameManager_GetWindowCursor`

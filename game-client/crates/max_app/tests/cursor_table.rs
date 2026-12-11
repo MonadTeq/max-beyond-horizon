@@ -131,7 +131,8 @@ fn dragging_the_selection_frame_is_the_hand_cursor() {
     );
 
     // Arm the frame (`RenderState = 1`) and pass the 16 px threshold (`= 2`).
-    app.hud_mut().begin_multi_select((0, 0), (0, 0), Some(tank));
+    app.hud_mut()
+        .begin_multi_select((0, 0), (0, 0), Some(tank), false);
     assert!(
         app.hud_mut().update_multi_select((20, 0), (20, 0)),
         "20 px is past the 16 px drag threshold"

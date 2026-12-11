@@ -139,6 +139,7 @@ impl Screen {
         match event {
             InputEvent::MouseMove(..)
             | InputEvent::MouseRelease(..)
+            | InputEvent::MouseDoubleClick(..)
             | InputEvent::RightClick(..)
             | InputEvent::MouseWheel(..) => Transition::None,
             InputEvent::MouseClick(x, y) => {
@@ -287,6 +288,7 @@ impl Screen {
             InputEvent::MouseMove(..)
             | InputEvent::MouseClick(..)
             | InputEvent::MouseRelease(..)
+            | InputEvent::MouseDoubleClick(..)
             | InputEvent::RightClick(..)
             | InputEvent::MouseWheel(..)
             | InputEvent::Key(Key::Tab | Key::Up | Key::Down | Key::Left | Key::Right)
@@ -591,6 +593,7 @@ impl Screen {
             InputEvent::Key(Key::Char('?')) => self.open_clan_help(),
             InputEvent::MouseMove(..)
             | InputEvent::MouseRelease(..)
+            | InputEvent::MouseDoubleClick(..)
             | InputEvent::RightClick(..)
             | InputEvent::MouseWheel(..)
             | InputEvent::Key(_) => Transition::None,

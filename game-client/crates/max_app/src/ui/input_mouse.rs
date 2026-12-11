@@ -25,6 +25,7 @@ pub(crate) fn session_left_click<D: Dispatcher>(
     height: u32,
     x: i32,
     y: i32,
+    double_click: bool,
 ) -> Transition
 where
     App<D>: SessionLocal,
@@ -45,7 +46,7 @@ where
     }
 
     let viewport = *app.viewport();
-    session_map_left_press(app, &viewport, x, y);
+    session_map_left_press(app, &viewport, x, y, double_click);
 
     Transition::None
 }
@@ -397,6 +398,13 @@ pub(crate) fn clicks_through_unit_to_move(
 /// cycles the stack; a unit without popup items cycles immediately (the `:6279`
 /// fall-through).
 ///
+/// **QoL:** only a real double click (`double_click`, two presses at the same place
+/// within 500 ms) opens the type's screen directly — `BuildMenu` for a
+/// builder/factory, `RepairShopMenu` for a container/transport, `AllocMenu` for a
+/// mine ([`App::open_double_click_menu`]). A plain repeated click (a slower second
+/// press) keeps the oracle's command menu, so a click a second later no longer
+/// activates the shortcut.
+///
 /// `cell` — the clicked cell: C++ looks the stack up by the mouse cell
 /// (`grid_x`/`grid_y`), not by the unit's own cell, which matters for the 2×2
 /// footprint of a building.
@@ -406,6 +414,7 @@ pub(crate) fn session_click_selected_unit<D: Dispatcher>(
     label: &str,
     cell: GridPoint,
     popup_was_open: bool,
+    double_click: bool,
 ) -> Transition
 where
     App<D>: SessionLocal,
@@ -414,10 +423,11 @@ where
     app.hud_mut().preview = None;
     session_show_unit_status(app, id);
 
-    // QoL: the repeated click opens the type's screen directly (`BuildMenu` for
-    // a builder/factory, `RepairShopMenu` for a container, `AllocMenu` for a
-    // mine) instead of the command menu — [`crate::App::open_double_click_menu`].
-    if !popup_was_open && app.open_double_click_menu() {
+    // QoL: only a **real** double click opens the type's screen directly
+    // ([`crate::App::open_double_click_menu`]). With the command menu open the click
+    // closes it first, like the oracle's item handler (`UnitsManager_Popup_OnClick_*`,
+    // `units_manager.cpp:817`).
+    if double_click && app.open_double_click_menu() {
         let line = if app.build_menu().is_some() {
             format!("Build menu: {label}")
         } else if app.repair_shop().is_some() {
@@ -473,6 +483,29 @@ where
     }
 
     Transition::None
+}
+
+/// The popup-close click on the selected unit's cell — the `MenuEvent::Close`
+/// branch of the command menu (`GameManager_ClickUnit`, `game_manager.cpp:6274-
+/// 6288`): the click closes the menu and then either cycles the cell stack or,
+/// with a **real double click** (`double_click`), opens the type's direct screen
+/// ([`crate::App::open_double_click_menu`]) instead.
+pub(crate) fn session_popup_close_click<D: Dispatcher>(
+    app: &mut App<D>,
+    id: max_core::unit::UnitId,
+    cell: GridPoint,
+    double_click: bool,
+) -> Transition
+where
+    App<D>: SessionLocal,
+{
+    let label = app
+        .state_ref()
+        .unit(id)
+        .map(unit_label)
+        .unwrap_or_else(|| format!("unit {id:?}"));
+
+    session_click_selected_unit(app, id, &label, cell, true, double_click)
 }
 
 /// The map cell under a frame point of a popup click.
@@ -658,7 +691,13 @@ where
             return Some(session_inspect_click(app, &viewport, map_x, map_y));
         }
 
-        return Some(session_map_left_click(app, &viewport, map_x, map_y));
+        return Some(session_map_left_click(
+            app,
+            &viewport,
+            map_x,
+            map_y,
+            drag.double_click,
+        ));
     };
 
     // A box selection is an order: it never runs on a foreign turn.

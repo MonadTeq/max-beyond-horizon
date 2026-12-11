@@ -417,6 +417,12 @@ pub struct MultiSelectDrag {
     /// The unit selected at press — `GameManager_SelectedUnit` passed to
     /// `Access_MultiSelect` (`game_manager.cpp:6518`).
     pub unit: Option<UnitId>,
+    /// The press was the second press of a **real double click** (SDL
+    /// `MouseButtonEvent::clicks >= 2`, or the 500 ms fallback detector). The QoL
+    /// direct screen of the selected unit opens on such a press
+    /// ([`crate::App::open_double_click_menu`]); a plain repeated click keeps the
+    /// oracle's command menu.
+    pub double_click: bool,
 }
 
 impl MultiSelectDrag {
@@ -425,12 +431,18 @@ impl MultiSelectDrag {
     pub const THRESHOLD: i32 = 16;
 
     /// Starts an armed drag (`RenderState = 1`).
-    pub fn new(press_screen: (i32, i32), anchor: (i32, i32), unit: Option<UnitId>) -> Self {
+    pub fn new(
+        press_screen: (i32, i32),
+        anchor: (i32, i32),
+        unit: Option<UnitId>,
+        double_click: bool,
+    ) -> Self {
         Self {
             press_screen,
             anchor,
             current: None,
             unit,
+            double_click,
         }
     }
 

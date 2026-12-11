@@ -209,6 +209,11 @@ impl Recorder {
             // The wheel zooms the map — a view action the QA script language does
             // not model (`click`/`rclick`/`key` only), so it is not recorded.
             InputEvent::MouseWheel(..) => {}
+            // The double-click flag belongs to the press that follows and only
+            // selects which UI screen opens; the QA language has no double-click
+            // command and the simulation is untouched, so the marker is not
+            // recorded (the press itself still is, as a normal `click`).
+            InputEvent::MouseDoubleClick(..) => {}
             // While the chat is open, the UI itself ignores the mouse — so we do not write it either.
             InputEvent::MouseClick(..) | InputEvent::RightClick(..) if context.text_open => {}
             InputEvent::MouseClick(x, y) => self.record_click("click", x, y),

@@ -37,6 +37,7 @@ impl GameSetupForm {
                 }
             }
             crate::ui::InputEvent::Key(key) => self.key(key),
+            crate::ui::InputEvent::MouseDoubleClick(..) => SetupTransition::None,
             crate::ui::InputEvent::MouseWheel(..) => SetupTransition::None,
         }
     }

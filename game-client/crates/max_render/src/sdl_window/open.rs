@@ -160,6 +160,9 @@ impl SdlWindow {
     ) -> Result<Self, WindowError> {
         let width = width.max(1);
         let height = height.max(1);
+        // The double-click hints must reach SDL before `SDL_Init`: the click counter
+        // of every later `SDL_EVENT_MOUSE_BUTTON_DOWN` is computed with them.
+        super::input::set_double_click_hints();
         let sdl = sdl3::init().map_err(|error| WindowError::new("init", error))?;
         let video = sdl
             .video()
@@ -222,6 +225,7 @@ impl SdlWindow {
             display_scale,
             display_refresh_rate,
             wheel_remainder: 0.0,
+            last_click: None,
             cursors: HashMap::new(),
             active_cursor: None,
             _sdl: sdl,

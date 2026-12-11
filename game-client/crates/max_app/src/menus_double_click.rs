@@ -6,9 +6,16 @@
 use super::*;
 
 impl<D: Dispatcher> App<D> {
-    /// Opens the screen a **double click** on the selected unit shows directly —
+    /// Opens the screen a **real double click** on the selected unit shows directly —
     /// the QoL shortcut over the oracle's command menu (owner decision
     /// 2026-12-11).
+    ///
+    /// A real double click is two left presses at the same place no more than
+    /// 500 ms apart: the SDL click counter (`SDL_EVENT_MOUSE_BUTTON_DOWN` with
+    /// `button.clicks >= 2`, the `SDL_HINT_MOUSE_DOUBLE_CLICK_TIME` window) or the
+    /// window layer's 500 ms fallback decides it
+    /// ([`crate::input::InputEvent::MouseDoubleClick`]). A plain repeated click —
+    /// a second press after the window — keeps the oracle's command menu.
     ///
     /// The oracle's second click opens the command popup
     /// (`GameManager_ClickUnit` → `GameManager_InitPopupButtons`,

@@ -281,18 +281,20 @@ pub enum PreGameOutcome {
 pub fn apply_input(flow: &mut PreGameFlow, event: InputEvent, press_armed: bool) -> PreGameOutcome {
     let action = match &mut flow.stage {
         PreGameStage::Mobilize(_) => match event {
-            InputEvent::MouseMove(..) | InputEvent::RightClick(..) | InputEvent::MouseWheel(..) => {
-                PreGameInput::None
-            }
+            InputEvent::MouseMove(..)
+            | InputEvent::MouseDoubleClick(..)
+            | InputEvent::RightClick(..)
+            | InputEvent::MouseWheel(..) => PreGameInput::None,
             InputEvent::MouseClick(x, y) if !press_armed => PreGameInput::MobilizeClick(x, y),
             InputEvent::MouseRelease(x, y) if press_armed => PreGameInput::MobilizeClick(x, y),
             InputEvent::MouseClick(..) | InputEvent::MouseRelease(..) => PreGameInput::None,
             InputEvent::Key(key) => PreGameInput::MobilizeKey(key),
         },
         PreGameStage::Landing(_) => match event {
-            InputEvent::MouseMove(..) | InputEvent::RightClick(..) | InputEvent::MouseWheel(..) => {
-                PreGameInput::None
-            }
+            InputEvent::MouseMove(..)
+            | InputEvent::MouseDoubleClick(..)
+            | InputEvent::RightClick(..)
+            | InputEvent::MouseWheel(..) => PreGameInput::None,
             InputEvent::Key(Key::Escape) => PreGameInput::Cancel,
             InputEvent::Key(Key::Enter) => PreGameInput::LandingConfirm,
             InputEvent::Key(Key::Left) => PreGameInput::LandingStep(-1, 0),

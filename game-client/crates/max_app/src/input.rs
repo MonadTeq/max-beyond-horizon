@@ -38,6 +38,22 @@ impl<D: Dispatcher> App<D> {
     pub fn release_button_press_at(&mut self, x: i32, y: i32) {
         crate::press::release(x, y);
     }
+    /// Remembers the double-click marker of the window layer for the press that
+    /// follows (`InputEvent::MouseDoubleClick`).
+    ///
+    /// `x`/`y` are frame pixels of the second press: a real double click is two
+    /// left presses at the same place no more than 500 ms apart — the SDL click
+    /// counter (`SDL_HINT_MOUSE_DOUBLE_CLICK_TIME`) or the window layer's fallback
+    /// decides that. The session turns the marker into the QoL direct screen
+    /// ([`App::open_double_click_menu`]) and never adds it to the log or a frame.
+    pub fn note_double_click(&mut self, x: i32, y: i32) {
+        self.hud_mut().note_double_click(x, y);
+    }
+    /// Takes the double-click marker for the left press at `(x, y)`: the press
+    /// consumes it, so a marker of another point is dropped.
+    pub fn take_double_click(&mut self, x: i32, y: i32) -> bool {
+        self.hud_mut().take_double_click(x, y)
+    }
     /// Left button release without a coordinate (an input source that only reports
     /// the event): keeps the last tracked pointer.
     pub fn release_button_press(&mut self) {

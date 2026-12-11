@@ -67,6 +67,7 @@ impl Screen {
                 match event {
                     InputEvent::MouseMove(..)
                     | InputEvent::MouseRelease(..)
+                    | InputEvent::MouseDoubleClick(..)
                     | InputEvent::MouseWheel(..) => {}
                     InputEvent::MouseClick(x, y) => {
                         if let Some(window) = help.as_mut() {
@@ -233,6 +234,7 @@ impl Screen {
         match event {
             InputEvent::MouseMove(..) => {}
             InputEvent::MouseRelease(..) => {}
+            InputEvent::MouseDoubleClick(..) => {}
             InputEvent::RightClick(..) => {}
             InputEvent::MouseWheel(..) => {}
             InputEvent::MouseClick(x, y) => {
@@ -549,6 +551,7 @@ impl Screen {
         match event {
             InputEvent::MouseMove(..) => {}
             InputEvent::MouseRelease(..) => {}
+            InputEvent::MouseDoubleClick(..) => {}
             InputEvent::RightClick(..) => {}
             InputEvent::MouseWheel(..) => {}
             InputEvent::MouseClick(x, y) => {

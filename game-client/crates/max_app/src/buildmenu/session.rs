@@ -19,6 +19,9 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
             }
             crate::ui::InputEvent::MouseClick(x, y) => menu.click(self.state_ref(), x, y),
             crate::ui::InputEvent::MouseRelease(..) => BuildMenuAction::None,
+            // The double-click flag belongs to the map press and is consumed before a
+            // modal screen sees it; the arm keeps the match exhaustive.
+            crate::ui::InputEvent::MouseDoubleClick(..) => BuildMenuAction::None,
             // In C++ the right click is not assigned in the menu (`ProcessKey` does not catch
             // `RMB`); here it closes the screen, like `Esc`.
             crate::ui::InputEvent::RightClick(..) => BuildMenuAction::Close,

@@ -19,6 +19,7 @@ pub(crate) fn session_map_left_press<D: Dispatcher>(
     viewport: &Viewport,
     x: i32,
     y: i32,
+    double_click: bool,
 ) where
     App<D>: SessionLocal,
 {
@@ -27,7 +28,7 @@ pub(crate) fn session_map_left_press<D: Dispatcher>(
     let press_world = viewport.screen_to_world(x, y);
     let press_unit = app.hud().selected;
     app.hud_mut()
-        .begin_multi_select((x, y), press_world, press_unit);
+        .begin_multi_select((x, y), press_world, press_unit, double_click);
 }
 
 /// LMB **release** on the map — the click action of the oracle
@@ -39,6 +40,7 @@ pub(crate) fn session_map_left_click<D: Dispatcher>(
     viewport: &Viewport,
     x: i32,
     y: i32,
+    double_click: bool,
 ) -> Transition
 where
     App<D>: SessionLocal,
@@ -421,7 +423,8 @@ where
 
         // A repeated click on the already selected unit: the command menu, and with
         // the menu already open — the next unit of the cell stack
-        // (`GameManager_ClickUnit`, [`session_click_selected_unit`]).
+        // (`GameManager_ClickUnit`, [`session_click_selected_unit`]). The QoL direct
+        // screen needs a **real** double click (`double_click`), not just a repeat.
         if selected == Some(id) {
             return session_click_selected_unit(
                 app,
@@ -429,6 +432,7 @@ where
                 &label,
                 GridPoint::new(grid.0, grid.1),
                 false,
+                double_click,
             );
         }
 

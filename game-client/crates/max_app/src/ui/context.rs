@@ -52,6 +52,16 @@ pub enum Key {
 pub enum InputEvent {
     /// Key.
     Key(Key),
+    /// The second press of a **real double click** — two left presses at the same
+    /// place no more than 500 ms apart.
+    ///
+    /// The window layer reports it from the SDL click counter
+    /// (`SDL_EVENT_MOUSE_BUTTON_DOWN` with `button.clicks >= 2`, the
+    /// `SDL_HINT_MOUSE_DOUBLE_CLICK_TIME` = 500 ms window) or from its own 500 ms
+    /// fallback. It is delivered **before** the matching [`Self::MouseClick`]: the
+    /// session remembers it for that press, so a menu screen or a lost press cannot
+    /// turn it into an action of its own.
+    MouseDoubleClick(i32, i32),
     /// Left click in window pixels.
     MouseClick(i32, i32),
     /// Left button release in window pixels — ends the visual press feedback

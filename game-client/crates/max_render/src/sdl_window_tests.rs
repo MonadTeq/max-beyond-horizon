@@ -316,3 +316,125 @@ fn the_presentation_filter_follows_the_linked_sdl_version() {
         "the downscale filter does not depend on SDL 3.4"
     );
 }
+
+/// The QoL rule: two presses at the same place no more than 500 ms apart are a
+/// real double click; a slower repeat is not — the owner's defect was that a
+/// click a second later still opened the screen.
+#[test]
+fn only_two_presses_within_the_500ms_window_are_a_double_click() {
+    let at = |timestamp| ClickSample {
+        timestamp,
+        x: 320,
+        y: 240,
+    };
+    let first = at(1_000);
+
+    assert!(
+        is_double_click(Some(first), at(1_000 + DOUBLE_CLICK_TIME_MS), 1),
+        "exactly 500 ms between the presses is still a double click"
+    );
+    assert!(
+        !is_double_click(Some(first), at(1_000 + DOUBLE_CLICK_TIME_MS + 1), 1),
+        "501 ms is already a new click"
+    );
+    assert!(
+        !is_double_click(Some(first), at(1_600), 1),
+        "600 ms must not open the QoL screen"
+    );
+    assert!(
+        !is_double_click(Some(first), at(2_000), 1),
+        "the second click a second later is the reported defect"
+    );
+}
+
+/// SDL's own click counter (`clicks >= 2`) is authoritative: the hint publishes
+/// the same 500 ms window to it.
+#[test]
+fn the_sdl_click_counter_is_the_primary_double_click_signal() {
+    let press = ClickSample {
+        timestamp: 1_000,
+        x: 320,
+        y: 240,
+    };
+
+    assert!(
+        is_double_click(None, press, 2),
+        "SDL already decided the pair is a double click"
+    );
+    assert!(
+        is_double_click(
+            Some(ClickSample {
+                timestamp: 0,
+                x: 0,
+                y: 0
+            }),
+            press,
+            3
+        ),
+        "a triple click keeps counting as a double click"
+    );
+    assert!(
+        !is_double_click(None, press, 1),
+        "a single press without a previous one is not a double click"
+    );
+}
+
+/// SDL3 event timestamps are nanoseconds, the detector works in milliseconds:
+/// without the conversion a 400 ms pair looks like 400 000 000 "ms" and the
+/// fallback would never fire.
+#[test]
+fn sdl_nanosecond_timestamps_are_converted_to_milliseconds() {
+    assert_eq!(event_timestamp_ms(0), 0);
+    assert_eq!(event_timestamp_ms(1_499_999), 1);
+    assert_eq!(event_timestamp_ms(1_500_000_000), 1_500);
+
+    // Two presses 400 ms apart are inside the 500 ms window.
+    let first = ClickSample {
+        timestamp: event_timestamp_ms(1_000_000_000),
+        x: 320,
+        y: 240,
+    };
+    let second = ClickSample {
+        timestamp: event_timestamp_ms(1_400_000_000),
+        x: 320,
+        y: 240,
+    };
+
+    assert!(
+        is_double_click(Some(first), second, 1),
+        "400 ms apart is a double click once the nanoseconds are converted"
+    );
+}
+
+/// The fallback also requires the same place: a fast click on another cell is a
+/// separate click, not a double click.
+#[test]
+fn the_fallback_requires_the_same_position() {
+    let press = ClickSample {
+        timestamp: 1_000,
+        x: 320,
+        y: 240,
+    };
+    let other = ClickSample {
+        timestamp: 1_100,
+        x: 320 + DOUBLE_CLICK_RADIUS_FRAME_PX + 1,
+        y: 240,
+    };
+
+    assert!(
+        !is_double_click(Some(press), other, 1),
+        "a press a cell away is not a repeat"
+    );
+    assert!(
+        is_double_click(
+            Some(press),
+            ClickSample {
+                timestamp: 1_100,
+                x: 320 + DOUBLE_CLICK_RADIUS_FRAME_PX,
+                y: 240
+            },
+            1
+        ),
+        "a press inside the radius is a repeat"
+    );
+}

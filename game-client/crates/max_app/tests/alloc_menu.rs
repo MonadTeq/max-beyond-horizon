@@ -139,10 +139,15 @@ fn open_mine_popup(app: &mut App) -> UnitId {
     id
 }
 
-/// Opens the dialog with a **double click** (two clicks on the mine) — the QoL
-/// shortcut to `AllocMenu` (`App::open_double_click_menu`).
+/// Opens the dialog with a **real double click** (two presses inside the 500 ms
+/// window) — the QoL shortcut to `AllocMenu` (`App::open_double_click_menu`).
+///
+/// `select_mine` already did the first press; the second one carries the window
+/// layer's marker (`InputEvent::MouseDoubleClick`).
 fn open_alloc(app: &mut App) -> UnitId {
     let (id, point) = select_mine(app);
+
+    let _ = handle_session_input(app, InputEvent::MouseDoubleClick(point.0, point.1));
     let _ = click(app, point);
 
     assert!(

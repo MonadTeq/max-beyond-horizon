@@ -124,6 +124,7 @@ impl UiSessionSink<'_> {
         match input {
             InputEvent::MouseMove(x, y)
             | InputEvent::MouseClick(x, y)
+            | InputEvent::MouseDoubleClick(x, y)
             | InputEvent::MouseRelease(x, y)
             | InputEvent::RightClick(x, y) => self.mouse = Some((x, y)),
             InputEvent::Key(_) | InputEvent::MouseWheel(_) => {}

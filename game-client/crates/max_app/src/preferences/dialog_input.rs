@@ -14,6 +14,7 @@ impl PreferencesDialog {
             // controls are `GNW` buttons and ignore the move (`button.c:478-503`).
             InputEvent::MouseMove(x, _) => self.drag(x),
             InputEvent::RightClick(..)
+            | InputEvent::MouseDoubleClick(..)
             | InputEvent::MouseRelease(..)
             | InputEvent::MouseWheel(..) => PreferencesAction::None,
         }

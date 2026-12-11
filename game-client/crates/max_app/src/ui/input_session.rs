@@ -59,6 +59,23 @@ where
     let (width, height) = app.viewport().screen();
     let chrome = app.chrome_active();
 
+    // The window layer sends the double-click marker **before** the press it
+    // belongs to: remember it and wait for that press. A marker is not a click —
+    // it must not arm a button, open a screen or reach a modal on its own.
+    if let InputEvent::MouseDoubleClick(x, y) = event {
+        app.note_double_click(x, y);
+
+        return Transition::None;
+    }
+
+    // The QoL flag of this press: a real double click is two left presses at the
+    // same place no more than 500 ms apart (SDL `button.clicks >= 2`, or the
+    // fallback detector). A plain repeated click keeps the oracle's command menu.
+    let double_click = match event {
+        InputEvent::MouseClick(x, y) => app.take_double_click(x, y),
+        _ => false,
+    };
+
     // Mouse for edge camera scrolling (`Preferences`: `click_scroll`):
     // `GameManager_ProcessInput` remembers the position and buttons between frames.
     match event {
@@ -375,7 +392,7 @@ where
             return Transition::None;
         };
 
-        return session_unit_menu_input(app, event);
+        return session_unit_menu_input(app, event, double_click);
     }
 
     // While the computer moves/a transition runs, orders and selection are impossible:
@@ -529,7 +546,7 @@ where
                 // map action runs on the release (`:6705-6964`).
                 if let Some((map_x, map_y)) = panels::screen_to_map(x, y) {
                     let viewport = app.map_viewport();
-                    session_map_left_press(app, &viewport, map_x, map_y);
+                    session_map_left_press(app, &viewport, map_x, map_y, double_click);
 
                     return Transition::None;
                 }
@@ -542,7 +559,7 @@ where
                 // release over the pressed one.
                 Transition::None
             } else {
-                session_left_click(app, width, height, x, y)
+                session_left_click(app, width, height, x, y, double_click)
             }
         }
         InputEvent::RightClick(x, y) => {
@@ -677,6 +694,9 @@ where
             Transition::None
         }
         InputEvent::Key(_) => Transition::None,
+        // The double-click marker is consumed at the top of the session input; the arm
+        // keeps the match exhaustive.
+        InputEvent::MouseDoubleClick(..) => Transition::None,
         // The wheel is handled above (before the command popup), so it never
         // reaches this match; the arm keeps the match exhaustive.
         InputEvent::MouseWheel(_) => Transition::None,
