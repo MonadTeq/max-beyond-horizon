@@ -5,6 +5,10 @@ Owner task: four screens that the `game-assets/ui/screens` inventory still marks
 with `file:line` references, (2) what the Rust port already has, and (3) what to
 port.
 
+> Status (2026-12-11): all four screens are ported. The implementation notes and
+> the captured frames live in `game-assets/ui/screens/README.md`; the
+> `qa/scripts/screens-inventory.qa` scenario captures the four frames.
+
 Sources:
 
 * the Klei oracle (`origins/max-cpp-port/src/`);
