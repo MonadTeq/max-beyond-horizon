@@ -79,8 +79,8 @@
 <p>
   Every active <em>screen/dialog</em> entry has a frame. Sub-views that are not
   separate entries — the <code>MissionSelect</code> category titles and the
-  <code>Reports</code> <code>Casualties</code>/<code>Score</code> tabs — have a
-  pending capture: <a href="#pending-captures">Pending captures</a>.
+  <code>Reports</code> tabs — carry deeper frame IDs under the parent's
+  canonical ID: <a href="#sub-view-frames">Sub-view frames</a>.
 </p>
 
 <h2>Screen map</h2>
@@ -134,7 +134,7 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <tbody>
 <tr><td class="id">SCR.0000</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.png" alt="SCR.0000"></td><td>Root menu: New Game, Load Game, Multiplayer Game, Setup, Introduction, Credits, Exit. The <code>Load Game</code> button is not ported and prints a status line.</td></tr>
 <tr><td class="id">SCR.0000.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.png" alt="SCR.0000.001"></td><td>New Game submenu: <code>Training Missions</code>, <code>Stand Alone Missions</code>, <code>Custom Game</code>, <code>Custom Scenarios</code>, <code>Campaign Game</code>, <code>Tips</code>, <code>Cancel</code> (<code>Screen::NewGameMenu</code>). The four mission buttons open <code>MissionSelect</code>; <code>Custom Game</code> opens the <code>LocalSetup</code> chain.</td></tr>
-<tr><td class="id">SCR.0000.001.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.001.png" alt="SCR.0000.001.001"></td><td>Mission/scenario list of one category (<code>Screen::MissionSelect</code>, <code>gamesetupmenu.rs</code>) — one screen, five entry points. Titles per category: <code>Training Missions</code>, <code>Stand Alone Missions</code>, <code>Custom Scenarios</code>/<code>Multiplayer Scenarios</code>, <code>Campaign Game</code>.</td></tr>
+<tr><td class="id">SCR.0000.001.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.001.png" alt="SCR.0000.001.001"></td><td>Mission/scenario list of one category (<code>Screen::MissionSelect</code>, <code>gamesetupmenu.rs</code>) — one screen, five entry points. Titles per category: <code>Training Missions</code>, <code>Stand Alone Missions</code>, <code>Custom Scenarios</code>/<code>Multiplayer Scenarios</code>, <code>Campaign Game</code>. The four category titles are captured as <code>i/SCR.0000.001.001.001..004.png</code> — <a href="#sub-view-frames">Sub-view frames</a>.</td></tr>
 <tr><td class="id">SCR.0000.001.002</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.002.png" alt="SCR.0000.001.002"></td><td>Game configuration — stage 1 of <code>Screen::LocalSetup</code> (<code>SetupScreen::Options</code>, <code>GameConfigMenu</code>, <code>OPTNFRM</code>): AI difficulty, timers, play mode, credits, resources, victory condition.</td></tr>
 <tr><td class="id">SCR.0000.001.002.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.002.001.png" alt="SCR.0000.001.002.001"></td><td>24-planet picker — stage 2 (<code>SetupScreen::Planet</code>, <code>PLANETSE</code>).</td></tr>
 <tr><td class="id">SCR.0000.001.002.001.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.002.001.001.png" alt="SCR.0000.001.002.001.001"></td><td>Team slots (Human/Computer/None) and the clan emblem — stage 3 (<code>SetupScreen::Players</code>, <code>CHOSPLYR</code>); the title is <code>Hot Seat Menu</code> in hot-seat mode.</td></tr>
@@ -157,7 +157,7 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <tr><td class="id">SCR.0000.102.004</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.004.png" alt="SCR.0000.102.004"></td><td>Quick-build panel (<code>QuickBuildMenu</code>, <code>QWKBUILD</code>), debug-only <code>Alt+Z</code>.</td></tr>
 <tr><td class="id">SCR.0000.102.005</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.005.png" alt="SCR.0000.102.005"></td><td>Mine production allocation: raw/fuel/gold — a full 640×480 <code>ALLOCFRM</code> window (<code>AllocMenu</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.006</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.006.png" alt="SCR.0000.102.006"></td><td>Repair/reload/upgrade/activate shop — a full 640×480 <code>DEPOTFRM</code>/<code>HANGRFRM</code> window (<code>RepairShopMenu</code>). The frame shows the empty slot list of a newly deployed Depot.</td></tr>
-<tr><td class="id">SCR.0000.102.007</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.007.png" alt="SCR.0000.102.007"></td><td>Reports: <code>Units</code>/<code>Casualties</code>/<code>Score</code> tabs (default <code>Units</code>) and the eight filters (<code>ReportsMenu</code>, <code>REP_FRME</code>). The <code>Casualties</code>/<code>Score</code> tabs are pending capture — <a href="#pending-captures">Pending captures</a>.</td></tr>
+<tr><td class="id">SCR.0000.102.007</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.007.png" alt="SCR.0000.102.007"></td><td>Reports: <code>Units</code>/<code>Casualties</code>/<code>Score</code> tabs (default <code>Units</code>) and the eight filters (<code>ReportsMenu</code>, <code>REP_FRME</code>). The canonical frame is the <code>Score</code> tab; the three tabs are captured as <code>i/SCR.0000.102.007.001..003.png</code> — <a href="#sub-view-frames">Sub-view frames</a>.</td></tr>
 <tr><td class="id">SCR.0000.102.008</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.008.png" alt="SCR.0000.102.008"></td><td>Research topic allocation (<code>ResearchMenu</code>, <code>RSRCHPIC</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.010</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.010.png" alt="SCR.0000.102.010"></td><td>Cargo transfer between units — a 308×162 <code>XFERPIC</code> window over the map (<code>TransferMenu</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.011</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.011.png" alt="SCR.0000.102.011"></td><td>In-game FILES save/load (<code>SaveLoadMenu</code>, <code>LOADPIC</code>).</td></tr>
@@ -182,12 +182,36 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <pre id="mmd-source"></pre>
 </details>
 
-<h2 id="pending-captures">Pending captures</h2>
+<h2 id="sub-view-frames">Sub-view frames</h2>
 <p>
   Sub-views of an already-listed screen that are <strong>not</strong> separate
   entries (a mission category title, a report tab) keep the parent's canonical
   ID and get a deeper frame ID — the "one screen, one canonical ID" rule is
-  preserved. The commands reuse the existing <code>qa/scripts/*.qa</code> steps.
+  preserved. The seven frames are 640×480 <code>qa_run</code> captures of
+  <code>qa/scripts/screens-subviews.qa</code>; two runs give byte-identical
+  PNGs.
+</p>
+
+<table>
+<thead>
+<tr><th>ID</th><th>Parent</th><th>Sub-view</th><th>Image</th></tr>
+</thead>
+<tbody>
+<tr><td class="id">SCR.0000.001.001.001</td><td class="id">SCR.0000.001.001</td><td>Mission Select — Training Missions</td><td><img class="img" src="i/SCR.0000.001.001.001.png" alt="SCR.0000.001.001.001"></td></tr>
+<tr><td class="id">SCR.0000.001.001.002</td><td class="id">SCR.0000.001.001</td><td>Mission Select — Stand Alone Missions</td><td><img class="img" src="i/SCR.0000.001.001.002.png" alt="SCR.0000.001.001.002"></td></tr>
+<tr><td class="id">SCR.0000.001.001.003</td><td class="id">SCR.0000.001.001</td><td>Mission Select — Campaign Game</td><td><img class="img" src="i/SCR.0000.001.001.003.png" alt="SCR.0000.001.001.003"></td></tr>
+<tr><td class="id">SCR.0000.001.001.004</td><td class="id">SCR.0000.001.001</td><td>Mission Select — Custom Scenarios</td><td><img class="img" src="i/SCR.0000.001.001.004.png" alt="SCR.0000.001.001.004"></td></tr>
+<tr><td class="id">SCR.0000.102.007.001</td><td class="id">SCR.0000.102.007</td><td>Reports — Units tab</td><td><img class="img" src="i/SCR.0000.102.007.001.png" alt="SCR.0000.102.007.001"></td></tr>
+<tr><td class="id">SCR.0000.102.007.002</td><td class="id">SCR.0000.102.007</td><td>Reports — Casualties tab</td><td><img class="img" src="i/SCR.0000.102.007.002.png" alt="SCR.0000.102.007.002"></td></tr>
+<tr><td class="id">SCR.0000.102.007.003</td><td class="id">SCR.0000.102.007</td><td>Reports — Score tab</td><td><img class="img" src="i/SCR.0000.102.007.003.png" alt="SCR.0000.102.007.003"></td></tr>
+</tbody>
+</table>
+
+<p>
+  The canonical <code>i/SCR.0000.001.001.png</code> is the Custom Scenarios
+  capture (byte-identical to <code>i/SCR.0000.001.001.004.png</code>);
+  <code>i/SCR.0000.102.007.png</code> is the Score tab (byte-identical to
+  <code>i/SCR.0000.102.007.003.png</code>).
 </p>
 
 <h3>Mission Select category titles</h3>
@@ -195,7 +219,7 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
   <code>Screen::MissionSelect</code> (<code>SCR.0000.001.001</code>) draws a
   different title and list per category (<code>MissionSelectForm::title</code>,
   <code>gamesetupmenu.rs:260</code>). The canonical frame holds one category;
-  the plan captures the remaining titles. The <code>New Game</code> button
+  the four titles are captured below. The <code>New Game</code> button
   rectangles are <code>newgame.rs::NEW_GAME_BUTTONS</code>
   (<code>Training Missions</code> 385,175 / <code>Stand Alone Missions</code>
   385,210 / <code>Custom Scenarios</code> 385,280 / <code>Campaign Game</code>
@@ -217,7 +241,7 @@ click 485 294                 # Custom Scenarios     -&gt; MissionSelect (MPS si
 shot custom-scenarios
 key ESC</pre>
 <p>
-  Target frames: <code>i/SCR.0000.001.001.001.png</code> (Training Missions),
+  Frames: <code>i/SCR.0000.001.001.001.png</code> (Training Missions),
   <code>i/SCR.0000.001.001.002.png</code> (Stand Alone Missions),
   <code>i/SCR.0000.001.001.003.png</code> (Campaign Game),
   <code>i/SCR.0000.001.001.004.png</code> (Custom Scenarios). The hot-seat
@@ -230,8 +254,7 @@ key ESC</pre>
   <code>ReportsMenu</code> (<code>SCR.0000.102.007</code>) has three tabs
   (<code>reports.rs</code>): <code>Units</code> (509,71), <code>Casualties</code>
   (509,100), <code>Score</code> (509,129); the default is <code>Units</code>.
-  The canonical frame keeps one tab; the exact steps already exist in
-  <code>qa/scripts/reports.qa</code>:
+  The canonical frame shows the Score tab; all three tabs are captured below:
 </p>
 <pre># In a match: the REPT_OFF panel button (51,252 48×19) opens the Reports.
 click 75 261                  # Reports panel button -&gt; ReportMenu (Units tab)
@@ -241,10 +264,16 @@ shot reports-casualties
 click 557 141                 # Score tab
 shot reports-score</pre>
 <p>
-  Copy the frames into the inventory as <code>i/SCR.0000.102.007.001.png</code>
-  (Units), <code>i/SCR.0000.102.007.002.png</code> (Casualties) and
+  Frames: <code>i/SCR.0000.102.007.001.png</code> (Units),
+  <code>i/SCR.0000.102.007.002.png</code> (Casualties) and
   <code>i/SCR.0000.102.007.003.png</code> (Score).
 </p>
+<p>
+  The same steps are the <code>qa/scripts/screens-subviews.qa</code> scenario.
+  Run it with the QA driver from <code>game-client/</code>:
+</p>
+<pre>cargo run -p max_app --no-default-features --example qa_run -- \
+    ../qa/scripts/screens-subviews.qa ../qa/out/screens-subviews</pre>
 
 <h2 id="suspended">Suspended and unfinished (out of the active map)</h2>
 <p>

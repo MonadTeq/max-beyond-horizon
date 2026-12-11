@@ -140,14 +140,15 @@ Remarks:
 | `Screen` | **26** |
 | `POPUP` | **14** |
 | With a frame | **40** |
+| Sub-view frames (deeper IDs) | **7** |
 | Out of the active map (suspended/unfinished) | **3** |
 
 Every active **screen/dialog** entry has a frame. Sub-views that are not
 separate entries — the `MissionSelect` category titles and the `Reports`
-`Units`/`Casualties`/`Score` tabs — have a pending capture, see
-[Pending captures](#pending-captures). The three entries out of the active map
-— the two suspended Horizon lobby screens (`SCR.0000.007` Join List,
-`SCR.0000.008` Create Form) and the unfinished Upgrade menu
+`Units`/`Casualties`/`Score` tabs — carry deeper frame IDs under the parent's
+canonical ID, see [Sub-view frames](#sub-view-frames). The three entries out of
+the active map — the two suspended Horizon lobby screens (`SCR.0000.007` Join
+List, `SCR.0000.008` Create Form) and the unfinished Upgrade menu
 (`SCR.0000.102.009`) — are documented separately and are not counted in the
 active map; with them the full inventory holds 43 typed entries.
 
@@ -182,6 +183,10 @@ the other pre-collapse mode captures (`i/SCR.0000.002.png`,
 `i/SCR.0000.003.002.png`, `i/SCR.0000.003.002.001.png`,
 `i/SCR.0000.003.003.png`), are kept on disk for reference but are not inventory
 entries.
+
+Seven sub-view frames use deeper IDs under their parent's canonical ID — the
+four `MissionSelect` category titles and the three `Reports` tabs, see
+[Sub-view frames](#sub-view-frames).
 
 The frames are deterministic: two runs of the scenario give byte-identical
 PNGs. The commands that reach them:
@@ -258,21 +263,36 @@ The in-session frames are shot in a real session (map, HUD, panels and units),
 per AGENTS.md rule 8. Menu frames (the Hot Seat Scenarios list, the load window)
 are captured on their own screens.
 
-## Pending captures
+## Sub-view frames
 
 Sub-views of an already-listed screen that are **not** separate entries (a
 mission category title, a report tab) keep the parent's canonical ID and get a
-deeper frame ID — the "one screen, one canonical ID" rule is preserved. The
-commands below reuse the existing `qa/scripts/*.qa` steps.
+deeper frame ID — the "one screen, one canonical ID" rule is preserved. All
+seven frames are 640×480 `qa_run` captures of
+`qa/scripts/screens-subviews.qa`; two runs give byte-identical PNGs.
+
+| ID | Parent | Sub-view | Frame |
+|---|---|---|---|
+| `SCR.0000.001.001.001` | `SCR.0000.001.001` | Mission Select — Training Missions | `i/SCR.0000.001.001.001.png` |
+| `SCR.0000.001.001.002` | `SCR.0000.001.001` | Mission Select — Stand Alone Missions | `i/SCR.0000.001.001.002.png` |
+| `SCR.0000.001.001.003` | `SCR.0000.001.001` | Mission Select — Campaign Game | `i/SCR.0000.001.001.003.png` |
+| `SCR.0000.001.001.004` | `SCR.0000.001.001` | Mission Select — Custom Scenarios | `i/SCR.0000.001.001.004.png` |
+| `SCR.0000.102.007.001` | `SCR.0000.102.007` | Reports — Units tab | `i/SCR.0000.102.007.001.png` |
+| `SCR.0000.102.007.002` | `SCR.0000.102.007` | Reports — Casualties tab | `i/SCR.0000.102.007.002.png` |
+| `SCR.0000.102.007.003` | `SCR.0000.102.007` | Reports — Score tab | `i/SCR.0000.102.007.003.png` |
+
+The canonical `i/SCR.0000.001.001.png` is the Custom Scenarios capture (it is
+byte-identical to `i/SCR.0000.001.001.004.png`); `i/SCR.0000.102.007.png` is
+the Score tab (byte-identical to `i/SCR.0000.102.007.003.png`).
 
 ### Mission Select category titles
 
 `Screen::MissionSelect` (`SCR.0000.001.001`) draws a different title and list
-per category (`MissionSelectForm::title`, `gamesetupmenu.rs:260`). The
-canonical frame holds one category; the plan captures the remaining titles.
-The `New Game` button rectangles are `newgame.rs::NEW_GAME_BUTTONS`
-(`Training Missions` 385,175 / `Stand Alone Missions` 385,210 / `Custom
-Scenarios` 385,280 / `Campaign Game` 385,315 — click the centre of each):
+per category (`MissionSelectForm::title`, `gamesetupmenu.rs:260`); the
+canonical frame holds one category and the four titles are captured below. The
+`New Game` button rectangles are `newgame.rs::NEW_GAME_BUTTONS` (`Training
+Missions` 385,175 / `Stand Alone Missions` 385,210 / `Custom Scenarios`
+385,280 / `Campaign Game` 385,315 — click the centre of each):
 
 ```qa
 # From the main menu: New Game (485,189), then a category button.
@@ -292,7 +312,7 @@ shot custom-scenarios
 key ESC
 ```
 
-Target frames: `i/SCR.0000.001.001.001.png` (Training Missions),
+Frames: `i/SCR.0000.001.001.001.png` (Training Missions),
 `i/SCR.0000.001.001.002.png` (Stand Alone Missions),
 `i/SCR.0000.001.001.003.png` (Campaign Game),
 `i/SCR.0000.001.001.004.png` (Custom Scenarios). The hot-seat title
@@ -303,8 +323,7 @@ Target frames: `i/SCR.0000.001.001.001.png` (Training Missions),
 
 `ReportsMenu` (`SCR.0000.102.007`) has three tabs (`reports.rs`): `Units`
 (509,71), `Casualties` (509,100), `Score` (509,129); the default is `Units`.
-The canonical frame keeps one tab; the exact steps already exist in
-`qa/scripts/reports.qa`:
+The canonical frame shows the Score tab; all three tabs are captured below:
 
 ```qa
 # In a match: the REPT_OFF panel button (51,252 48×19) opens the Reports.
@@ -316,9 +335,17 @@ click 557 141                 # Score tab
 shot reports-score
 ```
 
-Copy the frames into the inventory as `i/SCR.0000.102.007.001.png` (Units),
-`i/SCR.0000.102.007.002.png` (Casualties) and `i/SCR.0000.102.007.003.png`
-(Score).
+Frames: `i/SCR.0000.102.007.001.png` (Units),
+`i/SCR.0000.102.007.002.png` (Casualties) and
+`i/SCR.0000.102.007.003.png` (Score).
+
+The same steps are the `qa/scripts/screens-subviews.qa` scenario. Run it with
+the QA driver from `game-client/`:
+
+```sh
+cargo run -p max_app --no-default-features --example qa_run -- \
+    ../qa/scripts/screens-subviews.qa ../qa/out/screens-subviews
+```
 
 ## Suspended and unfinished (out of the active map)
 

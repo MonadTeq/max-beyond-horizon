@@ -1,0 +1,73 @@
+# screens-subviews.qa — the seven sub-view frames of the UI inventory.
+#
+# The `MissionSelect` category titles and the `Reports` tabs are not separate
+# screen entries: they keep their parent's canonical ID and get a deeper frame
+# ID (the "one screen, one canonical ID" rule). The frames are copied into
+# `game-assets/ui/screens/i/<ID>.png`; the ID mapping and the frame list live
+# in `game-assets/ui/screens/README.md`.
+#
+#   cargo run -p max_app --no-default-features --example qa_run -- \
+#       ../qa/scripts/screens-subviews.qa ../qa/out/screens-subviews
+#
+# The run is deterministic: two runs give byte-identical PNGs.
+
+# --- MissionSelect category titles (SCR.0000.001.001.001..004) -------------
+assert screen=MainMenu
+click 485 189                 # New Game -> NewGameMenu
+assert screen=NewGameMenu
+click 485 189                 # Training Missions -> MissionSelect (Training)
+assert screen=MissionSelect
+shot training-missions
+key ESC
+assert screen=NewGameMenu
+click 485 224                 # Stand Alone Missions -> MissionSelect (Scenario)
+assert screen=MissionSelect
+shot stand-alone-missions
+key ESC
+assert screen=NewGameMenu
+click 485 329                 # Campaign Game -> MissionSelect (Campaign)
+assert screen=MissionSelect
+shot campaign-game
+key ESC
+assert screen=NewGameMenu
+click 485 294                 # Custom Scenarios -> MissionSelect (MPS single)
+assert screen=MissionSelect
+shot custom-scenarios
+key ESC
+assert screen=NewGameMenu
+key ESC
+assert screen=MainMenu
+
+# --- A local match for the Reports tabs ------------------------------------
+menu new_game
+assert screen=Options
+click 240 110                 # Turn Timers: No Limit
+click 500 100                 # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize buy 5
+mobilize buy 0
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+tick 5
+select type Tank
+assert selected
+
+# --- Reports tabs (SCR.0000.102.007.001..003) ------------------------------
+click 75 261                  # Reports panel button -> ReportMenu (Units tab)
+shot reports-units
+click 557 112                 # Casualties tab
+shot reports-casualties
+click 557 141                 # Score tab
+shot reports-score
