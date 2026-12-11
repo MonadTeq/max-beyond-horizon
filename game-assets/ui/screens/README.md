@@ -43,8 +43,18 @@ client are therefore folded into one entry:
 * the M-SP/M-HS setup is **one** `Screen::LocalSetup` with four sequential
   stages (`SetupScreen::{Options, Planet, Players, Clan}`), listed as four
   IDs below; the hot-seat mode only changes the `Players` title.
-* `Screen::MissionSelect` serves Training, Scenario, Multiplayer Scenario,
-  Campaign and Hot Seat Scenarios — one screen, five entry points.
+* `Screen::MissionSelect` is **one** screen, five entry points: the `New Game`
+  buttons `Training Missions`, `Stand Alone Missions`, `Custom Scenarios`,
+  `Campaign Game` (categories `Training`, `Scenario`, `MultiPlayerScenario`
+  single-player, `Campaign` — the screen titles `Training Missions`,
+  `Stand Alone Missions`, `Custom Scenarios`, `Campaign Game` from
+  `MissionSelectForm::title`, `gamesetupmenu.rs:260`) and the `Multiplayer
+  Menu` `Hot Seat Scenarios` item (`MultiPlayerScenario`,
+  `single_player = false`, title `Multiplayer Scenarios`). The `Custom Game`
+  button is **not** a mission category — it opens the `LocalSetup` chain
+  (`SCR.0000.001.002`), which is why the `New Game` button labels read
+  `Training Missions` / `Stand Alone Missions` / `Custom Game` / `Custom
+  Scenarios` / `Campaign Game` (`newgame.rs::NEW_GAME_BUTTONS`).
 
 ## Screen map
 
@@ -108,6 +118,12 @@ Remarks:
   (`ui/menu_ids.rs`) skips it and the click prints a status line. The only
   `SaveLoadMenu` screen is `Screen::SaveLoad` — `Load Hot Seat Game`
   (SCR.0000.003.005). There is no main-menu load screen.
+* `SCR.0000.102.009` (Upgrade menu, `UpgradeMenu`) is a **live** screen, not a
+  rudiment: it opens from the `buy upg` item of the unit command menu
+  (`unitmenu::ItemId::BuyUpgrade`) or the `U` key for a selected unit of the
+  own team (`App::open_upgrade_menu`, `menus_upgrade.rs:21`). The hot-seat
+  "Begin turn" modal is the separate `SCR.0000.102.019` (`TurnNotice`,
+  `hotseat.rs`), which the owner's note sometimes confuses with 009.
 * The help window (`HelpMenu`, `HELPFRAM`) is modal over **both** the menu
   screens (`Screen::Help`) and the game (`App::help`); it is listed once as
   SCR.0000.102.022.
@@ -122,10 +138,13 @@ Remarks:
 | With a frame | **41** |
 | Suspended (Horizon, server on hold) | **2** |
 
-Every active entry has a frame, so there is no pending capture. The two
-suspended Horizon lobby screens (`SCR.0000.007` Join List, `SCR.0000.008`
-Create Form) are documented separately and are not counted in the active map;
-with them the full inventory holds 43 typed entries.
+Every active **screen/dialog** entry has a frame. Sub-views that are not
+separate entries — the `MissionSelect` category titles and the `Reports`
+`Units`/`Casualties`/`Score` tabs — have a pending capture, see
+[Pending captures](#pending-captures). The two suspended Horizon lobby screens
+(`SCR.0000.007` Join List, `SCR.0000.008` Create Form) are documented
+separately and are not counted in the active map; with them the full inventory
+holds 43 typed entries.
 
 ## Frames
 
@@ -232,6 +251,68 @@ cargo run -p max_app --no-default-features --example qa_run -- \
 The in-session frames are shot in a real session (map, HUD, panels and units),
 per AGENTS.md rule 8. Menu frames (the Hot Seat Scenarios list, the load window)
 are captured on their own screens.
+
+## Pending captures
+
+Sub-views of an already-listed screen that are **not** separate entries (a
+mission category title, a report tab) keep the parent's canonical ID and get a
+deeper frame ID — the "one screen, one canonical ID" rule is preserved. The
+commands below reuse the existing `qa/scripts/*.qa` steps.
+
+### Mission Select category titles
+
+`Screen::MissionSelect` (`SCR.0000.001.001`) draws a different title and list
+per category (`MissionSelectForm::title`, `gamesetupmenu.rs:260`). The
+canonical frame holds one category; the plan captures the remaining titles.
+The `New Game` button rectangles are `newgame.rs::NEW_GAME_BUTTONS`
+(`Training Missions` 385,175 / `Stand Alone Missions` 385,210 / `Custom
+Scenarios` 385,280 / `Campaign Game` 385,315 — click the centre of each):
+
+```qa
+# From the main menu: New Game (485,189), then a category button.
+click 485 189                 # New Game -> NewGameMenu
+click 485 189                 # Training Missions   -> MissionSelect (Training)
+assert screen=MissionSelect
+shot training-missions
+key ESC
+click 485 224                 # Stand Alone Missions -> MissionSelect (Scenario)
+shot stand-alone-missions
+key ESC
+click 485 329                 # Campaign Game        -> MissionSelect (Campaign)
+shot campaign-game
+key ESC
+click 485 294                 # Custom Scenarios     -> MissionSelect (MPS single)
+shot custom-scenarios
+key ESC
+```
+
+Target frames: `i/SCR.0000.001.001.001.png` (Training Missions),
+`i/SCR.0000.001.001.002.png` (Stand Alone Missions),
+`i/SCR.0000.001.001.003.png` (Campaign Game),
+`i/SCR.0000.001.001.004.png` (Custom Scenarios). The hot-seat title
+`Multiplayer Scenarios` is already the pre-collapse capture
+`i/SCR.0000.003.004.png` (kept on disk for reference).
+
+### Reports tabs
+
+`ReportsMenu` (`SCR.0000.102.007`) has three tabs (`reports.rs`): `Units`
+(509,71), `Casualties` (509,100), `Score` (509,129); the default is `Units`.
+The canonical frame keeps one tab; the exact steps already exist in
+`qa/scripts/reports.qa`:
+
+```qa
+# In a match: the REPT_OFF panel button (51,252 48×19) opens the Reports.
+click 75 261                  # Reports panel button -> ReportMenu (Units tab)
+shot reports-units
+click 557 112                 # Casualties tab
+shot reports-casualties
+click 557 141                 # Score tab
+shot reports-score
+```
+
+Copy the frames into the inventory as `i/SCR.0000.102.007.001.png` (Units),
+`i/SCR.0000.102.007.002.png` (Casualties) and `i/SCR.0000.102.007.003.png`
+(Score).
 
 ## Suspended (Horizon, server on hold)
 
