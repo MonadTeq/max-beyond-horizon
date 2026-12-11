@@ -79,8 +79,8 @@
 <p>
   Every active <em>screen/dialog</em> entry has a frame. Sub-views that are not
   separate entries — the <code>MissionSelect</code> category titles, the
-  <code>Reports</code> tabs and the four repair-shop holds — carry deeper frame
-  IDs under the parent's canonical ID:
+  <code>Reports</code> tabs, the repair-shop holds and the DOCK pair — carry
+  deeper frame IDs under the parent's canonical ID:
   <a href="#sub-view-frames">Sub-view frames</a>.
 </p>
 
@@ -157,7 +157,7 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <tr><td class="id">SCR.0000.102.003</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.003.png" alt="SCR.0000.102.003"></td><td>Factory build list and production queue (<code>BuildMenu</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.004</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.004.png" alt="SCR.0000.102.004"></td><td>Quick-build panel (<code>QuickBuildMenu</code>, <code>QWKBUILD</code>), debug-only <code>Alt+Z</code>.</td></tr>
 <tr><td class="id">SCR.0000.102.005</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.005.png" alt="SCR.0000.102.005"></td><td>Mine production allocation: raw/fuel/gold — a full 640×480 <code>ALLOCFRM</code> window (<code>AllocMenu</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.006</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.006.png" alt="SCR.0000.102.006"></td><td>Repair/reload/upgrade/activate shop — a full 640×480 <code>DEPOTFRM</code>/<code>HANGRFRM</code> window (<code>RepairShopMenu</code>). The canonical frame shows the empty slot list of a newly deployed Depot; the four holds with a unit inside (Hangar, Depot, Barracks, transport) are captured as <code>i/SCR.0000.102.006.001..004.png</code> — <a href="#repair-shop-with-stored-units">Repair shop with stored units</a>.</td></tr>
+<tr><td class="id">SCR.0000.102.006</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.006.png" alt="SCR.0000.102.006"></td><td>Repair/reload/upgrade/activate shop — a full 640×480 <code>DEPOTFRM</code>/<code>HANGRFRM</code> window (<code>RepairShopMenu</code>). The canonical frame shows the empty slot list of a newly deployed Depot; the four holds with a unit inside (Hangar, Depot, Barracks, transport) are captured as <code>i/SCR.0000.102.006.001..004.png</code> — <a href="#repair-shop-with-stored-units">Repair shop with stored units</a>; the DOCK pair (empty and holding a Corvette) is <code>i/SCR.0000.102.006.005..006.png</code> — <a href="#dock-variant">DOCK variant</a>.</td></tr>
 <tr><td class="id">SCR.0000.102.007</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.007.png" alt="SCR.0000.102.007"></td><td>Reports: <code>Units</code>/<code>Casualties</code>/<code>Score</code> tabs (default <code>Units</code>) and the eight filters (<code>ReportsMenu</code>, <code>REP_FRME</code>). The canonical frame is the <code>Score</code> tab; the three tabs are captured as <code>i/SCR.0000.102.007.001..003.png</code> — <a href="#sub-view-frames">Sub-view frames</a>.</td></tr>
 <tr><td class="id">SCR.0000.102.008</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.008.png" alt="SCR.0000.102.008"></td><td>Research topic allocation (<code>ResearchMenu</code>, <code>RSRCHPIC</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.010</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.010.png" alt="SCR.0000.102.010"></td><td>Cargo transfer between units — a 308×162 <code>XFERPIC</code> window over the map (<code>TransferMenu</code>).</td></tr>
@@ -188,11 +188,12 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
   Sub-views of an already-listed screen that are <strong>not</strong> separate
   entries (a mission category title, a report tab, a shop with a loaded hold)
   keep the parent's canonical ID and get a deeper frame ID — the "one screen,
-  one canonical ID" rule is preserved. All eleven frames are 640×480
+  one canonical ID" rule is preserved. All thirteen frames are 640×480
   <code>qa_run</code> captures: the four <code>MissionSelect</code> titles and
   the three <code>Reports</code> tabs come from
   <code>qa/scripts/screens-subviews.qa</code>, the four repair-shop holds from
-  <code>qa/scripts/screens-repair-shops.qa</code>. Two runs of either script
+  <code>qa/scripts/screens-repair-shops.qa</code> and the DOCK pair from
+  <code>qa/scripts/screens-repair-shops-dock.qa</code>. Two runs of each script
   give byte-identical PNGs.
 </p>
 
@@ -212,6 +213,8 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <tr><td class="id">SCR.0000.102.006.002</td><td class="id">SCR.0000.102.006</td><td>Repair shop — Depot with a Tank</td><td><img class="img" src="i/SCR.0000.102.006.002.png" alt="SCR.0000.102.006.002"></td></tr>
 <tr><td class="id">SCR.0000.102.006.003</td><td class="id">SCR.0000.102.006</td><td>Repair shop — Barracks with Infantry</td><td><img class="img" src="i/SCR.0000.102.006.003.png" alt="SCR.0000.102.006.003"></td></tr>
 <tr><td class="id">SCR.0000.102.006.004</td><td class="id">SCR.0000.102.006</td><td>Repair shop — transport with an Infiltrator</td><td><img class="img" src="i/SCR.0000.102.006.004.png" alt="SCR.0000.102.006.004"></td></tr>
+<tr><td class="id">SCR.0000.102.006.005</td><td class="id">SCR.0000.102.006</td><td>Repair shop — DOCK with an empty hold</td><td><img class="img" src="i/SCR.0000.102.006.005.png" alt="SCR.0000.102.006.005"></td></tr>
+<tr><td class="id">SCR.0000.102.006.006</td><td class="id">SCR.0000.102.006</td><td>Repair shop — DOCK with a Corvette</td><td><img class="img" src="i/SCR.0000.102.006.006.png" alt="SCR.0000.102.006.006"></td></tr>
 </tbody>
 </table>
 
@@ -351,17 +354,29 @@ key ESC</pre>
 <pre>cargo run -p max_app --no-default-features --example qa_run -- \
     ../qa/scripts/screens-repair-shops.qa ../qa/out/screens-repair-shops</pre>
 
-<h3>DOCK variant (prepared for QA)</h3>
+<h3 id="dock-variant">DOCK variant</h3>
 <p>
   A <code>DOCK</code> is a repair shop for the sea domain: its slots carry the
   <code>E_DOCK</code> 128×128 frame behind the armory portrait
   (<code>repairshopmenu.cpp:412-415</code>), so an empty slot shows the dock frame
   and a stored ship its portrait over it. Only a sea unit can be loaded
-  (<code>Access_GetReceiverUnit</code>). The frame pair is not part of the
-  inventory yet — QA captures it separately; the ready scenario is
-  <code>qa/scripts/screens-repair-shops-dock.qa</code> (a <code>DOCK</code> at
-  <code>(37,22)</code> on the SNOW_1 lake and a <code>CORVETTE</code> at
-  <code>(39,22)</code>, empty and loaded shots).
+  (<code>Access_GetReceiverUnit</code>). The pair is captured: the empty
+  <code>DEPOTFRM</code> slot list and the same list with a Corvette in slot 1.
+</p>
+<table>
+<thead>
+<tr><th>Frame</th><th>Shop</th><th>Window</th><th>Stored unit</th></tr>
+</thead>
+<tbody>
+<tr><td class="id">i/SCR.0000.102.006.005.png</td><td><code>DOCK</code> (empty)</td><td><code>DEPOTFRM</code>, six slots</td><td>—</td></tr>
+<tr><td class="id">i/SCR.0000.102.006.006.png</td><td><code>DOCK</code></td><td><code>DEPOTFRM</code>, six slots</td><td><code>CORVETTE</code> (Mk I Corvette 1: Hits 32/32, Ammo 14/14)</td></tr>
+</tbody>
+</table>
+<p>
+  The same steps are the <code>qa/scripts/screens-repair-shops-dock.qa</code>
+  scenario (a <code>DOCK</code> at <code>(37,22)</code> on the SNOW_1 lake and a
+  <code>CORVETTE</code> at <code>(39,22)</code>); two runs give byte-identical
+  PNGs:
 </p>
 <pre>cargo run -p max_app --no-default-features --example qa_run -- \
     ../qa/scripts/screens-repair-shops-dock.qa ../qa/out/screens-repair-shops-dock</pre>

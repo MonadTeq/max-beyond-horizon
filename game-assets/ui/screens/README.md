@@ -140,13 +140,13 @@ Remarks:
 | `Screen` | **26** |
 | `POPUP` | **14** |
 | With a frame | **40** |
-| Sub-view frames (deeper IDs) | **11** |
+| Sub-view frames (deeper IDs) | **13** |
 | Out of the active map (suspended/unfinished) | **3** |
 
 Every active **screen/dialog** entry has a frame. Sub-views that are not
 separate entries — the `MissionSelect` category titles, the `Reports`
-`Units`/`Casualties`/`Score` tabs and the four repair-shop holds — carry deeper
-frame IDs under the parent's canonical ID, see
+`Units`/`Casualties`/`Score` tabs, the repair-shop holds and the DOCK pair —
+carry deeper frame IDs under the parent's canonical ID, see
 [Sub-view frames](#sub-view-frames). The three entries out of
 the active map — the two suspended Horizon lobby screens (`SCR.0000.007` Join
 List, `SCR.0000.008` Create Form) and the unfinished Upgrade menu
@@ -182,7 +182,9 @@ The canonical `i/SCR.0000.102.006.png` repair-shop frame shows the empty slot
 list of a freshly deployed Depot. The same screen with a hold that actually
 contains a unit — a Hangar, a Depot, a Barracks and a transport — is captured
 as the four sub-view frames `i/SCR.0000.102.006.001..004.png`, see
-[Repair shop with stored units](#repair-shop-with-stored-units).
+[Repair shop with stored units](#repair-shop-with-stored-units). The DOCK pair
+— an empty DOCK and one holding a Corvette — is
+`i/SCR.0000.102.006.005..006.png`, see [DOCK variant](#dock-variant).
 
 `i/SCR.0000.003.004.png` is a capture of the `MissionSelect` screen in hot-seat
 mode; the canonical Mission Select frame is `i/SCR.0000.001.001.png`. It, and
@@ -191,9 +193,10 @@ the other pre-collapse mode captures (`i/SCR.0000.002.png`,
 `i/SCR.0000.003.003.png`), are kept on disk for reference but are not inventory
 entries.
 
-Eleven sub-view frames use deeper IDs under their parent's canonical ID — the
-four `MissionSelect` category titles, the three `Reports` tabs and the four
-repair-shop holds, see [Sub-view frames](#sub-view-frames).
+Thirteen sub-view frames use deeper IDs under their parent's canonical ID — the
+four `MissionSelect` category titles, the three `Reports` tabs, the four
+repair-shop holds and the two DOCK frames, see
+[Sub-view frames](#sub-view-frames).
 
 The frames are deterministic: two runs of `screens-inventory.qa` give
 byte-identical PNGs. The commands that reach them:
@@ -275,10 +278,11 @@ are captured on their own screens.
 Sub-views of an already-listed screen that are **not** separate entries (a
 mission category title, a report tab, a shop with a loaded hold) keep the
 parent's canonical ID and get a deeper frame ID — the "one screen, one
-canonical ID" rule is preserved. All eleven frames are 640×480 `qa_run`
+canonical ID" rule is preserved. All thirteen frames are 640×480 `qa_run`
 captures: the four `MissionSelect` titles and the three `Reports` tabs come
 from `qa/scripts/screens-subviews.qa`, the four repair-shop holds from
-`qa/scripts/screens-repair-shops.qa`. Two runs of either script give
+`qa/scripts/screens-repair-shops.qa` and the two DOCK frames from
+`qa/scripts/screens-repair-shops-dock.qa`. Two runs of each script give
 byte-identical PNGs.
 
 | ID | Parent | Sub-view | Frame |
@@ -294,6 +298,8 @@ byte-identical PNGs.
 | `SCR.0000.102.006.002` | `SCR.0000.102.006` | Repair shop — Depot with a Tank | `i/SCR.0000.102.006.002.png` |
 | `SCR.0000.102.006.003` | `SCR.0000.102.006` | Repair shop — Barracks with Infantry | `i/SCR.0000.102.006.003.png` |
 | `SCR.0000.102.006.004` | `SCR.0000.102.006` | Repair shop — transport with an Infiltrator | `i/SCR.0000.102.006.004.png` |
+| `SCR.0000.102.006.005` | `SCR.0000.102.006` | Repair shop — DOCK with an empty hold | `i/SCR.0000.102.006.005.png` |
+| `SCR.0000.102.006.006` | `SCR.0000.102.006` | Repair shop — DOCK with a Corvette | `i/SCR.0000.102.006.006.png` |
 
 The canonical `i/SCR.0000.001.001.png` is the Custom Scenarios capture (it is
 byte-identical to `i/SCR.0000.001.001.004.png`); `i/SCR.0000.102.007.png` is
@@ -423,15 +429,21 @@ cargo run -p max_app --no-default-features --example qa_run -- \
     ../qa/scripts/screens-repair-shops.qa ../qa/out/screens-repair-shops
 ```
 
-### DOCK variant (prepared for QA)
+### DOCK variant
 
 A `DOCK` is a repair shop for the sea domain: its slots carry the `E_DOCK`
 128×128 frame behind the armory portrait (`repairshopmenu.cpp:412-415`), so an
 empty slot shows the dock frame and a stored ship its portrait over it. Only a
 sea unit can be loaded (`Access_GetReceiverUnit`: `unit->IsSea() &&
-other->GetUnitType() == DOCK`). The frame pair is not part of the inventory yet
-— QA captures it separately; the ready scenario is
-`qa/scripts/screens-repair-shops-dock.qa`:
+other->GetUnitType() == DOCK`). The pair is captured as
+`i/SCR.0000.102.006.005..006.png`:
+
+| Frame | Shop | Window | Stored unit |
+|---|---|---|---|
+| `i/SCR.0000.102.006.005.png` | `DOCK` (empty) | `DEPOTFRM`, six slots, `E_DOCK` in every slot | — |
+| `i/SCR.0000.102.006.006.png` | `DOCK` | `DEPOTFRM`, six slots | `CORVETTE` (Mk I Corvette 1: Hits 32/32, Ammo 14/14) |
+
+The same steps are the `qa/scripts/screens-repair-shops-dock.qa` scenario:
 
 ```sh
 cargo run -p max_app --no-default-features --example qa_run -- \
