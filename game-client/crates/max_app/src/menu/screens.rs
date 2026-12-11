@@ -85,12 +85,19 @@ pub fn draw_main_menu(
     draw_title(frame, palette, MAIN_TITLE, "Main Menu");
     painted += draw_menu_portrait(frame, menu);
 
-    draw_text_gnw_centered(
+    // The owner wants the bottom line to read as relief text like the button
+    // captions: `Fonts_GoldColor` through `Text_TextLine`, not the oracle's
+    // solid `COLOR_BLACK` blit. The size stays `GNW_TEXT_FONT_5`.
+    let (base, outline, shadow) = crate::setup::GOLD;
+
+    draw_text_gnw_centered_shadowed(
         frame,
         COPYRIGHT,
         GnwFontId::Font5.font(),
         &copyright_line(),
-        palette.rgba(BLACK),
+        palette.rgba(base),
+        palette.rgba(outline),
+        palette.rgba(shadow),
     );
 
     for button in &MAIN_MENU_BUTTONS {

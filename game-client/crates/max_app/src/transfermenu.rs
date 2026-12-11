@@ -24,7 +24,7 @@
 //! | source stock | (28,28,60,16) |
 //! | target stock | (223,28,60,16) |
 //! | unit icons | centers (104,36) and (207,36), `ReportStats_DrawListItemIcon` |
-//! | labels | (10,52,110,30) and (191,52,110,30), `COLOR_BLACK` |
+//! | labels | (10,52,110,30) and (191,52,110,30), relief `Fonts_GoldColor` (owner request; the oracle passes `COLOR_BLACK`) |
 //! | direction arrow | (141,43) `XFRLFARO`/`XFRRTARO` (31×16) |
 //! | left button | (17,89) `XFRLFT_U/D` (18×17) |
 //! | right button | (278,89) `XFRRGT_U/D` (18×17) |
@@ -80,6 +80,7 @@ pub use self::assets::TransferMenuAssets;
 pub(crate) use self::draw::draw_caption;
 pub(crate) use self::draw::draw_horizontal_bar;
 pub(crate) use self::draw::draw_text_hcentered;
+pub(crate) use self::draw::draw_text_hcentered_shadowed;
 pub use self::orders::amount_to_transfer;
 pub use self::orders::can_transfer_between;
 pub use self::orders::resolve_target;
@@ -452,7 +453,6 @@ impl TransferMenu {
 
         let font = GnwFontId::Font5.font();
         let white = palette.rgba(0xFF);
-        let black = palette.rgba(0x00);
         let gold_base = palette.rgba(GOLD.0);
         let gold_outline = palette.rgba(GOLD.1);
         let gold_shadow = palette.rgba(GOLD.2);
@@ -483,7 +483,9 @@ impl TransferMenu {
             }
         }
 
-        // `SingularName` labels, `COLOR_BLACK`, `FONT5`.
+        // `SingularName` labels, `FONT5`. The oracle passes `COLOR_BLACK`
+        // (`transfermenu.cpp:257-266`); the owner asked for the same relief
+        // (`Fonts_GoldColor`) as the button captions and the same font size.
         for (unit_id, rect) in [
             (self.unit, SOURCE_NAME_RECT),
             (self.target, TARGET_NAME_RECT),
@@ -491,7 +493,7 @@ impl TransferMenu {
             if let Some(unit) = state.unit(unit_id) {
                 let name = crate::buildmenu::unit_name(unit.unit_type);
 
-                painted += draw_text_hcentered(
+                painted += draw_text_hcentered_shadowed(
                     frame,
                     window.ulx + rect.ulx,
                     window.uly + rect.uly,
@@ -499,7 +501,9 @@ impl TransferMenu {
                     rect.height,
                     font,
                     name,
-                    black,
+                    gold_base,
+                    gold_outline,
+                    gold_shadow,
                 );
             }
         }

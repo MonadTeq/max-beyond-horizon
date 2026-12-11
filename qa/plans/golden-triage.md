@@ -1429,3 +1429,88 @@ screens-inventory.qa` PASS (10 shots). `qa_golden_check ../qa/out/reports-after
 `qa_golden_check ../qa/out/screens-repair-shops-dock-after
 ../qa/golden/repair-shops-dock` — **2/2, 0 px**. No oracle, simulation,
 snapshot/CRC pin or test bank was changed.
+
+## 2026-12-11 — the menu/transfer relief text and the build-menu hint removal
+
+Four owner-reported UI items: the main-menu copyright line and the transfer
+unit names were solid black text, the build menu carried a port-only
+`"Enter: build …"` hint, and the build-menu `Turns`/`Cost` captions read as
+magenta in the owner-facing frame. The first two are deliberate divergences from
+the oracle's `COLOR_BLACK` (`menu.cpp:1040-1059`,
+`transfermenu.cpp:257-266`): the owner asked for the relief of the button
+captions. The other two were already port fixes on HEAD; only the stale
+inventory frame still showed the magenta labels, and the hint still reappeared
+under `--debug-text`.
+
+### 1. Main menu (`SCR.0000`) — the copyright line
+
+`menu/screens.rs::draw_main_menu` now draws
+`draw_text_gnw_centered_shadowed` with `Fonts_GoldColor` (165/175/199) in the
+same `COPYRIGHT` box and the same `GNW_TEXT_FONT_5`; the fill, outline and
+shadow are `crate::setup::GOLD`. The test
+`menu::tests::main_menu_copyright_is_relief_gold` draws the real `MAINPIC`
+through `MenuAssets` and requires all three relief colours in the line.
+
+### 2. Transfer (`SCR.0000.102.010`) — the unit names
+
+`transfermenu/draw.rs` gained `draw_text_hcentered_shadowed`; it shares
+`text_hcentered_origin` with the existing `draw_text_hcentered`, so the
+`Text_TextBox` horizontal and vertical centring is unchanged. The
+source/target `SingularName` labels use the same `GOLD` triplet as the
+`Cancel`/`Done` captions; the counters stay `0xFF`. The test
+`transfermenu::tests::transfer_names_are_centred_relief_gold` pins the relief
+colours. `xfer-selected` and `xfer-help` are byte-identical (the names are not
+visible there).
+
+### 3. Build menu (`SCR.0000.102.003`) — the debug hint
+
+The fallback `"Enter: build  Esc: cancel  1/2/3: speed"` string is deleted from
+`buildmenu/draw.rs`. Only a non-empty `BuildMenu::status` (a real build error)
+is drawn, and still only with `--debug-text`; an empty status draws nothing even
+when the switch is on. The oracle has no status line
+(`buildmenu.cpp`; `docs/analysis/hangar-buildmenu-dblclick-oracle.md`).
+
+### 4. Build menu — `Turns` and `Cost`
+
+No code change was needed: `60fb4d99` already replaced the magenta `0x5A` text
+with two separate `draw_label` calls (`Fonts_GoldColor`, `Text_TextLine`
+relief) at the oracle rectangles `(368, 330, 41, 13)` / `(409, 330, 41, 13)`
+for the mobile menu and `(368, 357)` / `(409, 357)` for the factory
+(`buildmenu.cpp:866-867`, `:1042-1043`). The captured golden is 0 px against
+the current render; the magenta the owner saw was
+`game-assets/ui/screens/i/SCR.0000.102.003.png`, a frame shot before
+`60fb4d99`.
+
+### Re-pinned frames (deliberate)
+
+| Frame | Was (old golden) | Became | Why |
+|---|---|---|---|
+| `production/main-menu.png` and `game-assets/ui/screens/i/SCR.0000.png` | 1 674 px (0.545 %), max Δ=216, bbox `(126,470)-(512,479)` | **0 px** | the copyright line switched from solid black to the gold relief |
+| `main-menu.png` (root), `preferences/`, `research/`, `upgrade/` copies | 1 674 px (0.545 %), max Δ=216, same bbox | **0 px** | the same copyright line; these copies were byte-identical to the old canonical |
+| `cargo/`, `edge-cases/`, `hs-2/`, `panels/`, `save-load/`, `sp-full/`, `victory/` copies | 3 609 px (1.175 %), max Δ=216, bbox `(105,184)-(552,479)` | **0 px** | the same copyright line plus the pre-existing 2 749 px (0.895 %) sub-gate drift of these older captures |
+| `xfer/xfer-menu.png` and `game-assets/ui/screens/i/SCR.0000.102.010.png` | 773 px (0.252 %), max Δ=219, bbox `(265,223)-(533,232)` | **0 px** | the two unit names switched to the gold relief |
+| `xfer/xfer-set.png` | 773 px (0.252 %), max Δ=219, same bbox | **0 px** | the same two names at the edited amount |
+| `game-assets/ui/screens/i/SCR.0000.102.003.png` | 7 810 px (2.542 %), max Δ=212, bbox `(11,18)-(442,475)` | **0 px** | the stale pre-`60fb4d99` frame: magenta `Turns`/`Cost`, no description, debug hint |
+
+The refreshed inventory copies are byte-identical to the new goldens (verified
+by SHA-256). The build-menu golden `production/buildmenu.png` itself stays
+unchanged: the current render already matched it at 0 px, which independently
+confirms that the `--debug-text` hint removal did not alter a normal frame.
+
+### Not re-pinned
+
+`production/production-done.png` — 7 074 px (2.303 %), max Δ=255, the
+`"A new Infantry is available this turn."` line of the `Begin turn 13.` INFO
+box. This is the deliberate turn-start report of `bc706b1d` (the preceding
+commit, `production.qa` asserts that message); its golden was not refreshed
+there. The drift exists without this UI change and is outside this task, so it
+is left as a separate triage item rather than hidden by a re-pin.
+
+**Gate.** `qa_run production.qa` PASS (30 shots); `qa_run xfer.qa` PASS
+(826 frames, 4 shots). `qa_golden_check ../qa/out/xfer-ui ../qa/golden/xfer` —
+**4/4, 0 px**; `qa_golden_check ../qa/out/production-ui
+../qa/golden/production` — `main-menu.png`, `buildmenu.png` and
+`buildmenu-factory.png` **0 px**, the only red is the pre-existing
+`production-done.png` above. The exact-diff scans confine the new differences
+to the copyright bbox and the two name bboxes; every other pixel is identical.
+No oracle, simulation, snapshot/CRC pin or test bank was changed.

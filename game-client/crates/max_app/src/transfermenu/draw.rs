@@ -28,11 +28,46 @@ pub(crate) fn draw_text_hcentered(
     text: &str,
     color: Rgba,
 ) -> u32 {
+    let (x, y) = text_hcentered_origin(x, y, width, height, font, text);
+
+    draw_text_gnw(frame, x, y, font, text, color).max(0) as u32
+}
+
+/// The same box-centred origin as [`draw_text_hcentered`], but drawn with the
+/// `Text_TextLine` relief (`draw_text_gnw_shadowed`): the fill plus the
+/// lower-right outline/shadow of the original button captions.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_text_hcentered_shadowed(
+    frame: &mut RgbaBuffer,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    font: &max_render::text::GnwFont,
+    text: &str,
+    base: Rgba,
+    outline: Rgba,
+    shadow: Rgba,
+) -> u32 {
+    let (x, y) = text_hcentered_origin(x, y, width, height, font, text);
+
+    draw_text_gnw_shadowed(frame, x, y, font, text, base, outline, shadow).max(0) as u32
+}
+
+/// Top-left corner shared by the centred transfer labels: horizontal
+/// `Text_TextBox` centring and the default `vertical_align` offset.
+pub(crate) fn text_hcentered_origin(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    font: &max_render::text::GnwFont,
+    text: &str,
+) -> (i32, i32) {
     let text_width = font.text_width(text) + 1;
     let spacing = (width - text_width).max(0) / 2;
-    let y = y + text_box_y_offset(height, font.height(), 1);
 
-    draw_text_gnw(frame, x + spacing, y, font, text, color).max(0) as u32
+    (x + spacing, y + text_box_y_offset(height, font.height(), 1))
 }
 
 /// `Button::SetCaption(caption, 1, 2)`: rectangle `{0,0,w-1,h-2}` with

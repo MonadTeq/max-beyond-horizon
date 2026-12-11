@@ -241,6 +241,48 @@ fn text_box_centres_the_line_vertically() {
 }
 
 #[test]
+fn transfer_names_are_centred_relief_gold() {
+    let font = GnwFontId::Font5.font();
+    let base = Rgba::rgb(165, 100, 50);
+    let outline = Rgba::rgb(175, 110, 60);
+    let shadow = Rgba::rgb(199, 130, 80);
+    let mut frame = RgbaBuffer::filled(200, 60, Rgba::rgb(0, 0, 0));
+
+    draw_text_hcentered_shadowed(
+        &mut frame,
+        10,
+        0,
+        110,
+        30,
+        font,
+        "Constructor",
+        base,
+        outline,
+        shadow,
+    );
+
+    // `Text_TextLine`: the fill plus the lower-right outline and the pixel just
+    // outside the stroke. All three must be present — a plain blit has only the fill.
+    let mut counts = [0usize; 3];
+
+    for y in 0..60 {
+        for x in 0..200 {
+            match frame.get(x, y) {
+                Some(pixel) if pixel == base => counts[0] += 1,
+                Some(pixel) if pixel == outline => counts[1] += 1,
+                Some(pixel) if pixel == shadow => counts[2] += 1,
+                _ => {}
+            }
+        }
+    }
+
+    assert!(
+        counts.iter().all(|count| *count > 0),
+        "relief fill/outline/shadow = {counts:?}"
+    );
+}
+
+#[test]
 fn resolve_target_swaps_to_a_storage_building() {
     let (state, truck, dump) = state_with_transfer();
     // A click on the mine (RAW, but this is a 25 storage) — the type matches, it is the target.

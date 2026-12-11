@@ -234,6 +234,52 @@ fn main_menu_draws_mainpic_title_and_gold_captions() {
     ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
+fn main_menu_copyright_is_relief_gold() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let (_archive, menu) = test_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(test_assets())
+    ));
+    let mut frame = RgbaBuffer::new(640, 480);
+
+    draw_main_menu(&mut frame, &menu, "", None);
+
+    // The owner asked for the button-caption relief instead of the oracle's solid
+    // `COLOR_BLACK`: `Fonts_GoldColor` fill, outline and shadow, FONT5 unchanged.
+    let (base, outline, shadow) = crate::setup::GOLD;
+    let mut counts = [0usize; 3];
+
+    for y in COPYRIGHT.uly..COPYRIGHT.uly + COPYRIGHT.height {
+        for x in COPYRIGHT.ulx..COPYRIGHT.ulx + COPYRIGHT.width {
+            let Some(pixel) = frame.get(x, y) else {
+                continue;
+            };
+
+            if pixel == menu.palette.rgba(base) {
+                counts[0] += 1;
+            }
+            if pixel == menu.palette.rgba(outline) {
+                counts[1] += 1;
+            }
+            if pixel == menu.palette.rgba(shadow) {
+                counts[2] += 1;
+            }
+        }
+    }
+
+    assert!(
+        counts.iter().all(|count| *count > 0),
+        "copyright relief: fill/outline/shadow = {counts:?}"
+    );
+}
+
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
 fn create_form_draws_planetse_grid_and_mnubtn_buttons() {
     if original_data::original_data_missing() {
         return;

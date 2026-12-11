@@ -47,7 +47,6 @@ impl BuildMenu {
         let green = palette.rgba(crate::setup::GREEN);
         let text = palette.rgba(crate::setup::TEXT);
         let yellow = palette.rgba(crate::setup::YELLOW.0);
-        let dim = palette.rgba(0x5A);
 
         // Window title: `_(3a76)`/`_(faaf)` — "Build"/"Factory Build".
         painted += draw_text_gnw_centered(
@@ -289,22 +288,18 @@ impl BuildMenu {
             painted += draw_label(frame, &palette, PixelRect::new(395, 322, 50, 17), "Repeat");
         }
 
-        // Status/error — the port's own diagnostic line. The original game screen
-        // carries no status/help line (`debug_text.rs`), so it is drawn only with
-        // `--debug-text`.
-        if crate::debug_text::enabled() {
-            let status = if self.status.is_empty() {
-                "Enter: build  Esc: cancel  1/2/3: speed"
-            } else {
-                self.status.as_str()
-            };
+        // A real build error — the port's own diagnostic, drawn only with
+        // `--debug-text`. The `"Enter: build …"` hint is not an error and is not
+        // part of the oracle screen (`buildmenu.cpp` has no status line); it is
+        // removed for good and must not reappear under `--debug-text` either.
+        if crate::debug_text::enabled() && !self.status.is_empty() {
             painted += draw_text_gnw(
                 frame,
                 11,
                 466,
                 font,
-                &status.chars().take(38).collect::<String>(),
-                if self.status.is_empty() { dim } else { yellow },
+                &self.status.chars().take(38).collect::<String>(),
+                yellow,
             )
             .max(0) as u32;
         }
