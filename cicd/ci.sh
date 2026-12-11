@@ -177,7 +177,7 @@ fi
 # The examples are built with --no-default-features: the QA driver is in-process, it does not
 # need a window, while the default GUI would pull in the CMake SDL3 build and X11 headers.
 # Scenarios and references live in ../qa/ (working directory — /src/game-client).
-step "3/4 QA: qa_run (sp-full, hs-2, visual-screens, victory, production, save-load, upgrade, research, edge-cases, cargo-full, move-input, research-help, unit-menu, allocate, preferences, xfer, ai-turn, sp-tb, combat-tb, missile-line, build-cancel, panels, network-menu) + golden"
+step "3/4 QA: qa_run (sp-full, hs-2, visual-screens, screens-inventory, victory, production, save-load, upgrade, research, edge-cases, cargo-full, move-input, research-help, unit-menu, allocate, preferences, xfer, ai-turn, sp-tb, combat-tb, missile-line, build-cancel, panels, network-menu) + golden"
 docker run --rm \
     -v "$ROOT:/src" \
     -v "$ROOT/build/cargo-home:/cargo-home" \
@@ -190,6 +190,7 @@ docker run --rm \
      cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/sp-full.qa ../qa/out/sp-full
      cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/hs-2.qa ../qa/out/hs-2
      cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/visual-screens.qa ../qa/out/visual-screens
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/screens-inventory.qa ../qa/out/screens-inventory
      cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/victory.qa ../qa/out/victory
      cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/production.qa ../qa/out/production
      cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/save-load.qa ../qa/out/save-load
