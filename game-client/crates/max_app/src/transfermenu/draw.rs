@@ -4,19 +4,33 @@
 
 use super::*;
 
-/// `Text_TextBox(..., horizontal_align = true)` without vertical centering:
-/// the line at `y`, centered within `width`.
+/// Vertical offset of `Text_TextBox` with the default `vertical_align = true`:
+/// `uly += ((height + 1) - font_height * row_count) / 2` (`text.cpp:716-718`).
+pub(crate) fn text_box_y_offset(height: i32, font_height: i32, rows: i32) -> i32 {
+    ((height + 1) - font_height * rows) / 2
+}
+
+/// `Text_TextBox(..., horizontal_align = true)` with the default
+/// `vertical_align = true` (`text.hpp:34-35`, `text.cpp:716-718`): the line is
+/// centered within `width` and its line box is centered within `height`.
+///
+/// The earlier port passed the rectangle's `uly` straight to the blit, so every
+/// label sat 3-10 px above its centred position and the unit names overlapped
+/// the item icons. All transfer labels are one row (`Text_SplitText` keeps a
+/// singular unit name within the 110 px name box).
 pub(crate) fn draw_text_hcentered(
     frame: &mut RgbaBuffer,
     x: i32,
     y: i32,
     width: i32,
+    height: i32,
     font: &max_render::text::GnwFont,
     text: &str,
     color: Rgba,
 ) -> u32 {
     let text_width = font.text_width(text) + 1;
     let spacing = (width - text_width).max(0) / 2;
+    let y = y + text_box_y_offset(height, font.height(), 1);
 
     draw_text_gnw(frame, x + spacing, y, font, text, color).max(0) as u32
 }

@@ -62,7 +62,9 @@ use max_core::research::{update_research_progress, RESEARCH_TOPIC_FACTORS};
 use max_core::team::TeamId;
 use max_core::universe::StateRef;
 use max_render::buffer::{PixelRect, RgbaBuffer};
-use max_render::text::{draw_text_gnw, draw_text_gnw_centered_shadowed, GnwFontId};
+use max_render::text::{
+    draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_centered_shadowed, GnwFontId,
+};
 
 use crate::assets::Assets;
 use crate::menu::{blit_simple, draw_big_image_at, draw_image_button, MenuButtonPair};
@@ -558,7 +560,15 @@ impl ResearchMenu {
 
         // `Text_TextBox(buffer, …, "Research Topics", 95, 19, 170, 13,
         // COLOR_GREEN, true)`; vertical_align=true → `19 + ((13+1)−10)/2 = 21`.
-        painted += draw_text_gnw_centered_shadowed(
+        //
+        // This overload is the direct `Text_Blit` into the window buffer
+        // (`text.cpp:700-742`, `:492-523`) with `COLOR_GREEN` alone — **no**
+        // `GNW_TEXT_OUTLINE` (unlike the setup titles, which pass
+        // `GNW_TEXT_OUTLINE | COLOR_GREEN`). The former `draw_text_gnw_shadowed`
+        // copied the `Text_TextLine` relief with `outline == shadow == black`,
+        // which repainted the lower-right diagonal of every stroke and left the
+        // green title outline-only. The plain centered blit keeps the fill solid.
+        painted += draw_text_gnw_centered(
             frame,
             PixelRect::new(
                 window.ulx + TITLE_RECT.ulx,
@@ -569,8 +579,6 @@ impl ResearchMenu {
             font,
             "Research Topics",
             green,
-            palette.rgba(0x00),
-            palette.rgba(0x00),
         )
         .max(0) as u32;
 

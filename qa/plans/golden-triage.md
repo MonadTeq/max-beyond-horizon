@@ -1290,3 +1290,67 @@ hint box). `sp-full`, `hs-2` and `victory` have no golden set in CI.
 leaves the digest untouched). No CRC/save pin was re-baselined; the full
 `cargo nextest --profile ci` — 3671 passed (1 flaky, retried green), 28 skipped.
 The oracles (`origins/max-cpp-port/`, `origins/max-original/`) did not change.
+
+## 2026-12-11 — the transfer text-box alignment and the research title fill
+
+Two owner-reported font defects of the inventory frames
+(`game-assets/ui/screens/i/SCR.0000.102.010.png` and `…008.png`). Both were
+invisible to the golden gate: the changed area is below the 1 % threshold, so
+the old goldens stayed "green" while the frames were wrong.
+
+### 1. Transfer (`SCR.0000.102.010`) — the `Text_TextBox` vertical alignment
+
+C++ `Text_TextBox(uint8_t* buffer, …, bool horizontal_align = false,
+bool vertical_align = true)` (`text.hpp:34-35`) centers the text block in the
+caller's rectangle: `uly += ((height + 1) - font_height * row_count) / 2`
+(`text.cpp:716-718`). The port passed the rectangle `uly` straight to the glyph
+blit, so:
+
+* the two unit names sat 10 px high in their 30 px boxes and overlapped the
+  item icons (`Constructor` was clipped by its own icon);
+* the amount counter sat 5 px high in its 20 px box;
+* the source/target stock counters sat 3 px high in their 16 px boxes.
+
+`transfermenu::draw_text_hcentered` now takes the box height and applies the
+oracle offset (`transfermenu/draw.rs`); all four `Text_TextBox` call sites pass
+`AMOUNT_RECT.height`, `SOURCE_RECT.height`, `TARGET_RECT.height` and the name
+rect height (`transfermenu.rs`). The new unit test
+`transfermenu::tests::text_box_centres_the_line_vertically` pins the three
+offsets (16 px → 3, 20 px → 5, 30 px → 10).
+
+### 2. Research (`SCR.0000.102.008`) — the solid `Research Topics` fill
+
+`researchmenu.cpp:586` draws the title with
+`Text_TextBox(window.buffer, …, COLOR_GREEN, true)`, i.e. the direct
+`Text_Blit` overload (`text.cpp:700-742`, `:492-523`): a solid green fill and
+**no** `GNW_TEXT_OUTLINE` — unlike the setup titles, which pass
+`GNW_TEXT_OUTLINE | COLOR_GREEN` (`gameconfigmenu.cpp:110/500`). The port used
+the `Text_TextLine` relief (`draw_text_gnw_shadowed`) with
+`outline == shadow == black`; the lower-right overwrite repainted the stroke
+diagonal and left the green glyphs outline-only — the same class already fixed
+for the setup titles (`f4f63eb7`) and the map labels (`4bfa624b`). The title
+now uses the plain centered blit (`draw_text_gnw_centered`): solid fill, the
+oracle colour `COLOR_GREEN` and the same geometry
+(`(95,19,170,13)`, vertical offset +2).
+
+### Re-pinned frames (deliberate)
+
+| Frame | Was (old golden) | Became | Why |
+|---|---|---|---|
+| `xfer/xfer-menu.png` | 1 196 px (0.389 %), max Δ=199, bbox `(265,176)-(532,231)` | **0 px** | the names and the three counters at their centered rows |
+| `xfer/xfer-set.png` | 1 148 px (0.374 %), max Δ=199, same bbox | **0 px** | the same at the edited amount |
+| `research-help/research-menu.png` | 289 px (0.094 %), max Δ=255, bbox `(350,99)-(454,107)` | **0 px** | the title row, solid green fill |
+| `research-help/help-research.png` | 289 px (0.094 %), max Δ=255, same bbox | **0 px** | the same title row visible above the help window |
+
+The screen-inventory copies `game-assets/ui/screens/i/SCR.0000.102.010.png` and
+`SCR.0000.102.008.png` were refreshed from the same runs (byte-identical to the
+new goldens), so the owner-facing inventory shows the fixed screens.
+
+**Gate.** `qa_run xfer.qa` PASS (826 frames, 4 shots); `qa_run
+research-help.qa` PASS (9 492 frames, 10 shots); `qa_golden_check
+../qa/out/xfer2 ../qa/golden/xfer` — **4/4, 0 px**; `qa_golden_check
+../qa/out/research-help2 ../qa/golden/research-help` — **10/10, 0 px**. The
+exact-diff scan confines the change to the two name boxes and the three counter
+boxes in the transfer frame and to the title row in the research frames; every
+other pixel is identical. No oracle, simulation, snapshot/CRC pin or test bank
+was changed.

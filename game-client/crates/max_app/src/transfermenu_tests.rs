@@ -211,6 +211,36 @@ fn bar_fill_scales_amount_over_target_capacity() {
 }
 
 #[test]
+fn text_box_centres_the_line_vertically() {
+    let font = GnwFontId::Font5.font();
+    let white = Rgba::rgb(255, 255, 255);
+
+    // `Text_TextBox` defaults to `vertical_align = true` (`text.hpp:34-35`):
+    // `uly += ((height + 1) - font_height) / 2` (`text.cpp:716-718`). The four
+    // transfer boxes are 16 (stocks), 20 (amount) and 30 (names) pixels high.
+    for (height, first_ink_row) in [(16, 4), (20, 6), (30, 11)] {
+        let mut frame = RgbaBuffer::filled(120, 60, Rgba::rgb(0, 0, 0));
+        draw_text_hcentered(&mut frame, 0, 0, 60, height, font, "H", white);
+
+        let ink_rows: Vec<i32> = (0..60)
+            .filter(|y| (0..120).any(|x| frame.get(x, *y) == Some(white)))
+            .collect();
+
+        // The FONT5 glyph ink starts one row into its 10-row cell.
+        assert_eq!(
+            ink_rows.first().copied(),
+            Some(first_ink_row),
+            "height {height}"
+        );
+        assert_eq!(
+            ink_rows.last().copied(),
+            Some(first_ink_row + 6),
+            "height {height}"
+        );
+    }
+}
+
+#[test]
 fn resolve_target_swaps_to_a_storage_building() {
     let (state, truck, dump) = state_with_transfer();
     // A click on the mine (RAW, but this is a 25 storage) — the type matches, it is the target.
