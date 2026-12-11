@@ -11,8 +11,12 @@ impl<D: Dispatcher> App<D> {
     /// (`ReportMenu::UpdateStatistics`); the command menu is closed first.
     pub fn open_reports(&mut self) -> bool {
         let team = self.player_team();
-        let menu = reports::ReportsMenu::new(self.state_ref(), team);
+        let mut menu = reports::ReportsMenu::new(self.state_ref(), team);
 
+        // `ReportMenu::Run` captures `GameManager_SelectedUnit` before the loop
+        // (`reportmenu.cpp:408`); the close path compares it with the final
+        // selection to decide whether the map must be re-centred (`:499-506`).
+        menu.selected_at_open = self.hud.selected;
         self.unit_menu = None;
         self.reports = Some(Box::new(menu));
 
@@ -22,9 +26,27 @@ impl<D: Dispatcher> App<D> {
     pub fn reports(&self) -> Option<&reports::ReportsMenu> {
         self.reports.as_deref()
     }
-    /// `ReportMenu` destructor — `Done`/`Esc`/`Enter` (`reportmenu.cpp:480-483`).
+    /// `ReportMenu` destructor — `Done`/`Esc`/`Enter`/a repeated click on the
+    /// selected row (`reportmenu.cpp:480-483`, `:1148-1152`).
+    ///
+    /// After the `Run` loop the oracle re-centres the map when the selection
+    /// changed during the report (`reportmenu.cpp:499-506`): `GameManager_MenuUnitSelect`
+    /// plus `GameManager_UpdateMainMapView(MAP_VIEW_CENTER, grid_x, grid_y)`. The
+    /// `SelectUnit` path already updated the HUD selection and the portrait, so the
+    /// close only adds the camera move — and only when `selected_at_open` differs
+    /// from the final `GameManager_SelectedUnit` (the oracle's `selected_unit`
+    /// captured at `Run` entry, `:408`).
     pub fn close_reports(&mut self) {
-        self.reports = None;
+        let Some(menu) = self.reports.take() else {
+            return;
+        };
+        let selected = self.hud.selected;
+
+        if menu.selected_at_open != selected {
+            if let Some(id) = selected {
+                self.center_camera_on_unit(id);
+            }
+        }
     }
     /// Input in the open reports screen ([`reports::ReportsMenu::input`]).
     pub fn reports_input(&mut self, event: InputEvent) -> Option<reports::ReportAction> {

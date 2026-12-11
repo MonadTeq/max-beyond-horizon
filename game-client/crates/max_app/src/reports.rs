@@ -329,6 +329,11 @@ pub struct ReportsMenu {
     pub casualty_types: Vec<UnitType>,
     /// First visible row per tab (`row_indices[3]`).
     pub row_indices: [usize; 3],
+    /// The selected unit captured when the screen opened — `selected_unit` at
+    /// `ReportMenu::Run` entry (`reportmenu.cpp:408`). On close the oracle compares
+    /// it with `GameManager_SelectedUnit` and re-centres the map only when the
+    /// selection changed during the report (`:499-506`).
+    pub selected_at_open: Option<UnitId>,
 }
 
 impl ReportsMenu {
@@ -341,6 +346,7 @@ impl ReportsMenu {
             unit_rows: Vec::new(),
             casualty_types: Vec::new(),
             row_indices: [0; 3],
+            selected_at_open: None,
         };
 
         menu.rebuild(state);

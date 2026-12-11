@@ -236,11 +236,93 @@ fn a_units_row_selects_on_the_press() {
     assert_eq!(app.hud().selected, Some(unit));
     assert!(app.reports().is_some(), "a first click keeps the window");
 
+    // Put the camera elsewhere: the double-click must close **and** focus the unit.
+    let grid = app.state_ref().unit(unit).expect("unit").grid;
+    app.viewport_mut().center_on_grid(0, 0);
+
     // A repeated click on the same (already selected) row closes the window.
     handle_session_input(&mut app, InputEvent::MouseClick(x, y));
     assert!(
         app.reports().is_none(),
         "SelectUnit exits on the selected unit"
+    );
+    assert_eq!(
+        app.viewport().center(),
+        (i32::from(grid.x) * 64 + 32, i32::from(grid.y) * 64 + 32),
+        "the double-click closes the report and centres the unit"
+    );
+}
+
+/// Closing the report after the selection changed re-centres the map on the
+/// selected unit — `ReportMenu::Run` after the loop (`reportmenu.cpp:499-506`):
+/// `GameManager_MenuUnitSelect` + `GameManager_UpdateMainMapView(MAP_VIEW_CENTER, …)`.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn closing_the_report_centers_the_map_on_a_changed_selection() {
+    let Some(mut app) = fixture_app() else {
+        return;
+    };
+
+    click(&mut app, layout::REPORTS_BUTTON);
+    assert!(app.reports().is_some());
+
+    // The first row of the `Units` report.
+    let top = max_app::reports::CONTENT.uly + (max_app::reports::UNIT_ROW_HEIGHT - 50) / 2;
+    let x = max_app::reports::CONTENT.ulx + 60;
+    let y = top + 20;
+    let row = app
+        .reports()
+        .and_then(|menu| menu.row_at(app.state_ref(), x, y))
+        .expect("the first report row");
+    let unit = app.reports().expect("reports").unit_rows[row];
+    let grid = app.state_ref().unit(unit).expect("unit").grid;
+
+    // A first click selects the unit; the camera is deliberately elsewhere.
+    handle_session_input(&mut app, InputEvent::MouseClick(x, y));
+    assert_eq!(app.hud().selected, Some(unit));
+    app.viewport_mut().center_on_grid(0, 0);
+    let before = app.viewport().center();
+
+    // `Esc` closes the report; the selection changed during the report, so the map
+    // must centre on the unit (`UpdateMainMapView(MAP_VIEW_CENTER, …)`).
+    handle_session_input(&mut app, InputEvent::Key(max_app::ui::Key::Escape));
+
+    assert!(app.reports().is_none());
+    assert_ne!(app.viewport().center(), before, "the camera must move");
+    assert_eq!(
+        app.viewport().center(),
+        (i32::from(grid.x) * 64 + 32, i32::from(grid.y) * 64 + 32),
+        "the camera centre is the selected unit's cell"
+    );
+}
+
+/// Without a selection change the close path must leave the camera alone — the
+/// oracle centres only when `selected_unit != GameManager_SelectedUnit`
+/// (`reportmenu.cpp:499-506`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn closing_the_report_without_a_selection_change_keeps_the_camera() {
+    let Some(mut app) = fixture_app() else {
+        return;
+    };
+
+    click(&mut app, layout::REPORTS_BUTTON);
+    app.viewport_mut().center_on_grid(5, 5);
+    let before = app.viewport().center();
+
+    click(&mut app, DONE);
+
+    assert!(app.reports().is_none());
+    assert_eq!(
+        app.viewport().center(),
+        before,
+        "no selection change: the camera stays"
     );
 }
 
