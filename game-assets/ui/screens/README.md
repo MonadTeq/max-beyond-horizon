@@ -109,16 +109,25 @@ Remarks:
 | Total screens/dialogs | **46** |
 | `Screen` | **29** |
 | `POPUP` | **17** |
-| With a frame | **42** |
-| Not ported (placeholder frame) | **4** |
+| With a frame | **46** |
+| Not ported (placeholder frame) | **0** |
 
 ## Frames
 
-A real frame lives in `i/<ID>.png` and is a 640×480 `qa_run` capture. A screen
-that the client does not implement has a `NOT PORTED` placeholder in
-`i/not-ported/<ID>.png` instead of a screenshot.
+A real frame lives in `i/<ID>.png` and is a 640×480 `qa_run` capture. Every
+screen in the inventory now has one.
 
-The four frames shot for this inventory (2026-12-11):
+The four frames ported for this inventory (2026-12-11):
+
+| ID | Screen | Frame |
+|---|---|---|
+| `SCR.0000.003.005` | Load Hot Seat Game (SaveLoadMenu) | `i/SCR.0000.003.005.png` |
+| `SCR.0000.102.004` | Quick build | `i/SCR.0000.102.004.png` |
+| `SCR.0000.102.013` | Chat window | `i/SCR.0000.102.013.png` |
+| `SCR.0000.102.015` | Desync popup | `i/SCR.0000.102.015.png` |
+
+The earlier four frames (same scenario) are the Hot Seat Scenarios list, the
+repair shop, the OK/Cancel confirmation and the exit dialog:
 
 | ID | Screen | Frame |
 |---|---|---|
@@ -169,6 +178,25 @@ save_v70 save10.dta           # slot 10 is the quick-save slot
 key alt_s                     # OKCancelMenu of the quick save
 shot ok-cancel
 key ESC
+
+key alt_z                     # Quick build (debug-only panel, QWKBUILD)
+shot quick-build
+key ESC
+
+chat open                     # Chat window (CHATWNDO); QA-only entry
+shot chat-window
+key ESC
+
+save_v70 save1.hot            # the hot-seat slot the load window reads
+desync open                   # Desync popup (Restart/Quit); QA-only entry
+shot desync-popup
+desync quit                   # Esc: back to the main menu
+
+menu multiplayer
+click 485 364                 # Load Hot Seat Game (button 5)
+assert screen=SaveLoad
+shot load-hot-seat
+key ESC
 ```
 
 The same steps are the `qa/scripts/screens-inventory.qa` scenario. Run it with
@@ -179,18 +207,23 @@ cargo run -p max_app --no-default-features --example qa_run -- \
     ../qa/scripts/screens-inventory.qa ../qa/out/screens-inventory
 ```
 
-## Not-ported screens (placeholder frames)
-
-The four rows below have no client implementation, so they have no screenshot.
-`i/not-ported/<ID>.png` is a placeholder; every other row links a real frame.
-
-| ID | Screen | How to reach it |
-|---|---|---|
-| SCR.0000.003.005 | Load Hot Seat Game (SaveLoadMenu) | Main menu → `Multiplayer Game` → `Load Hot Seat Game` (`Shift+L`). `SaveLoadMenu_MenuLoop(MISSION_CATEGORY_HOT_SEAT, false)`, `menu.cpp:2407`. Not wired: the button prints a status line. |
-| SCR.0000.102.004 | Quick build | In-session, quick-build panel (`QuickBuild_Menu`, `game_manager.cpp:5464`). Not ported (`render/units.rs:106` notes the preview is absent). |
-| SCR.0000.102.013 | Chat window | In-session `Chat` button / `ChatMenu_Menu`, `chatmenu.cpp:265`. Only the HUD `ChatInput` line is ported; the `CHATWNDO` window with team targets is a gap. |
-| SCR.0000.102.015 | Desync popup | In-session on a confirmed CRC-45 mismatch (`DesyncMenu_Menu`, `menu.cpp:2505`; `desyncmenu.cpp`). Headless audit only in the port; the popup is not ported. |
-
 The in-session frames are shot in a real session (map, HUD, panels and units),
-per AGENTS.md rule 8. Menu frames (the Hot Seat Scenarios list) are captured on
-their own screens.
+per AGENTS.md rule 8. Menu frames (the Hot Seat Scenarios list, the load window)
+are captured on their own screens.
+
+## Porting notes
+
+* **Load Hot Seat Game** — the `Multiplayer Menu` button opens the fully ported
+  `SaveLoadMenu` in load-only hot-seat mode; a chosen slot returns
+  `Transition::LoadSave`, and the driver loads the file with a hot-seat setup
+  (`App::start_local_game_from_save`, the `GAME_STATE_10_LOAD_GAME` path).
+* **Quick build** — a debug-only panel (`cfg!(debug_assertions)`, the oracle's
+  `#if !defined(NDEBUG)`), opened with `Alt+Z`; `Esc` with a preview active
+  reopens it. The preview is a real unit with `ORDER_IDLE`, drawn by the
+  renderer's preview exception.
+* **Chat window** — the `CHATWNDO` window with the four team targets over the
+  existing packet-18 send. The Chat panel button opens it in a network match;
+  the single-player mission-goal path stays a logged fallback.
+* **Desync popup** — the `HELPFRAM` Restart/Quit window, opened by the lockstep
+  loop on a confirmed CRC-45 mismatch (and by a peer's packet 51). Quit returns
+  to the main menu; Restart sends packet 51 and reports the restart request.
