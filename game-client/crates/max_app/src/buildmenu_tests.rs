@@ -520,3 +520,141 @@ fn the_description_is_shown_by_default_in_the_build_menu_box() {
     );
     assert!(menu.show_description);
 }
+
+/// A click on the row that is already selected activates it: for a factory the
+/// available list adds the type to the queue (`FactoryBuildMenu::Select` +
+/// `AddSelection`, `buildmenu.cpp:1213-1216`, `:1240-1248`).
+#[test]
+fn a_repeated_factory_list_click_adds_the_row_to_the_queue() {
+    let mut state = state();
+    let factory = state
+        .spawn_unit(
+            UnitType::HeavyVehiclePlant,
+            TeamId::RED,
+            Point::new(10, 10),
+            0,
+        )
+        .expect("factory");
+    let mut menu = BuildMenu::new(StateRef::from(&state), factory).expect("factory menu");
+    let first = menu.unit_types[0];
+    let second = menu.unit_types[1];
+    let row = |index: usize| {
+        (
+            LIST_AREA.ulx + 2,
+            LIST_AREA.uly + index as i32 * LIST_ROW + 2,
+        )
+    };
+
+    // The menu opens with row 0 already selected (`unittypeselector.cpp:49-50`),
+    // so the very first click adds it.
+    assert_eq!(menu.selected, 0);
+    assert_eq!(
+        menu.click(StateRef::from(&state), row(0).0, row(0).1),
+        BuildMenuAction::None
+    );
+    assert_eq!(menu.queue, vec![first]);
+
+    // Another row: the first click only selects it.
+    assert_eq!(
+        menu.click(StateRef::from(&state), row(1).0, row(1).1),
+        BuildMenuAction::None
+    );
+    assert_eq!(menu.queue, vec![first], "a new row is only selected");
+    assert_eq!(menu.selected, 1);
+
+    // The second click on the same row adds it.
+    assert_eq!(
+        menu.click(StateRef::from(&state), row(1).0, row(1).1),
+        BuildMenuAction::None
+    );
+    assert_eq!(menu.queue, vec![first, second]);
+    assert!(
+        !menu.queue_active,
+        "the available list stays the active selector"
+    );
+}
+
+/// A click on the selected queue row removes it
+/// (`FactoryBuildMenu::Select` + `RemoveSelection`, `:1223-1229`, `:1250-1256`).
+#[test]
+fn a_repeated_factory_queue_click_removes_the_row() {
+    let mut state = state();
+    let factory = state
+        .spawn_unit(
+            UnitType::HeavyVehiclePlant,
+            TeamId::RED,
+            Point::new(10, 10),
+            0,
+        )
+        .expect("factory");
+    let mut menu = BuildMenu::new(StateRef::from(&state), factory).expect("factory menu");
+
+    menu.select(0);
+    assert!(menu.add_to_queue());
+    menu.select(1);
+    assert!(menu.add_to_queue());
+    assert_eq!(menu.queue.len(), 2);
+
+    let row = |index: usize| {
+        (
+            QUEUE_AREA.ulx + 2,
+            QUEUE_AREA.uly + index as i32 * LIST_ROW + 2,
+        )
+    };
+
+    // The second added element is selected; the first click on row 0 only selects it.
+    assert_eq!(menu.queue_selected, 1);
+    assert_eq!(
+        menu.click(StateRef::from(&state), row(0).0, row(0).1),
+        BuildMenuAction::None
+    );
+    assert_eq!(menu.queue_selected, 0);
+    assert!(menu.queue_active);
+    assert_eq!(menu.queue.len(), 2, "the first click only selects");
+
+    // The second click removes that element.
+    assert_eq!(
+        menu.click(StateRef::from(&state), row(0).0, row(0).1),
+        BuildMenuAction::None
+    );
+    assert_eq!(menu.queue.len(), 1);
+    assert_eq!(menu.queue_selected, 0);
+
+    // Removing the last element leaves the available list active.
+    assert_eq!(
+        menu.click(StateRef::from(&state), row(0).0, row(0).1),
+        BuildMenuAction::None
+    );
+    assert!(menu.queue.is_empty());
+    assert!(!menu.queue_active, "an empty queue releases the focus");
+}
+
+/// A repeated click on the mobile builder's selected row is `Build()`:
+/// `AbstractBuildMenu::Select(mode = 1)` (`buildmenu.cpp:489-507`).
+#[test]
+fn a_repeated_mobile_list_click_commits_the_build() {
+    let mut state = state();
+    let constructor = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
+        .expect("constructor");
+    let mut menu = BuildMenu::new(StateRef::from(&state), constructor).expect("menu");
+    let row = |index: usize| {
+        (
+            LIST_AREA.ulx + 2,
+            LIST_AREA.uly + index as i32 * LIST_ROW + 2,
+        )
+    };
+
+    // A different row only selects it.
+    assert_eq!(
+        menu.click(StateRef::from(&state), row(1).0, row(1).1),
+        BuildMenuAction::None
+    );
+    assert_eq!(menu.selected, 1);
+
+    // The same row again commits the order.
+    assert_eq!(
+        menu.click(StateRef::from(&state), row(1).0, row(1).1),
+        BuildMenuAction::Commit
+    );
+}

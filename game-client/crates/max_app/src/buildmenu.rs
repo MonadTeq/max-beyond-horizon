@@ -463,6 +463,13 @@ impl BuildMenu {
     }
 
     /// Click on the screen — the same buttons as in C++.
+    ///
+    /// A click on the **already selected** row activates it
+    /// (`UnitTypeSelector::ProcessKeys`, `unittypeselector.cpp:176-184`): the
+    /// second `Select(1)` fires `Build()`. For a factory that is `AddSelection`
+    /// on the available list and `RemoveSelection` on the queue
+    /// (`FactoryBuildMenu::Select`, `buildmenu.cpp:1208-1238`), for a mobile
+    /// builder `Build()` (`AbstractBuildMenu::Select`, `:489-507`).
     pub fn click(&mut self, state: StateRef<'_>, x: i32, y: i32) -> BuildMenuAction {
         // List rows — first: they overlap the background but not the buttons.
         if LIST_AREA.contains(x, y) {
@@ -470,7 +477,16 @@ impl BuildMenu {
             let index = self.page_min + row;
 
             if index < self.unit_types.len() {
-                self.select(index);
+                if index != self.selected {
+                    self.select(index);
+                } else if self.factory {
+                    // `active_selector = selector` + `AddSelection` (`:1211-1216`).
+                    self.select(index);
+                    self.add_to_queue();
+                } else {
+                    // `AbstractBuildMenu::Select(mode = 1)` → `Build()`.
+                    return BuildMenuAction::Commit;
+                }
             }
 
             return BuildMenuAction::None;
@@ -481,7 +497,13 @@ impl BuildMenu {
             let index = self.queue_page + row;
 
             if index < self.queue.len() {
-                self.select_queue(index);
+                if index != self.queue_selected {
+                    self.select_queue(index);
+                } else {
+                    // `cargo_selector` + `RemoveSelection` (`:1223-1229`).
+                    self.select_queue(index);
+                    self.remove_from_queue();
+                }
             }
 
             return BuildMenuAction::None;
