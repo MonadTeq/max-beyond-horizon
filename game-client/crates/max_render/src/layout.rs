@@ -94,6 +94,12 @@ pub const PREFS_BUTTON: PixelRect = PixelRect::new(86, 4, 67, 18);
 pub const TURN_COUNTER: PixelRect = PixelRect::new(468, 2, 61, 21);
 /// Turn timer (`WINDOW_TURN_TIMER_DISPLAY`), resource `TIMER` 61×21.
 pub const TURN_TIMER: PixelRect = PixelRect::new(534, 2, 61, 21);
+/// Turn-timer countdown drawn over the topmost modal window — the
+/// `GameManager_DrawTimer` bounds `(524,10)…(586,34)` (`game_manager.cpp:2141-2191`).
+///
+/// The main HUD timer sits at [`TURN_TIMER`]; the modal overlay uses the wider
+/// 62×24 box the oracle re-blits on every countdown tick.
+pub const MODAL_TURN_TIMER: PixelRect = PixelRect::new(524, 10, 62, 24);
 
 /// Zoom `+` button (`WINDOW_ZOOM_PLUS_BUTTON`).
 pub const ZOOM_PLUS: PixelRect = PixelRect::new(2, 275, 18, 14);

@@ -699,3 +699,30 @@ impl Panels {
         painted
     }
 }
+
+/// The turn-timer countdown over the topmost modal window —
+/// `GameManager_DrawTimer` (`game_manager.cpp:2141-2191`).
+///
+/// `GameManager_SyncTurnTimer` ticks the countdown inside `GameManager_ProcessState`
+/// (which the repair-shop `Run` loop calls) and
+/// `GameManager_DrawTurnTimer(value, true)` repaints it on the **top** window at
+/// `(524,10)` 62×24 (`:2148-2165`), i.e. over a full-screen modal. The text is
+/// `GNW_TEXT_FONT_5`, only horizontally centered
+/// (`Text_TextBox(..., color, true)`), `COLOR_RED` at `≤ 20 s`.
+pub fn draw_modal_turn_timer(frame: &mut RgbaBuffer, palette: &UiPalette, seconds: u32) -> u32 {
+    let font = GnwFontId::Font5.font();
+    let text = timer_text(seconds);
+    let rect = layout::MODAL_TURN_TIMER;
+    let width = font.text_width(&text) + 1;
+    let x = rect.ulx + (rect.width - width).max(0) / 2;
+
+    draw_text_gnw(
+        frame,
+        x,
+        rect.uly,
+        font,
+        &text,
+        palette.rgba(timer_color_index(seconds)),
+    )
+    .max(0) as u32
+}

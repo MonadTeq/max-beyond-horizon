@@ -3,11 +3,14 @@
 //! Split from `repairshopmenu` under HR-2.2; behaviour-neutral.
 
 use super::*;
+use max_core::victory::cargo_type_of;
 use max_render::buffer::{Rgba, RgbaBuffer};
 use max_render::text::{draw_text_gnw_centered, draw_text_gnw_centered_shadowed, GnwFontId};
 
-use crate::menu::{blit_simple, draw_big_image, draw_image_button};
-use crate::panels::UiPalette;
+use crate::menu::{blit_simple, draw_big_image};
+use crate::panels::{
+    cargo_stat_icon, draw_report_stat_row, StatIcon, StatIcons, StatLabel, StatRow, UiPalette,
+};
 
 impl RepairShopMenu {
     /// `RepairShopMenu::Draw`: the background, the visible slots and the buttons.
@@ -17,6 +20,7 @@ impl RepairShopMenu {
         assets: Option<&RepairShopAssets>,
         palette: &UiPalette,
         state: StateRef<'_>,
+        icons: &StatIcons,
     ) -> u32 {
         let Some(assets) = assets else {
             return 0;
@@ -29,13 +33,24 @@ impl RepairShopMenu {
         let font = GnwFontId::Font5.font();
 
         for slot in 0..self.slots_per_screen {
+            let image = self.slot_image_rect(slot);
+
+            // `RepairShopMenu::RepairShopMenu` (`:412-415`) blits `E_DOCK` behind
+            // every slot of a DOCK, before the slot background is captured; an
+            // empty slot therefore shows the dock frame and a stored ship its
+            // armory portrait over it (`:243-251`).
+            if self.is_dock {
+                if let Some(dock) = assets.dock_frame.as_ref() {
+                    painted += draw_big_picture(frame, dock, (image.ulx, image.uly), image);
+                }
+            }
+
             let Some(id) = self.visible_unit(slot) else {
                 continue;
             };
             let Some(unit) = state.unit(id) else {
                 continue;
             };
-            let image = self.slot_image_rect(slot);
             let stats = self.slot_stats_rect(slot);
 
             // `RepairShopSlot::Draw` (`repairshopmenu.cpp:236-251`): the armory
@@ -63,48 +78,60 @@ impl RepairShopMenu {
             )
             .max(0) as u32;
 
-            // `RepairShopSlot::DrawStats`: hits in the upper half, ammo/cargo in the
-            // lower half. The `SI_*` icons are not drawn (see "Differences").
-            let hits = format!(
-                "Hits {}/{}",
-                unit.hits,
-                unit.base_values.get_attribute(ATTRIB_HITS)
-            );
-            painted += draw_text_gnw_centered(
+            // `RepairShopSlot::DrawStats` (`repairshopmenu.cpp:290-329`): the
+            // `ReportStats_DrawRow` primitive into the two halves of the stats box —
+            // hits in the upper half (with the `0x3C` rule under it), ammo of an
+            // armed unit or the cargo of the player's own storage unit in the lower
+            // one. The cargo row keeps the player-team guard of the oracle
+            // (`GameManager_PlayerTeam == client->team`, `:313`).
+            let hits_base = unit.base_values.get_attribute(ATTRIB_HITS);
+            let hits = StatRow {
+                label: StatLabel::Hits,
+                icon: StatIcon::Hits,
+                current: i32::from(unit.hits),
+                base: hits_base,
+                factor: 4,
+            };
+
+            painted += draw_report_stat_row(
                 frame,
                 PixelRect::new(stats.ulx, stats.uly, stats.width, stats.height / 2),
-                font,
                 &hits,
-                palette.rgba(crate::panels::TEXT),
-            )
-            .max(0) as u32;
+                true,
+                palette,
+                icons,
+            );
 
-            let second = if unit.base_values.get_attribute(ATTRIB_AMMO) > 0 {
-                format!(
-                    "Ammo {}/{}",
-                    unit.ammo,
-                    unit.base_values.get_attribute(ATTRIB_AMMO)
-                )
-            } else {
-                format!(
-                    "Cargo {}/{}",
-                    unit.storage,
-                    unit.base_values.get_attribute(ATTRIB_STORAGE)
-                )
-            };
-            painted += draw_text_gnw_centered(
-                frame,
-                PixelRect::new(
-                    stats.ulx,
-                    stats.uly + stats.height / 2,
-                    stats.width,
-                    stats.height / 2,
-                ),
-                font,
-                &second,
-                palette.rgba(crate::panels::TEXT),
-            )
-            .max(0) as u32;
+            let lower = PixelRect::new(
+                stats.ulx,
+                stats.uly + stats.height / 2,
+                stats.width,
+                stats.height / 2,
+            );
+            let ammo_base = unit.base_values.get_attribute(ATTRIB_AMMO);
+            let storage_base = unit.base_values.get_attribute(ATTRIB_STORAGE);
+
+            if ammo_base > 0 {
+                let ammo = StatRow {
+                    label: StatLabel::Ammo,
+                    icon: StatIcon::Ammo,
+                    current: i32::from(unit.ammo),
+                    base: ammo_base,
+                    factor: 1,
+                };
+
+                painted += draw_report_stat_row(frame, lower, &ammo, false, palette, icons);
+            } else if unit.team == state.player_team() && storage_base > 0 {
+                let cargo = StatRow {
+                    label: StatLabel::Cargo,
+                    icon: cargo_stat_icon(cargo_type_of(unit.unit_type)),
+                    current: i32::from(unit.storage),
+                    base: storage_base,
+                    factor: 10,
+                };
+
+                painted += draw_report_stat_row(frame, lower, &cargo, false, palette, icons);
+            }
 
             // `RepairShopSlot::UpdateButtons` (`:331-361`): the button keeps its
             // `SetCaption` label; enabled draws the up picture, disabled the
@@ -253,15 +280,10 @@ impl RepairShopMenu {
         }
 
         if let Some(pair) = assets.done.as_ref() {
-            painted += draw_image_button(
-                frame,
-                palette,
-                pair.image(false),
-                pair.image(true),
-                DONE_RECT,
-                CAPTION_DONE,
-                false,
-            );
+            // `Done` is a `DPTMNUUP/DN` button captioned in `GNW_TEXT_FONT_5`
+            // (`Text_SetFont(GNW_TEXT_FONT_5)`, `repairshopmenu.cpp:438`), so it is
+            // drawn by the same helper as the `… All` column.
+            painted += draw_all_button(frame, Some(pair), palette, DONE_RECT, CAPTION_DONE, true);
         }
 
         if let Some(pair) = assets.help.as_ref() {
@@ -281,7 +303,8 @@ impl RepairShopMenu {
 
 /// A slot button: the `DPTBAYUP/DN` picture in the enabled/disabled state
 /// (`CopyUpDisabled(DPTBAYDN)`, `repairshopmenu.cpp:166-196`) and its
-/// `GNW_TEXT_FONT_2` caption (`SetCaption`).
+/// `GNW_TEXT_FONT_5` caption (`Text_SetFont(GNW_TEXT_FONT_5)` before `SetCaption`,
+/// `:161-163`).
 fn draw_slot_button(
     frame: &mut RgbaBuffer,
     pair: Option<&MenuButtonPair>,
@@ -303,7 +326,7 @@ fn draw_slot_button(
     painted += draw_text_gnw_centered(
         frame,
         rect,
-        GnwFontId::Font2.font(),
+        GnwFontId::Font5.font(),
         caption,
         palette.rgba(crate::panels::TEXT),
     )
@@ -313,7 +336,8 @@ fn draw_slot_button(
 }
 
 /// A `… All` button (`DPTMNUUP/DN`, 90×23): enabled when at least one stored unit
-/// is viable (`UpdateButtons`, `:1058-1062`), caption in `Fonts_GoldColor`.
+/// is viable (`UpdateButtons`, `:1058-1062`), caption in `Fonts_GoldColor` and
+/// `GNW_TEXT_FONT_5` (`Text_SetFont(GNW_TEXT_FONT_5)`, `:438`), like `Done`.
 fn draw_all_button(
     frame: &mut RgbaBuffer,
     pair: Option<&MenuButtonPair>,
@@ -325,18 +349,26 @@ fn draw_all_button(
     let Some(pair) = pair else {
         return 0;
     };
-    let image = if enabled {
+    // `Button::Run`: the pressed picture (`DPTMNUDN`) and the
+    // `Fonts_DarkOrageColor` label while the pointer is held; a disabled button
+    // always shows the down picture (`CopyUpDisabled(DPTMNUDN)`).
+    let pressed = enabled && crate::press::pressed(rect);
+    let image = if enabled && !pressed {
         pair.image(false)
     } else {
         pair.image(true)
     };
     let mut painted = blit_simple(frame, palette, image, rect.ulx, rect.uly, true);
-    let (base, outline, shadow) = crate::setup::GOLD;
+    let (base, outline, shadow) = if pressed {
+        (5u8, 56u8, 199u8)
+    } else {
+        crate::setup::GOLD
+    };
 
     painted += draw_text_gnw_centered_shadowed(
         frame,
         rect,
-        GnwFontId::Font1.font(),
+        GnwFontId::Font5.font(),
         caption,
         palette.rgba(base),
         palette.rgba(outline),

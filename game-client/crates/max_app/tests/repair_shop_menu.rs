@@ -489,6 +489,75 @@ fn slots_draw_the_armory_portrait_of_the_stored_unit() {
     assert_eq!(compared, 128 * 88);
 }
 
+/// A free 2×2 water area (a DOCK footprint), searched around the landing site.
+fn free_water_2x2(app: &App) -> Point {
+    let water = max_core::enums::Surface::WATER.bits();
+    let free = |cell: Point| {
+        app.state_ref().units_at(cell).is_empty()
+            && app.state_ref().map().surface_at(cell.x, cell.y).bits() & water != 0
+    };
+
+    for radius in 1..20 {
+        for dy in -radius..=radius {
+            for dx in -radius..=radius {
+                let grid = Point::new(30 + dx, 22 + dy);
+
+                if (0..2).all(|y| (0..2).all(|x| free(Point::new(grid.x + x, grid.y + y)))) {
+                    return grid;
+                }
+            }
+        }
+    }
+
+    Point::new(37, 22)
+}
+
+/// `RepairShopMenu::RepairShopMenu` (`repairshopmenu.cpp:412-415`): every slot of
+/// a `DOCK` carries the `E_DOCK` 128×128 frame, so an empty slot shows it.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn dock_slots_draw_the_e_dock_frame() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
+
+    let dock_grid = free_water_2x2(&app);
+    let dock = spawn_at(&mut app, UnitType::Dock, dock_grid);
+    app.viewport_mut().center_on_grid(dock_grid.x, dock_grid.y);
+    open_slot_list(&mut app, dock);
+
+    let menu = app.repair_shop().expect("список слотов дока");
+    assert!(menu.is_dock, "экран дока помечен для E_DOCK");
+    let rect = menu.slot_image_rect(0);
+
+    let frame = app.render_frame();
+    let assets = app.assets().expect("assets games");
+    let bytes = assets.max_res.read("E_DOCK").expect("E_DOCK в MAX.RES");
+    let e_dock = BigImage::decode(bytes).expect("E_DOCK декодируется");
+    assert_eq!((e_dock.width, e_dock.height), (128, 128));
+
+    assert_eq!(menu.visible_unit(0), None, "слот пуст");
+
+    for y in 0..128u32 {
+        for x in 0..128u32 {
+            let index = e_dock.pixel(x, y).expect("pixel E_DOCK");
+            let expected = Rgba::from_rgb(e_dock.color(index));
+            let actual = frame
+                .get(rect.ulx + x as i32, rect.uly + y as i32)
+                .expect("pixel frame");
+
+            assert_eq!(
+                actual, expected,
+                "пустой слот дока: пиксель ({x},{y}) — рамка E_DOCK"
+            );
+        }
+    }
+}
+
 /// Adds a `MaterialStorage` next to the shop so that the complex holds raw
 /// materials (`Complex::GetCargoInfo` sums the member buildings) and stocks it.
 fn stock_complex(app: &mut App, shop: UnitId, raw: i32) -> max_core::team::ComplexId {

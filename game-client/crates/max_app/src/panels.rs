@@ -100,12 +100,15 @@ pub use self::minimap::minimap_view;
 pub(crate) use self::minimap::paint_minimap_units;
 pub use self::minimap::MinimapView;
 pub use self::palette::UiPalette;
+pub use self::panel::draw_modal_turn_timer;
+pub(crate) use self::rows::cargo_stat_icon;
 #[cfg(test)]
 pub(crate) use self::rows::make_row;
 pub use self::rows::report_rows_for;
 pub use self::rows::rows_for;
 pub use self::rows::rows_for_with_speed;
 pub use self::statdraw::draw_panel_cover;
+pub use self::statdraw::draw_report_stat_row;
 #[cfg(test)]
 pub(crate) use self::statdraw::draw_stat_row_icons;
 pub use self::statdraw::draw_stat_rows;

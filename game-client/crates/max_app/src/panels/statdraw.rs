@@ -179,6 +179,73 @@ pub(crate) fn draw_stat_row_icons(
     }
 }
 
+/// One `ReportStats_DrawRow` (`reportstats.cpp:213-284`) — the statistics line of a
+/// repair-shop slot (and of a report row).
+///
+/// The oracle splits the row into three columns: the `current/base` value centered
+/// in the first 45 px (colour by the ratio, the hits icon recoloured to
+/// yellow/red), the label at `45..75` in `0xA2` and the pips from 75 px. The value
+/// is only **horizontally** centered (`Text_TextBox(..., color, true)`), so it
+/// starts at the top edge of the row — unlike the panel rows of
+/// [`draw_stat_row`], which are vertically centered. A `drawline` row paints the
+/// `0x3C` rule one pixel below the row (`:230-232`).
+///
+/// `stat.base == 0` draws nothing but the rule (`if (base_value)`, `:234`).
+pub fn draw_report_stat_row(
+    frame: &mut RgbaBuffer,
+    bounds: PixelRect,
+    stat: &StatRow,
+    drawline: bool,
+    palette: &UiPalette,
+    icons: &StatIcons,
+) -> u32 {
+    let mut painted = 0;
+
+    if drawline {
+        let y = bounds.uly + bounds.height;
+
+        for x in bounds.ulx..bounds.lrx() {
+            if frame.set(x, y, palette.rgba(0x3C)) {
+                painted += 1;
+            }
+        }
+    }
+
+    if stat.base <= 0 {
+        return painted;
+    }
+
+    let font = GnwFontId::Font2.font();
+    let current = stat.current.min(stat.base);
+    let value = format!("{current}/{}", stat.base);
+    let width = font.text_width(&value) + 1;
+    let x = bounds.ulx + (45 - width).max(0) / 2;
+
+    painted += draw_text_gnw(
+        frame,
+        x,
+        bounds.uly,
+        font,
+        &value,
+        palette.rgba(stat.color()),
+    )
+    .max(0) as u32;
+
+    painted += draw_text_gnw(
+        frame,
+        bounds.ulx + 45,
+        bounds.uly,
+        font,
+        stat.label.caption(),
+        palette.rgba(TEXT),
+    )
+    .max(0) as u32;
+
+    draw_stat_row_icons(frame, bounds, stat, palette, icons);
+
+    painted
+}
+
 /// Transparent blit of a row pip (`UnitStats_DrawImage`, `unitstats.cpp:82`).
 pub(crate) fn blit_icon(
     frame: &mut RgbaBuffer,

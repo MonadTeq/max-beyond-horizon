@@ -68,12 +68,32 @@ impl<D: Dispatcher> App<D> {
             .or_else(|| assets.menu.as_ref().map(|menu| menu.palette));
 
         if let Some(palette) = palette {
-            menu.draw(
+            // `SI_*`/`EI_*` pips of the slot statistics (`ReportStats_DrawRow`);
+            // without the 1:1 chrome panels the rows fall back to no icons.
+            let empty_icons = crate::panels::StatIcons::default();
+            let icons = assets
+                .panels
+                .as_ref()
+                .map_or(&empty_icons, |panels| &panels.stat_icons);
+
+            let painted = menu.draw(
                 frame,
                 assets.repair_shop.as_deref(),
                 &palette,
                 self.state_ref(),
+                icons,
             );
+
+            // `GameManager_DrawTimer` (`game_manager.cpp:2141-2191`): the live turn
+            // countdown is repainted over the topmost (full-screen) window on every
+            // `GameManager_SyncTurnTimer` tick, i.e. over the shop modal. It is
+            // absent while no turn timer runs (`GameManager_UpdateTurnTimer` set
+            // `Remote_UpdatePauseTimer = false` for `0`).
+            let seconds = self.turn_timer_seconds();
+
+            if painted > 0 && seconds > 0 {
+                crate::panels::draw_modal_turn_timer(frame, &palette, seconds);
+            }
         }
     }
     /// Draws the open reports screen (`ReportMenu`, `REP_FRME`).

@@ -61,10 +61,11 @@
 //! # Differences from the oracle
 //!
 //! * the slot **picture** is the oracle's armory portrait `A_*`
-//!   (`Unit::GetArmoryPortrait`, 128×128; aircraft 200×128); the statistics rows
-//!   are drawn as text (`Hits h/m`, `Ammo a/m` or `Cargo c/m`) instead of the
-//!   `ReportStats` rows with `SI_*` icons — the mechanics (which unit is listed
-//!   and released) are the same, the statistics decoration is simplified;
+//!   (`Unit::GetArmoryPortrait`, 128×128; aircraft 200×128), drawn over the
+//!   `E_DOCK` frame for a `DOCK` (`repairshopmenu.cpp:243-251`, `:412-415`); the
+//!   statistics are the `ReportStats_DrawRow` rows with the `SI_*`/`EI_*` icons
+//!   ([`crate::panels::draw_report_stat_row`], `reportstats.cpp:213-284`) — the
+//!   mechanics (which unit is listed and released) are the same;
 //! * the slot buttons are drawn only for a slot that holds a unit (the oracle
 //!   registers the disabled pictures of every slot button even for an empty slot);
 //!   `Activate All` (`repairshopmenu.cpp:440-450`, `:792-852`) is not ported —
@@ -73,6 +74,10 @@
 //! * the keyboard (`1..6` — activate a slot, `Up`/`Down` — page, `H`/`?` — help,
 //!   `Esc`/`Enter` — Done) is a Rust client extension: in C++ the dialogue is
 //!   mouse-only (`Esc`/`KP_ENTER` close it), and headless QA has no mouse.
+//!
+//! The live turn-timer countdown is redrawn over this full-screen modal exactly as
+//! `GameManager_DrawTimer` does for any top window (`game_manager.cpp:2141-2191`,
+//! [`crate::panels::draw_modal_turn_timer`]); the window owns no counter of its own.
 //!
 //! # State
 //!
@@ -173,6 +178,9 @@ pub struct RepairShopAssets {
     pub help: Option<MenuButtonPair>,
     /// `DPTMNUUP/DN` — `Done`.
     pub done: Option<MenuButtonPair>,
+    /// `E_DOCK` 128×128 — the frame behind every slot of a `DOCK`
+    /// (`RepairShopMenu::RepairShopMenu`, `repairshopmenu.cpp:412-415`).
+    pub dock_frame: Option<BigImage>,
     /// `VERTRAW` — the vertical material bar (`LoadVerticalBar`, `:1089`).
     pub raw_bar: Option<SimpleImage>,
     /// `A_*` armory portraits by unit type (`Unit::GetArmoryPortrait`) — the
@@ -225,6 +233,7 @@ impl RepairShopAssets {
             page_down_disabled: simple("DPTDN_X"),
             help: pair("DPTHP_UP", "DPTHP_DN"),
             done: pair("DPTMNUUP", "DPTMNUDN"),
+            dock_frame: big("E_DOCK"),
             raw_bar: simple("VERTRAW"),
             armory_portraits,
         }
@@ -312,6 +321,9 @@ pub struct RepairShopMenu {
     pub slots_per_screen: usize,
     /// `repairshop->GetUnitType() == HANGAR` (`HANGRFRM` + 4 slots).
     pub is_hangar: bool,
+    /// `repairshop->GetUnitType() == DOCK` — the slots carry the `E_DOCK` frame
+    /// (`repairshopmenu.cpp:412-415`).
+    pub is_dock: bool,
     /// `is_shop` of `RepairShopSlot` (`:394`, `:423`): the stationary repair-shop
     /// buildings own the `Reload`/`Repair`/`Upgrade` buttons and the `… All`
     /// column; a mobile transport has only `Activate`.
@@ -362,6 +374,7 @@ impl RepairShopMenu {
                 SLOTS_PER_SCREEN
             },
             is_hangar,
+            is_dock: unit.unit_type == UnitType::Dock,
             is_shop: unit.flags & unit_flags::STATIONARY != 0,
             raw_in_complex,
         })
