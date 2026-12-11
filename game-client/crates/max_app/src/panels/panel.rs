@@ -715,11 +715,15 @@ pub fn draw_modal_turn_timer(frame: &mut RgbaBuffer, palette: &UiPalette, second
     let rect = layout::MODAL_TURN_TIMER;
     let width = font.text_width(&text) + 1;
     let x = rect.ulx + (rect.width - width).max(0) / 2;
+    // `Text_TextBox(…, horizontal = true, vertical = true)` (`text.cpp:700-743`):
+    // `uly += ((height + 1) - font_height * row_count) / 2` — (24 + 1 − 10) / 2 = 7,
+    // so the text top is 17, not the box top 10 (`game_manager.cpp:2154-2188`).
+    let y = rect.uly + ((rect.height + 1) - font.height()).max(0) / 2;
 
     draw_text_gnw(
         frame,
         x,
-        rect.uly,
+        y,
         font,
         &text,
         palette.rgba(timer_color_index(seconds)),

@@ -90,6 +90,32 @@ fn timer_text_geometry_matches_the_dos_frame() {
     );
 }
 
+/// The modal turn timer is vertically centred in its 62×24 box —
+/// `Text_TextBox(…, horizontal = true, vertical = true)` (`game_manager.cpp:2154-2188`,
+/// `text.cpp:716-718`): `uly += ((24 + 1) − 10) / 2 = 7`, so the cell top is 17.
+#[test]
+fn the_modal_turn_timer_is_vertically_centered() {
+    let palette = test_palette();
+    let mut frame = RgbaBuffer::filled(640, 480, Rgba::from_rgb([0, 0, 0]));
+    let rect = layout::MODAL_TURN_TIMER;
+
+    draw_modal_turn_timer(&mut frame, &palette, 180);
+
+    let bounds = ink_bounds(&frame, rect, palette.rgba(TEXT)).expect("the «03:00» text");
+
+    // The digits start one pixel below the cell top (the DOS frame's «01:41» ink
+    // starts at y = 9 for a cell top of 8): the cell top is `uly + 7 = 17`.
+    assert_eq!(
+        bounds.1,
+        rect.uly + 8,
+        "the first ink row of the centred text"
+    );
+    assert!(
+        rect.ulx <= bounds.0 && bounds.2 < rect.lrx(),
+        "the text stays inside the timer box: {bounds:?}"
+    );
+}
+
 /// The End Turn button is pressed on a computer or remote team's turn and while
 /// the local turn is passed; on the local player's active turn it is released.
 #[test]
