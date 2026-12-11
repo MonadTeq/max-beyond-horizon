@@ -65,6 +65,7 @@ impl<D: Dispatcher> App<D> {
         let universe_events = universe.subscribe();
         let turn_events = universe.subscribe();
         let music_events = universe.subscribe();
+        let turn_report_events = universe.subscribe();
 
         Self {
             config,
@@ -72,6 +73,7 @@ impl<D: Dispatcher> App<D> {
             universe_events,
             turn_events,
             music_events,
+            turn_report_events,
             assets: None,
             viewport,
             ticks: 0,
@@ -174,6 +176,7 @@ impl<D: Dispatcher> App<D> {
         self.universe_events = self.universe.subscribe();
         self.turn_events = self.universe.subscribe();
         self.music_events = self.universe.subscribe();
+        self.turn_report_events = self.universe.subscribe();
         self.ticks = 0;
         self.applied_commands = 0;
         self.hud.clear();

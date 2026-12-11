@@ -381,16 +381,29 @@ impl App {
     /// shows the «Begin turn N.» window over the map, even with no production.
     pub(crate) fn report_turn_start_events(&mut self, team: TeamId, announce: bool) {
         let player = self.state_ref().player_team();
+        let mut production = self.universe.take_production_events();
+        let mut research = self.universe.take_research_events();
+
+        // `GameUniverse::tick` moves the state's production/research reports into the
+        // shared event buffer after the rules phase. A turn close that waits for the
+        // closing team's movement runs `start_team_turn` **inside** that tick, so its
+        // reports are already on the bus when the application reports the new team:
+        // the state lists are empty in that path. Merge the dedicated cursor (owner
+        // decision 6) so a tick-driven turn start reports exactly like a close that
+        // ran between ticks (`production.qa` — the finished Training Hall / Infantry).
+        for event in self.turn_report_events.drain(&mut self.universe) {
+            match event {
+                GameEvent::Production(event) => production.push(event),
+                GameEvent::Research(event) => research.push(event),
+                _ => {}
+            }
+        }
 
         if team != player {
             // Foreign team's economy: drop the reports (C++ messages only for the
             // local player), the state has already advanced.
-            let _ = self.universe.take_production_events();
-            let _ = self.universe.take_research_events();
             return;
         }
-
-        let production = self.universe.take_production_events();
 
         if announce {
             // `GameManager_ReportNewUnitsMessage`: the modeless `MESSAGE_BOX_INFO`
@@ -476,7 +489,7 @@ impl App {
                 .set_notice(warning, crate::hud::NoticeKind::ProductionShortage);
         }
 
-        for event in self.universe.take_research_events() {
+        for event in research {
             if event.team == player {
                 self.hud.push_log(format!(
                     "Research complete: {:?} level {}",
