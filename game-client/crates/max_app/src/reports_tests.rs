@@ -249,6 +249,56 @@ fn done_closes_on_release_over_the_pressed_button() {
     );
 }
 
+/// The selected-row mark is the four corner brackets of
+/// `GameManager_DrawUnitSelector` over the icon cell only — never a full-row
+/// rectangle over the statistics (`reportmenu.cpp:719-723`).
+#[test]
+fn the_row_selector_marks_only_the_icon_cell() {
+    let mut colors = [[0u8, 0, 0]; 256];
+    colors[0xFF] = [255, 255, 255];
+    let palette = UiPalette::from_colors(colors);
+    let mut frame = RgbaBuffer::filled(640, 480, Rgba::from_rgb([0, 0, 0]));
+    let uly = 100;
+
+    let painted = super::draw::draw_row_selector(&mut frame, uly, &palette);
+
+    assert_eq!(painted, 8, "four brackets, two segments each");
+
+    // 8 px corners of a 30×30 box at (CONTENT.ulx, uly + 9) — the C++ geometry
+    // of the report call (`offsetx = window_ulx`, `scaled_size1 = 8`,
+    // `scaled_size2 = 30`).
+    for (x, y) in [
+        (CONTENT.ulx, uly + 9),
+        (CONTENT.ulx + 8, uly + 9),
+        (CONTENT.ulx, uly + 17),
+        (CONTENT.ulx + 30, uly + 9),
+        (CONTENT.ulx + 30, uly + 17),
+        (CONTENT.ulx + 22, uly + 39),
+        (CONTENT.ulx, uly + 39),
+        (CONTENT.ulx, uly + 31),
+        (CONTENT.ulx + 8, uly + 39),
+    ] {
+        assert_eq!(
+            frame.get(x, y),
+            Some(Rgba::WHITE),
+            "the bracket pixel ({x}, {y})"
+        );
+    }
+
+    // The mark must stay inside the icon cell: the statistics start at
+    // `CONTENT.ulx + 117`, the cell/status columns even further right
+    // (`reportmenu.cpp:703-717`).
+    for y in uly + 4..uly + 46 {
+        for x in CONTENT.ulx + 31..CONTENT.lrx() {
+            assert_ne!(
+                frame.get(x, y),
+                Some(Rgba::WHITE),
+                "no marker pixel outside the icon cell at ({x}, {y})"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_damaged_filter_keeps_only_wounded_units() {
     let mut universe = universe();

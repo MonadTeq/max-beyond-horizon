@@ -696,34 +696,48 @@ pub(crate) fn draw_help(
     )
 }
 
-/// `GameManager_DrawUnitSelector`-like mark of the selected `Units` row.
+/// The selected `Units` row mark — `GameManager_DrawUnitSelector` over the
+/// **icon cell only** (`reportmenu.cpp:719-723`).
+///
+/// C++ calls `GameManager_DrawUnitSelector` (`game_manager.cpp:744-836`) with
+/// `offsetx = window_ulx = CONTENT.ulx`, `height = uly + 9`, `offsety = window_ulx`,
+/// `bottom = uly + 9`, `item_height = window_ulx + 32`, `top = uly + 41`,
+/// `scaling_factor = 0x20000` for a mobile unit (`0x40000` for a building) and the
+/// default `double_marker = false`. Both scale factors cancel against
+/// `GFX_SCALE_DENOMINATOR` (`1 << 16`, `gfx.hpp:31`), so the loop yields
+/// `scaled_size1 = 8` and `scaled_size2 = 30` for either type: a single pass of
+/// four 8 px corner brackets in a 30×30 box at `(CONTENT.ulx, uly + 9)`, colour
+/// `0xFF` (white). The mark ends at `CONTENT.ulx + 30`, far before the statistics
+/// at `CONTENT.ulx + 117` — it must not become a full-row rectangle.
 pub(crate) fn draw_row_selector(frame: &mut RgbaBuffer, uly: i32, palette: &UiPalette) -> u32 {
-    let color = palette.rgba(0x02);
-    let rect = PixelRect::new(CONTENT.ulx, uly + 4, CONTENT.width - 1, 42);
-    let mut painted = report_line(
-        frame,
-        (rect.ulx, rect.uly),
-        (rect.lrx() - 1, rect.uly),
-        color,
-    );
-    painted += report_line(
-        frame,
-        (rect.ulx, rect.uly),
-        (rect.ulx, rect.lry() - 1),
-        color,
-    );
-    painted += report_line(
-        frame,
-        (rect.ulx, rect.lry() - 1),
-        (rect.lrx() - 1, rect.lry() - 1),
-        color,
-    );
-    painted += report_line(
-        frame,
-        (rect.lrx() - 1, rect.uly),
-        (rect.lrx() - 1, rect.lry() - 1),
-        color,
-    );
+    /// `scaled_size1` — the corner length (`(16|32) * 0x10000 / (0x20000|0x40000)`).
+    const CORNER: i32 = 8;
+    /// `scaled_size2` — the corner-to-corner step (`(64|128) * 0x10000 / … − 2`).
+    const STEP: i32 = 30;
+
+    let color = palette.rgba(0xFF);
+    let x0 = CONTENT.ulx;
+    let y0 = uly + 9;
+    let x1 = x0 + STEP;
+    let y1 = y0 + STEP;
+    let mut painted = 0;
+
+    for (from, to) in [
+        // Top-left bracket.
+        ((x0, y0), (x0 + CORNER, y0)),
+        ((x0, y0), (x0, y0 + CORNER)),
+        // Top-right bracket.
+        ((x1 - CORNER, y0), (x1, y0)),
+        ((x1, y0), (x1, y0 + CORNER)),
+        // Bottom-right bracket.
+        ((x1 - CORNER, y1), (x1, y1)),
+        ((x1, y1 - CORNER), (x1, y1)),
+        // Bottom-left bracket.
+        ((x0, y1), (x0 + CORNER, y1)),
+        ((x0, y1 - CORNER), (x0, y1)),
+    ] {
+        painted += report_line(frame, from, to, color);
+    }
 
     painted
 }
