@@ -293,7 +293,9 @@ pub fn run_soak(app: &mut App, options: &SoakOptions) -> Result<SoakReport, Stri
                     round_frames += 1;
                 }
 
-                app.local_end_turn();
+                // The harness has no player to reallocate a deficit: its close uses
+                // the forced `RefreshOrders(team, true)` rule of the turn timer.
+                app.local_end_turn_forced();
 
                 if app.local().is_some_and(|local| local.finished())
                     || app.state_ref().turn_counter() != before

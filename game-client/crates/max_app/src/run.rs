@@ -111,7 +111,9 @@ fn run_uat_demo(app: &mut App, save: &Path, turns: u32) -> Result<()> {
                 if app.local().is_some_and(|local| local.notice.is_some()) {
                     app.local_acknowledge_turn();
                 }
-                app.local_end_turn();
+                // The UAT run has no player to reallocate a deficit: its close uses
+                // the forced `RefreshOrders(team, true)` rule of the turn timer.
+                app.local_end_turn_forced();
                 spins += 1;
             }
             _ => {

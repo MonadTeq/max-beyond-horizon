@@ -301,6 +301,38 @@ pub enum RejectSource {
     RejectedBySimulation,
 }
 
+/// Result of a local turn close — `GameManager_RefreshOrders` and the team-turn
+/// machine ([`GameUniverse::end_local_turn_with`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LocalTurnClose {
+    /// The turn was transferred: `finished_turn` is set and the machine ran (or the
+    /// closing team's movement is still draining).
+    Closed {
+        /// The machine finished the match ([`TurnEvent::GameOver`]).
+        over: bool,
+    },
+    /// The shortage interrupted the transfer (`game_manager.cpp:854-856`): the
+    /// team's turn is **not** closed, its factories were stopped by the optimizer
+    /// and the button must stay released so the player can reallocate and press
+    /// End Turn again.
+    Interrupted {
+        /// The optimizer's composed WARN (`DrawResourceMessage`,
+        /// `production_manager.cpp:792-804`) for the top message line, if any.
+        message: Option<String>,
+    },
+}
+
+impl LocalTurnClose {
+    /// Whether the turn was transferred.
+    pub const fn is_closed(&self) -> bool {
+        matches!(self, Self::Closed { .. })
+    }
+    /// Whether the machine finished the match.
+    pub const fn is_over(&self) -> bool {
+        matches!(self, Self::Closed { over: true })
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Events
 // ---------------------------------------------------------------------------

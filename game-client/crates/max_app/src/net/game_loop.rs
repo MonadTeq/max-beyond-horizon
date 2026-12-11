@@ -149,7 +149,14 @@ impl App<NetworkDispatcher> {
                     }
 
                     let end_requested = self.hud_mut().take_end_turn_request();
-                    if end_requested {
+                    // `GameManager_RefreshOrders(team, false)` — the concurrent click
+                    // handler's shortage gate (`game_manager.cpp:5443-5451`,
+                    // `:5691-5697`): a shortage interrupts the close and packet 06 is
+                    // not sent. A headless harness has no player to reallocate, so its
+                    // click is the forced close and is not gated.
+                    let close_refused =
+                        end_requested && interactive && !self.close_local_turn_checked();
+                    if end_requested && !close_refused {
                         tracing::info!(
                             "HUD: End Turn нажат — закрываем ход команды {} (06 + 52)",
                             local_team.0
@@ -157,7 +164,7 @@ impl App<NetworkDispatcher> {
                     }
 
                     if !interactive
-                        || end_requested
+                        || (end_requested && !close_refused)
                         || play_deadline.is_some_and(|deadline| Instant::now() >= deadline)
                     {
                         break;

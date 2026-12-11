@@ -136,7 +136,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Player turn → AI turn → back to the player (2 rounds).
     for _ in 0..2 {
-        app.local_end_turn();
+        app.local_end_turn_forced();
         for _ in 0..40_000 {
             if app.local().map(|local| local.phase) == Some(LocalPhase::PlayerTurn) {
                 break;
@@ -189,7 +189,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         app.universe_mut().destroy_unit(id);
     }
 
-    app.local_end_turn();
+    app.local_end_turn_forced();
     for _ in 0..60_000 {
         if app.local().is_some_and(|local| local.finished()) {
             break;
@@ -230,7 +230,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         app.universe_mut().destroy_unit(id);
     }
 
-    app.local_end_turn();
+    app.local_end_turn_forced();
     for _ in 0..60_000 {
         if app.local().is_some_and(|local| local.finished()) {
             break;
@@ -331,7 +331,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Confirm "Begin turn" and end the RED turn — the turn passes to GREEN.
     app.local_acknowledge_turn();
-    app.local_end_turn();
+    app.local_end_turn_forced();
 
     if let Some(local) = app.local() {
         ctx.status = local.status_line(app.state_ref().turn_counter());
@@ -365,7 +365,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     // GREEN ends the turn → the BLUE computer plays on its own → RED again.
-    app.local_end_turn();
+    app.local_end_turn_forced();
     for _ in 0..60_000 {
         if app.local_notice().is_some() || app.local().is_none_or(|local| local.finished()) {
             break;

@@ -210,6 +210,10 @@ impl<D: Dispatcher> App<D> {
     /// The turn close waits for walking units (`max_core::ClosingTurn`): the
     /// movement budget paces them on every tick, and the machine runs on the tick that
     /// ends the walk, so the log line says that the turn is waiting for them.
+    ///
+    /// A complex with a negative balance **interrupts** the close
+    /// (`game_manager.cpp:854-856`): the factories stop, the WARN is shown, the turn
+    /// stays open and the next End Turn passes once the balance is covered.
     pub fn end_turn(&mut self) -> bool {
         let team = self.state_ref().player_team();
 
@@ -221,10 +225,19 @@ impl<D: Dispatcher> App<D> {
             .local()
             .is_none_or(|local| local.setup.timer == 0 || local.timer_left <= 0.0);
 
-        let over = if timer_zero {
-            self.universe.end_local_turn_timed_out(team)
-        } else {
-            self.universe.end_local_turn(team)
+        let over = match self.universe.end_local_turn_with(team, timer_zero, false) {
+            max_core::universe::LocalTurnClose::Closed { over } => over,
+            max_core::universe::LocalTurnClose::Interrupted { message } => {
+                if let Some(message) = message {
+                    self.hud.push_log(message.replace('\n', " "));
+                    self.hud
+                        .set_notice(message, crate::hud::NoticeKind::ProductionShortage);
+                }
+                self.hud
+                    .push_log("End Turn: shortage — the turn is not passed".to_string());
+
+                return false;
+            }
         };
         let line = if over {
             "End Turn: game over".to_string()

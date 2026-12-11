@@ -92,6 +92,7 @@ pub(crate) use self::industry::optimize_complex;
 pub(crate) use self::industry::plan_power_production;
 pub(crate) use self::producers::settle_producers;
 pub(crate) use self::producers::settle_workers;
+pub(crate) use self::totals::complex_has_deficit;
 pub(crate) use self::totals::complex_totals;
 pub(crate) use self::totals::complex_units;
 pub use self::totals::industry_unit_name;

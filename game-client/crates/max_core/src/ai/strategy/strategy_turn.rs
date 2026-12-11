@@ -524,7 +524,7 @@ impl AiPlayer {
                         || (world.network_game
                             && world.play_mode == crate::enums::PlayMode::SimultaneousMoves)
                     {
-                        world.refresh_orders(self.player_team);
+                        world.refresh_orders(self.player_team, true);
                         world.teams[self.player_team.0 as usize].finished_turn = true;
 
                         // DEBUG evidence of a network round: the AI team of a

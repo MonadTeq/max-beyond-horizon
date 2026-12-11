@@ -79,6 +79,7 @@ pub use self::packets_barriers::command_end_turn_barrier;
 pub use self::packets_barriers::command_finished_turn;
 pub use self::packets_barriers::command_move_linear;
 pub use self::packets_barriers::command_order_p1;
+pub(crate) use self::packets_barriers::mark_finished_turn;
 pub use self::packets_barriers::payload_p1_for;
 pub use self::packets_barriers::research_topic_at;
 pub use self::packets_barriers::unit_type_from_raw;

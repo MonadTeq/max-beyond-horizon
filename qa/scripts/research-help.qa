@@ -154,7 +154,10 @@ assert site=none
 # `ValidateIndustry` без `POWGEN`/`HABITAT` не дал бы центру работать.
 spawn at 27 20 Power Generator
 spawn at 26 20 Fuel Storage
-spawn at 26 22 Habitat
+# The Habitat must be adjacent to the Research Centre so it joins its complex:
+# an unstaffed centre is life = -1, and End Turn now refuses to close such a
+# complex (GameManager_RefreshOrders, game_manager.cpp:854-856).
+spawn at 26 21 Habitat
 
 # --- Включаем питание ----------------------------------------------------
 select type Research Centre

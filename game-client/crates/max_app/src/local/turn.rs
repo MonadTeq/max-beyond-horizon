@@ -322,14 +322,25 @@ impl App {
     ///
     /// The whole transition — `06` (immediately), `enter_end_turn`, the team-turn
     /// machine and the next-turn entry — is one facade operation
-    /// ([`max_core::universe::GameUniverse::end_local_turn`]); `next_team` is not
+    /// ([`max_core::universe::GameUniverse::end_local_turn_with`]); `next_team` is not
     /// called from the application any more (stage-A task §6 item 3).
+    ///
+    /// `check_production` is the forced flag of `GameManager_RefreshOrders(team,
+    /// check_production)` (`game_manager.cpp:838-891`): `false` on the human's End
+    /// Turn — a complex with a negative balance **interrupts** the transfer, the
+    /// factories are stopped, the WARN is shown and the turn stays open; `true` for
+    /// the turn timer and the computer/driver closes, which pass the turn through a
+    /// deficit exactly like the oracle's `GameManager_RequestMenuExit` and the AI
+    /// `> 120` retry.
+    ///
+    /// Returns `true` when the turn was transferred (or the match ended), `false`
+    /// when the shortage interrupted it.
     ///
     /// P4 profiling: `GameManager_TeamTurnFinish` runs inside the facade, so the
     /// `finish_turn` scope covers the whole facade transition. The peek that only
     /// the closing step is measured is exact: `upcoming_team()` does not change
     /// before the machine runs (the 06 apply does not move the round cursor).
-    pub(crate) fn local_close_turn(&mut self, team: TeamId) {
+    pub(crate) fn local_close_turn(&mut self, team: TeamId, check_production: bool) -> bool {
         let closing = self.state_ref().upcoming_team().is_none();
         let turn_counter = self.state_ref().turn_counter();
         let _profile = closing.then(|| crate::profile::finish_turn_scope(turn_counter));
@@ -363,13 +374,26 @@ impl App {
             .as_ref()
             .is_some_and(|local| local.setup.timer == 0 || local.timer_left <= 0.0);
 
-        if timer_zero {
-            self.universe.end_local_turn_timed_out(team);
-        } else {
-            self.universe.end_local_turn(team);
+        let close = self
+            .universe
+            .end_local_turn_with(team, timer_zero, check_production);
+
+        if let max_core::universe::LocalTurnClose::Interrupted { message } = &close {
+            // `ProductionManager::DrawResourceMessage` (`production_manager.cpp:792-804`):
+            // «Adjustments made: …» over the map — the white WARN over the red tint
+            // (`MESSAGE_BOX_WARNING`), the same style as the turn-start shortage.
+            if let Some(message) = message {
+                self.hud.push_log(message.replace('\n', " "));
+                self.hud
+                    .set_notice(message.clone(), crate::hud::NoticeKind::ProductionShortage);
+            }
+
+            return false;
         }
 
         self.local_next_team(true);
+
+        true
     }
     /// Reports the production/research events of the team turn start —
     /// `GameManager_ReportNewUnitsMessage` (`game_manager.cpp:8103-8181`) and
@@ -658,7 +682,32 @@ impl App {
     ///
     /// While the turn-transition window is open (`notice`), the turn is not closed: first
     /// the player confirms «Begin turn» (`DialogMenu::Run` in C++ loops).
+    ///
+    /// A complex with a negative balance **interrupts** the close
+    /// (`game_manager.cpp:854-856`): the factories stop, the WARN is shown, the button
+    /// is released (`finished_turn` stays unset) and the player keeps the turn to
+    /// reallocate; the next click passes once the balance is covered.
     pub fn local_end_turn(&mut self) {
+        self.local_end_turn_with(false);
+    }
+    /// Human End Turn that always passes the turn — the forced
+    /// `GameManager_RefreshOrders(team, true)`.
+    ///
+    /// The oracle's timer raises `GameManager_RequestMenuExit`, and
+    /// `GameManager_ProcessInput` synthesizes the End Turn click with
+    /// `check_production = true` (`game_manager.cpp:5033-5064`, `:5393-5413`), so the
+    /// shortage does not interrupt the clock: the end-of-turn optimizer still stops
+    /// the factories and composes the WARN, but the turn is passed unconditionally.
+    ///
+    /// The headless harnesses (soak, UAT, frame generators) close the human turn with
+    /// this entry for the same reason — no player is there to reallocate a deficit,
+    /// and a match driven by them must still make progress (the timer's rule).
+    pub fn local_end_turn_forced(&mut self) {
+        self.local_end_turn_with(true);
+    }
+    /// Shared body of the human End Turn entries (`check_production` — see
+    /// [`Self::local_close_turn`]).
+    fn local_end_turn_with(&mut self, check_production: bool) {
         let Some(local) = self.local.as_ref() else {
             return;
         };
@@ -669,8 +718,6 @@ impl App {
 
         let team = local.active_team;
 
-        self.hud.push_log(format!("{} ended turn", team_name(team)));
-
         if let Some(local) = self.local.as_mut() {
             local.phase = LocalPhase::Advancing;
         }
@@ -680,7 +727,14 @@ impl App {
         // facade: `06` is applied immediately (not queued — the simultaneous mode
         // needs a synchronous `finished_turn`), then `enter_end_turn` + the turn
         // machine (stage-A task §6 item 2/3).
-        self.local_close_turn(team);
+        if self.local_close_turn(team, check_production) {
+            self.hud.push_log(format!("{} ended turn", team_name(team)));
+        } else if let Some(local) = self.local.as_mut() {
+            // The shortage interrupted the transfer: the turn is still the player's,
+            // and the End Turn button is released because the local `finished_turn`
+            // stayed unset (`panels::buttons::end_turn_turn_passed`).
+            local.phase = LocalPhase::PlayerTurn;
+        }
     }
     /// Confirmation of the M-HS turn-transition window (`DialogMenu`: a click on `OK`,
     /// Enter or Esc). Returns `true` if the window was open.

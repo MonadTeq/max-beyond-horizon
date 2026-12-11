@@ -21,6 +21,37 @@ use super::*;
 pub(crate) const FINISH_RESEND: Duration = Duration::from_millis(500);
 
 impl App<NetworkDispatcher> {
+    /// The shortage gate of a local End Turn click in a lockstep match —
+    /// `GameManager_RefreshOrders(team, check_production)` with `check_production ==
+    /// false` (`game_manager.cpp:838-891`), run by the click handler
+    /// (`:5443-5451`, `:5691-5697`).
+    ///
+    /// The local team's turn is closed only when no complex has a negative balance:
+    /// otherwise the factories are stopped, the optimizer's WARN is shown and the
+    /// turn stays open (packet 06 is not sent), so the player reallocates and presses
+    /// End Turn again. A headless harness has no player to reallocate — its click is
+    /// the forced close and must not be gated, hence the caller checks `interactive`.
+    ///
+    /// Returns `false` when the close was refused.
+    pub(crate) fn close_local_turn_checked(&mut self) -> bool {
+        let team = self.state_ref().player_team();
+
+        if let max_core::universe::LocalTurnClose::Interrupted { message } =
+            self.universe.finish_team_turn(team, false)
+        {
+            self.hud_mut()
+                .push_log("End Turn: shortage — the turn is not passed");
+            if let Some(message) = message {
+                self.hud_mut().push_log(message.replace('\n', " "));
+                self.hud_mut()
+                    .set_notice(message, crate::hud::NoticeKind::ProductionShortage);
+            }
+
+            return false;
+        }
+
+        true
+    }
     /// Plays every team turn of one lockstep round, in the turn-machine order.
     ///
     /// The round is already open on its first playing team (the install entry or
@@ -178,7 +209,16 @@ impl App<NetworkDispatcher> {
                 }
 
                 if local_human {
-                    if end_requested {
+                    // `GameManager_RefreshOrders(team, false)` — the click handler's
+                    // shortage gate: a complex with a negative balance interrupts the
+                    // close, the factories stop, the WARN is shown and packet 06 is
+                    // not sent. A headless harness has no player to reallocate, so its
+                    // click is the forced close (the timer's rule) and is not gated.
+                    let close_refused = end_requested
+                        && !eliminated
+                        && interactive
+                        && !self.close_local_turn_checked();
+                    if end_requested && !close_refused {
                         tracing::info!(
                             "HUD: End Turn нажат — закрываем ход команды {} (06 + 52)",
                             local_team.0
@@ -186,7 +226,7 @@ impl App<NetworkDispatcher> {
                     }
                     if eliminated
                         || !interactive
-                        || end_requested
+                        || (end_requested && !close_refused)
                         || play_deadline.is_some_and(|deadline| Instant::now() >= deadline)
                     {
                         break;

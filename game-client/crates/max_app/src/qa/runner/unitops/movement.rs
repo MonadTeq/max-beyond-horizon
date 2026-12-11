@@ -466,7 +466,21 @@ impl QaRunner {
         let closed = self.local_state_tuple();
 
         if closed == state {
-            return Err("end_turn: кнопка End Turn не закрыла ход".to_string());
+            // The click was refused: a complex of the team has a negative balance, so
+            // `GameManager_RefreshOrders` interrupted the close
+            // (`game_manager.cpp:854-856`). The optimizer has already stopped the
+            // factories / switched the producers on and composed the WARN; the player
+            // reallocates and presses End Turn again — the repeat close passes through
+            // the adjusted balance (the documented cycle of the owner's bug item 1).
+            self.detail = Some("end_turn: shortage — repeat after the adjustments".to_string());
+            self.send(InputEvent::MouseClick(
+                rect.ulx + rect.width / 2,
+                rect.uly + rect.height / 2,
+            ))?;
+
+            if self.local_state_tuple() == state {
+                return Err("end_turn: кнопка End Turn не закрыла ход".to_string());
+            }
         }
 
         let before = self.frames;

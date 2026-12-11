@@ -38,14 +38,42 @@ pub(crate) fn apply_packet_06(
         return ApplyOutcome::Ignored;
     }
 
-    state.refresh_orders(packet.team);
+    // A received 06 is the closing peer's `GameManager_RefreshOrders` result: the
+    // sender only transmits it after its own close passed the shortage gate, and
+    // the oracle's `Remote_ReceiveNetPacket_06` (`remote.cpp:1947`) sets
+    // `finished_turn` unconditionally. The pass is therefore **forced** here — the
+    // shortage gate lives in the local close
+    // ([`crate::universe::GameUniverse::end_local_turn`]).
+    if !state.refresh_orders(packet.team, true) {
+        return ApplyOutcome::Ignored;
+    }
 
-    state.teams[packet.team.0 as usize].finished_turn = true;
+    mark_finished_turn(state, packet.team);
+
+    ApplyOutcome::Applied
+}
+
+/// The tail of `GameManager_RefreshOrders` (`game_manager.cpp:868-888`): the team's
+/// turn is closed, the built-in AI fallback of the slot is spent (it covers one
+/// turn) and, in Turn Based, the phase becomes `GAME_STATE_9_END_TURN`.
+///
+/// Split from the end-of-turn economy pass ([`GameState::refresh_orders`]) so that
+/// the local close can run the shortage gate itself and only then mark the turn
+/// closed — exactly the order of the oracle, which never marks `finished_turn` on
+/// the `return false` path (`game_manager.cpp:854-856`).
+///
+/// Returns `false` for a team outside the state (nothing to mark).
+pub(crate) fn mark_finished_turn(state: &mut GameState, team: TeamId) -> bool {
+    if state.teams.get(team.0 as usize).is_none() {
+        return false;
+    }
+
+    state.teams[team.0 as usize].finished_turn = true;
 
     // The `BuiltinForTurn` fallback of the modular AI (`ai-plugin-design.md` §4.5)
     // covers exactly one turn: once the slot's turn is closed, the built-in AI no
     // longer drives it (`GameState::begin_builtin_fallback`).
-    if let Some(fallback) = state.builtin_fallback.get_mut(usize::from(packet.team.0)) {
+    if let Some(fallback) = state.builtin_fallback.get_mut(usize::from(team.0)) {
         *fallback = false;
     }
 
@@ -57,7 +85,7 @@ pub(crate) fn apply_packet_06(
         let _pending = !state.are_teams_finished_turn();
     }
 
-    ApplyOutcome::Applied
+    true
 }
 
 pub(crate) fn apply_packet_52(

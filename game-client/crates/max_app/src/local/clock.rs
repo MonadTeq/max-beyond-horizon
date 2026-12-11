@@ -87,7 +87,9 @@ impl App {
                     if expired {
                         self.play_sfx(crate::sfx::Sfx::TimerExpired);
                         self.hud.push_log("Turn timer expired");
-                        self.local_end_turn();
+                        // `GameManager_RequestMenuExit` → `RefreshOrders(team, true)`:
+                        // the timer passes the turn through a shortage unconditionally.
+                        self.local_end_turn_forced();
                         update.turn_closed = true;
                     }
                 }
@@ -209,7 +211,9 @@ impl App {
                     // `GameManager_RefreshOrders` for the AI turn: `06` immediately,
                     // `GAME_STATE_9_END_TURN` and the machine — all inside the
                     // facade (same path as the human End Turn, stage-A task §6 item 3).
-                    self.local_close_turn(team);
+                    // A computer team never holds a shortage: its close is the forced
+                    // `RefreshOrders(team, true)` (`aiplayer.cpp:2845-2848`).
+                    self.local_close_turn(team, true);
 
                     let started_ai = matches!(
                         self.local.as_ref().map(|local| local.phase),

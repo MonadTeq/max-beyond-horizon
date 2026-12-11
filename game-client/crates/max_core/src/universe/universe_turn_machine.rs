@@ -24,7 +24,7 @@ impl<D: Dispatcher> GameUniverse<D> {
     /// dispatcher does not advance turns. The value is the application's `over`
     /// flag; it does not change the state.
     pub fn end_local_turn(&mut self, team: TeamId) -> bool {
-        self.end_local_turn_with_timer(team, false)
+        self.end_local_turn_with(team, false, false).is_over()
     }
     /// Local End Turn of a turn whose clock ran out — `GameManager_TurnTimerValue == 0`.
     ///
@@ -37,28 +37,113 @@ impl<D: Dispatcher> GameUniverse<D> {
     /// (`App::local_clock`). Not part of the snapshot/CRC — see
     /// `max_core::game::ClosingTurn::timer_zero`.
     pub fn end_local_turn_timed_out(&mut self, team: TeamId) -> bool {
-        self.end_local_turn_with_timer(team, true)
+        self.end_local_turn_with(team, true, false).is_over()
     }
-    /// Shared body of the two local turn closes (`timer_zero` — see
-    /// [`Self::end_local_turn_timed_out`]).
-    pub(crate) fn end_local_turn_with_timer(&mut self, team: TeamId, timer_zero: bool) -> bool {
-        if !self.dispatcher.advances_turns() {
-            return false;
+    /// Local End Turn that **forces** the transfer through a shortage — the oracle's
+    /// `GameManager_RefreshOrders(team, true)` (the turn timer's
+    /// `GameManager_RequestMenuExit` path, `game_manager.cpp:5393-5413`, and the AI
+    /// `> 120` retry, `aiplayer.cpp:2845-2848`).
+    ///
+    /// The end-of-turn optimizer still runs (factories stop, the WARN is composed),
+    /// but the shortage no longer interrupts: the turn is passed.
+    pub fn end_local_turn_forced(&mut self, team: TeamId) -> bool {
+        self.end_local_turn_with(team, false, true).is_over()
+    }
+    /// `GameManager_RefreshOrders(team, check_production)` **without** the team-turn
+    /// machine — the shortage gate of a turn close the caller completes itself.
+    ///
+    /// The network Turn Based and concurrent loops close the local human's turn with
+    /// packet `06` and advance the round through the barriers (`net/turn_loop.rs`,
+    /// `net/game_loop.rs`), so they must run the gate and the end-of-turn economy pass
+    /// **before** sending `06` — a shortage has to leave the turn open, exactly as
+    /// the oracle's click handler does (`game_manager.cpp:5443-5451`, `:5691-5697`).
+    ///
+    /// The local machine path ([`Self::end_local_turn_with`]) embeds the same gate;
+    /// both use [`GameState::refresh_orders`]. A team already closed in-core by the
+    /// AI is left as it is (its pass has run).
+    pub fn finish_team_turn(&mut self, team: TeamId, check_production: bool) -> LocalTurnClose {
+        if self
+            .state
+            .teams
+            .get(team.0 as usize)
+            .is_none_or(|info| info.finished_turn)
+        {
+            return LocalTurnClose::Closed { over: false };
         }
 
-        // `GameManager_RefreshOrders` → `Remote_SendNetPacket_06`: the turn of the
-        // team is over, applied synchronously (as `local.rs` did before, ADR §4).
-        let command = events::command_finished_turn(team);
-        let _ = events::apply_command(&mut self.state, &command);
-        // Observation only (Ar9): the local turn close applies packet `06` outside
-        // the command queue, so it feeds `commands_processed_total` here under the
-        // catalog's `finished_turn` discriminator. Nothing enters the state or the
-        // snapshot/CRC.
-        #[cfg(feature = "telemetry")]
-        crate::telemetry::record_command_processed(
-            crate::telemetry::command_kind_label(command.kind()),
-            true,
-        );
+        if !self.state.refresh_orders(team, check_production) {
+            self.seq += 1;
+            return LocalTurnClose::Interrupted {
+                message: self.state.take_industry_message(),
+            };
+        }
+
+        events::mark_finished_turn(&mut self.state, team);
+        // The close is an observable state change (ADR §1.3).
+        self.seq += 1;
+
+        // The round close belongs to the caller: the machine does not run here.
+        LocalTurnClose::Closed { over: false }
+    }
+    /// Shared body of the local turn closes ([`Self::end_local_turn`] and friends).
+    ///
+    /// It is `GameManager_RefreshOrders(team, check_production)`
+    /// (`game_manager.cpp:838-891`): the end-of-turn economy pass that decides
+    /// whether the turn may be transferred, then — only on `true` — `finished_turn`
+    /// and `GameManager_TeamTurnTurnBased` (the turn close, the movement drain and
+    /// the team-turn machine).
+    ///
+    /// `timer_zero` — see [`Self::end_local_turn_timed_out`]. `check_production` —
+    /// `false` on an ordinary End Turn: a complex of `team` with a negative balance
+    /// **interrupts** the transfer ([`LocalTurnClose::Interrupted`]), the turn stays
+    /// open and the player reallocates; `true` passes the turn through the deficit
+    /// (the timer and the AI retry).
+    pub fn end_local_turn_with(
+        &mut self,
+        team: TeamId,
+        timer_zero: bool,
+        check_production: bool,
+    ) -> LocalTurnClose {
+        if !self.dispatcher.advances_turns() {
+            return LocalTurnClose::Closed { over: false };
+        }
+
+        // A computer team may have closed its own turn **in-core** already
+        // (`AiPlayer::CheckEndTurn` → `GameManager_RefreshOrders(player_team, true)`,
+        // `aiplayer.cpp:2845-2848`). That pass has run, so the local close must not
+        // run it a second time: only the machine step is left.
+        let finished_in_core = self
+            .state
+            .teams
+            .get(team.0 as usize)
+            .is_some_and(|info| info.finished_turn);
+
+        if !finished_in_core {
+            // `GameManager_RefreshOrders`: the shortage gate and the end-of-turn
+            // economy pass. A refused close leaves the turn open.
+            if !self.state.refresh_orders(team, check_production) {
+                // The turn transition attempt is an observable facade step, but the
+                // state's team turn did not advance: bump the version only.
+                self.seq += 1;
+                return LocalTurnClose::Interrupted {
+                    message: self.state.take_industry_message(),
+                };
+            }
+
+            // `UnitsManager_TeamInfo[team].finished_turn = true` and the `06`
+            // signal (`game_manager.cpp:868-880`). The team's own 06 is applied
+            // synchronously, as `local.rs` did before (ADR §4).
+            events::mark_finished_turn(&mut self.state, team);
+            // Observation only (Ar9): the local turn close applies packet `06`
+            // outside the command queue, so it feeds `commands_processed_total`
+            // here under the catalog's `finished_turn` discriminator. Nothing
+            // enters the state or the snapshot/CRC.
+            #[cfg(feature = "telemetry")]
+            crate::telemetry::record_command_processed(
+                crate::telemetry::command_kind_label(crate::input::PacketKind::FinishedTurn),
+                true,
+            );
+        }
         // The sequential loop closes every team turn through `GAME_STATE_9_END_TURN`
         // (`finish_turn` requires the phase; `06` itself sets it only in `TurnBased`).
         self.state.enter_end_turn();
@@ -79,11 +164,13 @@ impl<D: Dispatcher> GameUniverse<D> {
         if pending {
             // The turn stays open until the movement is finished: the caller keeps
             // ticking ([`Self::turn_close_pending`]).
-            return false;
+            return LocalTurnClose::Closed { over: false };
         }
 
         self.state.end_closing_turn();
-        self.run_turn_machine()
+        LocalTurnClose::Closed {
+            over: self.run_turn_machine(),
+        }
     }
     /// Whether the local turn machine is waiting for the closing team's movement to
     /// finish ([`GameState::closing_turn_pending`]).

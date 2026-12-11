@@ -115,8 +115,10 @@ impl App {
 
             // `GameManager_RefreshOrders` for the driver's turn: `06` immediately, then
             // the team-turn machine — the same facade entry the human's End Turn and
-            // the AI turn close use.
-            self.local_close_turn(team);
+            // the AI turn close use. The driver leads a computer slot, so its close is
+            // forced (`RefreshOrders(team, true)`, `aiplayer.cpp:2845-2848`): a
+            // shortage never holds a slot without a player to reallocate.
+            self.local_close_turn(team, true);
 
             update.ai_started = matches!(
                 self.local.as_ref().map(|local| local.phase),

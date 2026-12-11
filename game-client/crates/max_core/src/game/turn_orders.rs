@@ -260,9 +260,36 @@ impl GameState {
     ///
     /// The port runs it in [`crate::events`]' `06` application, so every peer
     /// computes it deterministically at the same lockstep point.
-    pub(crate) fn refresh_orders(&mut self, team: TeamId) {
+    ///
+    /// # The shortage gate (`check_production`)
+    ///
+    /// `check_production` is the oracle's second argument of
+    /// `GameManager_RefreshOrders(team, check_production)`:
+    ///
+    /// ```cpp
+    /// if (!GameManager_OptimizeProduction(team, it->Get(), is_player, true) && !check_production) {
+    ///     return false;                       // the turn is NOT transferred
+    /// }
+    /// ```
+    ///
+    /// `true` — the close is forced: the turn passes even with a deficit (the turn
+    /// timer's `GameManager_RequestMenuExit`, `game_manager.cpp:5393-5413`, and the
+    /// AI `> 120` retry, `aiplayer.cpp:2845-2848`). `false` — an ordinary End Turn:
+    /// the first complex with a negative balance stops the loop and the method
+    /// returns `false`, so the caller must not close the turn.
+    ///
+    /// The deficit is judged on the credited stocks **before** the optimizer runs
+    /// ([`Complex::has_deficit`]): an optimizer that clears the balance by itself
+    /// still interrupts, exactly as in the oracle. The optimizer still runs for the
+    /// failing complex, so its factories are stopped and its WARN
+    /// ([`crate::power::IndustryOutcome::message`]) is composed; the message is
+    /// appended to [`Self::push_industry_message`] for the top map line
+    /// (`DrawResourceMessage`, `production_manager.cpp:792-804`).
+    ///
+    /// Returns `true` when the turn may be transferred.
+    pub(crate) fn refresh_orders(&mut self, team: TeamId, check_production: bool) -> bool {
         if self.teams.get(team.0 as usize).is_none() {
-            return;
+            return true;
         }
 
         let complexes: Vec<crate::team::ComplexId> = self
@@ -285,10 +312,31 @@ impl GameState {
             .get(team.0 as usize)
             .is_some_and(|info| info.team_type == TeamKind::Player);
 
-        // `GameManager_OptimizeProduction`: the shortage is checked on the
-        // **credited** stocks (the end-of-turn income of point 1), exactly as C++.
         for complex in complexes {
-            let _ = crate::power::optimize_complex(self, team, complex, None, None, is_player);
+            // `GameManager_OptimizeProduction`, the `mode` branch: the shortage is
+            // decided **before** the optimizer touches the complex
+            // (`game_manager.cpp:2558-2560`) — see [`crate::power::complex_has_deficit`]
+            // for the balance the check reads.
+            let shortage = crate::power::complex_has_deficit(self, team, complex);
+
+            let outcome =
+                crate::power::optimize_complex(self, team, complex, None, None, is_player);
+
+            // `ComposeIndustryMessage`/`DrawResourceMessage`
+            // (`production_manager.cpp:897-899`): the adjustments the optimizer made
+            // are the notice over the map — "Adjustments made:\nMore X needed, Y
+            // turned off."
+            if let Some(message) = outcome.message.clone() {
+                self.push_industry_message(message);
+            }
+
+            // `if (!GameManager_OptimizeProduction(...) && !check_production) return false;`
+            // — the failing complex is still optimized (its factories stop), then the
+            // close is refused; `Access_RenewAttackOrders`, `finished_turn` and the
+            // packet 06 are all skipped, exactly as in the oracle.
+            if shortage && !check_production {
+                return false;
+            }
         }
 
         // `Access_RenewAttackOrders` (`game_manager.cpp:865-866` after the complex
@@ -301,6 +349,8 @@ impl GameState {
         // resumed (`process_order_move` handles `EXECUTING_ORDER` without a path
         // continuation), so an approach longer than one turn's movement stalled.
         self.renew_attack_orders(team);
+
+        true
     }
     /// `Access_RenewAttackOrders` (`access.cpp:1174-1193`) - the end-of-turn renewal
     /// of a stopped move/attack order.

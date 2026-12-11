@@ -192,6 +192,22 @@ impl Complex {
         self.buildings = self.buildings.wrapping_sub(1);
         self.buildings == 0
     }
+
+    /// A negative balance of any resource — the pre-optimization shortage test of
+    /// `GameManager_OptimizeProduction` (`game_manager.cpp:2558-2560`):
+    ///
+    /// ```cpp
+    /// if (complex->material >= 0 && complex->fuel >= 0 && complex->gold >= 0 &&
+    ///     complex->power >= 0 && complex->workers >= 0) { result = true; }
+    /// ```
+    ///
+    /// The oracle checks the stocks **before** the optimizer runs, so a deficit the
+    /// optimizer clears by itself (a mine switched off, a station switched on) still
+    /// counts as a shortage and still interrupts the turn transfer.
+    #[inline]
+    pub const fn has_deficit(&self) -> bool {
+        self.raw < 0 || self.fuel < 0 || self.gold < 0 || self.power < 0 || self.workers < 0
+    }
 }
 
 /// Cargo/stock — C++ `class Cargo` (`cargo.hpp`).

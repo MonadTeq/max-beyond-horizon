@@ -293,7 +293,10 @@ impl GameState {
             return false;
         }
 
-        self.refresh_orders(team);
+        // `GameManager_RefreshOrders(player_team, true)` — the forced close: the
+        // AI's retry branch passes the turn through a shortage, exactly like the
+        // oracle (`aiplayer.cpp:2845-2848`).
+        self.refresh_orders(team, true);
         self.teams[team.0 as usize].finished_turn = true;
 
         // The same DEBUG evidence as `AiPlayer::CheckEndTurn`'s own network close:

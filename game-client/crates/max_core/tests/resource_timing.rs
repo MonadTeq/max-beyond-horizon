@@ -76,6 +76,23 @@ fn producing_mine(state: &mut GameUniverse, team: TeamId, grid: Point) -> max_co
 fn ending_the_turn_credits_the_mining_income() {
     let mut state = game();
     let mine = producing_mine(&mut state, TeamId::RED, Point::new(10, 10));
+    // The mine consumes its 1 power, so the fixture must cover it: without a power
+    // source (and fuel for it) the complex is short and `GameManager_RefreshOrders`
+    // interrupts the turn (`game_manager.cpp:854-856`; the shortage gate has its own
+    // test — `tests/end_turn_shortage.rs`).
+    spawn(
+        &mut state,
+        UnitType::PowerGenerator,
+        TeamId::RED,
+        Point::new(11, 10),
+    );
+    let fuel = spawn(
+        &mut state,
+        UnitType::FuelStorage,
+        TeamId::RED,
+        Point::new(12, 10),
+    );
+    state.unit_mut(fuel).expect("fuel").storage = 50;
     // Keep the match alive (`menu_check_end_game_conditions`).
     spawn(&mut state, UnitType::Tank, TeamId::RED, Point::new(20, 20));
     spawn(
@@ -87,6 +104,11 @@ fn ending_the_turn_credits_the_mining_income() {
 
     // Enter the round (`GameManager_TeamTurnTurnBased`): RED's turn starts.
     state.begin_local_round();
+    // The frames of the player's turn: the orders the turn start planned (the
+    // generator switched on, the mine already on) are executed. The end-of-turn
+    // complex cache reads `prior_orders` of an `ORDER_STATE_INIT` unit, a port-only
+    // order latency; the C++ oracle reads the current order directly.
+    support::ticks(&mut state, 2);
 
     // Empty the stores: the turn's mining must be what gets credited. (The complex
     // cache is a projection recomputed by `Access_UpdateResourcesTotal`; the end of
@@ -207,6 +229,21 @@ fn factory_pays_at_the_team_turn_start_after_the_income_is_credited() {
         unit.build_paused = false;
         state.write_unit(factory, unit);
     }
+
+    // The construction needs one more power and one worker than the turn start
+    // planned: the player switches the second generator and the habitat on (the
+    // `BuildMenu` does the same through `OptimizeProduction` with the proposal).
+    // The complex must be balanced at End Turn, otherwise `GameManager_RefreshOrders`
+    // interrupts the turn (`game_manager.cpp:854-856`; the shortage gate has its own
+    // test — `tests/end_turn_shortage.rs`).
+    for id in [generator, generator2, habitat] {
+        let _ = state.set_order(id, UnitOrder::PowerOn, UnitOrderState::Init);
+    }
+    // The frames of the player's turn: the new orders execute, so the end-of-turn
+    // complex cache reads them (it reads `prior_orders` of an `ORDER_STATE_INIT`
+    // unit — an oracle latency, `cargo.cpp:78-80`, the click is never in the same
+    // frame as the order).
+    support::ticks(&mut state, 1);
 
     // RED ends its turn: the income is credited, no production is charged yet.
     assert!(!state.end_local_turn(TeamId::RED));

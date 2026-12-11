@@ -286,6 +286,27 @@ pub(crate) fn is_active_switchable_consumer(unit: &UnitInfo) -> bool {
     }
 }
 
+/// `GameManager_OptimizeProduction`'s shortage test (`game_manager.cpp:2558-2560`)
+/// over the complex's **current** balance — [`complex_totals`], the same numbers the
+/// optimizer itself decides on.
+///
+/// The turn-close gate ([`crate::game::GameState::refresh_orders`]) uses this instead
+/// of the cached `Complex::raw/fuel/gold/power/workers` fields, because those are
+/// computed with `Cargo_GetNetProduction(..., false)`, which reads the **prior**
+/// order of an `ORDER_STATE_INIT` unit (`cargo.cpp:78-80`). The turn start leaves
+/// every order the economy just wrote in `INIT` (`ManageEconomy` →
+/// `OptimizeProduction`), and the game loop's first input pass of a turn runs before
+/// its first order pass (`GameManager_ProgressTurn`: `ProcessInput` then
+/// `ProcessTick`, `game_manager.cpp:2586-2593`): a close delivered there would read
+/// the previous order of every building the economy just switched, report a shortage
+/// of a complex that is already balanced and interrupt the turn with no message at
+/// all. The shortage itself is still judged **before** optimization — no action of
+/// the optimizer can erase it (a mine it switches off or a station it switches on
+/// still interrupts, exactly the oracle's rule).
+pub(crate) fn complex_has_deficit(state: &GameState, team: TeamId, complex: ComplexId) -> bool {
+    complex_totals(state, team, complex).has_deficit()
+}
+
 /// Resets the pause of the complex's factories under construction: the decision is made anew
 /// on the current stocks.
 pub(crate) fn reset_pauses(state: &mut GameState, units: &[UnitId]) {

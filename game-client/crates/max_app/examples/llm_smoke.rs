@@ -254,7 +254,7 @@ fn main() -> ExitCode {
             break;
         }
 
-        app.local_end_turn();
+        app.local_end_turn_forced();
         rounds += 1;
 
         let reached = run_until_player_turn(&mut app, frame);
