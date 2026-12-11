@@ -87,6 +87,8 @@ impl QaRunner {
             } => self.team_values(name, attribute, *value),
             Command::Credits(value) => self.set_credits(*value),
             Command::MultiplayerSetup => self.multiplayer_setup(),
+            Command::Desync(action) => self.desync(*action),
+            Command::ChatWindow(action) => self.chat_window(*action),
         }
     }
     /// `spawn [enemy] NAME` — QA-only: place a unit on a free cell.

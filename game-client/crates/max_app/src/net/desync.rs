@@ -146,6 +146,82 @@ impl App<NetworkDispatcher> {
 
         Ok(report)
     }
+    /// `DesyncMenu_Menu` (`menu.cpp:2505-2511`): opens the popup and waits for the
+    /// player's answer between two turns.
+    ///
+    /// `true` — the lockstep loop must stop: `Restart` sends packet 51 first
+    /// (`Remote_SendNetPacket_Signal(REMOTE_PACKET_51, …)`, `desyncmenu.cpp:61-63`),
+    /// `Quit` returns to the main menu (`GAME_STATE_3_MAIN_MENU`). `false` — the
+    /// popup never opened (a repeated call); the loop continues.
+    pub(crate) async fn resolve_desync_menu<I: HostIo>(
+        &mut self,
+        io: &mut I,
+        sink: &mut Option<NetFrame<'_>>,
+        stats: &mut GameLoopStats,
+    ) -> Result<bool> {
+        if !self.open_desync_menu() {
+            return Ok(false);
+        }
+
+        match self.wait_desync_choice(io, sink, stats).await? {
+            crate::desyncmenu::DesyncChoice::Restart => {
+                let team = self.universe.dispatcher().local_team();
+                io.send_packet_untracked(Packet::Desync { team, param: 0 })
+                    .await
+                    .context("десинк: отправка 51")?;
+
+                Ok(true)
+            }
+            crate::desyncmenu::DesyncChoice::Quit => Ok(true),
+            crate::desyncmenu::DesyncChoice::None => Ok(false),
+        }
+    }
+    /// Waits for the player's answer to the desync popup (`DesyncMenu::Run`,
+    /// `desyncmenu.cpp:43-80`).
+    ///
+    /// The lockstep driver has stopped between turns, so every frame of this loop is
+    /// a `desync_frame` of the session frame: the popup is drawn and only it receives
+    /// input. A peer's packet 51 is the oracle's `Remote_CheckRestartAfterDesyncEvent`
+    /// — the popup reads it as `Enter`. A headless run has nobody to ask, so it takes
+    /// the same restart path instead of blocking forever.
+    async fn wait_desync_choice<I: HostIo>(
+        &mut self,
+        io: &mut I,
+        sink: &mut Option<NetFrame<'_>>,
+        stats: &mut GameLoopStats,
+    ) -> Result<crate::desyncmenu::DesyncChoice> {
+        loop {
+            if self.desync_choice_pending() {
+                return Ok(self
+                    .take_desync_choice()
+                    .unwrap_or(crate::desyncmenu::DesyncChoice::None));
+            }
+
+            let Some(frame) = sink.as_deref_mut() else {
+                // The oracle's loop runs while `Remote_IsNetworkGame` and waits for
+                // input; a headless client has no window, so it restarts at once.
+                self.desync_peer_restart();
+
+                return Ok(crate::desyncmenu::DesyncChoice::Restart);
+            };
+
+            if !frame.desync_frame(self) {
+                return Ok(crate::desyncmenu::DesyncChoice::Quit);
+            }
+
+            match io.next_io_event(Duration::from_millis(16)).await? {
+                IoEvent::Closed => return Ok(crate::desyncmenu::DesyncChoice::Quit),
+                // A peer's 51 (or any other event) is handled by the common path; the
+                // popup itself turns 51 into `Enter` in `handle_incoming_packet`.
+                IoEvent::Idle => {}
+                event => {
+                    if !self.handle_session_event(event, stats)? {
+                        return Ok(crate::desyncmenu::DesyncChoice::Quit);
+                    }
+                }
+            }
+        }
+    }
     /// H5: guest side of the desync audit — wait for the authority's 23/49.
     ///
     /// Every 23 is compared with the local world and answered with 24; 49 (or

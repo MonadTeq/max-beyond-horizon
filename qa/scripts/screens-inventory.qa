@@ -64,3 +64,29 @@ save_v70 save10.dta           # slot 10 is the quick-save slot
 key alt_s                     # `GameManager_SaveLoadGame(true)` confirmation
 shot ok-cancel
 key ESC                       # Cancel: keep playing
+
+# --- SCR.0000.102.004 Quick build (debug-only Alt+Z) -----------------------
+key alt_z                     # `QuickBuild_Menu` (`game_manager.cpp:5552`)
+shot quick-build
+key ESC                       # close the panel, keep playing
+
+# --- SCR.0000.102.013 Chat window (`CHATWNDO`) -----------------------------
+chat open                     # QA-only entry: the network Chat button screen
+shot chat-window
+key ESC                       # cancel: back to the match
+
+# --- SCR.0000.102.015 Desync popup (Restart/Quit) --------------------------
+save_v70 save1.hot            # the hot-seat slot the load window reads
+desync open                   # `DesyncMenu_Menu` on a confirmed CRC-45 mismatch
+shot desync-popup
+desync quit                   # Esc: back to the main menu
+assert screen=MainMenu
+
+# --- SCR.0000.003.005 Load Hot Seat Game (SaveLoadMenu) --------------------
+menu multiplayer
+assert screen=MultiplayerMenu
+click 485 364                 # Load Hot Seat Game (button 5)
+assert screen=SaveLoad
+shot load-hot-seat
+key ESC                       # Cancel: back to the Multiplayer Menu
+assert screen=MultiplayerMenu

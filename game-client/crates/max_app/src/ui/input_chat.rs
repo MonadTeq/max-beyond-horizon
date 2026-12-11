@@ -46,6 +46,38 @@ where
     Transition::None
 }
 
+/// Sends a chat line accepted by the `CHATWNDO` window to the toggled remote teams
+/// (`ChatMenu::ProcessKey`, `chatmenu.cpp:149-163`).
+///
+/// The oracle calls `Remote_SendNetPacket_18(team, i, text)` once per toggled
+/// team; the target list is transport-level addressing. The port's host-relay
+/// transport has one broadcast send, so the command is submitted once when the
+/// selection is not empty — an empty selection sends nothing, exactly like the
+/// oracle's button loop. The log line (`MessageManager_AddMessage(text, LIPS)`) is
+/// written in both cases.
+pub(crate) fn session_send_chat<D: Dispatcher>(app: &mut App<D>, message: &str, targets: &[u8])
+where
+    App<D>: SessionLocal,
+{
+    let sender = app.player_team();
+    app.hud_mut().push_log(hud::chat_line(sender, message));
+
+    if targets.is_empty() || message.is_empty() {
+        return;
+    }
+
+    let command = Command::Chat(Packet18Chat {
+        sender,
+        message: message.to_string(),
+    });
+
+    if app.session_channel().is_lockstep() {
+        app.hud_mut().pending.push(command);
+    } else {
+        app.apply_immediate(command);
+    }
+}
+
 /// Sends the chat line: log + [`Command::Chat`] (packet **18**).
 ///
 /// An empty line is not sent (like `Remote_SendNetPacket_18`, which

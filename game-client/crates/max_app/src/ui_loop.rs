@@ -161,8 +161,8 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
     // `Introduction`: INTROFLC → maxint.mve next to MAX.RES (see Assets::load).
     ctx.intro_mve_path = app.assets().and_then(|assets| assets.intro_mve.clone());
     ctx.preferences = app.preferences().clone();
-    // Live P2P host/join started from the Multiplayer Setup Menu: the handshake
-    // data and the host port come from the same launch configuration as `--host`.
+    ctx.save_dir = app.save_dir();
+    // Live P2P host/join: the handshake data and the host port come from `--host`.
     ctx.config = cli.config.clone();
     ctx.host_address = ctx.preferences.host_address.clone();
     ctx.host_port = u16::try_from(ctx.preferences.host_port)

@@ -91,3 +91,12 @@ pub(crate) fn exit_dialog_control<D: Dispatcher>(
 ) -> Option<PixelRect> {
     app.exit_dialog()?.control_at(x, y)
 }
+
+/// The `Restart`/`Quit` buttons of the desync popup.
+pub(crate) fn desync_menu_control<D: Dispatcher>(
+    app: &App<D>,
+    x: i32,
+    y: i32,
+) -> Option<PixelRect> {
+    app.desync_menu()?.control_at(x, y)
+}

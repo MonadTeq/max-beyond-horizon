@@ -90,8 +90,14 @@ impl<D: Dispatcher> App<D> {
             save_confirm: None,
             exit_dialog: None,
             exit_was_paused: false,
+            desync_menu: None,
+            desync_choice: None,
+            desync_restart_requested: false,
             upgrade_menu: None,
             research_menu: None,
+            chat_menu: None,
+            quick_build: None,
+            quick_build_preview: None,
             unit_menu: None,
             unit_stats: None,
             reports: None,
@@ -182,8 +188,14 @@ impl<D: Dispatcher> App<D> {
         // autosave slot for the quick save until a slot is written or loaded.
         self.last_save_slot = saveload::DEFAULT_SAVE_SLOT;
         self.save_confirm = None;
+        self.desync_menu = None;
+        self.desync_choice = None;
+        self.desync_restart_requested = false;
         self.upgrade_menu = None;
         self.research_menu = None;
+        self.chat_menu = None;
+        self.quick_build = None;
+        self.quick_build_preview = None;
         self.unit_menu = None;
         self.self_destruct = None;
         self.alloc_menu = None;

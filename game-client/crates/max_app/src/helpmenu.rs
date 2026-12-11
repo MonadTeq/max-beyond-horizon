@@ -130,6 +130,8 @@ pub enum HelpSection {
     SaveLoad,
     /// `LOAD_SETUP` (`saveloadmenu.cpp:454-456`, the `?` button in load mode).
     LoadMenu,
+    /// `CHAT_MENU_SETUP` (`chatmenu.cpp:172-174`, the `?`/`Help` button).
+    Chat,
     /// `SETUP_MENU_SETUP` (`OptionsMenu::ProcessKeyPress`, the `SETUPPIC` variant).
     Setup,
     /// `TRAINING_MENU_SETUP` (`GameSetupMenu::EventHelp`, training missions).
@@ -166,6 +168,7 @@ impl HelpSection {
             Self::Preferences => "PREFS_MENU_SETUP",
             Self::SaveLoad => "SAVELOAD_SETUP",
             Self::LoadMenu => "LOAD_SETUP",
+            Self::Chat => "CHAT_MENU_SETUP",
             Self::Setup => "SETUP_MENU_SETUP",
             Self::TrainingMenu => "TRAINING_MENU_SETUP",
             Self::StandAloneMenu => "STAND_ALONE_MENU_SETUP",

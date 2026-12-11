@@ -300,6 +300,7 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
                 Transition::SetGpuAdapter(_) => {}
                 Transition::StartSession(_)
                 | Transition::StartLocal(_)
+                | Transition::LoadSave { .. }
                 | Transition::StartMission(_)
                 | Transition::StoryFinished => {}
             }

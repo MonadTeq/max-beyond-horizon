@@ -195,6 +195,9 @@ impl<D: Dispatcher> App<D> {
         self.draw_alloc_menu(frame);
         self.draw_transfer_menu(frame);
         self.draw_unit_menu(frame);
+        self.draw_chat_menu(frame);
+        // Debug quick-build panel (`QWKBUILD`) over the map.
+        self.draw_quick_build(frame);
         self.draw_repair_shop(frame);
         self.draw_reports(frame);
         self.draw_unit_stats(frame);
@@ -202,6 +205,7 @@ impl<D: Dispatcher> App<D> {
         self.draw_help(frame);
         self.draw_self_destruct(frame);
         self.draw_pause_dialog(frame);
+        self.draw_desync_menu(frame);
     }
     /// Draws one 1:1 UI layer into an empty buffer and composites it over the
     /// HD frame as the **nearest `×S` upscale**.
@@ -342,6 +346,10 @@ impl<D: Dispatcher> App<D> {
         self.draw_transfer_menu(&mut frame);
         // Selected unit command menu (`GameManager_PopupButtons`).
         self.draw_unit_menu(&mut frame);
+        // In-game chat window (`ChatMenu`, `CHATWNDO`).
+        self.draw_chat_menu(&mut frame);
+        // Debug quick-build panel (`QWKBUILD`) — the debug/cheat screen.
+        self.draw_quick_build(&mut frame);
         // Unit statistics window (`UnitStats_Menu`) — the full-screen `STATS`.
         self.draw_unit_stats(&mut frame);
         // Reports screen (`ReportMenu`) — the full-screen `REP_FRME`.
@@ -353,6 +361,8 @@ impl<D: Dispatcher> App<D> {
         self.draw_self_destruct(&mut frame);
         // Pause dialog (PauseMenu_Menu -> DialogMenu, Alt+P) — over everything.
         self.draw_pause_dialog(&mut frame);
+        // Desync popup (`DesyncMenu`) — the topmost modal on a CRC-45 mismatch.
+        self.draw_desync_menu(&mut frame);
 
         if self.hud().hint.is_some() {
             let whole = PixelRect::new(0, 0, frame.width() as i32, frame.height() as i32);
@@ -461,6 +471,10 @@ impl<D: Dispatcher> App<D> {
         self.draw_transfer_menu(&mut frame);
         // Selected unit command menu — over the map and panels.
         self.draw_unit_menu(&mut frame);
+        // In-game chat window (`ChatMenu`, `CHATWNDO`).
+        self.draw_chat_menu(&mut frame);
+        // Debug quick-build panel (`QWKBUILD`) — the debug/cheat screen.
+        self.draw_quick_build(&mut frame);
         // Repair shop slot list (`RepairShopMenu`) — the full-screen `DEPOTFRM`/`HANGRFRM`.
         self.draw_repair_shop(&mut frame);
         // Unit statistics window (`UnitStats_Menu`) — the full-screen `STATS`.
@@ -474,6 +488,8 @@ impl<D: Dispatcher> App<D> {
         self.draw_self_destruct(&mut frame);
         // Pause dialog (PauseMenu_Menu -> DialogMenu, Alt+P) — over everything.
         self.draw_pause_dialog(&mut frame);
+        // Desync popup (`DesyncMenu`) — the topmost modal on a CRC-45 mismatch.
+        self.draw_desync_menu(&mut frame);
 
         (frame, stats)
     }

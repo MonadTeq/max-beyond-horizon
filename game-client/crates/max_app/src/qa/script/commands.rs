@@ -217,6 +217,24 @@ pub enum LandingCommand {
     Cancel,
 }
 
+/// Desync popup action (`DesyncMenu`, `desyncmenu.cpp`) — QA-only entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DesyncCommand {
+    /// `open` — open the popup like a confirmed CRC-45 mismatch.
+    Open,
+    /// `restart` — the `Restart` choice (Enter / packet 51).
+    Restart,
+    /// `quit` — the `Quit` choice (Esc).
+    Quit,
+}
+
+/// In-game chat window action (`ChatMenu`, `chatmenu.cpp`) — QA-only entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatWindowCommand {
+    /// `open` — open the `CHATWNDO` window like the Chat panel button does.
+    Open,
+}
+
 /// Target of the `center` command (camera only, no click, no order).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CenterTarget {
@@ -436,4 +454,17 @@ pub enum Command {
     /// both landed. Only the save header type changes; the map, the units and
     /// the turn are exactly the ones the recipe played.
     MultiplayerSetup,
+    /// `desync open|restart|quit` — the in-session desync popup (`DesyncMenu`).
+    ///
+    /// The offline driver has no network match, so the QA command opens the same
+    /// popup a confirmed CRC-45 mismatch would (`DesyncMenu_Menu`) and feeds the
+    /// choices a player can make. It is presentation only: no simulation state is
+    /// touched.
+    Desync(DesyncCommand),
+    /// `chat open` — the in-game chat window (`CHATWNDO`).
+    ///
+    /// The oracle opens it from the Chat button in a network match; the offline
+    /// driver has no network match, so the command opens the same window for the
+    /// inventory frame. Presentation only.
+    ChatWindow(ChatWindowCommand),
 }

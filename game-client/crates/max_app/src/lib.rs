@@ -44,10 +44,12 @@ pub mod buildmenu;
 pub mod buildsite;
 pub mod campaign;
 pub mod cargo_unit_data;
+pub mod chatmenu;
 pub mod chrome;
 pub mod credits;
 pub mod cursor;
 pub mod debug_text;
+pub mod desyncmenu;
 pub mod diagnostics;
 pub mod dialog;
 pub mod drivers;
@@ -82,6 +84,7 @@ pub mod presentation;
 pub mod press;
 pub mod profile;
 pub mod qa;
+pub mod quickbuild;
 pub mod rename;
 pub mod render;
 pub mod repairshopmenu;
@@ -160,7 +163,9 @@ pub use assets::{
 };
 pub use audio::{AudioBackend, AudioPlayer, NoopBackend, PlayMode, MENU_CLICK};
 pub use buildmenu::{BuildMenu, BuildMenuAction, BuildMenuAssets};
+pub use chatmenu::{ChatAction, ChatMenu, ChatMenuAssets};
 pub use cursor::{cursor_for_context, CursorContext, CursorHover, CursorId, CursorImage};
+pub use desyncmenu::{DesyncChoice, DesyncMenu};
 pub use hd::{
     default_remaster_root, vram_quota, HdPresenter, HdStats, REMASTER_DIR, VRAM_QUOTA_X2_BYTES,
     VRAM_QUOTA_X4_BYTES,
@@ -198,6 +203,7 @@ pub use presentation::{
     MAX_STEPS_PER_FRAME, SIMULATION_DT, SIMULATION_HZ,
 };
 pub use profile::{format_ns, Meter, MeterStats, ProfileSnapshot, FRAME_BUDGET_NS};
+pub use quickbuild::{QuickBuildAction, QuickBuildMenu, QuickBuildPreview};
 pub use render::{
     draw_unit_sprites, draw_unit_sprites_with_angle, draw_unit_sprites_with_base, unit_frame_index,
     unit_frame_index_for_angle, write_ppm, RenderStats, UnitSpriteStats,
@@ -329,6 +335,16 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// Open match-exit confirmation (`OKCancelMenu` on `Esc`,
     /// `game_manager.cpp:5478`). Modal; not part of the snapshot/CRC.
     pub(crate) exit_dialog: Option<crate::exit_dialog::ExitDialog>,
+    /// Open desync popup (`DesyncMenu`, `desyncmenu.cpp`) after a confirmed CRC-45
+    /// mismatch or a peer's packet 51. Not part of the snapshot/CRC.
+    pub(crate) desync_menu: Option<desyncmenu::DesyncMenu>,
+    /// The player's answer to the desync popup, consumed by the session driver
+    /// (packet 51 / restart / leave). Not part of the snapshot/CRC.
+    pub(crate) desync_choice: Option<desyncmenu::DesyncChoice>,
+    /// `Restart` was chosen in the desync popup: the session sends packet 51 and
+    /// ends the lockstep loop (the driver reloads the session entry). Not part of
+    /// the snapshot/CRC.
+    pub(crate) desync_restart_requested: bool,
     /// Whether the local match was paused before the exit dialog opened, so
     /// `Cancel` restores the previous state (like the pause dialog).
     pub(crate) exit_was_paused: bool,
@@ -336,6 +352,15 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     upgrade_menu: Option<upgrademenu::UpgradeMenu>,
     /// Open research screen (P7, `ResearchMenu`). Not part of the snapshot/CRC.
     research_menu: Option<researchmenu::ResearchMenu>,
+    /// Open in-game chat window (`ChatMenu`, `CHATWNDO`, `chatmenu.cpp`). Not part
+    /// of the snapshot/CRC: the text and the target mask are UI state.
+    chat_menu: Option<chatmenu::ChatMenu>,
+    /// Open debug-only quick-build panel (`QWKBUILD`, `quickbuild.cpp`). Not part
+    /// of the snapshot/CRC: the panel itself is UI.
+    quick_build: Option<quickbuild::QuickBuildMenu>,
+    /// Cursor-following quick-build preview unit (`QuickBuild_PreviewUnit`). The
+    /// unit itself is simulation state (as in C++); this record is the UI handle.
+    quick_build_preview: Option<quickbuild::QuickBuildPreview>,
     /// Open selected unit command menu (C++ `GameManager_PopupButtons`).
     /// Not part of the snapshot/CRC — this is UI.
     unit_menu: Option<unitmenu::UnitMenu>,

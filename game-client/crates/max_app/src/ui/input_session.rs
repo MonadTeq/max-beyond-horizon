@@ -9,7 +9,12 @@ use super::*;
 // `crate::input_session::*` paths are unchanged.
 mod input_modal;
 
+pub(crate) use self::chat_build::session_chat_window;
+pub(crate) use self::chat_build::session_quick_build;
+mod chat_build;
+
 // Re-exports of the moved items keep the crate paths unchanged.
+pub(crate) use self::input_modal::desync_menu_control;
 pub(crate) use self::input_modal::exit_dialog_control;
 pub(crate) use self::input_modal::gnw_modal_event;
 pub(crate) use self::input_modal::pause_dialog_control;
@@ -77,6 +82,29 @@ where
         _ => {}
     }
 
+    // Desync popup (`DesyncMenu`, `desyncmenu.cpp`) — the topmost modal: a CRC-45
+    // mismatch has already stopped the lockstep loop between turns, so nothing else
+    // may receive input while the player decides. `Restart` is remembered for the
+    // session driver (packet 51 + restart), `Quit` returns to the main menu.
+    if app.desync_menu().is_some() {
+        let Some(event) = gnw_modal_event(event, |x, y| desync_menu_control(app, x, y)) else {
+            return Transition::None;
+        };
+
+        return match app.desync_input(event) {
+            crate::desyncmenu::DesyncChoice::Quit => Transition::LeaveSession,
+            crate::desyncmenu::DesyncChoice::Restart | crate::desyncmenu::DesyncChoice::None => {
+                Transition::None
+            }
+        };
+    }
+
+    // Debug quick-build panel/preview (`QWKBUILD`, `QuickBuild_Menu`) and the
+    // `Alt+Z` entry (`game_manager.cpp:5552-5564`).
+    if let Some(transition) = session_quick_build(app, event) {
+        return transition;
+    }
+
     // `Alt+P` — `PauseMenu_Menu` (`game_manager.cpp:5542`): the "Game Paused" dialog
     // over everything, local match ticks stop.
     if matches!(event, InputEvent::Key(Key::Alt('p' | 'P'))) {
@@ -139,6 +167,11 @@ where
             }
             _ => Transition::None,
         };
+    }
+
+    // In-game chat window (`ChatMenu`, `CHATWNDO`) — a modal over the map.
+    if app.chat_menu().is_some() {
+        return session_chat_window(app, event);
     }
 
     // Modal windows: help (`HelpMenu`) — topmost, then the research

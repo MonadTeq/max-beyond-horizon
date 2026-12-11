@@ -103,9 +103,13 @@ impl<D: Dispatcher> App<D> {
                 continue;
             }
             // `UnitInfoGroup::IsRelevant` (`unitinfogroup.cpp:59`): idle units
-            // are not drawn (except the QuickBuild preview, which we do not have), and at
-            // a small scale (`Gfx_ZoomLevel < 8`) `GROUND_COVER` is not drawn either.
-            if unit.orders == max_core::enums::UnitOrder::Idle
+            // are not drawn, **except the QuickBuild preview** (`ORDER_IDLE` is set
+            // so the AI ignores it, `quickbuild.cpp:309`); at a small scale
+            // (`Gfx_ZoomLevel < 8`) `GROUND_COVER` is not drawn either.
+            let quick_build_preview = self
+                .quick_build_preview()
+                .is_some_and(|preview| preview.unit == id);
+            if (!quick_build_preview && unit.orders == max_core::enums::UnitOrder::Idle)
                 || (unit.flags & unit_flags::GROUND_COVER != 0 && viewport.zoom() < 8)
             {
                 stats.units_skipped += 1;

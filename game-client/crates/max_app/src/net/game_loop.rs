@@ -294,6 +294,14 @@ impl App<NetworkDispatcher> {
                     self.wait_desync_audit(io, &mut stats, turn).await?
                 };
                 stats.audits.push(audit);
+
+                // `DesyncMenu_Menu` (`menu.cpp:2505-2511`): the confirmed mismatch
+                // turns into the player-visible Restart/Quit recovery. The lockstep
+                // loop stops between turns until the player answers (or a peer's
+                // packet 51 arrives, which the popup treats as `Enter`).
+                if self.resolve_desync_menu(io, sink, &mut stats).await? {
+                    return Ok(stats);
+                }
             }
 
             // finish_turn: 52 is closed, all peers move to the next turn.
@@ -756,6 +764,12 @@ impl App<NetworkDispatcher> {
                     team.0,
                     param
                 );
+                // `Remote_ReceiveNetPacket_51` (`remote.cpp:1257-1259`) sets the
+                // restart-after-desync event; an open `DesyncMenu` reads it as `Enter`
+                // (`Remote_CheckRestartAfterDesyncEvent`, `remote.cpp:1051-1055`).
+                if self.desync_menu().is_some() {
+                    self.desync_peer_restart();
+                }
             }
             Packet::Lobby(lobby) => {
                 tracing::debug!("игровой канал: лобби {lobby:?}");

@@ -82,6 +82,15 @@ pub trait SessionFrame<D: Dispatcher> {
         self.render(app)
     }
 
+    /// One frame of the desync popup: the lockstep driver has stopped between
+    /// turns and only this modal may receive input (`DesyncMenu::Run`).
+    ///
+    /// The default polls the frame input and redraws, so a windowed sink needs no
+    /// override; a headless frame never has a player to ask.
+    fn desync_frame(&mut self, app: &mut App<D>) -> bool {
+        self.poll_input(app, 1.0 / 60.0) && self.render(app)
+    }
+
     /// One frame of a match start phase (mobilization / landing site).
     ///
     /// The default confirms the default screens and returns: a headless run, a

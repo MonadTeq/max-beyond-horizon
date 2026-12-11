@@ -1491,3 +1491,56 @@ fn both_ready_and_start_enter_the_ordinary_network_loop_from_the_screen() {
     assert!(host_report.turns_finished >= 1);
     assert!(guest_report.turns_finished >= 1);
 }
+
+/// `Load Hot Seat Game` opens the `LOADPIC` window in load-only hot-seat mode
+/// (`menu.cpp:2407`, `saveloadmenu.cpp:310`).
+#[test]
+fn multiplayer_load_hot_seat_opens_the_save_load_window() {
+    let (mut ctx, _log) = context(Vec::new(), None);
+    let mut screen = Screen::MainMenu;
+
+    char(&mut screen, &mut ctx, 'j');
+    assert_eq!(screen, Screen::MultiplayerMenu);
+
+    // `Shift+L` (`menu.cpp:2377`).
+    char(&mut screen, &mut ctx, 'l');
+    let Screen::SaveLoad { menu, .. } = &screen else {
+        panic!("Load Hot Seat Game must open SaveLoad, got {screen:?}");
+    };
+    assert_eq!(menu.mode, crate::saveload::SaveLoadMode::Load);
+    assert_eq!(menu.category, MissionCategory::HotSeat);
+    assert_eq!(menu.mode.title(), "Load Menu");
+
+    // `Cancel` (`MNUBTN4U`, r_value 1000) returns to the Multiplayer Menu.
+    key(&mut screen, &mut ctx, Key::Escape);
+    assert_eq!(screen, Screen::MultiplayerMenu);
+}
+
+/// A chosen in-use slot returns the V70 path for the driver to load
+/// (`Transition::LoadSave`, `GAME_STATE_10_LOAD_GAME`).
+#[test]
+fn save_load_screen_returns_the_chosen_slot_path() {
+    let (mut ctx, _log) = context(Vec::new(), None);
+    let mut menu = crate::saveload::SaveLoadMenu::new(
+        crate::saveload::SaveLoadMode::Load,
+        MissionCategory::HotSeat,
+        std::path::PathBuf::from("."),
+    );
+    menu.slots[0].in_use = true;
+    menu.slots[0].path = std::path::PathBuf::from("save1.hot");
+    menu.selected = Some(0);
+
+    let mut screen = Screen::SaveLoad {
+        menu: Box::new(menu),
+        origin: Box::new(Screen::MultiplayerMenu),
+    };
+
+    let transition = key(&mut screen, &mut ctx, Key::Enter);
+
+    assert_eq!(
+        transition,
+        Transition::LoadSave {
+            path: std::path::PathBuf::from("save1.hot")
+        }
+    );
+}

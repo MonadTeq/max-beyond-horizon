@@ -300,7 +300,22 @@ impl Screen {
                 Transition::None
             }
             Some(menu::MultiplayerAction::LoadHotSeat) => {
-                ctx.status = "Load Hot Seat Game: screen is not ported yet".to_string();
+                // `SaveLoadMenu_MenuLoop(MISSION_CATEGORY_HOT_SEAT, false)`
+                // (`menu.cpp:2407`): the load-only `LOADPIC` window over the hot-seat
+                // slots. A chosen slot returns through `Transition::LoadSave`; the
+                // driver then runs the existing V70 loader
+                // (`state_10_LOAD_GAME`).
+                let menu = crate::saveload::SaveLoadMenu::new(
+                    crate::saveload::SaveLoadMode::Load,
+                    MissionCategory::HotSeat,
+                    ctx.save_dir.clone(),
+                );
+                let origin = Box::new(std::mem::replace(self, Self::MainMenu));
+                *self = Self::SaveLoad {
+                    menu: Box::new(menu),
+                    origin,
+                };
+                ctx.status = "Load Hot Seat Game: choose a slot (Enter/Esc)".to_string();
                 Transition::None
             }
             Some(menu::MultiplayerAction::Cancel) => {
@@ -309,6 +324,73 @@ impl Screen {
                 Transition::None
             }
             _ => Transition::None,
+        }
+    }
+    /// `SaveLoadMenu` input of the main-menu `Load Hot Seat Game`
+    /// (`saveloadmenu.cpp:310-591`, load-only mode).
+    ///
+    /// `Load` (the button, `Enter` on an in-use slot) returns
+    /// [`Transition::LoadSave`]; the driver loads the file with the hot-seat setup.
+    /// `Cancel` returns to the `Multiplayer Menu`, `Quit` to the main menu and `?`
+    /// opens the `LOAD_SETUP` help over the window — exactly the oracle's
+    /// `SAVELOAD_SETUP`/`LOAD_SETUP` branch (`saveloadmenu.cpp:452-456`).
+    pub(crate) fn handle_save_load_menu(
+        &mut self,
+        ctx: &mut UiContext,
+        event: InputEvent,
+    ) -> Transition {
+        let action = match self {
+            Self::SaveLoad { menu, .. } => menu.input(event),
+            _ => return Transition::None,
+        };
+
+        match action {
+            crate::saveload::SaveLoadAction::None => Transition::None,
+            crate::saveload::SaveLoadAction::Save { .. } => Transition::None,
+            crate::saveload::SaveLoadAction::Cancel => {
+                let origin = match self {
+                    Self::SaveLoad { origin, .. } => {
+                        std::mem::replace(origin, Box::new(Self::MainMenu))
+                    }
+                    _ => return Transition::None,
+                };
+                *self = *origin;
+                ctx.status.clear();
+                Transition::None
+            }
+            crate::saveload::SaveLoadAction::QuitToMainMenu => {
+                *self = Self::MainMenu;
+                ctx.status.clear();
+                Transition::None
+            }
+            crate::saveload::SaveLoadAction::Help => {
+                let inner = std::mem::replace(self, Self::MainMenu);
+                *self = Self::Help {
+                    screen: Box::new(inner),
+                    help: None,
+                    mode: helpmenu::HelpMode::new(HelpSection::LoadMenu, HelpPlacement::Menu),
+                };
+                ctx.click();
+                Transition::None
+            }
+            crate::saveload::SaveLoadAction::Load { slot } => {
+                let path = match self {
+                    Self::SaveLoad { menu, .. } => menu
+                        .slots
+                        .iter()
+                        .find(|info| info.slot == slot && info.in_use)
+                        .map(|info| info.path.clone()),
+                    _ => None,
+                };
+
+                match path {
+                    Some(path) => Transition::LoadSave { path },
+                    None => {
+                        ctx.status = "That slot is empty".to_string();
+                        Transition::None
+                    }
+                }
+            }
         }
     }
     /// `New Game` submenu input (`menu_new_game_menu_loop`, `menu.cpp:2171`).

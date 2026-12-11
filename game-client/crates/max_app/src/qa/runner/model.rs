@@ -45,6 +45,9 @@ impl QaRunner {
         // (`App` and `ctx` must match, otherwise the setup form takes
         // `player_name` from the defaults and the frames change).
         ctx.preferences.player_name = "Commander".to_string();
+        // `Load Hot Seat Game`: the window reads `save<slot>.hot` from
+        // `FilePathGamePref` (`App::save_dir`, here the QA output directory).
+        ctx.save_dir = app.save_dir();
         ctx.world_dir = config.data_dir.clone();
         ctx.intro_mve_path = app.assets().and_then(|assets| assets.intro_mve.clone());
         // Campaign stage 2: the mission list comes from `PATCHES.RES`; mission files
@@ -141,6 +144,9 @@ impl QaRunner {
                 Transition::StartLocal(_) => {
                     Err("ввод в сессии не может начать локальную партию".to_string())
                 }
+                Transition::LoadSave { .. } => {
+                    Err("ввод в сессии не может загрузить файл".to_string())
+                }
                 Transition::StartMission(_) => {
                     Err("ввод в сессии не может начать миссию".to_string())
                 }
@@ -209,6 +215,30 @@ impl QaRunner {
                     },
                 };
                 self.ctx.status = String::new();
+                Ok(Flow::Continue)
+            }
+            Transition::LoadSave { path } => {
+                // `Load Hot Seat Game` → `GameManager_GameLoop(GAME_STATE_10_LOAD_GAME)`
+                // (`menu.cpp:2409-2411`): the existing V70 loader with a hot-seat
+                // setup; the saved team types decide the turn machine
+                // (`App::start_local_game_from_save`).
+                let bytes = std::fs::read(&path)
+                    .map_err(|error| format!("load {}: {error}", path.display()))?;
+                let setup = LocalSetup {
+                    hot_seat: true,
+                    ..LocalSetup::default()
+                };
+                self.app
+                    .start_local_game_from_save(&setup, &bytes)
+                    .map_err(|error| format!("load {}: {error}", path.display()))?;
+                self.screen = Screen::InSession {
+                    request: SessionRequest {
+                        game_id: "local".to_string(),
+                        password: None,
+                        endpoint: None,
+                    },
+                };
+                self.ctx.status = format!("Loaded {}", path.display());
                 Ok(Flow::Continue)
             }
             Transition::StartMission(request) => {

@@ -141,6 +141,8 @@ pub(crate) fn parse_command(source: &str) -> Result<Command, String> {
         "teamvalues" | "team_values" => parse_teamvalues(rest),
         "credits" => parse_credits(rest),
         "multiplayer" => parse_multiplayer(rest),
+        "desync" => parse_desync(rest),
+        "chat" => parse_chat_window(rest),
         "end_turn" | "endturn" => {
             if rest.is_empty() {
                 Ok(Command::EndTurn)
@@ -221,5 +223,30 @@ fn parse_multiplayer(rest: &str) -> Result<Command, String> {
         Err(format!(
             "multiplayer: ожидалось «multiplayer setup», получено «{rest}»"
         ))
+    }
+}
+
+/// `desync open|restart|quit` — the desync popup.
+fn parse_desync(rest: &str) -> Result<Command, String> {
+    let action = match rest.trim().to_ascii_lowercase().as_str() {
+        "open" => DesyncCommand::Open,
+        "restart" => DesyncCommand::Restart,
+        "quit" => DesyncCommand::Quit,
+        other => {
+            return Err(format!(
+                "desync: ожидалось «desync open|restart|quit», получено «{other}»"
+            ))
+        }
+    };
+
+    Ok(Command::Desync(action))
+}
+
+/// `chat open` — the in-game chat window.
+fn parse_chat_window(rest: &str) -> Result<Command, String> {
+    if rest.trim().eq_ignore_ascii_case("open") {
+        Ok(Command::ChatWindow(ChatWindowCommand::Open))
+    } else {
+        Err(format!("chat: ожидалось «chat open», получено «{rest}»"))
     }
 }

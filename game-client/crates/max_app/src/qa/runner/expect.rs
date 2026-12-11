@@ -159,6 +159,7 @@ impl QaRunner {
             }
             (Screen::Help { .. }, ScreenName::Help) => true,
             (Screen::Preferences(_), ScreenName::Preferences) => true,
+            (Screen::SaveLoad { .. }, ScreenName::SaveLoad) => true,
             (Screen::Help { screen, .. }, _) => match screen.as_ref() {
                 Screen::LocalSetup(form) => match expected {
                     ScreenName::LocalSetup => true,
@@ -202,6 +203,7 @@ impl QaRunner {
             Screen::InSession { .. } => "InGame",
             Screen::Help { .. } => "Help",
             Screen::Preferences(_) => "Preferences",
+            Screen::SaveLoad { .. } => "SaveLoad",
             Screen::LocalSetup(form) => match form.screen {
                 SetupScreen::Options => "Options",
                 SetupScreen::Planet => "Planet",

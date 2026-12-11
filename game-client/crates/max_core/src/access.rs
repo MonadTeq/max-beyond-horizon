@@ -54,6 +54,7 @@ pub(crate) use self::attack_targets::get_active_unit_with_flags;
 pub(crate) use self::attack_targets::get_attack_target;
 pub(crate) use self::attack_targets::get_attack_target2;
 pub(crate) use self::attack_targets::get_bridge;
+pub(crate) use self::attack_targets::get_enemy_mine_on_sentry;
 pub(crate) use self::attack_targets::get_team_unit;
 pub(crate) use self::attack_targets::get_team_unit_by_environments;
 pub(crate) use self::attack_targets::is_unit_busy_at_location;

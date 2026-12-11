@@ -252,6 +252,39 @@ pub(crate) fn handle_window_events(
                     }
                 }
             }
+            Transition::LoadSave { path } => {
+                // `Load Hot Seat Game` — `GameManager_GameLoop(GAME_STATE_10_LOAD_GAME)`
+                // (`menu.cpp:2409-2411`): the V70 loader with a hot-seat setup, so the
+                // saved team types decide the turn machine.
+                let loaded = std::fs::read(&path)
+                    .map_err(|error| format!("load {}: {error}", path.display()))
+                    .and_then(|bytes| {
+                        let setup = max_app::LocalSetup {
+                            hot_seat: true,
+                            ..max_app::LocalSetup::default()
+                        };
+                        app.start_local_game_from_save(&setup, &bytes)
+                    });
+
+                match loaded {
+                    Ok(()) => {
+                        ctx.status = String::new();
+                        *screen = Screen::InSession {
+                            request: SessionRequest {
+                                game_id: "local".to_string(),
+                                password: None,
+                                endpoint: None,
+                            },
+                        };
+                        app.begin_match_landing_sequence();
+                    }
+                    Err(error) => {
+                        eprintln!("maxgame: load: {error}");
+                        ctx.status = format!("Load: {error}");
+                        *screen = Screen::MainMenu;
+                    }
+                }
+            }
             Transition::StartMission(request) => {
                 // Campaign stage 2: the `GameSetupMenu` chose a mission; the start
                 // goes through the stage-1 flow (`start_mission_from_registry`),

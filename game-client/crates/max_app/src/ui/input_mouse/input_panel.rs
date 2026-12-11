@@ -132,7 +132,23 @@ where
                 .push_log(format!("Lock: {}", if enabled { "on" } else { "off" }));
             return Transition::None;
         }
-        PanelButton::Prev | PanelButton::Done | PanelButton::Next | PanelButton::Chat => {
+        PanelButton::Chat => {
+            // `GameManager_MenuClickChatGoalButton` (`game_manager.cpp:3898-3916`):
+            // in a network game the `CHATWNDO` window, in a single game the mission
+            // goal box (not ported — the HUD log carries the notice).
+            if app.session_channel().is_lockstep() {
+                if app.open_chat_menu() {
+                    app.hud_mut().push_log("Chat");
+                } else {
+                    app.hud_mut().push_log("Chat: the window is already open");
+                }
+            } else {
+                app.hud_mut()
+                    .push_log("Chat: the mission goal box is not ported");
+            }
+            return Transition::None;
+        }
+        PanelButton::Prev | PanelButton::Done | PanelButton::Next => {
             // The screens of these buttons are not ported yet (items C/E of the plan).
             app.hud_mut()
                 .push_log(format!("{button:?}: screen is not ported yet"));

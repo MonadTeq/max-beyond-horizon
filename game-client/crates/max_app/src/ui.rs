@@ -104,6 +104,7 @@ mod network;
 mod pre_game;
 mod screen_input;
 mod screen_render;
+mod transition;
 
 // Re-exports of the moved items keep the crate paths unchanged.
 pub use self::context::CreateField;
@@ -115,10 +116,9 @@ pub use self::context::MenuClient;
 pub(crate) use self::context::PreGameInput;
 pub use self::context::Screen;
 pub use self::context::ScreenView;
-pub use self::context::SessionRequest;
-pub use self::context::Transition;
 pub use self::context::UiContext;
 pub(crate) use self::input_chat::session_chat_key;
+pub(crate) use self::input_chat::session_send_chat;
 pub(crate) use self::input_menus::build_menu_control;
 pub(crate) use self::input_menus::help_control;
 pub(crate) use self::input_menus::preferences_slider_at;
@@ -201,6 +201,8 @@ pub(crate) use self::session_world::session_map_right_click;
 pub(crate) use self::session_world::session_minimap_right_click;
 pub(crate) use self::session_world::session_toggle_grid;
 pub(crate) use self::session_world::unit_label;
+pub use self::transition::SessionRequest;
+pub use self::transition::Transition;
 
 // The `ui` body is split by concern into private child
 // modules (HR-2.2); their items are re-exported below, so the

@@ -468,6 +468,12 @@ pub struct Assets {
     pub upgrade: Option<crate::upgrademenu::UpgradeMenuAssets>,
     /// Research screen (`RSRCHPIC` + `I_*` + `UPG*` + `PRFSLIDE`), P7.
     pub research: Option<crate::researchmenu::ResearchMenuAssets>,
+    /// In-game chat window (`CHATWNDO` + `CHT*` + team targets), C++ `ChatMenu`.
+    /// Boxed to keep `App` small (the headless session tests run on a limited stack).
+    pub chat: Option<Box<crate::chatmenu::ChatMenuAssets>>,
+    /// Debug quick-build panel (`QWKBUILD` + `QWK*`), C++ `QuickBuild_Menu`.
+    /// Boxed like the chat window.
+    pub quick_build: Option<Box<crate::quickbuild::QuickBuildAssets>>,
     /// Help window (`HELPFRAM` + `HELPOK` + `BLDUP__`/`BLDDWN`).
     pub help: Option<crate::helpmenu::HelpMenuAssets>,
     /// `Preferences`/`Setup` dialog (`PREFSPIC` + `PRF*` + `UNCHKED`/`CHECKED`

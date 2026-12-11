@@ -126,6 +126,9 @@ impl Screen {
         if matches!(self, Self::MultiplayerMenu) {
             return self.handle_multiplayer_menu(ctx, event);
         }
+        if matches!(self, Self::SaveLoad { .. }) {
+            return self.handle_save_load_menu(ctx, event);
+        }
         if matches!(self, Self::NetworkMenu(_)) {
             return self.handle_network_menu(ctx, event);
         }

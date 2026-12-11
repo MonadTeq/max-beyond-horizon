@@ -229,7 +229,7 @@ pub enum SaveLoadAction {
 }
 
 /// Save/load screen.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveLoadMenu {
     /// Mode.
     pub mode: SaveLoadMode,

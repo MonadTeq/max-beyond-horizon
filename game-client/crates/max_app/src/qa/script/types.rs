@@ -83,6 +83,9 @@ pub enum ScreenName {
     Story,
     /// `Screen::Preferences` — the `OptionsMenu` dialog in the menu (`Setup`).
     Preferences,
+    /// `Screen::SaveLoad` — the `SaveLoadMenu` (`LOADPIC`) as a screen, e.g. the
+    /// main-menu `Load Hot Seat Game`.
+    SaveLoad,
     /// `Screen::InSession` (a match is in progress).
     InGame,
     /// `Screen::Help` — the modal help window.
@@ -114,6 +117,9 @@ impl ScreenName {
             "gameover" | "game_over" | "winloss" => Some(Self::GameOver),
             "story" | "missionstory" | "mission_story" | "storyscreen" => Some(Self::Story),
             "preferences" | "prefs" => Some(Self::Preferences),
+            "saveload" | "save_load" | "loadmenu" | "load_menu" | "save_menu" => {
+                Some(Self::SaveLoad)
+            }
             "ingame" | "in_game" | "session" => Some(Self::InGame),
             "help" | "helpmode" | "help_mode" => Some(Self::Help),
             _ => None,
@@ -142,6 +148,7 @@ impl ScreenName {
             Self::GameOver => "GameOver",
             Self::Story => "MissionStory",
             Self::Preferences => "Preferences",
+            Self::SaveLoad => "SaveLoad",
             Self::InGame => "InGame",
             Self::Help => "Help",
         }

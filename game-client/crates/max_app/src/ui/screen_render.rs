@@ -166,6 +166,23 @@ impl Screen {
                     Rgba::rgb(232, 236, 244),
                 );
             }
+            Self::SaveLoad { menu, .. } => {
+                // `LOADPIC` is the whole screen (`SaveLoadMenu_MenuLoop`): the window
+                // paints its own background, so the screen under it is not drawn.
+                if let (Some(assets), true) = (view.app.and_then(|app| app.assets()), native_frame)
+                {
+                    menu.draw(buffer, assets);
+                    return;
+                }
+                buffer.fill(Rgba::rgb(12, 14, 18));
+                draw_text_line(
+                    buffer,
+                    12,
+                    12,
+                    "The save/load window uses the original 640x480 frame",
+                    Rgba::rgb(232, 236, 244),
+                );
+            }
             Self::NetworkMenu(form) => {
                 if let (Some(menu_assets), true) = (menu_assets, native_frame) {
                     // The minimap needs the `.WRL` directory of the game data, like the
@@ -396,6 +413,7 @@ impl Screen {
                 .iter()
                 .position(|button| button.rect.contains(x, y))
                 .map(|index| index as u32),
+            Self::SaveLoad { menu, .. } => menu.button_at(x, y).map(|index| 6000 + index as u32),
             Self::NetworkMenu(_) => self.network_menu_control_at(x, y),
             Self::ClanSelect { .. } => crate::setup::clan_control_at(x, y)
                 .map(|control| 5000 + crate::setup::clan_control_index(control) as u32),

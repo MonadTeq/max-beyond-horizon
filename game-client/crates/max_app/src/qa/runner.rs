@@ -37,9 +37,10 @@ use crate::mobilize::{
 };
 use crate::qa::png::{self, Image};
 use crate::qa::script::{
-    self, Assertion, BuildCommand, CenterTarget, Command, HelpCommand, LandingCommand,
-    LaunchCommand, MenuTarget, MobilizeAction, PhaseName, PrefsCommand, ResearchCommand,
-    ScreenName, SetupAction, Step, TransferCommand, UnitMenuCommand, UpgradeCommand,
+    self, Assertion, BuildCommand, CenterTarget, ChatWindowCommand, Command, DesyncCommand,
+    HelpCommand, LandingCommand, LaunchCommand, MenuTarget, MobilizeAction, PhaseName,
+    PrefsCommand, ResearchCommand, ScreenName, SetupAction, Step, TransferCommand, UnitMenuCommand,
+    UpgradeCommand,
 };
 use crate::settings::VideoChoice;
 use crate::setup::{self, SetupScreen};
@@ -60,6 +61,7 @@ mod model;
 mod run;
 mod spawn;
 mod unitops;
+mod windows;
 
 mod check_a;
 mod check_b;

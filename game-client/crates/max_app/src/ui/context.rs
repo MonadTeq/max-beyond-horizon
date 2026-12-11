@@ -70,50 +70,6 @@ pub enum InputEvent {
     MouseWheel(i32),
 }
 
-/// Network session entry parameters — the result of the menu choice.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SessionRequest {
-    /// `game_id` from Horizon, or the `host:port` of a P2P host for log/status.
-    pub game_id: String,
-    /// Game password, if it was set/known.
-    pub password: Option<String>,
-    /// Direct P2P endpoint (a host found by packet-28 discovery); `None` — Horizon.
-    pub endpoint: Option<crate::net::DirectEndpoint>,
-}
-
-/// The transition the application must execute.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Transition {
-    /// The screen changed/the status updated — just redraw.
-    None,
-    /// Enter the game: `main.rs` launches the existing `run_network`.
-    StartSession(SessionRequest),
-    /// Start a local match (M-SP) with these settings.
-    StartLocal(Box<LocalSetup>),
-    /// Start a mission of a category through the stage-1 flow
-    /// (`App::start_mission_from_registry`): the menu only chose the mission.
-    StartMission(Box<MissionStartRequest>),
-    /// Exit the session (Esc in the SDL loop).
-    LeaveSession,
-    /// The campaign story screen (intro/victory/defeat) was closed: the driver
-    /// resumes the action it kept aside (enter the already started match, or leave
-    /// the session after the game-over screen).
-    StoryFinished,
-    /// Apply the settings from the `Preferences`/`Setup` dialog (main menu).
-    ApplyPreferences(Box<Preferences>),
-    /// The `Setup` dialog chose a video setting (`RenderScale`/`AaMode`): the
-    /// driver applies it to the running presentation at once (window rebuild /
-    /// output-layer anti-aliasing). Presentation only — the simulation, the
-    /// session and the screen machine are untouched.
-    SetVideo(crate::settings::VideoChoice),
-    /// The `Setup` dialog chose a GPU adapter (the Vulkan adapter name, or
-    /// `None` for `Auto`): the driver recreates the AA device on it and writes
-    /// `display.gpu_adapter` to `settings.jsonc`. Presentation only.
-    SetGpuAdapter(Option<String>),
-    /// Close the application.
-    Quit,
-}
-
 /// Game creation form field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CreateField {
@@ -422,6 +378,19 @@ pub enum Screen {
         /// Where to connect.
         request: SessionRequest,
     },
+    /// `SaveLoadMenu` (`LOADPIC`) opened from the main menu — `Load Hot Seat Game`
+    /// (`menu.cpp:2404-2419`): the load-only window over the hot-seat slots.
+    ///
+    /// The window is a `Screen`, not a popup: in C++ `SaveLoadMenu_MenuLoop` is a
+    /// separate screen that returns either a chosen slot or cancels back to the
+    /// `Multiplayer Menu`. The load itself is executed by the driver
+    /// ([`Transition::LoadSave`]) — the screen machine never touches the match.
+    SaveLoad {
+        /// The open `LOADPIC` window (mode `Load`, category `HotSeat`).
+        menu: Box<crate::saveload::SaveLoadMenu>,
+        /// The screen to return to on `Cancel`/`Quit` (the `Multiplayer Menu`).
+        origin: Box<Screen>,
+    },
 }
 
 /// Minimal Horizon client the menu needs.
@@ -568,6 +537,9 @@ pub struct UiContext {
     /// (`Remote_Lobby` creates the transport before `NetworkMenu_MenuLoop`).
     /// `false` is the offline QA/golden mode (no UDP bind); the client uses `true`.
     pub live_transport: bool,
+    /// `FilePathGamePref` root of the mission save categories (`App::save_dir`):
+    /// the `Load Hot Seat Game` window reads `save<slot>.hot` from here.
+    pub save_dir: std::path::PathBuf,
     /// A live P2P host lobby created when the host screen opens.
     pub live_host: Option<crate::host::LiveHostLobby>,
     /// A lobby that reached packet 34; the driver enters its match.
@@ -604,6 +576,7 @@ impl UiContext {
             host_port: max_net::DEFAULT_HOST_PORT,
             discovery_port: max_net::DEFAULT_DISCOVERY_PORT,
             live_transport: true,
+            save_dir: std::path::PathBuf::from("."),
             live_host: None,
             host_game: None,
             join_discovery_at: std::time::Instant::now(),

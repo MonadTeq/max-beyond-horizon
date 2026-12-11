@@ -168,6 +168,45 @@ impl<D: Dispatcher> App<D> {
 
         menu.draw(frame, assets);
     }
+    /// Draws the open debug quick-build panel (`QWKBUILD`).
+    pub(crate) fn draw_quick_build(&self, frame: &mut RgbaBuffer) {
+        let (Some(menu), Some(game_assets)) = (self.quick_build(), self.assets()) else {
+            return;
+        };
+        let Some(quick) = game_assets.quick_build.as_deref() else {
+            return;
+        };
+
+        menu.draw(frame, quick, game_assets);
+    }
+    /// Draws the open in-game chat window (`ChatMenu`, `CHATWNDO`).
+    pub(crate) fn draw_chat_menu(&self, frame: &mut RgbaBuffer) {
+        let Some(menu) = self.chat_menu() else {
+            return;
+        };
+
+        menu.draw(
+            frame,
+            self.assets().and_then(|assets| assets.chat.as_deref()),
+        );
+    }
+    /// Draws the desync popup over the frame (`DesyncMenu`, `desyncmenu.cpp`).
+    pub(crate) fn draw_desync_menu(&self, frame: &mut RgbaBuffer) {
+        let Some(menu) = self.desync_menu() else {
+            return;
+        };
+        let fallback = self.assets().and_then(UiPalette::from_assets).or_else(|| {
+            self.assets()
+                .and_then(|assets| assets.menu.as_ref().map(|menu| menu.palette))
+        });
+
+        menu.draw(
+            frame,
+            self.assets().and_then(|assets| assets.help.as_ref()),
+            self.assets().and_then(|assets| assets.transfer.as_ref()),
+            fallback,
+        );
+    }
     /// Draws the quick save/load `OKCancelMenu` (C++ `OKCancelMenu`, S1.3) over the
     /// frame.
     pub(crate) fn draw_save_confirm(&self, frame: &mut RgbaBuffer) {

@@ -809,6 +809,7 @@ impl ManualPlay {
                     self.app.set_preferences(*preferences);
                 }
                 Transition::StartLocal(_)
+                | Transition::LoadSave { .. }
                 | Transition::StartSession(_)
                 | Transition::StartMission(_)
                 | Transition::StoryFinished => {
@@ -847,6 +848,9 @@ impl ManualPlay {
             }
             Transition::StartMission(_) => {
                 panic!("миссии в тесте записи не стартуют")
+            }
+            Transition::LoadSave { .. } => {
+                panic!("Load Hot Seat Game в тесте записи не открывается")
             }
             Transition::StoryFinished => {
                 panic!("стори-экраны в тесте записи не открываются")

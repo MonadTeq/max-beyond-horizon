@@ -178,6 +178,10 @@ impl Assets {
         let upgrade = crate::upgrademenu::UpgradeMenuAssets::load(&max_res);
         // Research screen (`RSRCHPIC` + `I_*` icons + arrows + slider).
         let research = crate::researchmenu::ResearchMenuAssets::load(&max_res);
+        // In-game chat window (`CHATWNDO` + `CHTSND`/`CHTCAN`/`CHTHLP` + `CHT*`).
+        let chat = crate::chatmenu::ChatMenuAssets::load(&max_res);
+        // Debug quick-build panel (`QWKBUILD` + `QWK*`).
+        let quick_build = crate::quickbuild::QuickBuildAssets::load(&max_res);
         // Help window (`HELPFRAM` + `HELPOK` + scrolling) — all Help screens.
         let help = crate::helpmenu::HelpMenuAssets::load(&max_res);
         // `Preferences`/`Setup` dialog (`PREFSPIC` + `PRF*` + checkboxes + fields).
@@ -235,6 +239,13 @@ impl Assets {
         if !help.is_ready() {
             warnings.push(
                 "HelpMenu: HELPFRAM/HELPOK не загрузились — окно помощи на рамках".to_string(),
+            );
+        }
+
+        if !chat.is_ready() {
+            warnings.push(
+                "ChatMenu: CHATWNDO/CHTSND/CHTCAN не загрузились — окно чата не рисуется"
+                    .to_string(),
             );
         }
 
@@ -415,6 +426,8 @@ impl Assets {
             save_load: Some(save_load),
             upgrade: Some(upgrade),
             research: Some(research),
+            chat: Some(Box::new(chat)),
+            quick_build: Some(Box::new(quick_build)),
             help: Some(help),
             preferences: Some(preferences),
             unit_menu: Some(unit_menu),

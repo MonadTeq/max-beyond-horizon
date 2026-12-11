@@ -35,6 +35,12 @@ impl<'a> StateRef<'a> {
     pub fn is_accessible(&self, unit_type: UnitType, team: TeamId, grid: Point, flags: u32) -> u32 {
         crate::access::is_accessible(self.state, unit_type, team, grid, flags)
     }
+    /// `Access_GetEnemyMineOnSentry` (`access.cpp:2050`): whether an enemy
+    /// sentried land/sea mine occupies the cell — the quick-build placement
+    /// check (`quickbuild.cpp:457-472`).
+    pub fn has_enemy_mine_on_sentry(&self, team: TeamId, grid: Point) -> bool {
+        crate::access::get_enemy_mine_on_sentry(self.state, team, grid).is_some()
+    }
     /// `Access_GetTeamUnit` (`access.rs:875`).
     pub fn get_team_unit(&self, grid: Point, team: TeamId, flags: u32) -> Option<UnitId> {
         crate::access::get_team_unit(self.state, grid, team, flags)

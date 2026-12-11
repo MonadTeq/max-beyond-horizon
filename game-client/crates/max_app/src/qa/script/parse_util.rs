@@ -159,6 +159,8 @@ pub(crate) fn parse_key(rest: &str) -> Result<Key, String> {
         "alt_l" | "altl" => Key::Alt('l'),
         // `Alt+S` — quick save into the last slot (`GNW_KB_KEY_LALT_S`).
         "alt_s" | "alts" => Key::Alt('s'),
+        // `Alt+Z` — the debug quick-build panel (`GNW_KB_KEY_LALT_Z`).
+        "alt_z" | "altz" => Key::Alt('z'),
         _ => {
             let mut characters = name.chars();
 
