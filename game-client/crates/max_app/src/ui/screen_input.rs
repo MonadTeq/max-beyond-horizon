@@ -144,6 +144,9 @@ impl Screen {
         if matches!(self, Self::MissionSelect(_)) {
             return self.handle_mission_select(ctx, event);
         }
+        if matches!(self, Self::NetworkScenario { .. }) {
+            return self.handle_network_scenario(ctx, event);
+        }
         if matches!(self, Self::LocalSetup(_)) {
             return self.handle_local_setup(ctx, event);
         }
@@ -240,11 +243,6 @@ impl Screen {
                     {
                         ctx.focus = action_index;
                         activate = Some(index);
-                    } else if let Some(button) = menu::MAIN_MENU_BUTTONS.get(index) {
-                        // Original buttons the Rust client does not have yet
-                        // (`Load Game`, `Setup`, …): we do not stay silent, we write the status.
-                        ctx.status = format!("{}: screen is not ported yet", button.label);
-                        ctx.click();
                     }
                 }
             }
@@ -260,6 +258,7 @@ impl Screen {
                 Key::Escape => return Transition::Quit,
                 Key::Char(character) => match character.to_ascii_lowercase() {
                     'c' => activate = Some(MAIN_CREATE),
+                    'l' => activate = Some(MAIN_LOAD),
                     'j' => activate = Some(MAIN_JOIN),
                     's' => activate = Some(MAIN_SETUP),
                     'i' => activate = Some(MAIN_INTRO),
@@ -283,6 +282,29 @@ impl Screen {
                 // setup (`menu_custom_game_menu`: Options → Planet → Players).
                 *self = Self::NewGameMenu { tips: None };
                 ctx.status = "New game: choose a mission category".to_string();
+                Transition::None
+            }
+            Some(MAIN_LOAD) => {
+                // `GNW_KB_KEY_SHIFT_L` (`menu.cpp:2603-2619`):
+                // `SaveLoadMenu_MenuLoop(MISSION_CATEGORY_CUSTOM, false)` — the
+                // load-only `LOADPIC` window over the single-player slots. A pick
+                // sets `game_file_number` and starts the match through
+                // `GameManager_GameLoop(GAME_STATE_10_LOAD_GAME)`; the driver does
+                // that on `Transition::LoadSave`, the window itself never touches
+                // the match.
+                let menu = crate::saveload::SaveLoadMenu::new(
+                    crate::saveload::SaveLoadMode::Load,
+                    MissionCategory::Custom,
+                    ctx.save_dir.clone(),
+                );
+                let origin = Box::new(std::mem::replace(self, Self::MainMenu));
+
+                *self = Self::SaveLoad {
+                    menu: Box::new(menu),
+                    origin,
+                    purpose: SaveLoadPurpose::LoadGame(Box::default()),
+                };
+                ctx.status = "Load Game: choose a slot (Enter/Esc)".to_string();
                 Transition::None
             }
             Some(MAIN_JOIN) => {

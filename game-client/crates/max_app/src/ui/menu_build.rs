@@ -47,7 +47,7 @@ pub(crate) fn build_main_menu(
             theme.accent,
         )));
         widgets.push(Widget::Label(Label::colored(
-            "Up/Down + Enter or mouse; C/J/I/R/Q; Esc — quit",
+            "Up/Down + Enter or mouse; C/L/J/S/I/R/Q; Esc — quit",
             Rect::new(10, 436, 370, 12),
             theme.text_disabled,
         )));
@@ -63,7 +63,9 @@ pub(crate) fn build_main_menu(
         let empty = Rect::new(0, 0, 0, 0);
 
         // The indices must match the original order (`MAIN_*`):
-        // 0 — Create, 1 — Load, 2 — Join, 3..=5 — not ported, 6 — Exit.
+        // 0 — Create, 1 — Load, 2 — Join, 3..=5 — Setup/Introduction/Credits,
+        // 6 — Exit. The adaptive frame (non-640×480) keeps the disabled picture
+        // slots of the port chrome; the native frame draws all seven.
         let buttons = [
             ("New Game", rects[2]),
             ("Load Game", empty),
@@ -92,7 +94,7 @@ pub(crate) fn build_main_menu(
             theme.text_disabled,
         )));
         widgets.push(Widget::Label(Label::colored(
-            "Up/Down + Enter or mouse; C/J/I/R/Q; Esc — quit",
+            "Up/Down + Enter or mouse; C/L/J/S/I/R/Q; Esc — quit",
             rects[5],
             theme.text_disabled,
         )));

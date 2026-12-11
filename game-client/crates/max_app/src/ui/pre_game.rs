@@ -311,9 +311,15 @@ impl Screen {
                     ctx.save_dir.clone(),
                 );
                 let origin = Box::new(std::mem::replace(self, Self::MainMenu));
+                let setup = LocalSetup {
+                    hot_seat: true,
+                    ..LocalSetup::default()
+                };
+
                 *self = Self::SaveLoad {
                     menu: Box::new(menu),
                     origin,
+                    purpose: SaveLoadPurpose::LoadGame(Box::new(setup)),
                 };
                 ctx.status = "Load Hot Seat Game: choose a slot (Enter/Esc)".to_string();
                 Transition::None
@@ -374,21 +380,30 @@ impl Screen {
                 Transition::None
             }
             crate::saveload::SaveLoadAction::Load { slot } => {
-                let path = match self {
-                    Self::SaveLoad { menu, .. } => menu
-                        .slots
-                        .iter()
-                        .find(|info| info.slot == slot && info.in_use)
-                        .map(|info| info.path.clone()),
-                    _ => None,
+                let (path, purpose) = match self {
+                    Self::SaveLoad { menu, purpose, .. } => (
+                        menu.slots
+                            .iter()
+                            .find(|info| info.slot == slot && info.in_use)
+                            .map(|info| info.path.clone()),
+                        purpose.clone(),
+                    ),
+                    _ => return Transition::None,
                 };
 
-                match path {
-                    Some(path) => Transition::LoadSave { path },
-                    None => {
-                        ctx.status = "That slot is empty".to_string();
-                        Transition::None
-                    }
+                let Some(path) = path else {
+                    ctx.status = "That slot is empty".to_string();
+                    return Transition::None;
+                };
+
+                match purpose {
+                    // `Load Game`/`Load Hot Seat Game`: `game_file_number` + the V70
+                    // loader (`GameManager_GameLoop(GAME_STATE_10_LOAD_GAME)`); the
+                    // driver starts the local match.
+                    SaveLoadPurpose::LoadGame(setup) => Transition::LoadSave { path, setup },
+                    // The lobby `Load`: the party of the network save replaces the
+                    // party of the Multiplayer Setup Menu, no match is started.
+                    SaveLoadPurpose::NetworkParty => self.apply_network_save(ctx, &path, slot),
                 }
             }
         }

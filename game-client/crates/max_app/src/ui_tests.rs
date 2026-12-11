@@ -457,8 +457,9 @@ fn join_lobby_lists_hosts_and_enters_the_session_with_keyboard() {
     let mut screen = Screen::MainMenu;
 
     // MainMenu: «Multiplayer Game» opens `Multiplayer Menu` (`menu.cpp:2361`).
-    key(&mut screen, &mut ctx, Key::Down);
-    key(&mut screen, &mut ctx, Key::Enter);
+    // `J` is the direct hotkey; the focus order now carries the ported `Load Game`
+    // entry too, so a single `Down` no longer reaches it.
+    char(&mut screen, &mut ctx, 'j');
     assert_eq!(screen, Screen::MultiplayerMenu);
 
     // `Join Network Game` — the Multiplayer Setup Menu in join mode
@@ -566,8 +567,8 @@ fn list_games_failure_still_opens_the_join_lobby() {
     let mut ctx = UiContext::new(Box::new(client), 512, 384);
     let mut screen = Screen::MainMenu;
 
-    key(&mut screen, &mut ctx, Key::Down);
-    key(&mut screen, &mut ctx, Key::Enter);
+    // `J` — `Multiplayer Game` (the direct hotkey, see above).
+    char(&mut screen, &mut ctx, 'j');
     char(&mut screen, &mut ctx, 'j');
 
     // A network error does not hide the lobby: the join screen opens with an empty
@@ -1105,8 +1106,9 @@ fn network_context(config: AppConfig, port: u16, discovery: u16, name: &str) -> 
 fn open_host_screen(ctx: &mut UiContext) -> Screen {
     let mut screen = Screen::MainMenu;
 
-    key(&mut screen, ctx, Key::Down);
-    key(&mut screen, ctx, Key::Enter);
+    // `J` opens the `Multiplayer Menu` without depending on the focus order (the
+    // ported `Load Game` entry sits between `New Game` and `Multiplayer Game`).
+    char(&mut screen, ctx, 'j');
     char(&mut screen, ctx, 'h');
 
     screen
@@ -1116,8 +1118,7 @@ fn open_host_screen(ctx: &mut UiContext) -> Screen {
 fn open_join_screen(ctx: &mut UiContext) -> Screen {
     let mut screen = Screen::MainMenu;
 
-    key(&mut screen, ctx, Key::Down);
-    key(&mut screen, ctx, Key::Enter);
+    char(&mut screen, ctx, 'j');
     char(&mut screen, ctx, 'j');
 
     screen
@@ -1533,6 +1534,10 @@ fn save_load_screen_returns_the_chosen_slot_path() {
     let mut screen = Screen::SaveLoad {
         menu: Box::new(menu),
         origin: Box::new(Screen::MultiplayerMenu),
+        purpose: SaveLoadPurpose::LoadGame(Box::new(LocalSetup {
+            hot_seat: true,
+            ..LocalSetup::default()
+        })),
     };
 
     let transition = key(&mut screen, &mut ctx, Key::Enter);
@@ -1540,7 +1545,11 @@ fn save_load_screen_returns_the_chosen_slot_path() {
     assert_eq!(
         transition,
         Transition::LoadSave {
-            path: std::path::PathBuf::from("save1.hot")
+            path: std::path::PathBuf::from("save1.hot"),
+            setup: Box::new(LocalSetup {
+                hot_seat: true,
+                ..LocalSetup::default()
+            }),
         }
     );
 }

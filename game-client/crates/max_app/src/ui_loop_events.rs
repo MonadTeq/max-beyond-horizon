@@ -36,6 +36,7 @@ pub(crate) fn handle_window_events(
                 Screen::LocalSetup(_) => "LocalSetup",
                 Screen::NewGameMenu { .. } => "NewGameMenu",
                 Screen::MissionSelect(_) => "MissionSelect",
+                Screen::NetworkScenario { .. } => "MissionSelect",
                 Screen::InSession { .. } => "InSession",
                 Screen::GameOver => "GameOver",
                 Screen::MissionStory(_) => "MissionStory",
@@ -252,19 +253,15 @@ pub(crate) fn handle_window_events(
                     }
                 }
             }
-            Transition::LoadSave { path } => {
-                // `Load Hot Seat Game` — `GameManager_GameLoop(GAME_STATE_10_LOAD_GAME)`
-                // (`menu.cpp:2409-2411`): the V70 loader with a hot-seat setup, so the
-                // saved team types decide the turn machine.
+            Transition::LoadSave { path, setup } => {
+                // `Load Game`/`Load Hot Seat Game` —
+                // `GameManager_GameLoop(GAME_STATE_10_LOAD_GAME)`
+                // (`menu.cpp:2409-2411`, `:2606-2611`): the V70 loader with the setup
+                // of the window (for `Custom`/`HotSeat` the saved team types decide
+                // the turn machine).
                 let loaded = std::fs::read(&path)
                     .map_err(|error| format!("load {}: {error}", path.display()))
-                    .and_then(|bytes| {
-                        let setup = max_app::LocalSetup {
-                            hot_seat: true,
-                            ..max_app::LocalSetup::default()
-                        };
-                        app.start_local_game_from_save(&setup, &bytes)
-                    });
+                    .and_then(|bytes| app.start_local_game_from_save(&setup, &bytes));
 
                 match loaded {
                     Ok(()) => {

@@ -141,6 +141,10 @@ impl QaRunner {
             (Screen::ClanSelect { .. }, ScreenName::Clan) => true,
             (Screen::NewGameMenu { .. }, ScreenName::NewGameMenu) => true,
             (Screen::MissionSelect(_), ScreenName::MissionSelect) => true,
+            // The `NetworkMenu` `Scenarios` list is the same `GameSetupMenu`
+            // (`MISSION_CATEGORY_MULTI_PLAYER_SCENARIO`), opened over the party
+            // screen (`EventScenarioButton`, `networkmenu.cpp:474-509`).
+            (Screen::NetworkScenario { .. }, ScreenName::MissionSelect) => true,
             (Screen::Introduction(_), ScreenName::Introduction) => true,
             (Screen::Credits(_), ScreenName::Credits) => true,
             (Screen::GameOver, ScreenName::GameOver) => true,
@@ -196,6 +200,7 @@ impl QaRunner {
             Screen::ClanSelect { .. } => "Clan",
             Screen::NewGameMenu { .. } => "NewGameMenu",
             Screen::MissionSelect(_) => "MissionSelect",
+            Screen::NetworkScenario { .. } => "MissionSelect",
             Screen::Introduction(_) => "Introduction",
             Screen::Credits(_) => "Credits",
             Screen::GameOver => "GameOver",

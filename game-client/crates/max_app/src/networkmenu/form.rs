@@ -10,6 +10,8 @@ use super::*;
 use crate::net::LobbyInfo;
 use crate::ui::SessionRequest;
 
+mod party;
+mod settings;
 mod slots;
 
 pub use self::slots::{slot_kind, LobbyHost, TeamSlot, TeamSlotKind};
@@ -374,10 +376,23 @@ impl NetworkMenuForm {
         // `EventSetJar` leaves the previous jar before taking the new one.
         self.leave_seat();
 
+        // `EventSetJar` (`networkmenu.cpp:529-537`): a party loaded from a save or a
+        // scenario keeps the clan of the team; `SetClans` does not overwrite it
+        // while `is_multi_scenario` holds (`:741-749`).
+        let clan = if self.settings.is_multi_scenario {
+            self.slots[slot].clan.unwrap_or(self.clan)
+        } else {
+            self.clan
+        };
+
+        if self.settings.is_multi_scenario {
+            self.clan = clan;
+        }
+
         self.slots[slot] = TeamSlot {
             kind: TeamSlotKind::Player,
             name: self.player_name.clone(),
-            clan: Some(self.clan),
+            clan: Some(clan),
             ready: true,
         };
         self.player_team = Some(slot);
@@ -426,7 +441,14 @@ impl NetworkMenuForm {
     /// `NetworkMenu::ResetJar` (`networkmenu.cpp:699-710`): the jar becomes free again.
     pub fn leave_seat(&mut self) {
         if let Some(slot) = self.player_team.take() {
-            self.slots[slot] = TeamSlot::closed();
+            // `ResetJar` clears the node and the name but not `team_clans[i]`
+            // (`networkmenu.cpp:699-710`): a loaded scenario keeps the saved clan.
+            let clan = self.slots[slot].clan;
+
+            self.slots[slot] = TeamSlot {
+                clan,
+                ..TeamSlot::closed()
+            };
         }
     }
 
@@ -597,66 +619,6 @@ impl NetworkMenuForm {
     /// The current clan as the `TeamClan` value of the cell (`CLN0LOGO` — `Random`).
     pub fn clan(&self) -> TeamClan {
         TeamClan::try_from(self.clan).unwrap_or(TeamClan::Random)
-    }
-
-    /// The lines of the party settings window — `NetworkMenu::DrawTextWindow`
-    /// (`networkmenu.cpp:1026-1106`) verbatim.
-    pub fn settings_lines(&self) -> Vec<String> {
-        let settings = &self.settings;
-        let mut lines = Vec::with_capacity(11);
-
-        lines.push("Game Setup:".to_string());
-        lines.push(format!("Map: {}", self.world_name()));
-        lines.push(format!("File: {}", self.file_name()));
-        lines.push(format!(
-            "Play Mode: {}",
-            if settings.ini_play_mode == 0 {
-                "Turn Based"
-            } else {
-                "Simultaneous"
-            }
-        ));
-        lines.push(format!(
-            "Turn Time: {} - End Turn: {}",
-            settings.ini_timer, settings.ini_endturn
-        ));
-        lines.push(format!("Starting Credit: {}", settings.ini_start_gold));
-        lines.push(format!(
-            "Raw Resources: {}",
-            resource_level(settings.ini_raw_resource)
-        ));
-        lines.push(format!(
-            "Fuel Resources: {}",
-            resource_level(settings.ini_fuel_resource)
-        ));
-        lines.push(format!(
-            "Gold Resources: {}",
-            resource_level(settings.ini_gold_resource)
-        ));
-        lines.push(format!(
-            "Alien Derelicts: {}",
-            derelict_level(settings.ini_alien_derelicts)
-        ));
-        lines.push(format!(
-            "Victory: {} {}",
-            settings.ini_victory_limit,
-            if settings.ini_victory_type != 0 {
-                "points"
-            } else {
-                "turns"
-            }
-        ));
-
-        // The roster block (name, local clan, READY) in the free lower rows of
-        // the window — see [`Self::roster_lines`].
-        let roster = self.roster_lines();
-
-        if !roster.is_empty() {
-            lines.push("Players:".to_string());
-            lines.extend(roster);
-        }
-
-        lines
     }
 
     /// `CreateGame` parameters of the party (the Horizon transport of the host mode).

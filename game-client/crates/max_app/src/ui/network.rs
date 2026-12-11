@@ -9,6 +9,9 @@ use crate::host::{LiveHostLobby, LIVE_HOST_START_TIMEOUT};
 use crate::networkmenu::{NetworkField, NetworkMenuAction, NetworkMenuMode, NetworkOptionsAction};
 use crate::setup::ClanControl;
 
+mod party;
+pub(crate) use self::party::apply_network_party;
+
 /// The Multiplayer Setup Menu of the requested mode, seeded from the client settings.
 ///
 /// The original reads `player_name`/`player_clan` from the settings file
@@ -463,15 +466,41 @@ impl Screen {
                 };
                 Transition::None
             }
-            NetworkMenuAction::Load | NetworkMenuAction::Scenario => {
-                if let Self::NetworkMenu(form) = self {
-                    let what = match action {
-                        NetworkMenuAction::Load => "Load",
-                        _ => "Scenarios",
-                    };
+            NetworkMenuAction::Load => {
+                // `EventLoadButton` (`networkmenu.cpp:440-472`):
+                // `SaveLoadMenu_MenuLoop(MISSION_CATEGORY_MULTI, false)` — the
+                // load-only `LOADPIC` window over the network slots. A pick applies
+                // the save's party to the lobby (`UpdateSaveSettings`, packet 37);
+                // the match is not started.
+                let menu = crate::saveload::SaveLoadMenu::new(
+                    crate::saveload::SaveLoadMode::Load,
+                    MissionCategory::Multiplayer,
+                    ctx.save_dir.clone(),
+                );
+                let origin = Box::new(std::mem::replace(self, Self::MainMenu));
 
-                    form.status = format!("{what}: the party sub-screen is not wired yet (P4)");
-                }
+                *self = Self::SaveLoad {
+                    menu: Box::new(menu),
+                    origin,
+                    purpose: SaveLoadPurpose::NetworkParty,
+                };
+                ctx.status = "Load: choose a network save (Enter/Esc)".to_string();
+                Transition::None
+            }
+            NetworkMenuAction::Scenario => {
+                // `EventScenarioButton` (`networkmenu.cpp:474-509`):
+                // `GameSetupMenu_Menu(MISSION_CATEGORY_MULTI_PLAYER_SCENARIO, false,
+                // false)` — the multiplayer scenario list over the party screen. A
+                // pick applies the scenario's party to the lobby; the match is not
+                // started.
+                let form = MissionSelectForm::new_mode(MissionCategory::MultiPlayerScenario, false);
+                let inner = std::mem::replace(self, Self::MainMenu);
+
+                *self = Self::NetworkScenario {
+                    screen: Box::new(inner),
+                    form,
+                };
+                ctx.status = "Scenarios: choose a mission, Enter applies".to_string();
                 Transition::None
             }
             NetworkMenuAction::Jar(slot) => {

@@ -177,7 +177,7 @@ fi
 # The examples are built with --no-default-features: the QA driver is in-process, it does not
 # need a window, while the default GUI would pull in the CMake SDL3 build and X11 headers.
 # Scenarios and references live in ../qa/ (working directory — /src/game-client).
-step "3/4 QA: qa_run (sp-full, hs-2, visual-screens, screens-inventory, victory, production, save-load, upgrade, research, edge-cases, cargo-full, move-input, research-help, unit-menu, allocate, preferences, xfer, ai-turn, sp-tb, combat-tb, missile-line, build-cancel, panels, network-menu) + golden"
+step "3/4 QA: qa_run (sp-full, hs-2, visual-screens, screens-inventory, victory, production, save-load, upgrade, research, edge-cases, cargo-full, move-input, research-help, unit-menu, allocate, preferences, xfer, ai-turn, sp-tb, combat-tb, missile-line, build-cancel, panels, network-menu, load-scenarios) + golden"
 docker run --rm \
     -v "$ROOT:/src" \
     -v "$ROOT/build/cargo-home:/cargo-home" \
@@ -211,8 +211,10 @@ docker run --rm \
      cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/build-cancel.qa ../qa/out/build-cancel
      cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/panels.qa ../qa/out/panels
      cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/network-menu.qa ../qa/out/network-menu
+     cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/load-scenarios.qa ../qa/out/load-scenarios
      cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../qa/out/visual-screens ../qa/golden
      cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../qa/out/network-menu ../qa/golden/network-menu
+     cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../qa/out/load-scenarios ../qa/golden/load-scenarios
      cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../qa/out/production ../qa/golden/production
      cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../qa/out/upgrade ../qa/golden/upgrade
      cargo run -q -p max_app --no-default-features --example qa_golden_check -- ../qa/out/research ../qa/golden/research

@@ -23,10 +23,10 @@
 //!
 //! # Differences from C++
 //!
-//! * The main menu shows all seven buttons of the original; the actions that
-//!   the Rust client does not have yet (`Load Game`, `Setup`, `Introduction`, `Credits`)
-//!   write the status line "screen not ported" — like the panel buttons in
-//!   `panels.rs`.
+//! * The main menu shows all seven buttons of the original; every one of them acts:
+//!   `Load Game` opens the load-only `SaveLoadMenu` for the `Custom` category
+//!   (`menu.cpp:2603-2619`), the other screens are ported as described in
+//!   `ui/menu_ids.rs`.
 //! * Mouse hover does **not** switch the button to `*D`: the pressed picture
 //!   remains only for the selected radio/toggle buttons (like `Button::SetRestState`
 //!   in C++); for regular buttons `*D` — only while actually pressed.
@@ -140,6 +140,9 @@ impl MenuButtonPair {
 pub enum MainMenuAction {
     /// Create a game (`New Game`).
     Create,
+    /// Load a saved game (`Load Game` — `SaveLoadMenu_MenuLoop(MISSION_CATEGORY_CUSTOM,
+    /// false)`, `menu.cpp:2603-2619`).
+    Load,
     /// Game list (`Multiplayer Game`).
     Join,
     /// Exit (`Exit`).
@@ -150,8 +153,6 @@ pub enum MainMenuAction {
     Introduction,
     /// Setup screen (`menu_setup_window` → `OptionsMenu(SETUPPIC)`).
     Setup,
-    /// A screen not ported yet.
-    Unported(&'static str),
 }
 
 /// One main menu button in C++ coordinates.
@@ -178,7 +179,7 @@ pub const MAIN_MENU_BUTTONS: [MainMenuButton; 7] = [
     MainMenuButton {
         rect: PixelRect::new(385, 210, 200, 29),
         label: "Load Game",
-        action: MainMenuAction::Unported("Load Game"),
+        action: MainMenuAction::Load,
         big: true,
     },
     MainMenuButton {

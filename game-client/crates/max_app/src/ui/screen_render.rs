@@ -130,7 +130,7 @@ impl Screen {
                     Rgba::rgb(232, 236, 244),
                 );
             }
-            Self::MissionSelect(form) => {
+            Self::MissionSelect(form) | Self::NetworkScenario { form, .. } => {
                 if let (Some(menu_assets), true) = (menu_assets, native_frame) {
                     gamesetupmenu::draw_mission_select(
                         buffer,
@@ -442,7 +442,7 @@ impl Screen {
                 })
             }
             Self::Preferences(dialog) => dialog.control_at(x, y).map(|index| index as u32),
-            Self::MissionSelect(_) => [
+            Self::MissionSelect(_) | Self::NetworkScenario { .. } => [
                 gamesetupmenu::SCROLL_UP,
                 gamesetupmenu::SCROLL_DOWN,
                 gamesetupmenu::BRIEF_UP,

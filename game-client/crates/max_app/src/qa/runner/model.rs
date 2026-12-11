@@ -217,17 +217,14 @@ impl QaRunner {
                 self.ctx.status = String::new();
                 Ok(Flow::Continue)
             }
-            Transition::LoadSave { path } => {
-                // `Load Hot Seat Game` → `GameManager_GameLoop(GAME_STATE_10_LOAD_GAME)`
-                // (`menu.cpp:2409-2411`): the existing V70 loader with a hot-seat
-                // setup; the saved team types decide the turn machine
+            Transition::LoadSave { path, setup } => {
+                // `Load Game`/`Load Hot Seat Game` →
+                // `GameManager_GameLoop(GAME_STATE_10_LOAD_GAME)` (`menu.cpp:2409-2411`,
+                // `:2606-2611`): the existing V70 loader with the setup of the window;
+                // the saved team types decide the turn machine
                 // (`App::start_local_game_from_save`).
                 let bytes = std::fs::read(&path)
                     .map_err(|error| format!("load {}: {error}", path.display()))?;
-                let setup = LocalSetup {
-                    hot_seat: true,
-                    ..LocalSetup::default()
-                };
                 self.app
                     .start_local_game_from_save(&setup, &bytes)
                     .map_err(|error| format!("load {}: {error}", path.display()))?;

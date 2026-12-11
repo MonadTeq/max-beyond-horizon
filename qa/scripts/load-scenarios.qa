@@ -1,0 +1,84 @@
+# load-scenarios.qa - the three load/scenario buttons by the oracle
+# (`docs/analysis/network-screens-oracle.md` §14):
+#
+#   * the main menu `Load Game` -> SaveLoadMenu(MISSION_CATEGORY_CUSTOM, false)
+#     -> a chosen slot starts the local match (`menu.cpp:2603-2619`);
+#   * the NetworkMenu `Load` -> SaveLoadMenu(MISSION_CATEGORY_MULTI, false)
+#     -> a chosen slot re-syncs the lobby party (`networkmenu.cpp:440-472`);
+#   * the NetworkMenu `Scenarios` -> GameSetupMenu(MULTI_PLAYER_SCENARIO, false,
+#     false) -> a chosen scenario re-syncs the lobby party
+#     (`networkmenu.cpp:474-509`).
+#
+#   cargo run -p max_app --no-default-features --example qa_run -- \
+#       ../qa/scripts/load-scenarios.qa ../qa/out/load-scenarios
+#   cargo run -p max_app --no-default-features --example qa_golden_check -- \
+#       ../qa/out/load-scenarios ../qa/golden/load-scenarios
+#
+# The single-player file is the committed `sp-turn1.dta`; the network file is
+# stamped from the two-human hot-seat fixture (`multiplayer setup` rejects a
+# network `StartSession`, so only the V70 header/category changes).
+
+# --- Main menu: Load Game -> SaveLoadMenu (Custom) -------------------------
+load sp-turn1.dta
+assert screen=InGame
+assert turn=1
+save_v70 save1.dta
+# Leave through the in-game Save/Load window's `Quit` (`MNUBTN3U` at 243,438;
+# `saveloadmenu.cpp:525-529`), the deterministic exit of the QA driver.
+key ALT_F
+click 297 458
+assert screen=MainMenu
+
+# `Load Game` (MENU_BUTTON_DEF at 385,210 200x29, `menu.cpp:2536`).
+click 485 224
+assert screen=SaveLoad
+shot load-game-window
+
+# Slot 1 (`FILE1_UP` at 16,44 200x70) is in use: the click is the `Load` action
+# (`saveloadmenu.cpp:279-299, 459-523`), `game_file_number` + the V70 loader.
+click 116 79
+assert screen=InGame
+assert turn=1
+key ALT_F
+click 297 458
+assert screen=MainMenu
+
+# --- NetworkMenu: Load -> SaveLoadMenu (Multi) ----------------------------
+load hs2-turn2.hot
+assert screen=InGame
+multiplayer setup
+save_v70 save1.mlt
+key ALT_F
+click 297 458
+assert screen=MainMenu
+
+menu host
+assert screen=NetworkMenu
+
+# `Load` (control 11, SBLNK_UP at 516,268 100x30): the party is replaced by the
+# save's `IniOptions`, team names, clans and RNG seed (packet 37).
+click 566 283
+assert screen=SaveLoad
+shot network-load-window
+click 116 79
+assert screen=NetworkMenu
+shot network-load-applied
+
+# --- NetworkMenu: Scenarios -> GameSetupMenu (MPS) -----------------------
+# `Scenarios` (control 12, SBLNK_UP at 516,304 100x30): the same
+# MISSION_CATEGORY_MULTI_PLAYER_SCENARIO bucket, opened over the lobby.
+click 566 319
+assert screen=MissionSelect
+shot network-scenarios
+
+# Enter starts the selected (first) mission: its `.mps` file is read, the party
+# keeps the lobby's play mode/timers (`networkmenu.cpp:487-490`).
+key ENTER
+assert screen=NetworkMenu
+shot network-scenario-applied
+
+# Cancel closes the lobby back to the Multiplayer Menu.
+key ESC
+assert screen=MultiplayerMenu
+key ESC
+assert screen=MainMenu

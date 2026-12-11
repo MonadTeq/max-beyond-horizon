@@ -2,6 +2,7 @@
 //!
 //! Split from `ui` under HR-2.2; behaviour-neutral.
 
+use super::transition::SaveLoadPurpose;
 use super::*;
 
 /// Period of the join screen's packet-28 discovery round
@@ -313,6 +314,16 @@ pub enum Screen {
     },
     /// `GameSetupMenu` — the mission list of one category (`gamesetupmenu.cpp`).
     MissionSelect(MissionSelectForm),
+    /// `GameSetupMenu_Menu(MISSION_CATEGORY_MULTI_PLAYER_SCENARIO, false, false)`
+    /// opened by the `NetworkMenu` `Scenarios` button (`EventScenarioButton`,
+    /// `networkmenu.cpp:474-509`): the scenario list replaces the party screen, and a
+    /// pick applies the scenario to the party and returns to it.
+    NetworkScenario {
+        /// The Multiplayer Setup Menu under the list.
+        screen: Box<Screen>,
+        /// The `MultiPlayerScenario` list (`single_player = false`).
+        form: MissionSelectForm,
+    },
     /// `Multiplayer Menu` (`menu_multiplayer_menu_loop`): host/join/hot-seat.
     MultiplayerMenu,
     /// `NetworkMenu` — the Multiplayer Setup Menu (`MULTGAME`, `networkmenu.cpp`):
@@ -378,18 +389,25 @@ pub enum Screen {
         /// Where to connect.
         request: SessionRequest,
     },
-    /// `SaveLoadMenu` (`LOADPIC`) opened from the main menu — `Load Hot Seat Game`
-    /// (`menu.cpp:2404-2419`): the load-only window over the hot-seat slots.
+    /// `SaveLoadMenu` (`LOADPIC`) as a screen, opened by the main menu and by the
+    /// Multiplayer Setup Menu:
+    ///
+    /// * `Load Game` (`menu.cpp:2603-2619`) and `Load Hot Seat Game`
+    ///   (`menu.cpp:2404-2419`) — the load-only window over the category slots;
+    /// * the lobby `Load` (`networkmenu.cpp:440-472`) — the `Multiplayer` slots.
     ///
     /// The window is a `Screen`, not a popup: in C++ `SaveLoadMenu_MenuLoop` is a
     /// separate screen that returns either a chosen slot or cancels back to the
-    /// `Multiplayer Menu`. The load itself is executed by the driver
-    /// ([`Transition::LoadSave`]) — the screen machine never touches the match.
+    /// origin. The load itself is executed by the driver ([`Transition::LoadSave`])
+    /// for a local match, and by the screen machine for a network party
+    /// ([`SaveLoadPurpose::NetworkParty`]).
     SaveLoad {
-        /// The open `LOADPIC` window (mode `Load`, category `HotSeat`).
+        /// The open `LOADPIC` window (load mode).
         menu: Box<crate::saveload::SaveLoadMenu>,
-        /// The screen to return to on `Cancel`/`Quit` (the `Multiplayer Menu`).
+        /// The screen to return to on `Cancel`.
         origin: Box<Screen>,
+        /// What a chosen slot does (see [`SaveLoadPurpose`]).
+        purpose: SaveLoadPurpose,
     },
 }
 
