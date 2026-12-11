@@ -20,6 +20,7 @@
   .screen { background: #1f4d2e; color: #a8e6b8; }
   .popup  { background: #4d2e1f; color: #f0c9a8; }
   .suspended { background: #3a3a20; color: #e6d68c; }
+  .unfinished { background: #4a2430; color: #f2b6c4; }
   .img { max-width: 150px; height: auto; display: block; border: 1px solid #333; cursor: zoom-in; }
   .img:focus-visible { outline: 2px solid #7fb2e5; outline-offset: 2px; }
 
@@ -49,8 +50,10 @@
   <em>M.A.X.: Beyond Rust Horizon</em>, rooted at the Main Menu
   (<code>SCR.0000</code>). Frames are linked to <code>i/&lt;ID&gt;.png</code>.
   The two Horizon lobby screens are out of the active map — the Horizon server
-  is on hold (owner decision 2026-12-05) — and are listed in the
-  <a href="#suspended">Suspended</a> section below.
+  is on hold (owner decision 2026-12-05) — and the Upgrade menu
+  (<code>SCR.0000.102.009</code>) is an unfinished Klei port, removed from the
+  active map (owner decision 2026-12-11); all three are listed in the
+  <a href="#suspended">Suspended and unfinished</a> section below.
   Sources: the Rust <code>Screen</code> enum
   (<code>ui/context.rs</code>), the in-session window state of
   <code>App</code> (<code>lib.rs</code>, <code>render/screens.rs</code>) and
@@ -65,12 +68,13 @@
   <span><span class="badge screen">Screen</span> full-frame surface</span>
   <span><span class="badge popup">POPUP</span> modal window over a surface</span>
   <span><span class="badge suspended">SUSPENDED</span> out of the active map (Horizon, server on hold)</span>
+  <span><span class="badge unfinished">UNFINISHED</span> unfinished Klei port, removed from the active map</span>
 </p>
 
 <h2>Summary</h2>
 <table class="counts">
-  <tr><th>Active</th><th>Screen</th><th>POPUP</th><th>With frame</th><th>Suspended</th></tr>
-  <tr><td>41</td><td>27</td><td>14</td><td>41</td><td>2</td></tr>
+  <tr><th>Active</th><th>Screen</th><th>POPUP</th><th>With frame</th><th>Suspended / unfinished</th></tr>
+  <tr><td>40</td><td>26</td><td>14</td><td>40</td><td>3</td></tr>
 </table>
 <p>
   Every active <em>screen/dialog</em> entry has a frame. Sub-views that are not
@@ -108,7 +112,6 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 ├─ SCR.0000.102.006   Repair shop menu                          Screen
 ├─ SCR.0000.102.007   Reports menu                              Screen
 ├─ SCR.0000.102.008   Research menu                             Screen
-├─ SCR.0000.102.009   Upgrade menu                              Screen
 ├─ SCR.0000.102.010   Transfer menu                             POPUP
 ├─ SCR.0000.102.011   Save/Load menu (FILES)                    Screen
 ├─ SCR.0000.102.012   Preferences dialog (in-game)              POPUP
@@ -156,7 +159,6 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <tr><td class="id">SCR.0000.102.006</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.006.png" alt="SCR.0000.102.006"></td><td>Repair/reload/upgrade/activate shop — a full 640×480 <code>DEPOTFRM</code>/<code>HANGRFRM</code> window (<code>RepairShopMenu</code>). The frame shows the empty slot list of a newly deployed Depot.</td></tr>
 <tr><td class="id">SCR.0000.102.007</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.007.png" alt="SCR.0000.102.007"></td><td>Reports: <code>Units</code>/<code>Casualties</code>/<code>Score</code> tabs (default <code>Units</code>) and the eight filters (<code>ReportsMenu</code>, <code>REP_FRME</code>). The <code>Casualties</code>/<code>Score</code> tabs are pending capture — <a href="#pending-captures">Pending captures</a>.</td></tr>
 <tr><td class="id">SCR.0000.102.008</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.008.png" alt="SCR.0000.102.008"></td><td>Research topic allocation (<code>ResearchMenu</code>, <code>RSRCHPIC</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.009</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.009.png" alt="SCR.0000.102.009"></td><td>Unit upgrades for credits (<code>UpgradeMenu</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.010</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.010.png" alt="SCR.0000.102.010"></td><td>Cargo transfer between units — a 308×162 <code>XFERPIC</code> window over the map (<code>TransferMenu</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.011</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.011.png" alt="SCR.0000.102.011"></td><td>In-game FILES save/load (<code>SaveLoadMenu</code>, <code>LOADPIC</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.012</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.012.png" alt="SCR.0000.102.012"></td><td>In-game options (<code>OptionsMenu</code>, <code>PREFSPIC</code>).</td></tr>
@@ -244,7 +246,16 @@ shot reports-score</pre>
   <code>i/SCR.0000.102.007.003.png</code> (Score).
 </p>
 
-<h2 id="suspended">Suspended (Horizon, server on hold)</h2>
+<h2 id="suspended">Suspended and unfinished (out of the active map)</h2>
+<p>
+  Two groups of entries are documented but out of the active map: the Horizon
+  lobby pair, suspended with the Horizon server, and the Upgrade menu, an
+  unfinished Klei port. Their <code>Screen</code> state and draw paths still
+  exist in the client, so the entries stay here with their code references;
+  they are not counted in the active map.
+</p>
+
+<h3>Horizon lobby (server on hold)</h3>
 <p>
   The Horizon lobby is out of the active map: the Horizon server is on hold
   (owner decision 2026-12-05). The two screens stay documented because their
@@ -270,6 +281,40 @@ shot reports-score</pre>
   <code>menu joinlist</code> (or a <code>shot join-list</code> that builds the
   list via <code>list_games</code>), then a <code>shot create-form</code> that
   opens the form from the join list (<code>Action::Create</code>).
+</p>
+
+<h3>Upgrade menu (unfinished Klei port)</h3>
+<p>
+  <code>SCR.0000.102.009</code> is an <strong>unfinished Klei port, removed
+  from the active map</strong> (owner decision 2026-12-11). The screen is still
+  reachable — the <code>buy upg</code> popup item
+  (<code>unitmenu::ItemId::BuyUpgrade</code>) or the <code>U</code> key
+  (<code>App::open_upgrade_menu</code>, <code>menus_upgrade.rs:21</code>) — but
+  its draw path is a text reconstruction of the Klei layout
+  (<code>upgrademenu/draw.rs</code>: a text table of the 13 attributes,
+  <code>ATK</code>/<code>RND</code>-style labels on the price rows, a 2× sprite
+  portrait, a text type list and the <code>Cost</code>/<code>Gold</code>
+  column), not the standard upgrade screen. The standard surface is the one the
+  owner checked on the gold refinery:
+  <code>UnitsManager_Popup_OnClick_BuyUpgrade</code> opens
+  <code>UpgradeMenu</code> on <code>UPGRADE</code>
+  (<code>units_manager.cpp:956-960</code>), whose <code>DrawUnitStats</code>
+  paints the <code>UnitStats_DrawStats</code> art and the <code>I_GOLD</code>
+  icons (<code>abstractupgrademenu.cpp:437-510</code>).
+</p>
+<table>
+<thead><tr><th>ID</th><th>Screen</th><th>Code</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td class="id">SCR.0000.102.009</td><td>Upgrade menu</td><td><code>App::upgrade_menu</code> (<code>menus_upgrade.rs</code>, <code>upgrademenu.rs</code>); <code>UPGRADE</code> + <code>BLD*</code>/<code>SEL*</code> assets, <code>upgrademenu/draw.rs</code>.</td><td><span class="badge unfinished">UNFINISHED</span></td></tr>
+</tbody>
+</table>
+<p>
+  <code>i/SCR.0000.102.009.png</code> stays on disk for reference and shows the
+  unfinished layout; it is not counted as an active entry and is not the target
+  look. The screen returns to the inventory only after the port is rebuilt on
+  the standard <code>AbstractUpgradeMenu</code> layout (<code>UPGRADE</code>
+  window, <code>DrawUnitInfo</code>/<code>DrawUnitStats</code>); the code and
+  the <code>U</code>/<code>buy upg</code> entry stay.
 </p>
 
 <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Frame preview" hidden>

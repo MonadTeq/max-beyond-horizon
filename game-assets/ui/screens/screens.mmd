@@ -33,7 +33,6 @@ flowchart LR
         rs["SCR.0000.102.006 Repair shop menu"]
         rep["SCR.0000.102.007 Reports menu"]
         res["SCR.0000.102.008 Research menu"]
-        up["SCR.0000.102.009 Upgrade menu"]
         xf["SCR.0000.102.010 Transfer menu"]
         sl["SCR.0000.102.011 Save/Load menu"]
         pr["SCR.0000.102.012 Preferences dialog"]
@@ -89,7 +88,6 @@ flowchart LR
     game --> rs
     game --> rep
     game --> res
-    game --> up
     game --> xf
     game --> sl
     game --> pr
@@ -106,6 +104,10 @@ flowchart LR
     st -->|"resume session"| game
     gl -->|"to menu"| m
 
-    %% Suspended (Horizon, server on hold; owner decision 2026-12-05):
-    %% SCR.0000.007 Join List and SCR.0000.008 Create Form keep their Screen
-    %% variants in the client but are out of the active map — see README.
+    %% Out of the active map (see README):
+    %% * Horizon lobby, server on hold (owner decision 2026-12-05) —
+    %%   SCR.0000.007 Join List and SCR.0000.008 Create Form keep their Screen
+    %%   variants in the client and carry no frames.
+    %% * SCR.0000.102.009 Upgrade menu — unfinished Klei port, removed from the
+    %%   active map (owner decision 2026-12-11); the code and the frame stay,
+    %%   the screen does not.

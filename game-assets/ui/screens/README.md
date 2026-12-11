@@ -87,7 +87,6 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 ├─ SCR.0000.102.006   Repair shop menu                          Screen
 ├─ SCR.0000.102.007   Reports menu                              Screen
 ├─ SCR.0000.102.008   Research menu                             Screen
-├─ SCR.0000.102.009   Upgrade menu                              Screen
 ├─ SCR.0000.102.010   Transfer menu                             POPUP
 ├─ SCR.0000.102.011   Save/Load menu (FILES)                    Screen
 ├─ SCR.0000.102.012   Preferences dialog (in-game)              POPUP
@@ -111,19 +110,24 @@ Remarks:
 * `Screen::JoinList` (`SCR.0000.007`) and `Screen::CreateForm` (`SCR.0000.008`)
   are the Horizon-transport lobby; the Horizon server is on hold (owner
   decision 2026-12-05), so both are **suspended** and out of the active map —
-  see [Suspended (Horizon, server on hold)](#suspended-horizon-server-on-hold).
+  see [Suspended and unfinished](#suspended-and-unfinished-out-of-the-active-map).
   The P2P path reaches the same join/create role through the `NetworkMenu`
   (`SCR.0000.003.001`).
 * The main-menu `Load Game` button is **not ported**: `MAIN_ACTIONS`
   (`ui/menu_ids.rs`) skips it and the click prints a status line. The only
   `SaveLoadMenu` screen is `Screen::SaveLoad` — `Load Hot Seat Game`
   (SCR.0000.003.005). There is no main-menu load screen.
-* `SCR.0000.102.009` (Upgrade menu, `UpgradeMenu`) is a **live** screen, not a
-  rudiment: it opens from the `buy upg` item of the unit command menu
-  (`unitmenu::ItemId::BuyUpgrade`) or the `U` key for a selected unit of the
-  own team (`App::open_upgrade_menu`, `menus_upgrade.rs:21`). The hot-seat
-  "Begin turn" modal is the separate `SCR.0000.102.019` (`TurnNotice`,
-  `hotseat.rs`), which the owner's note sometimes confuses with 009.
+* `SCR.0000.102.009` (Upgrade menu) is an **unfinished Klei port** and is out
+  of the active map (owner decision 2026-12-11) — see
+  [Suspended and unfinished](#suspended-and-unfinished-out-of-the-active-map).
+  The code still opens it from the `buy upg` item of the unit command menu
+  (`unitmenu::ItemId::BuyUpgrade`) or the `U` key (`App::open_upgrade_menu`,
+  `menus_upgrade.rs:21`), but its draw path is a text reconstruction of the
+  Klei layout instead of the standard upgrade screen — the gold refinery one,
+  for example (`UnitsManager_Popup_OnClick_BuyUpgrade` opens `UpgradeMenu` on
+  `UPGRADE`, `units_manager.cpp:956-960`). The hot-seat "Begin turn" modal is
+  the separate `SCR.0000.102.019` (`TurnNotice`, `hotseat.rs`), which the
+  owner's note sometimes confuses with 009.
 * The help window (`HelpMenu`, `HELPFRAM`) is modal over **both** the menu
   screens (`Screen::Help`) and the game (`App::help`); it is listed once as
   SCR.0000.102.022.
@@ -132,24 +136,26 @@ Remarks:
 
 | Metric | Value |
 |---|---|
-| Active screens/dialogs | **41** |
-| `Screen` | **27** |
+| Active screens/dialogs | **40** |
+| `Screen` | **26** |
 | `POPUP` | **14** |
-| With a frame | **41** |
-| Suspended (Horizon, server on hold) | **2** |
+| With a frame | **40** |
+| Out of the active map (suspended/unfinished) | **3** |
 
 Every active **screen/dialog** entry has a frame. Sub-views that are not
 separate entries — the `MissionSelect` category titles and the `Reports`
 `Units`/`Casualties`/`Score` tabs — have a pending capture, see
-[Pending captures](#pending-captures). The two suspended Horizon lobby screens
-(`SCR.0000.007` Join List, `SCR.0000.008` Create Form) are documented
-separately and are not counted in the active map; with them the full inventory
-holds 43 typed entries.
+[Pending captures](#pending-captures). The three entries out of the active map
+— the two suspended Horizon lobby screens (`SCR.0000.007` Join List,
+`SCR.0000.008` Create Form) and the unfinished Upgrade menu
+(`SCR.0000.102.009`) — are documented separately and are not counted in the
+active map; with them the full inventory holds 43 typed entries.
 
 ## Frames
 
 A real frame lives in `i/<ID>.png` and is a 640×480 `qa_run` capture. Every
-active entry has one.
+active entry has one. `i/SCR.0000.102.009.png` (the unfinished Upgrade menu)
+stays on disk for reference only and is not an active entry.
 
 The frames ported for this inventory (2026-12-11):
 
@@ -314,7 +320,15 @@ Copy the frames into the inventory as `i/SCR.0000.102.007.001.png` (Units),
 `i/SCR.0000.102.007.002.png` (Casualties) and `i/SCR.0000.102.007.003.png`
 (Score).
 
-## Suspended (Horizon, server on hold)
+## Suspended and unfinished (out of the active map)
+
+Two groups of entries are documented but out of the active map: the Horizon
+lobby pair, suspended with the Horizon server, and the Upgrade menu, an
+unfinished Klei port. Their `Screen` state and draw paths still exist in the
+client, so the entries stay here with their code references; they are not
+counted in the active map.
+
+### Horizon lobby (server on hold)
 
 The Horizon lobby is out of the active map: the Horizon server is on hold
 (owner decision 2026-12-05). The two screens stay documented because their
@@ -339,6 +353,32 @@ cannot reach them and they carry no frames.
   step: a QA `menu joinlist` (or a `shot join-list` that builds the list via
   `list_games`), then a `shot create-form` that opens the form from the join
   list (`Action::Create`).
+
+### Upgrade menu (unfinished Klei port)
+
+`SCR.0000.102.009` is an **unfinished Klei port, removed from the active map**
+(owner decision 2026-12-11). The screen is still reachable — the `buy upg`
+popup item (`unitmenu::ItemId::BuyUpgrade`) or the `U` key
+(`App::open_upgrade_menu`, `menus_upgrade.rs:21`) — but its draw path is a
+text reconstruction of the Klei layout (`upgrademenu/draw.rs`: a text table of
+the 13 attributes, `ATK`/`RND`-style labels on the price rows, a 2× sprite
+portrait, a text type list and the `Cost`/`Gold` column), not the standard
+upgrade screen. The standard surface is the one the owner checked on the gold
+refinery: `UnitsManager_Popup_OnClick_BuyUpgrade` opens `UpgradeMenu` on
+`UPGRADE` (`units_manager.cpp:956-960`), whose `DrawUnitStats` paints the
+`UnitStats_DrawStats` art and the `I_GOLD` icons
+(`abstractupgrademenu.cpp:437-510`).
+
+| ID | Screen | Type | Code | Status |
+|---|---|---|---|---|
+| `SCR.0000.102.009` | Upgrade menu | `Screen` | `App::upgrade_menu` (`menus_upgrade.rs`, `upgrademenu.rs`); `UPGRADE` + `BLD*`/`SEL*` assets, `upgrademenu/draw.rs` | unfinished Klei port, removed from active map |
+
+* **Frame** — `i/SCR.0000.102.009.png` stays on disk for reference and shows
+  the unfinished layout; it is not counted as an active entry and is not the
+  target look.
+* **Status** — the screen returns to the inventory only after the port is
+  rebuilt on the standard `AbstractUpgradeMenu` layout (`UPGRADE` window,
+  `DrawUnitInfo`/`DrawUnitStats`); the code and the `U`/`buy upg` entry stay.
 
 ## Porting notes
 
