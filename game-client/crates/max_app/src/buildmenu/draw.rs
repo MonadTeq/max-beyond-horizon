@@ -453,6 +453,11 @@ pub(crate) fn draw_item_selector(frame: &mut RgbaBuffer, color: Rgba, x: i32, y:
 }
 
 /// Button: the C++ picture or an honest frame with a label (like `mobilize.rs`).
+///
+/// The build-menu captions are authored with `GNW_TEXT_FONT_5` (10 px,
+/// `buildmenu.cpp:824/839/1001` — `Text_SetFont` before `SetCaption`), unlike
+/// the menu-framework default `GNW_TEXT_FONT_1` (16 px) that
+/// [`crate::menu::draw_image_button`] uses.
 pub(crate) fn draw_button(
     frame: &mut RgbaBuffer,
     palette: &UiPalette,
@@ -465,7 +470,7 @@ pub(crate) fn draw_button(
     let hovered = mouse.is_some_and(|(x, y)| rect.contains(x, y));
 
     if let Some(pair) = pair {
-        return crate::menu::draw_image_button(
+        return crate::menu::draw_image_button_with_font(
             frame,
             palette,
             pair.image(active),
@@ -473,6 +478,7 @@ pub(crate) fn draw_button(
             rect,
             label,
             hovered,
+            GnwFontId::Font5.font(),
         );
     }
 
@@ -483,7 +489,7 @@ pub(crate) fn draw_button(
         draw_text_gnw_centered(
             frame,
             rect,
-            GnwFontId::Font1.font(),
+            GnwFontId::Font5.font(),
             label,
             palette.rgba(crate::setup::GREEN),
         );

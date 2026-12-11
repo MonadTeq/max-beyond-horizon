@@ -72,8 +72,8 @@ pub struct HudState {
     pub hint: Option<String>,
     /// Background style of [`Self::hint`] — one of the three owner notification
     /// classes (`NotificationStyle`): negative (white on semi-transparent red),
-    /// informational (white on semi-transparent dark) or warning (white on
-    /// semi-transparent dark-yellow). UI state, not part of the snapshot/CRC.
+    /// informational (white on semi-transparent dark) or warning (black on
+    /// semi-transparent orange). UI state, not part of the snapshot/CRC.
     pub hint_style: crate::panels::NotificationStyle,
     /// LOCK mode pins the enemy units whose SCAN/RANGE radii stay drawn — C++
     /// `GameManager_LockedUnits` (`game_manager.cpp:167`).

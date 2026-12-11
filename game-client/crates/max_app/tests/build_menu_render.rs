@@ -15,13 +15,16 @@ use std::path::{Path, PathBuf};
 
 use max_app::assets::Assets;
 use max_app::buildmenu::{BuildMenu, LIST_AREA, PORTRAIT};
+use max_app::menu::draw_image_button_with_font;
 use max_app::mobilize::{Mobilization, STATS};
+use max_app::panels::UiPalette;
 use max_app::AppConfig;
 use max_core::enums::{TeamClan, UnitType};
 use max_core::geo::Point;
 use max_core::team::{TeamId, TeamKind, TeamUnits};
 use max_core::universe::StateRef;
 use max_render::buffer::{PixelRect, RgbaBuffer};
+use max_render::text::GnwFontId;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -105,6 +108,77 @@ fn changed(before: &RgbaBuffer, after: &RgbaBuffer, rect: PixelRect) -> usize {
     }
 
     count
+}
+
+/// Rows of the area that differ between two frames.
+fn changed_rows(before: &RgbaBuffer, after: &RgbaBuffer, rect: PixelRect) -> usize {
+    (rect.uly..rect.lry())
+        .filter(|y| (rect.ulx..rect.lrx()).any(|x| before.get(x, *y) != after.get(x, *y)))
+        .count()
+}
+
+/// The build-menu captions are authored at `GNW_TEXT_FONT_5` (10 px), not at the
+/// menu-framework default `GNW_TEXT_FONT_1` (16 px): `buildmenu.cpp:824/839/1001`
+/// calls `Text_SetFont(GNW_TEXT_FONT_5)` before `Button::SetCaption`, which uses
+/// the current font (`button.cpp:433`). The owner asked for the captions to be
+/// reduced by a third — the oracle font is the exact 10/16 ≈ 2/3 answer.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn build_menu_button_captions_use_the_smaller_font_5() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let assets = assets().expect(concat!("test fixture is missing: ", stringify!(assets())));
+    let menu = assets.build_menu.as_ref().expect("BuildMenuAssets");
+    let button = menu.done.as_ref().expect("BLDONE_U/D");
+    let background = menu.conbuild.as_ref().expect("CONBUILD");
+    let palette = UiPalette::from_big_image(background);
+    let rect = PixelRect::new(0, 0, 54, 23);
+
+    let render = |font: &max_render::text::GnwFont| {
+        let mut blank = RgbaBuffer::new(54, 23);
+        let mut labelled = RgbaBuffer::new(54, 23);
+        draw_image_button_with_font(
+            &mut blank,
+            &palette,
+            button.image(false),
+            button.image(true),
+            rect,
+            "",
+            false,
+            font,
+        );
+        draw_image_button_with_font(
+            &mut labelled,
+            &palette,
+            button.image(false),
+            button.image(true),
+            rect,
+            "Done",
+            false,
+            font,
+        );
+        changed_rows(&blank, &labelled, rect)
+    };
+
+    let font_5_rows = render(GnwFontId::Font5.font());
+    let font_1_rows = render(GnwFontId::Font1.font());
+
+    assert!(
+        font_5_rows > 0,
+        "the Font5 caption is drawn over the button"
+    );
+    assert!(
+        font_5_rows <= GnwFontId::Font5.height() as usize,
+        "the caption fits the 10 px Font5 cell: {font_5_rows} rows"
+    );
+    assert!(
+        font_1_rows > GnwFontId::Font5.height() as usize,
+        "the old 16 px Font1 caption is clearly taller: {font_1_rows} rows"
+    );
 }
 
 #[cfg_attr(

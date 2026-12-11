@@ -1,13 +1,13 @@
 //! The owner notification classification (owner decision 2026-12-11).
 //!
 //! Every top-of-screen notification is one of three classes, and the class picks
-//! the background style while the text stays white:
+//! the background and label colours:
 //!
 //! | Class | Style | Events |
 //! |---|---|---|
-//! | negative | semi-transparent red | the recipient is the **victim**: own unit/building destroyed, own unit captured, own unit disabled |
-//! | informational | semi-transparent dark | the recipient is the **actor**: a unit built, an enemy unit destroyed/captured/disabled, a failed sabotage attempt |
-//! | warning | semi-transparent dark-yellow | auto allocation and factory on/off (`Adjustments made: …`), an enemy spotted, an attack attempt against the recipient |
+//! | negative | semi-transparent red, white text | the recipient is the **victim**: own unit/building destroyed, own unit captured, own unit disabled |
+//! | informational | semi-transparent dark, white text | the recipient is the **actor**: a unit built, an enemy unit destroyed/captured/disabled, a failed sabotage attempt |
+//! | warning | semi-transparent orange, black text | auto allocation and factory on/off (`Adjustments made: …`), an enemy spotted, an attack attempt against the recipient |
 //!
 //! The mapping is deliberately one table (not a style argument at every call
 //! site), so adding an event cannot silently pick a different class. The oracle

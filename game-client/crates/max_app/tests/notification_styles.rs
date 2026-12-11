@@ -331,8 +331,8 @@ fn tick_until_log(app: &mut App, needle: &str) {
 }
 
 /// The three styles on the real in-game screen: the box corner is the untouched
-/// frame pixel blended with the class tint, the text stays white, and the frames
-/// land in `qa/out/notification-styles/`.
+/// frame pixel blended with the class tint, the label uses the class colour, and
+/// the frames land in `qa/out/notification-styles/`.
 #[test]
 fn frame_shows_the_three_notification_styles() {
     with_big_stack(|| {
@@ -376,19 +376,36 @@ fn frame_shows_the_three_notification_styles() {
                 "{name}: the box corner is the frame blended with the class tint"
             );
 
-            let white = frame
+            let label = style.text();
+            let label_pixels = frame
                 .pixels()
                 .chunks_exact(4)
-                .filter(|pixel| pixel[0] == 255 && pixel[1] == 255 && pixel[2] == 255)
+                .filter(|pixel| pixel[0] == label.r && pixel[1] == label.g && pixel[2] == label.b)
                 .count();
-            assert!(white > 0, "{name}: white text over the tint");
+            assert!(
+                label_pixels > 0,
+                "{name}: the class label colour over the tint"
+            );
 
             save_frame(&frame, name);
         }
 
-        assert_eq!(NotificationStyle::Negative.tint().r, 176);
-        assert_eq!(NotificationStyle::Info.tint().r, 24);
-        assert_eq!(NotificationStyle::Warning.tint().r, 128);
+        assert_eq!(
+            NotificationStyle::Negative.tint(),
+            max_render::buffer::Rgba::rgb(200, 41, 9)
+        );
+        assert_eq!(
+            NotificationStyle::Info.tint(),
+            max_render::buffer::Rgba::rgb(24, 24, 24)
+        );
+        assert_eq!(
+            NotificationStyle::Warning.tint(),
+            max_render::buffer::Rgba::rgb(245, 176, 39)
+        );
+        assert_eq!(
+            NotificationStyle::Warning.text(),
+            max_render::buffer::Rgba::BLACK
+        );
     });
 }
 

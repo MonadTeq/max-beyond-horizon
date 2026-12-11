@@ -1514,3 +1514,83 @@ is left as a separate triage item rather than hidden by a re-pin.
 `production-done.png` above. The exact-diff scans confine the new differences
 to the copyright bbox and the two name bboxes; every other pixel is identical.
 No oracle, simulation, snapshot/CRC pin or test bank was changed.
+
+## 2026-12-11 — the build-menu captions and the WARN/ERR notification colours
+
+Three owner UI items: the build-menu button captions are a third smaller, the
+warning notification is black on orange (`#F5B027`), and the error notification
+is white on red (`#C82909`). All three are presentation-only; no simulation,
+snapshot or CRC byte moved.
+
+### 1. Build menu (`SCR.0000.102.003`) — the caption font
+
+The oracle authors every `BuildMenu` caption at `GNW_TEXT_FONT_5`:
+`Text_SetFont(GNW_TEXT_FONT_5)` precedes the button construction and
+`Button::SetCaption` (`buildmenu.cpp:824/839/1001`; `button.cpp:433` draws with
+the current font). The port sent all captions through
+`menu::draw_image_button`, whose framework default is `GNW_TEXT_FONT_1`
+(16 px). The build-menu button now selects `Font5` explicitly through
+`menu::draw_image_button_with_font`; the framework default is unchanged for
+the other menus. `FONT5` is 10 px against `FONT1`'s 16 px — 62.5 %, i.e. the
+requested ×2/3 within one pixel — and is the same slab-serif typeface, so the
+captions stay crisp instead of a resampled bitmap. The fallback button frame
+(no `BLD*` assets) uses the same font. The unit test
+`build_menu_button_captions_use_the_smaller_font_5` renders the real
+`BLDONE_U/D` pair and pins the changed rows to the 10 px `Font5` cell
+(the old `Font1` line is taller than the cell).
+
+### 2. WARN/ERR notifications — the owner colours
+
+`NotificationStyle::tint` now returns `#C82909` for `Negative` (the victim's
+red) and `#F5B027` for `Warning` (orange); `Info` stays `#181818`. The label
+colour became part of the style: `NotificationStyle::text` is white on the red
+and the dark tint and black on the orange one, and both `draw_notification`
+and `draw_notification_hd` use it. The semi-transparent blend (weight 160/255),
+the box geometry and the white-on-dark INFO class are unchanged.
+
+### Re-pinned frames (deliberate)
+
+| Frame | Was (old golden) | Became | Why |
+|---|---|---|---|
+| `production/buildmenu.png` | 1 062 px (0.346 %), max Δ=152, bbox `(312,350)-(441,470)` | **0 px** | the rate/`Done`/`Cancel`/`Path` captions at `Font5` (the 16 px `Font1` rows) |
+| `production/buildmenu-factory.png` | 1 600 px (0.521 %), max Δ=152, bbox `(312,298)-(605,470)` | **0 px** | the same, plus the factory `Del`/`Repeat`/`Build` captions |
+| `combat-tb/combat-tb-units.png` | 6 008 px (1.956 %), max Δ=255, bbox `(180,28)-(389,58)` | **0 px** | the WARN notice: black text on `#F5B027` |
+| `combat-tb/combat-tb-tank-fired.png` | 8 186 px (2.665 %), max Δ=255, bbox `(180,28)-(466,58)` | **0 px** | the same WARN notice (`under attack!`) |
+| `combat-tb/combat-tb-tank-restored.png` | 8 186 px (2.665 %), max Δ=255, bbox `(180,28)-(466,58)` | **0 px** | the same WARN notice |
+| `production/production-done.png` | 7 074 px (2.303 %), max Δ=255, bbox `(190,28)-(462,68)` | **0 px** | the pre-existing `A new Infantry is available this turn.` INFO report (see below) |
+
+`game-assets/ui/screens/i/SCR.0000.102.003.png` was refreshed from the same
+`production.qa` run; its SHA-256 equals the new `buildmenu.png` golden.
+
+The build-menu difference is confined to the caption rows of the buttons
+(`x 312…605`, `y 298…470`) — the list, portrait, statistics and description are
+pixel-identical. The three `combat-tb` differences are confined to the
+notification rectangle `(180,28)-(466,58)`; every other pixel of those frames
+is identical. The full `qa_run` bank (25 CI scenarios) PASSed.
+
+`production-done.png` is not caused by this change: it is the deliberate
+turn-start report of `bc706b1d`, and the INFO class is untouched. Its stale
+golden was recorded as a known red in the previous entry; the
+notification-frame triage here re-pins it so the whole notification golden set
+is green. The frame is pinned by the `production.qa` assertion
+`hint=A new Infantry is available this turn` (`production.qa:390`).
+
+### Not re-pinned
+
+The pre-existing sub-gate drift of `visual-screens/game` (the corner
+name/status rows), `panels/panel-*`, `cargo/`, `preferences/setup-dialog`,
+`missile-line-1|2` and `ai-turn-ai-pressed|ai-timer` stays within the
+Δ>30 / 1 % gate and has no notification-class change; it was left as recorded
+in the 2026-12-11 notification-style entry.
+
+### Gate
+
+`qa_run` over the 25 CI scenarios — all PASS (e.g. `production.qa` 3 578
+frames / 30 shots, `combat-tb.qa` 523 frames / 10 shots). `qa_golden_check
+../qa/out/fix-ui/production ../qa/golden/production` — **30/30, 0 px**;
+`qa_golden_check ../qa/out/fix-ui/combat-tb ../qa/golden/combat-tb` — **10/10,
+0 px**; every other CI set is green. `cargo nextest run --profile ci` —
+**3 735 passed, 28 skipped**; `cargo fmt --check` and the full clippy gate are
+green; the repository locks (comments, render boundary, UTF-8/BOM, test
+placement, insta, file sizes, unsafe, saves manifest, max_net) are green. No
+oracle, simulation, snapshot/CRC pin or save fixture changed.

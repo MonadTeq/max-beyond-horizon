@@ -66,6 +66,7 @@ pub use self::draw::draw_big_image;
 pub use self::draw::draw_big_image_at;
 pub(crate) use self::draw::draw_border;
 pub use self::draw::draw_image_button;
+pub use self::draw::draw_image_button_with_font;
 pub(crate) use self::draw::draw_menu_portrait;
 pub(crate) use self::draw::draw_menu_portrait_frame;
 pub use self::draw::draw_title;

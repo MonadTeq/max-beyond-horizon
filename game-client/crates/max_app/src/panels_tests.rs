@@ -1712,9 +1712,10 @@ fn warning_message_box_paints_a_red_tint_behind_white_text() {
 }
 
 /// The three owner notification styles blend a semi-transparent tint over the
-/// frame once per pixel and keep the text white (`NotificationStyle`).
+/// frame once per pixel and draw the class label colour over it
+/// (`NotificationStyle`).
 #[test]
-fn notification_styles_blend_semi_transparent_colours_behind_white_text() {
+fn notification_styles_blend_semi_transparent_colours_behind_the_class_text() {
     let background = Rgba::rgb(96, 96, 96);
 
     for style in [
@@ -1737,15 +1738,28 @@ fn notification_styles_blend_semi_transparent_colours_behind_white_text() {
             "{style:?}: the area outside the box is untouched"
         );
 
-        // White text: `_` is drawn with `Rgba::WHITE` over `Rgba::BLACK`.
-        let white = frame
+        // The class label colour: white on the red/dark tints, black on the orange.
+        let text = frame
             .pixels()
             .chunks_exact(4)
-            .filter(|pixel| pixel[0] == 255 && pixel[1] == 255 && pixel[2] == 255)
+            .filter(|pixel| {
+                pixel[0] == style.text().r
+                    && pixel[1] == style.text().g
+                    && pixel[2] == style.text().b
+            })
             .count();
-        assert!(white > 0, "{style:?}: white text over the tint");
+        assert!(text > 0, "{style:?}: the class text colour over the tint");
 
-        // The owner colours: red for a loss, dark for info, dark-yellow for a warning.
+        if style == NotificationStyle::Warning {
+            let white = frame
+                .pixels()
+                .chunks_exact(4)
+                .filter(|pixel| pixel[0] == 255 && pixel[1] == 255 && pixel[2] == 255)
+                .count();
+            assert_eq!(white, 0, "the warning text is black, not white");
+        }
+
+        // The owner colours: red for a loss, dark for info, orange for a warning.
         match style {
             NotificationStyle::Negative => {
                 assert!(corner.r > corner.g && corner.r > corner.b, "{corner:?}");
@@ -1763,7 +1777,7 @@ fn notification_styles_blend_semi_transparent_colours_behind_white_text() {
 }
 
 /// Every notification class blends over the same frame differently, so a frame
-/// test can tell the three styles apart.
+/// test can tell the three styles apart. The owner colours are pinned exactly.
 #[test]
 fn the_three_notification_styles_are_distinct() {
     let under = Rgba::rgb(80, 80, 80);
@@ -1774,9 +1788,23 @@ fn the_three_notification_styles_are_distinct() {
     assert_ne!(negative, info);
     assert_ne!(info, warning);
     assert_ne!(negative, warning);
-    assert!(negative.r > warning.r, "{negative:?} vs {warning:?}");
-    assert!(warning.r > info.r, "{warning:?} vs {info:?}");
+    assert!(warning.r > negative.r, "{warning:?} vs {negative:?}");
+    assert!(negative.r > info.r, "{negative:?} vs {info:?}");
+    assert!(warning.g > negative.g, "{warning:?} vs {negative:?}");
     assert!(warning.g > info.g, "{warning:?} vs {info:?}");
+}
+
+/// The owner palette of the three notification classes: `#C82909` red with white
+/// text, `#181818` dark with white text, `#F5B027` orange with black text.
+#[test]
+fn the_notification_class_colours_are_the_owner_palette() {
+    assert_eq!(NotificationStyle::Negative.tint(), Rgba::rgb(200, 41, 9));
+    assert_eq!(NotificationStyle::Info.tint(), Rgba::rgb(24, 24, 24));
+    assert_eq!(NotificationStyle::Warning.tint(), Rgba::rgb(245, 176, 39));
+
+    assert_eq!(NotificationStyle::Negative.text(), Rgba::WHITE);
+    assert_eq!(NotificationStyle::Info.text(), Rgba::WHITE);
+    assert_eq!(NotificationStyle::Warning.text(), Rgba::BLACK);
 }
 
 /// Colors — the `GameManager_DrawInfoDisplayRow` thresholds (1/4 and 1/2 of the base).

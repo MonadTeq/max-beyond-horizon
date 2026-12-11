@@ -187,6 +187,35 @@ pub fn draw_image_button(
     label: &str,
     _pressed: bool,
 ) -> u32 {
+    draw_image_button_with_font(
+        frame,
+        palette,
+        image,
+        down_image,
+        rect,
+        label,
+        _pressed,
+        GnwFontId::Font1.font(),
+    )
+}
+
+/// [`draw_image_button`] with an explicit caption font.
+///
+/// The original button caption uses the font current at `SetCaption`
+/// (`button.cpp:433` → `Text_TextLine`): the build-menu captions are authored at
+/// `GNW_TEXT_FONT_5` (`buildmenu.cpp:824/839/1001`), while the menu framework
+/// default is `GNW_TEXT_FONT_1`.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_image_button_with_font(
+    frame: &mut RgbaBuffer,
+    palette: &UiPalette,
+    image: &SimpleImage,
+    down_image: &SimpleImage,
+    rect: PixelRect,
+    label: &str,
+    _pressed: bool,
+    font: &max_render::text::GnwFont,
+) -> u32 {
     let pressed = crate::press::pressed(rect);
     let image = if pressed { down_image } else { image };
     let mut painted = blit_simple(frame, palette, image, rect.ulx, rect.uly, true);
@@ -203,7 +232,7 @@ pub fn draw_image_button(
         painted += draw_text_gnw_centered_shadowed(
             frame,
             rect,
-            GnwFontId::Font1.font(),
+            font,
             label,
             palette.rgba(base),
             palette.rgba(outline),

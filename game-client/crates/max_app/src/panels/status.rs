@@ -279,14 +279,14 @@ pub enum MessageBoxStyle {
 }
 
 /// Owner notification classes (owner decision 2026-12-11): every top-of-screen
-/// message is white text on a **semi-transparent** background blended over the
-/// frame, so the map stays visible behind it.
+/// message is drawn on a **semi-transparent** background blended over the frame,
+/// so the map stays visible behind it.
 ///
-/// | Class | Background | Events |
-/// |---|---|---|
-/// | [`Self::Negative`] | semi-transparent red | the recipient is the victim: its unit/building destroyed, captured or disabled |
-/// | [`Self::Info`] | semi-transparent dark | the recipient is the actor: a unit built, an enemy destroyed/captured/disabled |
-/// | [`Self::Warning`] | semi-transparent dark-yellow | resource allocation/factory automation, an enemy spotted, an attack attempt |
+/// | Class | Background | Text | Events |
+/// |---|---|---|---|
+/// | [`Self::Negative`] | semi-transparent red `#C82909` | white | the recipient is the victim: its unit/building destroyed, captured or disabled |
+/// | [`Self::Info`] | semi-transparent dark | white | the recipient is the actor: a unit built, an enemy destroyed/captured/disabled |
+/// | [`Self::Warning`] | semi-transparent orange `#F5B027` | black | resource allocation/factory automation, an enemy spotted, an attack attempt |
 ///
 /// The blend is per frame pixel ([`Rgba::mix`]), not a palette table: the same
 /// tint works over terrain, chrome and sprites.
@@ -297,7 +297,7 @@ pub enum NotificationStyle {
     /// Informational notice — white on semi-transparent dark.
     #[default]
     Info,
-    /// Pre-warning/attention notice — white on semi-transparent dark-yellow.
+    /// Pre-warning/attention notice — black on semi-transparent orange.
     Warning,
 }
 
@@ -305,9 +305,18 @@ impl NotificationStyle {
     /// Opaque tint the frame is blended with.
     pub const fn tint(self) -> Rgba {
         match self {
-            Self::Negative => Rgba::rgb(176, 16, 16),
+            Self::Negative => Rgba::rgb(200, 41, 9),
             Self::Info => Rgba::rgb(24, 24, 24),
-            Self::Warning => Rgba::rgb(128, 96, 0),
+            Self::Warning => Rgba::rgb(245, 176, 39),
+        }
+    }
+
+    /// The label colour of the class: black on the orange warning tint, white on
+    /// the red and the dark tints.
+    pub const fn text(self) -> Rgba {
+        match self {
+            Self::Negative | Self::Info => Rgba::WHITE,
+            Self::Warning => Rgba::BLACK,
         }
     }
 
@@ -534,7 +543,7 @@ pub fn draw_status_message_hd(
 
 /// Draws a top notification with one of the three owner styles
 /// ([`NotificationStyle`]): the whole box rectangle is blended with the style tint
-/// once per frame, then the text is drawn in **white** over a black outline.
+/// once per frame, then the text is drawn in the style colour over a black outline.
 ///
 /// Layout is the oracle message box (`MessageManager_DrawMessageBox`,
 /// `message_manager.cpp:144/206`), so the notification sits at the same place and
@@ -576,7 +585,7 @@ pub fn draw_notification(
             rect.uly + 10 + 10 * index as i32,
             font,
             line,
-            Rgba::WHITE,
+            style.text(),
             Rgba::BLACK,
         );
 
@@ -632,7 +641,7 @@ pub fn draw_notification_hd(
             rect.uly + 10 * factor + 10 * factor * index as i32,
             font,
             line,
-            Rgba::WHITE,
+            style.text(),
             Rgba::BLACK,
         );
 
