@@ -109,6 +109,9 @@ pub(crate) fn check_reaction(state: &mut GameState, unit1_id: UnitId, unit2_id: 
     data.fire_on = unit2.grid;
     state.set_order_data(unit1_id, data);
     state.set_order(unit1_id, UnitOrder::Fire, UnitOrderState::Init);
+    // `UnitsManager_ReactionsToEnemy` (`units_manager.cpp:4736-4739`): the own
+    // off-screen reaction fire is voiced with `V_M250` on the client.
+    state.reaction_fire_reports.push(unit1_id);
     true
 }
 
@@ -215,6 +218,8 @@ pub(crate) fn check_delayed_reactions(state: &mut GameState, team: TeamId) -> bo
         }
 
         state.set_order(unit1_id, UnitOrder::Fire, UnitOrderState::Init);
+        // `units_manager.cpp:4913-4915`: the delayed reaction is voiced the same way.
+        state.reaction_fire_reports.push(unit1_id);
         return true;
     }
 

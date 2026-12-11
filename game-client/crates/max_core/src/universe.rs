@@ -367,6 +367,36 @@ pub enum GameEvent {
     ///
     /// A UI report, never simulation state.
     Combat(crate::game::CombatNotice),
+    /// An own off-screen unit opened reaction fire (`V_M250`,
+    /// `units_manager.cpp:4737`/`:4914`).
+    ReactionFire {
+        /// The reacting unit.
+        unit: UnitId,
+    },
+    /// An own submarine was surfaced by an enemy `SpotByTeam` (`V_M201`,
+    /// `unitinfo.cpp:2836-2837`).
+    SubmarineSpotted {
+        /// The surfaced submarine.
+        unit: UnitId,
+    },
+    /// The first gold of a powered gold refinery (`V_M276`,
+    /// `unitinfo.cpp:2924-2925`).
+    GoldEarned {
+        /// The team that earned it.
+        team: TeamId,
+    },
+    /// The first ecosphere point of an **enemy** team (`V_M098 + team * 2`,
+    /// `unitinfo.cpp:2933-2935`).
+    EnemyEcosphere {
+        /// The team whose ecosphere produced its first point.
+        team: TeamId,
+    },
+    /// An own unit's ammo fell below its `ATTRIB_ROUNDS` (`V_M270` when selected,
+    /// `unitinfo.cpp:2943-2944`).
+    AmmoLow {
+        /// The unit.
+        unit: UnitId,
+    },
     /// A complex power message.
     Industry(String),
     /// In-game chat (packet 18).

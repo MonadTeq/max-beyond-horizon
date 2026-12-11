@@ -63,12 +63,29 @@ impl App {
                     .map(|local| local.setup.timer)
                     .unwrap_or(0);
                 if timer > 0 {
+                    // `GameManager_DrawTurnTimer` (`game_manager.cpp:2195-2205`):
+                    // `V_M272` at 20 s (only when the setting gives more than 20 s)
+                    // and `V_M275` for the low-timer line; the countdown is the
+                    // local `timer_left` clock.
+                    const TIMER_WARNING_SECONDS: f32 = 20.0;
+
+                    let mut warning = false;
                     let mut expired = false;
+
                     if let Some(local) = self.local.as_mut() {
+                        let before = local.timer_left;
                         local.timer_left -= dt.max(0.0);
+                        warning = before > TIMER_WARNING_SECONDS
+                            && local.timer_left <= TIMER_WARNING_SECONDS;
                         expired = local.timer_left <= 0.0;
                     }
+
+                    if warning {
+                        self.play_sfx(crate::sfx::Sfx::TimerWarning);
+                    }
+
                     if expired {
+                        self.play_sfx(crate::sfx::Sfx::TimerExpired);
                         self.hud.push_log("Turn timer expired");
                         self.local_end_turn();
                         update.turn_closed = true;

@@ -138,6 +138,12 @@ impl GameState {
             && radar_ping_reports(&unit)
         {
             self.spotted_reports.push(id);
+        } else if team != self.player_team
+            && unit.unit_type == UnitType::Submarine
+            && unit.team == self.player_team
+        {
+            // `unitinfo.cpp:2836-2837`: «our submarine has been spotted» (`V_M201`).
+            self.submarine_spotted_reports.push(id);
         }
     }
 

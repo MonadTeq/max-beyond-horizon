@@ -103,6 +103,8 @@ where
             app.hud_mut().preview = None;
             app.hud_mut()
                 .push_log(format!("No path to ({}, {})", destination.x, destination.y));
+            // `PathRequest` failure for the selected unit — `pathrequest.cpp:181-182`.
+            app.play_sfx(crate::sfx::Sfx::PathBlocked);
         }
     }
 
@@ -595,6 +597,8 @@ where
             app.hud_mut().preview = None;
             app.hud_mut()
                 .push_log(format!("No path to ({}, {})", destination.x, destination.y));
+            // `PathRequest` failure for the selected unit — `pathrequest.cpp:181-182`.
+            app.play_sfx(crate::sfx::Sfx::PathBlocked);
         }
     }
 

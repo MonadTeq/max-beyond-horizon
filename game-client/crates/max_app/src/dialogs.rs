@@ -195,6 +195,10 @@ impl<D: Dispatcher> App<D> {
 
         self.open_panel();
         self.presentation.landing_anim.start();
+        // `GameManager_InitGame` (`game_manager.cpp:2510-2511`): the advisor opens
+        // the match with `PlayVoice(V_M053, V_F053)`. The landing sequence is the
+        // first frame of every match entry (local, network and loaded mission).
+        self.play_sfx(crate::sfx::Sfx::TurnStart);
 
         true
     }

@@ -516,8 +516,10 @@ where
                 crate::saveload::SaveConfirmAction::Save { slot, name } => {
                     match app.save_game_to_slot(slot, &name) {
                         Ok(_) => {
-                            // C++ `MessageManager_DrawMessage(_(f640), …)`.
+                            // C++ `MessageManager_DrawMessage(_(f640), …)` and
+                            // `PlayVoice(V_M013, V_F013)` (`saveloadmenu.cpp:621-624`).
                             app.hud_mut().push_log("Game saved.");
+                            app.play_sfx(crate::sfx::Sfx::GameSaved);
                         }
                         Err(error) => {
                             app.hud_mut().push_log(format!("Save failed: {error}"));

@@ -27,6 +27,22 @@
 //! | «Attempt to capture/disable %s!» (revealed victim) | `V_M012` | `game_manager.cpp:3506/3513` |
 //! | turn announcement, one new long-build unit | `V_M215` | `game_manager.cpp:8162-8164` |
 //! | turn announcement, several | `V_M206` | `game_manager.cpp:8170-8172` |
+//! | radar ping of a spotted unit | `RADRPING` | `unitinfo.cpp:3714` |
+//! | enemy in radar range, off-screen | `V_M070` | `game_manager.cpp:3465-3467` |
+//! | unit under attack, off-screen | `V_M229` | `game_manager.cpp:3477-3479` |
+//! | unit destroyed, off-screen | `V_M234` | `game_manager.cpp:3484-3485` |
+//! | reaction fire, own unit not selected, off-screen | `V_M250` | `units_manager.cpp:4737`/`:4914` |
+//! | own submarine spotted | `V_M201` | `unitinfo.cpp:2836-2837` |
+//! | first gold of a refinery | `V_M276` | `unitinfo.cpp:2924-2925` |
+//! | selected unit low on ammo | `V_M270` | `unitinfo.cpp:2943-2944` |
+//! | blocked path of the selected unit | `V_M094` | `pathrequest.cpp:181-182` |
+//! | match start | `V_M053` | `game_manager.cpp:2510-2511` |
+//! | turn timer 20 s / expired | `V_M272`/`V_M275` | `game_manager.cpp:2200/2203` |
+//! | select starting location | `V_M278` | `game_manager.cpp:1341-1342` |
+//! | game saved | `V_M013` | `saveloadmenu.cpp:621-624` |
+//! | victory / defeat screen | `V_M283`/`V_M010` | `menu.cpp:484/487` |
+//! | repair shop reload-all / repair-all | `V_M089`/`V_M211` | `repairshopmenu.cpp:871/892` |
+//! | enemy ecosphere first point / winner / remote left / remote turn end | `V_M098`/`V_M118`/`V_M025`/`V_M279` families | see [`TeamVoiceEvent`] |
 //!
 //! Voices (`V_*`) are also `.spw` resources, so they go through the same player; they
 //! are disabled by the `disable_voice` setting, the effects — by `disable_fx`
@@ -81,7 +97,60 @@ use std::sync::OnceLock;
 use max_core::enums::{UnitType, UNIT_END};
 use max_core::game::{UnitSound, UnitSoundKind};
 use max_core::geo::Point;
+use max_core::team::TeamId;
 use serde::Deserialize;
+
+/// A voice whose resource id depends on the team — `PlayVoice(V_M### + team * N, …)`.
+///
+/// The oracle builds the id arithmetically; the port keeps the four male resource
+/// names of each family and picks by the team slot. The female variant interleaves
+/// the same families in `resourcetable.hpp`, so the **name** step differs from the
+/// id step (`V_M098`/`V_M103`/`V_M108`/`V_M113` for ids `0x43B + 2 * team`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TeamVoiceEvent {
+    /// `V_M098 + team * 2` — the first ecosphere point of an **enemy** team
+    /// (`UnitInfo::UpdateProduction`, `unitinfo.cpp:2933-2935`).
+    EnemyEcosphere,
+    /// `V_M118 + winner * 2` — the winner announcement
+    /// (`GameManager_AnnounceWinner`, `game_manager.cpp:2126-2129`).
+    Winner,
+    /// `V_M025 + team * 4` — a remote player left the game
+    /// (`Remote_LeaveGame`, `remote.cpp:621-622`).
+    RemoteLeft,
+    /// `V_M279 + team * 2` — a remote player ended the turn
+    /// (`remote.cpp:1968-1973`).
+    RemoteTurnEnded,
+}
+
+impl TeamVoiceEvent {
+    /// Male `V_M###` resource name for the event and the team slot.
+    pub const fn tag(self, team: TeamId) -> &'static str {
+        match (self, team.0) {
+            (Self::EnemyEcosphere, 0) => "V_M098",
+            (Self::EnemyEcosphere, 1) => "V_M103",
+            (Self::EnemyEcosphere, 2) => "V_M108",
+            (Self::EnemyEcosphere, 3) => "V_M113",
+            (Self::Winner, 0) => "V_M118",
+            (Self::Winner, 1) => "V_M122",
+            (Self::Winner, 2) => "V_M126",
+            (Self::Winner, 3) => "V_M130",
+            (Self::RemoteLeft, 0) => "V_M025",
+            (Self::RemoteLeft, 1) => "V_M031",
+            (Self::RemoteLeft, 2) => "V_M037",
+            (Self::RemoteLeft, 3) => "V_M043",
+            (Self::RemoteTurnEnded, 0) => "V_M279",
+            (Self::RemoteTurnEnded, 1) => "V_M280",
+            (Self::RemoteTurnEnded, 2) => "V_M281",
+            (Self::RemoteTurnEnded, 3) => "V_M282",
+            // Out-of-range slots (`PLAYER_TEAM_ALIEN` and beyond) never voice a
+            // team event; the first name keeps the helper total.
+            (Self::EnemyEcosphere, _) => "V_M098",
+            (Self::Winner, _) => "V_M118",
+            (Self::RemoteLeft, _) => "V_M025",
+            (Self::RemoteTurnEnded, _) => "V_M279",
+        }
+    }
+}
 
 /// UI sound event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,6 +216,57 @@ pub enum Sfx {
     /// `V_M206` — the same announcement for several new units
     /// (`game_manager.cpp:8166-8173`).
     TurnNewUnits,
+    /// `RADRPING` — a player-team `RadarPing` of `UnitInfo::SpotByTeam`
+    /// (`unitinfo.cpp:3711-3717`). An effect, not a voice.
+    RadarPing,
+    /// `V_M070` — «Enemy %s in radar range.» off-screen (`GameManager_NotifyEvent`
+    /// event 0, `game_manager.cpp:3465-3467`).
+    EnemySpotted,
+    /// `V_M229` — «%s under attack!» off-screen (`:3477-3479`).
+    UnderAttack,
+    /// `V_M234` — «%s has been destroyed!» off-screen (`:3484-3485`).
+    UnitDestroyed,
+    /// `V_M250` — reaction fire of an own off-screen unit that is not selected
+    /// (`UnitsManager_ReactionsToEnemy`, `units_manager.cpp:4737`/`:4914`).
+    ReactionFire,
+    /// `V_M201` — an own submarine surfaced by an enemy `SpotByTeam`
+    /// (`unitinfo.cpp:2836-2837`).
+    SubmarineSpotted,
+    /// `V_M276` — the first gold income of a powered gold refinery
+    /// (`UnitInfo::UpdateProduction`, `unitinfo.cpp:2924-2925`).
+    GoldEarned,
+    /// `V_M270` — the selected unit runs low on ammo
+    /// (`UnitInfo::UpdateProduction`, `:2943-2944`).
+    AmmoLow,
+    /// `V_M094` — «No path» of the selected unit (`PathRequest`, `pathrequest.cpp:181-182`).
+    PathBlocked,
+    /// `V_M053` — the match-start advisor line (`GameManager_InitGame`,
+    /// `game_manager.cpp:2510-2511`).
+    TurnStart,
+    /// `V_M272` — the 20 s warning of the turn timer (`GameManager_DrawTurnTimer`,
+    /// `game_manager.cpp:2200`).
+    TimerWarning,
+    /// `V_M275` — the turn timer expired (`:2203`).
+    TimerExpired,
+    /// `V_M278` — «Select starting location.» (`game_manager.cpp:1341-1342`).
+    SelectStartingLocation,
+    /// `V_M013` — «Game saved.» (`SaveLoadMenu_Save`, `saveloadmenu.cpp:621-624`).
+    GameSaved,
+    /// `V_M283` — the victory line of the game-over screen (`menu.cpp:484`).
+    Victory,
+    /// `V_M010` — the defeat line of the game-over screen (`menu.cpp:487`).
+    Defeat,
+    /// `V_M089` — `RepairShopMenu_OnClick_ReloadAll` (`repairshopmenu.cpp:871`).
+    RepairShopReload,
+    /// `V_M211` — `RepairShopMenu_OnClick_RepairAll` (`repairshopmenu.cpp:892`).
+    RepairShopRepair,
+    /// A team-dependent voice — the oracle adds `team * N` to the first resource id.
+    TeamVoice {
+        /// The voice family.
+        event: TeamVoiceEvent,
+        /// The team slot that shapes the id.
+        team: TeamId,
+    },
 }
 
 impl Sfx {
@@ -177,6 +297,25 @@ impl Sfx {
             Self::SabotageAttemptVictim => "V_M012",
             Self::TurnNewUnit => "V_M215",
             Self::TurnNewUnits => "V_M206",
+            Self::RadarPing => "RADRPING",
+            Self::EnemySpotted => "V_M070",
+            Self::UnderAttack => "V_M229",
+            Self::UnitDestroyed => "V_M234",
+            Self::ReactionFire => "V_M250",
+            Self::SubmarineSpotted => "V_M201",
+            Self::GoldEarned => "V_M276",
+            Self::AmmoLow => "V_M270",
+            Self::PathBlocked => "V_M094",
+            Self::TurnStart => "V_M053",
+            Self::TimerWarning => "V_M272",
+            Self::TimerExpired => "V_M275",
+            Self::SelectStartingLocation => "V_M278",
+            Self::GameSaved => "V_M013",
+            Self::Victory => "V_M283",
+            Self::Defeat => "V_M010",
+            Self::RepairShopReload => "V_M089",
+            Self::RepairShopRepair => "V_M211",
+            Self::TeamVoice { event, team } => event.tag(team),
         }
     }
 
@@ -196,6 +335,24 @@ impl Sfx {
                 | Self::SabotageAttemptVictim
                 | Self::TurnNewUnit
                 | Self::TurnNewUnits
+                | Self::EnemySpotted
+                | Self::UnderAttack
+                | Self::UnitDestroyed
+                | Self::ReactionFire
+                | Self::SubmarineSpotted
+                | Self::GoldEarned
+                | Self::AmmoLow
+                | Self::PathBlocked
+                | Self::TurnStart
+                | Self::TimerWarning
+                | Self::TimerExpired
+                | Self::SelectStartingLocation
+                | Self::GameSaved
+                | Self::Victory
+                | Self::Defeat
+                | Self::RepairShopReload
+                | Self::RepairShopRepair
+                | Self::TeamVoice { .. }
         )
     }
 }

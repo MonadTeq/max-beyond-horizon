@@ -633,6 +633,72 @@ fn reaction_fire_starts_fire_order() {
     assert_eq!(state.unit(green).unwrap().orders, UnitOrder::Fire);
 }
 
+/// `UnitsManager_ReactionsToEnemy` (`units_manager.cpp:4736-4739`): a reaction shot
+/// is reported for the `V_M250` voice. The report is a facade event, never part of
+/// the snapshot/CRC.
+#[test]
+fn reaction_fire_is_reported_for_the_voice() {
+    let mut state = state();
+    state.play_mode = PlayMode::TurnBased;
+    let red = spawn_tank(&mut state, TeamId::RED, Point::new(5, 5));
+    let green = spawn_tank(&mut state, TeamId::GREEN, Point::new(7, 5));
+    state.update_visibility_status(false);
+    for id in [red, green] {
+        let unit = state.unit_mut(id).unwrap();
+        unit.orders = UnitOrder::Sentry;
+        unit.state = UnitOrderState::ExecutingOrder;
+    }
+
+    assert!(check_reaction(&mut state, red, green));
+    let after_action = state.snapshot_bytes();
+    assert_eq!(state.take_reaction_fire_reports(), vec![red]);
+    assert_eq!(
+        state.snapshot_bytes(),
+        after_action,
+        "the voice report is not simulation state"
+    );
+}
+
+/// `UnitInfo::UpdateProduction` (`unitinfo.cpp:2904-2954`) reports the three
+/// economic advisor voices: the first gold (`V_M276`), the first enemy ecosphere
+/// point (`V_M098 + team * 2`) and a player unit whose ammo fell below
+/// `ATTRIB_ROUNDS` (`V_M270`).
+#[test]
+fn production_reports_the_economy_voices() {
+    let mut state = state();
+
+    state.team_units[TeamId::RED.0 as usize].set_gold(0);
+    let mut refinery = UnitInfo::new(UnitType::GoldRefinery, TeamId::RED, UnitId(1));
+    refinery.orders = UnitOrder::PowerOn;
+    refinery.state = UnitOrderState::ExecutingOrder;
+    state.update_production(&mut refinery);
+    assert_eq!(
+        state.take_gold_earned_reports(),
+        vec![TeamId::RED],
+        "the first gold of the player's team is voiced"
+    );
+
+    state.teams[TeamId::GREEN.0 as usize].team_points = 0;
+    let mut ecosphere = UnitInfo::new(UnitType::EcoSphere, TeamId::GREEN, UnitId(2));
+    ecosphere.orders = UnitOrder::PowerOn;
+    ecosphere.state = UnitOrderState::ExecutingOrder;
+    state.update_production(&mut ecosphere);
+    assert_eq!(
+        state.take_enemy_ecosphere_reports(),
+        vec![TeamId::GREEN],
+        "the first enemy ecosphere point is voiced"
+    );
+
+    let mut tank = UnitInfo::new(UnitType::Tank, TeamId::RED, UnitId(3));
+    tank.ammo = 0;
+    state.update_production(&mut tank);
+    assert_eq!(
+        state.take_ammo_low_reports(),
+        vec![UnitId(3)],
+        "a player unit below its rounds is reported for the selected-unit voice"
+    );
+}
+
 #[test]
 fn seeded_stealth_rolls_are_reproducible() {
     let mut first = state();

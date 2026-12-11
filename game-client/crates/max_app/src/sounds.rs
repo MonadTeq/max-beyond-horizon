@@ -7,6 +7,13 @@ use super::*;
 use crate::hud::NoticeKind;
 
 impl<D: Dispatcher> App<D> {
+    /// Whether a map cell is inside the current map view — `GameManager_IsInsideMapView`
+    /// (`game_manager.cpp`, the gate of the off-screen event voices).
+    pub(crate) fn unit_inside_map_view(&self, grid: Point) -> bool {
+        self.map_viewport().visible_tiles().is_some_and(|range| {
+            grid.x >= range.x0 && grid.x <= range.x1 && grid.y >= range.y0 && grid.y <= range.y1
+        })
+    }
     /// Puts a sound into the frame queue (played by `main.rs` via `AudioPlayer`).
     pub fn play_sfx(&mut self, sfx: sfx::Sfx) {
         self.sounds.push(sfx);
@@ -87,22 +94,81 @@ impl<D: Dispatcher> App<D> {
                     // the `MESSAGE_BOX_NOTICE` «Enemy %s in radar range.» at the top
                     // of the map, and the same line in the log. `enemy_halt` is what
                     // stopped the moving unit (`access.cpp:827-868`).
-                    if let Some(spotted) = self.state_ref().unit(unit) {
-                        let message = panels::enemy_spotted_message(spotted.unit_type);
-                        // `GameManager_NotifyEvent` records the unit *and* its
-                        // position for F1 (`GameManager_UnknownUnit3` /
-                        // `GameManager_SpottedEnemyPosition`, `:3453-3456`).
-                        self.hud.spotted = Some(crate::hud::SpottedTarget {
-                            unit: Some(unit),
-                            grid: spotted.grid,
-                        });
-                        self.hud.push_log(message.clone());
-                        self.hud.set_notice(message, NoticeKind::EnemySpotted);
+                    let Some((spotted_type, spotted_grid)) = self
+                        .state_ref()
+                        .unit(unit)
+                        .map(|spotted| (spotted.unit_type, spotted.grid))
+                    else {
+                        continue;
+                    };
+
+                    let message = panels::enemy_spotted_message(spotted_type);
+                    // `GameManager_NotifyEvent` records the unit *and* its
+                    // position for F1 (`GameManager_UnknownUnit3` /
+                    // `GameManager_SpottedEnemyPosition`, `:3453-3456`).
+                    self.hud.spotted = Some(crate::hud::SpottedTarget {
+                        unit: Some(unit),
+                        grid: spotted_grid,
+                    });
+                    self.hud.push_log(message.clone());
+                    self.hud.set_notice(message, NoticeKind::EnemySpotted);
+
+                    // `RadarPing` is played for a spotted unit in the player's
+                    // radar range; the advisor voice `V_M070` only when the unit
+                    // is **outside** the map view (`game_manager.cpp:3465-3467`
+                    // plus the 5 s notify timeout of `:3461`).
+                    self.play_sfx(sfx::Sfx::RadarPing);
+
+                    if !self.unit_inside_map_view(spotted_grid) {
+                        self.play_sfx(sfx::Sfx::EnemySpotted);
                     }
                 }
                 GameEvent::Sabotage(report) => self.report_sabotage(report),
                 GameEvent::SabotageFailed(report) => self.report_sabotage_failed(report),
                 GameEvent::Combat(notice) => self.report_combat_notice(notice),
+                GameEvent::ReactionFire { unit } => {
+                    // `UnitsManager_ReactionsToEnemy` (`units_manager.cpp:4737`):
+                    // the voice is for the player's own reaction, the reacting unit
+                    // not selected, and off-screen.
+                    let reacting = self
+                        .state_ref()
+                        .unit(unit)
+                        .map(|unit| (unit.team, unit.grid));
+
+                    if let Some((team, grid)) = reacting {
+                        if team == self.state_ref().player_team()
+                            && self.hud.selected != Some(unit)
+                            && !self.unit_inside_map_view(grid)
+                        {
+                            self.play_sfx(sfx::Sfx::ReactionFire);
+                        }
+                    }
+                }
+                GameEvent::SubmarineSpotted { .. } => {
+                    // `unitinfo.cpp:2836-2837`: an own submarine surfaced by an
+                    // enemy is announced on the owner's client.
+                    self.play_sfx(sfx::Sfx::SubmarineSpotted);
+                }
+                GameEvent::GoldEarned { team } => {
+                    // `unitinfo.cpp:2924-2925`: `GameManager_PlayerTeam == team`.
+                    if team == self.state_ref().player_team() {
+                        self.play_sfx(sfx::Sfx::GoldEarned);
+                    }
+                }
+                GameEvent::AmmoLow { unit } => {
+                    // `unitinfo.cpp:2943-2944`: the event itself is reported for the
+                    // player's units; the voice requires the unit to be selected.
+                    if self.hud.selected == Some(unit) {
+                        self.play_sfx(sfx::Sfx::AmmoLow);
+                    }
+                }
+                GameEvent::EnemyEcosphere { team } => {
+                    // `unitinfo.cpp:2933-2935`: `V_M098 + team * 2`.
+                    self.play_sfx(sfx::Sfx::TeamVoice {
+                        event: sfx::TeamVoiceEvent::EnemyEcosphere,
+                        team,
+                    });
+                }
                 _ => {}
             }
         }
@@ -257,6 +323,17 @@ impl<D: Dispatcher> App<D> {
                 unit: notice.unit,
                 grid: notice.grid,
             });
+        }
+
+        // `GameManager_NotifyEvent(unit, 1)` (`game_manager.cpp:3477-3485`): the
+        // victim's own event is voiced only when the unit is **outside** the map
+        // view — `V_M229` while it lives, `V_M234` once destroyed.
+        if !self.unit_inside_map_view(notice.grid) {
+            match notice.kind {
+                CombatNoticeKind::OwnUnderAttack => self.play_sfx(sfx::Sfx::UnderAttack),
+                CombatNoticeKind::OwnDestroyed => self.play_sfx(sfx::Sfx::UnitDestroyed),
+                CombatNoticeKind::EnemyDestroyed => {}
+            }
         }
 
         self.hud.push_log(message.clone());

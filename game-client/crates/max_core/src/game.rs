@@ -598,6 +598,24 @@ pub(crate) struct GameState {
     /// A UI/QA report (like `sabotage_reports`), **not** part of the snapshot/CRC:
     /// the client drains it into [`crate::universe::GameEvent::Combat`].
     pub(crate) combat_notices: Vec<crate::game::CombatNotice>,
+    /// Reaction-fire reports for the UI voice — `UnitsManager_ReactionsToEnemy`
+    /// (`units_manager.cpp:4737`/`:4914`, `V_M250`).
+    ///
+    /// A UI/QA report (like `combat_notices`), **not** part of the snapshot/CRC:
+    /// the client drains it into [`crate::universe::GameEvent::ReactionFire`].
+    pub(crate) reaction_fire_reports: Vec<UnitId>,
+    /// Own submarines surfaced by an enemy `SpotByTeam` (`unitinfo.cpp:2836-2837`,
+    /// `V_M201`) — a UI report, never simulation state.
+    pub(crate) submarine_spotted_reports: Vec<UnitId>,
+    /// The first gold income of a powered gold refinery (`unitinfo.cpp:2924-2925`,
+    /// `V_M276`) — a UI report, never simulation state.
+    pub(crate) gold_earned_reports: Vec<TeamId>,
+    /// Own units whose ammo fell below `ATTRIB_ROUNDS` (`unitinfo.cpp:2943-2944`,
+    /// `V_M270` when selected) — a UI report, never simulation state.
+    pub(crate) ammo_low_reports: Vec<UnitId>,
+    /// The first ecosphere point of an enemy team (`unitinfo.cpp:2933-2935`,
+    /// `V_M098 + team * 2`) — a UI report, never simulation state.
+    pub(crate) enemy_ecosphere_reports: Vec<TeamId>,
     /// The turn close in progress ([`ClosingTurn`]) — the incremental, drawing-paced
     /// walk of the closing team's routes. `None` when no turn is closing.
     ///

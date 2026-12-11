@@ -213,6 +213,21 @@ impl<D: Dispatcher> GameUniverse<D> {
         for notice in self.state.take_combat_notices() {
             self.bus.push(GameEvent::Combat(notice));
         }
+        for unit in self.state.take_reaction_fire_reports() {
+            self.bus.push(GameEvent::ReactionFire { unit });
+        }
+        for unit in self.state.take_submarine_spotted_reports() {
+            self.bus.push(GameEvent::SubmarineSpotted { unit });
+        }
+        for team in self.state.take_gold_earned_reports() {
+            self.bus.push(GameEvent::GoldEarned { team });
+        }
+        for unit in self.state.take_ammo_low_reports() {
+            self.bus.push(GameEvent::AmmoLow { unit });
+        }
+        for team in self.state.take_enemy_ecosphere_reports() {
+            self.bus.push(GameEvent::EnemyEcosphere { team });
+        }
         if let Some(message) = self.state.take_industry_message() {
             self.bus.push(GameEvent::Industry(message));
         }

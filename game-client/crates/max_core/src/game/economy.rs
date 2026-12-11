@@ -240,6 +240,27 @@ impl GameState {
     pub(crate) fn take_combat_notices(&mut self) -> Vec<crate::game::CombatNotice> {
         std::mem::take(&mut self.combat_notices)
     }
+    /// Takes the reaction-fire reports (`V_M250`) — a UI report, never part of the
+    /// snapshot/CRC.
+    pub(crate) fn take_reaction_fire_reports(&mut self) -> Vec<UnitId> {
+        std::mem::take(&mut self.reaction_fire_reports)
+    }
+    /// Takes the own-submarine-spotted reports (`V_M201`).
+    pub(crate) fn take_submarine_spotted_reports(&mut self) -> Vec<UnitId> {
+        std::mem::take(&mut self.submarine_spotted_reports)
+    }
+    /// Takes the first-gold reports (`V_M276`).
+    pub(crate) fn take_gold_earned_reports(&mut self) -> Vec<TeamId> {
+        std::mem::take(&mut self.gold_earned_reports)
+    }
+    /// Takes the low-ammo reports (`V_M270`, voiced only for the selected unit).
+    pub(crate) fn take_ammo_low_reports(&mut self) -> Vec<UnitId> {
+        std::mem::take(&mut self.ammo_low_reports)
+    }
+    /// Takes the enemy-ecosphere reports (`V_M098 + team * 2`).
+    pub(crate) fn take_enemy_ecosphere_reports(&mut self) -> Vec<TeamId> {
+        std::mem::take(&mut self.enemy_ecosphere_reports)
+    }
     /// `UnitInfo::UpdateProduction` (`unitinfo.cpp:2904`) — reset of speeds,
     /// shots, supply and **distribution of the complex stock over building storages** at
     /// the start of the turn.
@@ -327,19 +348,37 @@ impl GameState {
             }
         }
 
+        let mut first_gold = false;
+
         if unit.unit_type == UnitType::GoldRefinery && unit.orders == UnitOrder::PowerOn {
             if let Some(team_units) = self.team_units.get_mut(team_index) {
                 let reserves = team_units.gold();
                 let income = cargo_gold_consumption_rate(UnitType::GoldRefinery).max(0) as u32;
                 team_units.set_gold(reserves.wrapping_add(income));
+                // `unitinfo.cpp:2924-2925`: the first gold of the player's team is
+                // voiced with `V_M276`.
+                first_gold = reserves == 0 && income > 0 && unit.team == self.player_team;
             }
+        }
+
+        if first_gold {
+            self.gold_earned_reports.push(unit.team);
         }
 
         if unit.unit_type == UnitType::EcoSphere && unit.orders == UnitOrder::PowerOn {
             unit.storage = unit.storage.wrapping_add(1);
 
-            if let Some(info) = self.teams.get_mut(team_index) {
+            let first_enemy_point = if let Some(info) = self.teams.get_mut(team_index) {
                 info.team_points = info.team_points.wrapping_add(1);
+                info.team_points == 1 && unit.team != self.player_team
+            } else {
+                false
+            };
+
+            // `unitinfo.cpp:2933-2935`: the first enemy ecosphere point
+            // (`V_M098 + team * 2`).
+            if first_enemy_point {
+                self.enemy_ecosphere_reports.push(unit.team);
             }
         }
 
@@ -353,6 +392,12 @@ impl GameState {
         if rounds > 0 {
             if rounds > i32::from(unit.ammo) {
                 unit.shots = unit.ammo;
+
+                // `unitinfo.cpp:2943-2944`: the selected unit's low ammo is voiced
+                // with `V_M270`; the selected check belongs to the client.
+                if unit.team == self.player_team {
+                    self.ammo_low_reports.push(unit.id);
+                }
             } else if rounds != i32::from(unit.shots) {
                 unit.shots = rounds as u8;
             }

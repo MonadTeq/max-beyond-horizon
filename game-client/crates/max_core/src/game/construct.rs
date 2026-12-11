@@ -64,6 +64,11 @@ impl GameState {
             sabotage_reports: Vec::new(),
             sabotage_failures: Vec::new(),
             combat_notices: Vec::new(),
+            reaction_fire_reports: Vec::new(),
+            submarine_spotted_reports: Vec::new(),
+            gold_earned_reports: Vec::new(),
+            ammo_low_reports: Vec::new(),
+            enemy_ecosphere_reports: Vec::new(),
             closing_turn: None,
             movement_budget: std::collections::BTreeMap::new(),
             fast_movement: false,
@@ -193,6 +198,11 @@ impl GameState {
         self.spotted_reports.clear();
         self.sabotage_reports.clear();
         self.sabotage_failures.clear();
+        self.reaction_fire_reports.clear();
+        self.submarine_spotted_reports.clear();
+        self.gold_earned_reports.clear();
+        self.ammo_low_reports.clear();
+        self.enemy_ecosphere_reports.clear();
         self.path_requests.clear();
         self.chat_log.clear();
         for targets in &mut self.delayed_attack_targets {

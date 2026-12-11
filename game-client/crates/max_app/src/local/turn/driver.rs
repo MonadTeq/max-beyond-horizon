@@ -177,6 +177,12 @@ impl App {
         } else {
             status.team_status[player_team.0 as usize] == WinLossState::Won
         };
+        let hot_seat = self.local.as_ref().is_some_and(|local| local.is_hot_seat());
+        // `GameManager_AnnounceWinner` (`game_manager.cpp:2126-2129`): the winning
+        // team's own `V_M118 + winner * 2` line, skipped when it is the local team.
+        let winner = (0..status.team_rank.len())
+            .find(|index| status.team_rank[*index] == 1)
+            .map(|index| TeamId(index as u8));
         // `finish_turn` does not advance the counter when the game is over.
         let turn_counter = self.state_ref().turn_counter();
 
@@ -196,5 +202,23 @@ impl App {
         } else {
             "Game over: you lose"
         });
+
+        // `menu_draw_game_over_screen` (`menu.cpp:478-490`): a non-hot-seat match
+        // voices the verdict (`V_M283`/`V_M010`); the winner's own line is the
+        // separate `GameManager_AnnounceWinner` voice.
+        if !hot_seat {
+            self.play_sfx(if is_winner {
+                crate::sfx::Sfx::Victory
+            } else {
+                crate::sfx::Sfx::Defeat
+            });
+        }
+
+        if let Some(winner) = winner.filter(|winner| *winner != player_team) {
+            self.play_sfx(crate::sfx::Sfx::TeamVoice {
+                event: crate::sfx::TeamVoiceEvent::Winner,
+                team: winner,
+            });
+        }
     }
 }
