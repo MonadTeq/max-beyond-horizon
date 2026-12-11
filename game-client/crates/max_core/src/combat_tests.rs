@@ -1203,6 +1203,70 @@ fn stealth_chance_boundaries() {
     );
 }
 
+/// `UnitsManager_GetStealthChancePercentage`: the **target type** enters the chance
+/// through the team's current `ATTRIB_TURNS` (cheaper target — higher chance), and
+/// the **derived rank** scales it linearly (`rank * 96 + 640`). Capture is the
+/// integer quarter of the disable chance, both capped at 90.
+///
+/// The turns are the documented `SC_ATTRI` values (see
+/// `docs/analysis/stealth-voice-walk-oracle.md` §1.1); the rank is
+/// `UnitInfo::GetExperience` (`unitinfo.cpp:3608`).
+#[test]
+fn stealth_chance_follows_target_type_and_rank() {
+    let state = state();
+    let mut saboteur = UnitInfo::new(UnitType::Infiltrator, TeamId::RED, UnitId(1));
+
+    for (target_type, expected_turns, disable, steal) in [
+        (UnitType::Infantry, 2, 90, 80),
+        (UnitType::Infiltrator, 9, 71, 17),
+        (UnitType::MiningStation, 12, 53, 13),
+        (UnitType::Shipyard, 20, 32, 8),
+        (UnitType::MonopoleMine, 30, 21, 5),
+    ] {
+        let target = UnitInfo::new(target_type, TeamId::GREEN, UnitId(2));
+        assert_eq!(
+            state.team_units[TeamId::GREEN.0 as usize]
+                .current_unit_values(target_type as u16)
+                .get_attribute(ATTRIB_TURNS),
+            expected_turns,
+            "{target_type:?} ATTRIB_TURNS"
+        );
+
+        saboteur.experience = 0;
+        assert_eq!(
+            get_stealth_chance_percentage(&state, &saboteur, &target, UnitOrder::AwaitDisableUnit),
+            disable,
+            "{target_type:?}: disable chance of a rank-0 saboteur"
+        );
+        assert_eq!(
+            get_stealth_chance_percentage(&state, &saboteur, &target, UnitOrder::AwaitStealUnit),
+            steal,
+            "{target_type:?}: capture is the integer quarter"
+        );
+    }
+
+    // The rank term: raw 3 → rank 3, raw 16 → rank 10. With the hardest target
+    // (`SHIELDGN`, 30 turns) the chance is `(rank * 96 + 640) / 30`.
+    let target = UnitInfo::new(UnitType::MonopoleMine, TeamId::GREEN, UnitId(2));
+    saboteur.experience = 3;
+    assert_eq!(saboteur.rank(), 3);
+    assert_eq!(
+        get_stealth_chance_percentage(&state, &saboteur, &target, UnitOrder::AwaitDisableUnit),
+        30
+    );
+    assert_eq!(
+        get_stealth_chance_percentage(&state, &saboteur, &target, UnitOrder::AwaitStealUnit),
+        7
+    );
+
+    saboteur.experience = 16;
+    assert_eq!(saboteur.rank(), 10);
+    assert_eq!(
+        get_stealth_chance_percentage(&state, &saboteur, &target, UnitOrder::AwaitDisableUnit),
+        53
+    );
+}
+
 /// `UnitInfo::GainExperience` only touches `REGENERATING_UNIT` units, adds
 /// with `i16` wrapping and ignores zero gain.
 #[test]

@@ -691,6 +691,39 @@ fn disable_turns_boundaries() {
     assert_eq!(disable_turns(&infiltrator, &target), 4);
 }
 
+/// `UnitsManager_DisableUnit`: the derived rank (`unit->GetExperience()`) scales
+/// the disable duration, a stationary target uses `(rank + 8) / ATTRIB_TURNS`, and a
+/// mobile target subtracts `ATTRIB_TURNS * speed` — so a slowed target (fewer
+/// current movement points) stays disabled longer.
+#[test]
+fn disable_turns_scale_with_rank_and_target_speed() {
+    let mut infiltrator = UnitInfo::new(UnitType::Infiltrator, TeamId::RED, UnitId::NO_ID);
+    let mut target = UnitInfo::new(UnitType::Tank, TeamId::GREEN, UnitId::NO_ID);
+
+    // Stationary target: `(rank + 8) / ATTRIB_TURNS`.
+    target.base_values.speed = 0;
+    target.base_values.turns = 4;
+    infiltrator.experience = 0;
+    assert_eq!(disable_turns(&infiltrator, &target), 2);
+    infiltrator.experience = 8;
+    assert_eq!(infiltrator.rank(), 6);
+    assert_eq!(disable_turns(&infiltrator, &target), 3);
+
+    // Mobile target: `(SPEED * (rank + 8) - TURNS * speed) / (TURNS * SPEED)`.
+    target.base_values.speed = 5;
+    target.base_values.turns = 4;
+    target.speed = 4;
+    infiltrator.experience = 0;
+    assert_eq!(disable_turns(&infiltrator, &target), 1);
+    // A slowed target (no movement points left) is disabled longer.
+    target.speed = 0;
+    assert_eq!(disable_turns(&infiltrator, &target), 2);
+    // A veteran disables longer for the same target.
+    infiltrator.experience = 16;
+    assert_eq!(infiltrator.rank(), 10);
+    assert_eq!(disable_turns(&infiltrator, &target), 4);
+}
+
 /// `Access_GetModifiedSurfaceType` returns the raw byte when no overlay is
 /// present — including `AIR` and `NONE`.
 #[test]
