@@ -101,6 +101,8 @@ mod types;
 mod units;
 
 pub(crate) use self::digest::state_complex_pull;
+pub use self::types::CombatNotice;
+pub use self::types::CombatNoticeKind;
 pub use self::types::LiveAttack;
 pub use self::types::OrderData;
 pub use self::types::SabotageFailureReport;
@@ -587,6 +589,15 @@ pub(crate) struct GameState {
     /// A UI/QA report (like `sabotage_reports`), **not** part of the snapshot/CRC:
     /// the client drains it into [`crate::universe::GameEvent::SabotageFailed`].
     pub(crate) sabotage_failures: Vec<crate::game::SabotageFailureReport>,
+    /// Combat notices for the local client — `UnitInfo::AttackUnit`
+    /// (`unitinfo.cpp:1594-1610`) → `GameManager_NotifyEvent(unit, 1)`
+    /// (`game_manager.cpp:3473-3487`): «%s under attack!» / «%s has been
+    /// destroyed!» to the victim and «Enemy %s at [x,y] destroyed.» to a client
+    /// that sees the destroyed enemy.
+    ///
+    /// A UI/QA report (like `sabotage_reports`), **not** part of the snapshot/CRC:
+    /// the client drains it into [`crate::universe::GameEvent::Combat`].
+    pub(crate) combat_notices: Vec<crate::game::CombatNotice>,
     /// The turn close in progress ([`ClosingTurn`]) — the incremental, drawing-paced
     /// walk of the closing team's routes. `None` when no turn is closing.
     ///

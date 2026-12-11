@@ -84,8 +84,8 @@ fn spotting_an_enemy_shows_the_radar_ping_notice() {
     );
     assert_eq!(
         app.hud().hint_style,
-        max_app::panels::MessageBoxStyle::Notice,
-        "стиль сообщения — MESSAGE_BOX_NOTICE"
+        max_app::panels::NotificationStyle::Warning,
+        "the enemy-spotted notice is a warning (white on semi-transparent dark-yellow)"
     );
 }
 

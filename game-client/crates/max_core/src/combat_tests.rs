@@ -85,6 +85,65 @@ fn attack_unit_applies_damage_and_explodes_target() {
 }
 
 #[test]
+fn attack_unit_reports_the_oracle_combat_notices() {
+    use crate::game::{CombatNotice, CombatNoticeKind};
+
+    let mut state = state();
+    // `GameManager_PlayerTeam` — the local player is RED.
+    assert_eq!(state.player_team, TeamId::RED);
+    let red = spawn_tank(&mut state, TeamId::RED, Point::new(5, 5));
+    let attacker = spawn_tank(&mut state, TeamId::GREEN, Point::new(6, 5));
+    let enemy = spawn_tank(&mut state, TeamId::GREEN, Point::new(8, 5));
+    state.update_visibility_status(false);
+    state
+        .unit_mut(enemy)
+        .unwrap()
+        .set_visible_to_team(TeamId::RED, true);
+
+    // The victim survives: «%s under attack!» (`_(fd20)`, `unitinfo.cpp:1596`).
+    state.unit_mut(red).unwrap().hits = 20;
+    attack_unit(&mut state, red, attacker, 0, 2);
+    assert_eq!(state.unit(red).unwrap().hits, 14);
+
+    // The next hit destroys it: «%s has been destroyed!» (`_(73cc)`).
+    state.unit_mut(red).unwrap().hits = 1;
+    attack_unit(&mut state, red, attacker, 0, 2);
+
+    // A visible enemy destroyed by the player: the third-party report
+    // «Enemy %s at [x,y] destroyed.» (`_(e6d7)`, `unitinfo.cpp:1599-1609`).
+    state.unit_mut(enemy).unwrap().hits = 1;
+    attack_unit(&mut state, enemy, red, 0, 2);
+
+    let expected = [
+        CombatNotice {
+            kind: CombatNoticeKind::OwnUnderAttack,
+            unit_type: UnitType::Tank,
+            grid: Point::new(5, 5),
+            unit: Some(red),
+        },
+        CombatNotice {
+            kind: CombatNoticeKind::OwnDestroyed,
+            unit_type: UnitType::Tank,
+            grid: Point::new(5, 5),
+            unit: Some(red),
+        },
+        CombatNotice {
+            kind: CombatNoticeKind::EnemyDestroyed,
+            unit_type: UnitType::Tank,
+            grid: Point::new(8, 5),
+            unit: Some(enemy),
+        },
+    ];
+
+    // The notices are a UI report, never snapshot/CRC state: draining them leaves
+    // the digest untouched and a second drain returns nothing.
+    let snapshot = state.snapshot_bytes();
+    assert_eq!(state.take_combat_notices(), expected);
+    assert_eq!(state.snapshot_bytes(), snapshot);
+    assert!(state.take_combat_notices().is_empty());
+}
+
+#[test]
 fn area_attack_hits_all_targets_in_radius() {
     let mut state = state();
     let artillery = state

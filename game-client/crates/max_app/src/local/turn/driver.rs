@@ -149,7 +149,7 @@ impl App {
         // on entering the human turn (the turn change clears `hint`).
         if let Some(message) = self.state_ref().industry_message().map(str::to_owned) {
             self.hud
-                .set_hint_styled(message, crate::panels::MessageBoxStyle::Notice);
+                .set_notice(message, crate::hud::NoticeKind::ResourceAllocation);
         }
 
         {

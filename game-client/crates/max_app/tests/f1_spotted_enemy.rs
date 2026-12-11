@@ -7,7 +7,7 @@
 //! of range." (`MESSAGE_BOX_INFO`). The record is written by
 //! `GameManager_NotifyEvent` (`:3445-3456`), i.e. when the radar spots an enemy.
 
-use max_app::panels::MessageBoxStyle;
+use max_app::panels::NotificationStyle;
 use max_app::ui::Key;
 use max_app::{handle_session_input, App, AppConfig, InputEvent};
 use max_core::enums::UnitType;
@@ -139,7 +139,7 @@ fn f1_reports_a_tagged_unit_that_is_no_longer_visible() {
         Some("Tagged unit out of range."),
         "_(10eb), MESSAGE_BOX_INFO"
     );
-    assert_eq!(app.hud().hint_style, MessageBoxStyle::Info);
+    assert_eq!(app.hud().hint_style, NotificationStyle::Info);
     assert_ne!(
         app.hud().selected,
         Some(enemy),

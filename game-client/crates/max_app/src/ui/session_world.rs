@@ -747,10 +747,8 @@ where
         None => {
             // `MessageManager_DrawMessage(_(10eb), MESSAGE_BOX_INFO, MESSAGE_BOX_MODELESS)`.
             app.hud_mut().clear_hint();
-            app.hud_mut().set_hint_styled(
-                "Tagged unit out of range.",
-                crate::panels::MessageBoxStyle::Info,
-            );
+            app.hud_mut()
+                .set_notice("Tagged unit out of range.", crate::hud::NoticeKind::Hint);
             Transition::None
         }
     }

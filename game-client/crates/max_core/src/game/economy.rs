@@ -231,6 +231,15 @@ impl GameState {
     pub(crate) fn take_sabotage_failures(&mut self) -> Vec<SabotageFailureReport> {
         std::mem::take(&mut self.sabotage_failures)
     }
+    /// Takes the combat notices — the victim's «under attack»/«destroyed» and the
+    /// visible enemy's «destroyed at [x,y]» report of `UnitInfo::AttackUnit`
+    /// (`unitinfo.cpp:1594-1610`).
+    ///
+    /// The facade turns them into [`crate::universe::GameEvent::Combat`]; a UI
+    /// report and never part of the snapshot/CRC.
+    pub(crate) fn take_combat_notices(&mut self) -> Vec<crate::game::CombatNotice> {
+        std::mem::take(&mut self.combat_notices)
+    }
     /// `UnitInfo::UpdateProduction` (`unitinfo.cpp:2904`) — reset of speeds,
     /// shots, supply and **distribution of the complex stock over building storages** at
     /// the start of the turn.

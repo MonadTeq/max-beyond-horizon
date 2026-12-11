@@ -75,6 +75,31 @@ pub(crate) fn attack_unit(
 
     target.hits = u16::try_from((i32::from(target.hits) - attack_damage).max(0)).unwrap_or(0);
 
+    // `GameManager_NotifyEvent` of `UnitInfo::AttackUnit` (`unitinfo.cpp:1594-1610`):
+    // the victim's client learns about the hit, while a client that sees the
+    // destroyed enemy gets the coordinate report (`game_manager.cpp:3473-3487`). The
+    // report is a UI event and never part of the snapshot/CRC.
+    let player = state.player_team;
+    if target.team == player && attacker.team != target.team {
+        state.combat_notices.push(crate::game::CombatNotice {
+            kind: if target.hits == 0 {
+                crate::game::CombatNoticeKind::OwnDestroyed
+            } else {
+                crate::game::CombatNoticeKind::OwnUnderAttack
+            },
+            unit_type: target.unit_type,
+            grid: target.grid,
+            unit: Some(target.id),
+        });
+    } else if target.hits == 0 && target.is_visible_to_team(player) {
+        state.combat_notices.push(crate::game::CombatNotice {
+            kind: crate::game::CombatNoticeKind::EnemyDestroyed,
+            unit_type: target.unit_type,
+            grid: target.grid,
+            unit: Some(target.id),
+        });
+    }
+
     if target.hits > 0 {
         // `ScheduleDelayedTasks(true)` and `Ai_AddUnitToTrackerList` (`ai.cpp:182`):
         // a computer team gets a reaction check, and the unit's top task

@@ -1228,3 +1228,65 @@ name row and the status row match exactly. The frame was re-shot from
 — **9/9, 0 px**. The other golden frames either match at 0 px or keep their
 pre-existing sub-threshold drift; no oracle, simulation, snapshot/CRC pin or
 test bank was changed.
+
+## 2026-12-11 — the three owner notification styles (message-box re-pin)
+
+**The change.** The top-of-screen notifications now use the three owner classes
+(`max_app::panels::NotificationStyle`, `max_app::hud::NoticeKind`; owner
+decision 2026-12-11): negative — white on a semi-transparent red, informational
+— white on a semi-transparent dark, warning — white on a semi-transparent
+dark-yellow. The box rectangle is blended per frame pixel (`Rgba::mix`, weight
+160/255) instead of the palette colour tables; the text stays white with the
+black outline. Layout (the wrap width, the `+20`/`+10` margins and the HD `×S`
+metrics) is unchanged, so every notice keeps its oracle geometry. The event
+classification and the new combat notices (`%s under attack!`,
+`%s has been destroyed!`, `Enemy %s at [x,y] destroyed.` — the port of
+`GameManager_NotifyEvent(unit, 1)`, `game_manager.cpp:3473-3487`) are covered by
+`max_app/tests/notification_styles.rs`, `max_app/tests/sabotage_notice.rs`,
+`max_app/tests/vision_scan.rs` and `max_core/src/combat_tests.rs`.
+
+**The exact-diff scan.** All 18 CI golden sets were compared at **every**
+differing pixel (not only the `Δ>30` / 1 % gate). 19 frames differ **only**
+inside the notification rectangle (`bbox` starts at the map-area corner
+`(180,28)`); the rest of their pixels are identical. The style change alone is
+subtle: `max Δ=27`, i.e. below the gate threshold — which is why the run before
+the re-pin was already green for 17 sets. The three `combat-tb` frames carry the
+new combat notice and cross the threshold.
+
+| Frames | Exact diff before the re-pin | `max Δ` | Reason |
+|---|---:|---:|---|
+| `production/build-done`, `-leaving`, `-waiting` | 18 630 px each | 27 | the `MESSAGE_BOX_INFO` hint box (`Begin turn`/`Finished building`) |
+| `production/factory-unit-ready`, `-label-blink` | 14 559 px each | 27 | the same (the `New Infantry available` turn hint) |
+| `production/build-hint` | 7 974 px | 27 | the builder hint |
+| `production/production-done` | 4 107 px | 27 | the same |
+| `research/research-done` | 4 202 px | 27 | the same |
+| `move-input/game-start`, `game-turn2` | 3 865 / 3 964 px | 27 | the turn-start announcement |
+| `preferences/pause-dialog` | 3 865 px | 27 | the same |
+| `ai-turn/ai-turn-human-normal`, `-human-again` | 3 865 / 3 964 px | 27 | the same |
+| `sp-tb/sp-tb-turn2`, `-turn4` | 3 964 / 4 007 px | 27 | the same |
+| `build-cancel/build-cancel-after-turn` | 3 964 px | 27 | the same |
+| `combat-tb/combat-tb-units` | 5 546 px | 97 | the visible enemy destroyed (`Enemy Tank at [x,y] destroyed.`) |
+| `combat-tb/combat-tb-tank-fired`, `-tank-restored` | 8 262 px each | 255 | the same notice at the combat frame |
+
+**Re-pin.** The 19 frames above were re-shot from the fresh `qa/out/*` runs
+(`qa_run` over the 23 CI scenarios, all PASS). `qa_golden_check` over the 18
+sets — **all green**, 0 px on every re-pinned frame. The new combat notice is
+a deliberate port of the oracle's `NotifyEvent` event 1, and the three styles
+are an owner decision: the benchmark update is deliberate (classification:
+`deliberate change`).
+
+**Not re-pinned** (the notification rectangle is mixed with pre-existing drift,
+or the frame has no notification change; all stay within the 1 %/`Δ>30` gate):
+the corner name/status rows of `visual-screens/{game,mine-selected,portrait,
+survey,survey-button}` (the 2026-11-28/12-01 entries), the `panels/panel-*`
+statistics rows (2026-12-01), the `cargo-full`/`main-menu` copyright and palette
+drift, the `missile-line-1|2` flight phase, the `preferences/prefs-*` row 28,
+and `ai-turn-ai-pressed|ai-timer` (the mixed `End Turn` caption colour plus the
+hint box). `sp-full`, `hs-2` and `victory` have no golden set in CI.
+
+**CRC.** The notification classification and the combat notices are UI reports:
+`GameState::combat_notices` is outside `snapshot_bytes`/`state_digest` (the
+`attack_unit_reports_the_oracle_combat_notices` test pins that draining them
+leaves the digest untouched). No CRC/save pin was re-baselined; the full
+`cargo nextest --profile ci` — 3671 passed (1 flaky, retried green), 28 skipped.
+The oracles (`origins/max-cpp-port/`, `origins/max-original/`) did not change.

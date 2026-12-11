@@ -63,6 +63,7 @@ impl GameState {
             spotted_reports: Vec::new(),
             sabotage_reports: Vec::new(),
             sabotage_failures: Vec::new(),
+            combat_notices: Vec::new(),
             closing_turn: None,
             movement_budget: std::collections::BTreeMap::new(),
             fast_movement: false,

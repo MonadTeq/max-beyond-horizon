@@ -4,6 +4,8 @@
 
 use super::*;
 
+use crate::hud::NoticeKind;
+
 impl<D: Dispatcher> App<D> {
     /// Puts a sound into the frame queue (played by `main.rs` via `AudioPlayer`).
     pub fn play_sfx(&mut self, sfx: sfx::Sfx) {
@@ -95,12 +97,12 @@ impl<D: Dispatcher> App<D> {
                             grid: spotted.grid,
                         });
                         self.hud.push_log(message.clone());
-                        self.hud
-                            .set_hint_styled(message, panels::MessageBoxStyle::Notice);
+                        self.hud.set_notice(message, NoticeKind::EnemySpotted);
                     }
                 }
                 GameEvent::Sabotage(report) => self.report_sabotage(report),
                 GameEvent::SabotageFailed(report) => self.report_sabotage_failed(report),
+                GameEvent::Combat(notice) => self.report_combat_notice(notice),
                 _ => {}
             }
         }
@@ -127,32 +129,40 @@ impl<D: Dispatcher> App<D> {
         let player = self.state_ref().player_team();
         let name = crate::buildmenu::unit_name(report.unit_type);
 
-        let (message, voice) = if report.attacker == player {
+        let (message, voice, notice) = if report.attacker == player {
             // `GameManager_NotifyEvent` appends « Press F1.» to every event string
             // whose unit is still known (`_(c719)`, `game_manager.cpp:3518-3520`).
             if report.captured {
                 (
                     format!("{name} has been captured! Press F1."),
                     sfx::Sfx::CaptureAttacker,
+                    NoticeKind::EnemyUnitCaptured,
                 )
             } else {
                 (
                     format!("{name} has been disabled! Press F1."),
                     sfx::Sfx::DisableAttacker,
+                    NoticeKind::EnemyUnitDisabled,
                 )
             }
         } else if report.team == player {
             if report.captured {
-                ("Enemy unit captured.".to_string(), sfx::Sfx::CaptureVictim)
+                (
+                    "Enemy unit captured.".to_string(),
+                    sfx::Sfx::CaptureVictim,
+                    NoticeKind::OwnUnitCaptured,
+                )
             } else if report.turns <= 1 {
                 (
                     "Enemy unit disabled for 1 turn.".to_string(),
                     sfx::Sfx::DisableVictim,
+                    NoticeKind::OwnUnitDisabled,
                 )
             } else {
                 (
                     format!("Enemy unit disabled for {} turns.", report.turns),
                     sfx::Sfx::DisableVictim,
+                    NoticeKind::OwnUnitDisabled,
                 )
             }
         } else {
@@ -161,7 +171,7 @@ impl<D: Dispatcher> App<D> {
             return;
         };
 
-        self.push_sabotage_notice(message);
+        self.push_sabotage_notice(message, notice);
         self.play_sfx(voice);
     }
     /// The notification of a **failed** capture/disable — the two sides of
@@ -186,7 +196,7 @@ impl<D: Dispatcher> App<D> {
                 "Unable to disable enemy unit."
             };
 
-            self.push_sabotage_notice(message.to_string());
+            self.push_sabotage_notice(message.to_string(), NoticeKind::SabotageFailed);
 
             if !report.already_disabled {
                 self.play_sfx(sfx::Sfx::SabotageFailedAttacker);
@@ -199,16 +209,58 @@ impl<D: Dispatcher> App<D> {
                 format!("Attempt to disable {name}! Press F1.")
             };
 
-            self.push_sabotage_notice(message);
+            self.push_sabotage_notice(message, NoticeKind::SabotageAttempt);
             self.play_sfx(sfx::Sfx::SabotageAttemptVictim);
         }
     }
-    /// Draws one sabotage message: the log line and the `MESSAGE_BOX_NOTICE`
-    /// window (`MessageManager_DrawMessage`, `GameManager_NotifyEvent`).
-    fn push_sabotage_notice(&mut self, message: String) {
+    /// Draws one sabotage message: the log line and the top notification of its
+    /// owner class (`MessageManager_DrawMessage`, `GameManager_NotifyEvent`).
+    fn push_sabotage_notice(&mut self, message: String, kind: NoticeKind) {
         self.hud.push_log(message.clone());
-        self.hud
-            .set_hint_styled(message, panels::MessageBoxStyle::Notice);
+        self.hud.set_notice(message, kind);
+    }
+    /// Draws one combat notice of `UnitInfo::AttackUnit` (`unitinfo.cpp:1594-1610`,
+    /// `GameManager_NotifyEvent(unit, 1)`, `game_manager.cpp:3473-3487`).
+    ///
+    /// The victim sees «%s under attack!» / «%s has been destroyed!» with the
+    /// oracle's « Press F1.» suffix and the unit becomes the F1 target
+    /// (`GameManager_UnknownUnit3`, `:3453-3456`). A client that sees the destroyed
+    /// enemy gets «Enemy %s at [x,y] destroyed.» instead (1-based coordinates,
+    /// `_(e6d7)`), in the informational class.
+    fn report_combat_notice(&mut self, notice: max_core::game::CombatNotice) {
+        use max_core::game::CombatNoticeKind;
+
+        let name = crate::buildmenu::unit_name(notice.unit_type);
+        let (message, kind) = match notice.kind {
+            CombatNoticeKind::OwnUnderAttack => (
+                format!("{name} under attack! Press F1."),
+                NoticeKind::OwnUnitUnderAttack,
+            ),
+            CombatNoticeKind::OwnDestroyed => (
+                format!("{name} has been destroyed! Press F1."),
+                NoticeKind::OwnUnitDestroyed,
+            ),
+            CombatNoticeKind::EnemyDestroyed => (
+                format!(
+                    "Enemy {name} at [{},{}] destroyed.",
+                    notice.grid.x + 1,
+                    notice.grid.y + 1
+                ),
+                NoticeKind::EnemyUnitDestroyed,
+            ),
+        };
+
+        if !matches!(notice.kind, CombatNoticeKind::EnemyDestroyed) {
+            // `GameManager_NotifyEvent` records the unit and its position for F1
+            // before drawing the message (`game_manager.cpp:3453-3456`).
+            self.hud.spotted = Some(crate::hud::SpottedTarget {
+                unit: notice.unit,
+                grid: notice.grid,
+            });
+        }
+
+        self.hud.push_log(message.clone());
+        self.hud.set_notice(message, kind);
     }
     /// Takes the facade events for the presentation music layer (D2).
     ///

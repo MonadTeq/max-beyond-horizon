@@ -26,6 +26,7 @@
 
 use std::path::{Path, PathBuf};
 
+use max_app::panels::NotificationStyle;
 use max_app::sfx::Sfx;
 use max_app::{App, AppConfig, LocalSetup};
 use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
@@ -198,6 +199,11 @@ fn disabling_an_enemy_unit_is_announced_to_the_saboteur() {
             hint.contains("has been disabled"),
             "the MESSAGE_BOX_NOTICE window carries the message, hint: {hint:?}"
         );
+        assert_eq!(
+            app.hud().hint_style,
+            NotificationStyle::Info,
+            "the actor's successful disable is informational"
+        );
         assert!(
             app.take_sounds().contains(&Sfx::DisableAttacker),
             "the notification is voiced (`V_M249`)"
@@ -243,6 +249,11 @@ fn a_disabled_own_unit_is_reported_to_its_owner() {
             log_has(&app, "Enemy unit disabled for"),
             "the victim's client must see the «Enemy unit disabled for %i turns.» line, log: {:?}",
             app.hud().log.lines()
+        );
+        assert_eq!(
+            app.hud().hint_style,
+            NotificationStyle::Negative,
+            "the disabled own unit is a negative notice"
         );
         assert!(
             app.take_sounds().contains(&Sfx::DisableVictim),
@@ -323,6 +334,11 @@ fn a_revealed_failed_capture_is_reported_to_the_saboteur() {
             "the saboteur's client must see «Unable to capture enemy unit.», log: {:?}",
             app.hud().log.lines()
         );
+        assert_eq!(
+            app.hud().hint_style,
+            NotificationStyle::Info,
+            "the saboteur's failed attempt is informational"
+        );
         assert!(
             app.state_ref()
                 .unit(saboteur)
@@ -378,6 +394,11 @@ fn a_revealed_failed_disable_is_reported_to_the_victim() {
             log_has(&app, "Attempt to disable Tank! Press F1."),
             "the victim's client must see the «Attempt to disable %s!» line, log: {:?}",
             app.hud().log.lines()
+        );
+        assert_eq!(
+            app.hud().hint_style,
+            NotificationStyle::Warning,
+            "the victim's attack attempt is a warning"
         );
         assert!(
             app.take_sounds().contains(&Sfx::SabotageAttemptVictim),

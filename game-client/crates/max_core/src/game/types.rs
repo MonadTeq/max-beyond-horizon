@@ -114,6 +114,51 @@ pub struct SabotageReport {
     pub turns: u8,
 }
 
+/// What `UnitInfo::AttackUnit` asks the local client to announce
+/// (`GameManager_NotifyEvent(unit, 1)`, `game_manager.cpp:3473-3487`;
+/// `unitinfo.cpp:1594-1610`).
+///
+/// The oracle has two independent notices:
+///
+/// * the **victim's** client — `%s under attack!` (`_(fd20)`) while the target
+///   survives and `%s has been destroyed!` (`_(73cc)`) once its `hits` reach zero
+///   (`:3474`, `:1594-1597`). The text carries « Press F1.» while the unit is still
+///   known (`:3518-3520`).
+/// * a **third-party** client — `Enemy %s at [%i,%i] destroyed.`
+///   (`_(e6d7)`/`_(2962)`/`_(01c2)`, `:1599-1609`) when the destroyed enemy is
+///   visible to the local player. Coordinates are 1-based in the text.
+///
+/// The notification is a UI report: it never enters the snapshot/CRC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatNoticeKind {
+    /// The local player's unit was hit and survived — `%s under attack!`.
+    OwnUnderAttack,
+    /// The local player's unit was destroyed — `%s has been destroyed!`.
+    OwnDestroyed,
+    /// An enemy visible to the local player was destroyed —
+    /// `Enemy %s at [x,y] destroyed.`
+    EnemyDestroyed,
+}
+
+/// One combat notification of the local client — the `GameManager_NotifyEvent`
+/// report of `UnitInfo::AttackUnit` (`unitinfo.cpp:1594-1610`).
+///
+/// Carries the type/cell at the moment of the hit, so the client can draw the
+/// message even after `UnitsManager_DestroyUnit` removed the unit. A UI report,
+/// never part of the snapshot/CRC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatNotice {
+    /// Which of the oracle's notices this hit produces.
+    pub kind: CombatNoticeKind,
+    /// The attacked unit at the moment of the hit (`GetUnitType`).
+    pub unit_type: crate::enums::UnitType,
+    /// The attacked unit's cell at the moment of the hit.
+    pub grid: crate::geo::Point,
+    /// The attacked unit's id (the F1 target of the oracle); `None` when the unit
+    /// was already gone.
+    pub unit: Option<UnitId>,
+}
+
 /// A failed sabotage action — the failure branches of
 /// `UnitsManager_AttemptStealthAction` (`units_manager.cpp:4287-4332`).
 ///

@@ -278,6 +278,105 @@ pub enum MessageBoxStyle {
     Warning,
 }
 
+/// Owner notification classes (owner decision 2026-12-11): every top-of-screen
+/// message is white text on a **semi-transparent** background blended over the
+/// frame, so the map stays visible behind it.
+///
+/// | Class | Background | Events |
+/// |---|---|---|
+/// | [`Self::Negative`] | semi-transparent red | the recipient is the victim: its unit/building destroyed, captured or disabled |
+/// | [`Self::Info`] | semi-transparent dark | the recipient is the actor: a unit built, an enemy destroyed/captured/disabled |
+/// | [`Self::Warning`] | semi-transparent dark-yellow | resource allocation/factory automation, an enemy spotted, an attack attempt |
+///
+/// The blend is per frame pixel ([`Rgba::mix`]), not a palette table: the same
+/// tint works over terrain, chrome and sprites.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NotificationStyle {
+    /// The recipient is the victim of the event — white on semi-transparent red.
+    Negative,
+    /// Informational notice — white on semi-transparent dark.
+    #[default]
+    Info,
+    /// Pre-warning/attention notice — white on semi-transparent dark-yellow.
+    Warning,
+}
+
+impl NotificationStyle {
+    /// Opaque tint the frame is blended with.
+    pub const fn tint(self) -> Rgba {
+        match self {
+            Self::Negative => Rgba::rgb(176, 16, 16),
+            Self::Info => Rgba::rgb(24, 24, 24),
+            Self::Warning => Rgba::rgb(128, 96, 0),
+        }
+    }
+
+    /// Blend weight of the tint in `0..=255` (`160` ≈ 63 %): the background stays
+    /// readable but the map is still visible.
+    pub const fn alpha(self) -> u8 {
+        160
+    }
+
+    /// The blended background pixel: `under.mix(tint, alpha)`.
+    pub fn blend(self, under: Rgba) -> Rgba {
+        under.mix(self.tint(), self.alpha())
+    }
+}
+
+/// Wrapped text and the drawn rectangle of a message window.
+struct MessageLayout {
+    /// Wrapped lines (`MessageManager_WrapText`).
+    lines: Vec<String>,
+    /// The box rectangle (`MessageManager_DrawMessageBox`).
+    rect: PixelRect,
+}
+
+/// Wraps and measures a message window at `factor` (1 for the 1:1 frame, `S` for
+/// HD), shared by the oracle colour-table box and the notification styles.
+///
+/// `max_line` is C++ `MessageManager_WrapText(text, width - 20)`; the box is
+/// `width = longest line + 20`, `height = 20 + 10 * lines`, placed at
+/// `(area.ulx, area.uly + 10)`.
+fn layout_message(
+    area: PixelRect,
+    text: &str,
+    factor: i32,
+    text_width: impl Fn(&str) -> i32,
+) -> MessageLayout {
+    let max_line = (area.width - 20 * factor).max(20 * factor);
+    let mut lines: Vec<String> = Vec::new();
+
+    for line in text.split('\n') {
+        let mut current = String::new();
+
+        for word in line.split(' ') {
+            let candidate = if current.is_empty() {
+                word.to_string()
+            } else {
+                format!("{current} {word}")
+            };
+
+            if text_width(&candidate) > max_line && !current.is_empty() {
+                lines.push(std::mem::take(&mut current));
+                current.push_str(word);
+            } else {
+                current = candidate;
+            }
+        }
+
+        lines.push(current);
+    }
+
+    let width = (lines.iter().map(|line| text_width(line)).max().unwrap_or(0) + 20 * factor)
+        .min(area.width);
+    let height = 20 * factor + 10 * factor * lines.len() as i32;
+
+    MessageLayout {
+        lines,
+        rect: PixelRect::new(area.ulx, area.uly + 10 * factor, width, height),
+    }
+}
+
 /// `MessageManager_DrawMessage` + `MessageManager_DrawMessageBox`
 /// (`message_manager.cpp:144/206`).
 ///
@@ -305,40 +404,7 @@ pub fn draw_status_message(
     }
 
     let font = GnwFontId::Font5.font();
-    // `MessageManager_WrapText(text, width - 20)`: lines wrap by words.
-    let max_line = (area.width - 20).max(20);
-    let mut lines: Vec<String> = Vec::new();
-
-    for line in text.split('\n') {
-        let mut current = String::new();
-
-        for word in line.split(' ') {
-            let candidate = if current.is_empty() {
-                word.to_string()
-            } else {
-                format!("{current} {word}")
-            };
-
-            if font.text_width(&candidate) > max_line && !current.is_empty() {
-                lines.push(std::mem::take(&mut current));
-                current.push_str(word);
-            } else {
-                current = candidate;
-            }
-        }
-
-        lines.push(current);
-    }
-
-    let width = (lines
-        .iter()
-        .map(|line| font.text_width(line))
-        .max()
-        .unwrap_or(0)
-        + 20)
-        .min(area.width);
-    let height = 20 + 10 * lines.len() as i32;
-    let rect = PixelRect::new(area.ulx, area.uly + 10, width, height);
+    let MessageLayout { lines, rect } = layout_message(area, text, 1, |line| font.text_width(line));
     let mut painted = 0;
 
     let mut cache: std::collections::HashMap<[u8; 3], Rgba> = std::collections::HashMap::new();
@@ -416,40 +482,8 @@ pub fn draw_status_message_hd(
     }
 
     let factor = font.scale().scale().max(1) as i32;
-    // `MessageManager_WrapText(text, width - 20)` at `×S`.
-    let max_line = (area.width - 20 * factor).max(20 * factor);
-    let mut lines: Vec<String> = Vec::new();
-
-    for line in text.split('\n') {
-        let mut current = String::new();
-
-        for word in line.split(' ') {
-            let candidate = if current.is_empty() {
-                word.to_string()
-            } else {
-                format!("{current} {word}")
-            };
-
-            if font.text_width(&candidate) > max_line && !current.is_empty() {
-                lines.push(std::mem::take(&mut current));
-                current.push_str(word);
-            } else {
-                current = candidate;
-            }
-        }
-
-        lines.push(current);
-    }
-
-    let width = (lines
-        .iter()
-        .map(|line| font.text_width(line))
-        .max()
-        .unwrap_or(0)
-        + 20 * factor)
-        .min(area.width);
-    let height = 20 * factor + 10 * factor * lines.len() as i32;
-    let rect = PixelRect::new(area.ulx, area.uly + 10 * factor, width, height);
+    let MessageLayout { lines, rect } =
+        layout_message(area, text, factor, |line| font.text_width(line));
     let mut painted = 0;
 
     let mut cache: std::collections::HashMap<[u8; 3], Rgba> = std::collections::HashMap::new();
@@ -490,6 +524,116 @@ pub fn draw_status_message_hd(
             line,
             palette.rgba(0xFF),
             palette.rgba(0),
+        );
+
+        painted += drawn.max(0) as u32;
+    }
+
+    painted
+}
+
+/// Draws a top notification with one of the three owner styles
+/// ([`NotificationStyle`]): the whole box rectangle is blended with the style tint
+/// once per frame, then the text is drawn in **white** over a black outline.
+///
+/// Layout is the oracle message box (`MessageManager_DrawMessageBox`,
+/// `message_manager.cpp:144/206`), so the notification sits at the same place and
+/// wraps the same way as the C++ `MESSAGE_BOX_NOTICE`/`MESSAGE_BOX_INFO` window.
+pub fn draw_notification(
+    frame: &mut RgbaBuffer,
+    area: PixelRect,
+    text: &str,
+    style: NotificationStyle,
+) -> u32 {
+    if text.is_empty() || area.width <= 0 {
+        return 0;
+    }
+
+    let font = GnwFontId::Font5.font();
+    let MessageLayout { lines, rect } = layout_message(area, text, 1, |line| font.text_width(line));
+    let mut painted = 0;
+
+    for y in rect.uly..rect.lry() {
+        for x in rect.ulx..rect.lrx() {
+            let Some(under) = frame.get(x, y) else {
+                continue;
+            };
+
+            if frame.set(x, y, style.blend(under)) {
+                painted += 1;
+            }
+        }
+    }
+
+    for (index, line) in lines.iter().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+
+        let drawn = draw_text_gnw_outlined(
+            frame,
+            rect.ulx + 10,
+            rect.uly + 10 + 10 * index as i32,
+            font,
+            line,
+            Rgba::WHITE,
+            Rgba::BLACK,
+        );
+
+        painted += drawn.max(0) as u32;
+    }
+
+    painted
+}
+
+/// The HD twin of [`draw_notification`] (`remaster-hd.md` §R6/§R7).
+///
+/// The message box is laid out at the render scale (`S` multiplies the wrap
+/// margin, the `+20`/`+10` box metrics and the outline shift) and the background
+/// blend is applied to the already upscaled pixels. With an HD `Font5` atlas that
+/// is the exact `×S` upscale of the original bitmap, the result is the `×S`
+/// upscale of the 1:1 notification (the R6 golden invariant).
+pub fn draw_notification_hd(
+    frame: &mut RgbaBuffer,
+    area: PixelRect,
+    text: &str,
+    style: NotificationStyle,
+    font: &max_render::hd_text::HdFontAtlas,
+) -> u32 {
+    if text.is_empty() || area.width <= 0 {
+        return 0;
+    }
+
+    let factor = font.scale().scale().max(1) as i32;
+    let MessageLayout { lines, rect } =
+        layout_message(area, text, factor, |line| font.text_width(line));
+    let mut painted = 0;
+
+    for y in rect.uly..rect.lry() {
+        for x in rect.ulx..rect.lrx() {
+            let Some(under) = frame.get(x, y) else {
+                continue;
+            };
+
+            if frame.set(x, y, style.blend(under)) {
+                painted += 1;
+            }
+        }
+    }
+
+    for (index, line) in lines.iter().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+
+        let drawn = max_render::hd_text::draw_text_hd_outlined(
+            frame,
+            rect.ulx + 10 * factor,
+            rect.uly + 10 * factor + 10 * factor * index as i32,
+            font,
+            line,
+            Rgba::WHITE,
+            Rgba::BLACK,
         );
 
         painted += drawn.max(0) as u32;

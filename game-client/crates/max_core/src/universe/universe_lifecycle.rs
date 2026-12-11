@@ -210,6 +210,9 @@ impl<D: Dispatcher> GameUniverse<D> {
         for report in self.state.take_sabotage_failures() {
             self.bus.push(GameEvent::SabotageFailed(report));
         }
+        for notice in self.state.take_combat_notices() {
+            self.bus.push(GameEvent::Combat(notice));
+        }
         if let Some(message) = self.state.take_industry_message() {
             self.bus.push(GameEvent::Industry(message));
         }

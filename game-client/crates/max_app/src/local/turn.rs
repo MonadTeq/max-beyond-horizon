@@ -399,7 +399,8 @@ impl App {
             // `save_to_log = true` (`game_manager.cpp:8180`): the same text also
             // lands in the team message log.
             self.hud.push_log(message.replace('\n', " "));
-            self.hud.set_hint(message);
+            self.hud
+                .set_notice(message, crate::hud::NoticeKind::UnitBuilt);
 
             // The announcement is voiced only when a reported unit has a build time
             // above one turn (`flag`, `game_manager.cpp:8116-8118`): `V_M215..V_F217`
@@ -472,7 +473,7 @@ impl App {
 
         if let Some(warning) = warning {
             self.hud
-                .set_hint_styled(warning, crate::panels::MessageBoxStyle::Warning);
+                .set_notice(warning, crate::hud::NoticeKind::ProductionShortage);
         }
 
         for event in self.universe.take_research_events() {
@@ -549,7 +550,7 @@ impl App {
             // removes `hint` together with the selection.
             if let Some(message) = self.state_ref().industry_message().map(str::to_owned) {
                 self.hud
-                    .set_hint_styled(message, crate::panels::MessageBoxStyle::Notice);
+                    .set_notice(message, crate::hud::NoticeKind::ResourceAllocation);
             }
             // The command popup belongs to the previous selection
             // (`GameManager_DeinitPopupButtons` on the turn change).

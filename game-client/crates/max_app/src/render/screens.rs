@@ -22,54 +22,23 @@ impl<D: Dispatcher> App<D> {
         let Some(hint) = self.hud().hint.as_deref() else {
             return;
         };
-        let Some(assets) = self.assets() else {
-            return;
-        };
-        let palette = crate::panels::UiPalette::from_assets(assets)
-            .or_else(|| assets.menu.as_ref().map(|menu| menu.palette));
-        let Some(palette) = palette else {
-            return;
-        };
-        let snow = (self.config().planet as usize) < 6;
 
-        crate::panels::draw_status_message_hd(
+        crate::panels::draw_notification_hd(
             frame,
             area,
-            &palette,
             hint,
             self.hud().hint_style,
-            snow,
             fonts.font(max_render::text::GnwFontId::Font5),
         );
     }
-    /// `MESSAGE_BOX_INFO` message window above the map — `MessageManager_
-    /// DrawMessage` (`message_manager.cpp:144`): the selected unit hint
-    /// (`GameManager_DrawUnitStatusMessage`).
+    /// The owner notification above the map — which of the three classes (negative,
+    /// informational, warning) is chosen by [`crate::hud::NoticeKind`].
     pub(crate) fn draw_status_message(&self, frame: &mut RgbaBuffer, area: PixelRect) {
         let Some(hint) = self.hud().hint.as_deref() else {
             return;
         };
-        let Some(assets) = self.assets() else {
-            return;
-        };
-        let palette = crate::panels::UiPalette::from_assets(assets)
-            .or_else(|| assets.menu.as_ref().map(|menu| menu.palette));
-        let Some(palette) = palette else {
-            return;
-        };
 
-        // The snow tilesets are `SNOW_1..SNOW_6` (`World::GetMessageBoxNotice/
-        // WarningTintParameters`, `world.cpp:1003-1026`).
-        let snow = (self.config().planet as usize) < 6;
-
-        crate::panels::draw_status_message(
-            frame,
-            area,
-            &palette,
-            hint,
-            self.hud().hint_style,
-            snow,
-        );
+        crate::panels::draw_notification(frame, area, hint, self.hud().hint_style);
     }
     /// Draws the unit command menu over the frame (C++ `GameManager_InitPopupButtons`).
     ///

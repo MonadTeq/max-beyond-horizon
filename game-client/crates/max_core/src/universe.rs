@@ -360,6 +360,13 @@ pub enum GameEvent {
     /// (`game_manager.cpp:3503-3515`, `units_manager.cpp:4316-4327`). A UI report,
     /// never simulation state.
     SabotageFailed(crate::game::SabotageFailureReport),
+    /// A combat notice of the local client — the victim's «under attack»/
+    /// «destroyed» and the visible enemy's «destroyed at [x,y]» report of
+    /// `UnitInfo::AttackUnit` (`unitinfo.cpp:1594-1610`,
+    /// `GameManager_NotifyEvent(unit, 1)`, `game_manager.cpp:3473-3487`).
+    ///
+    /// A UI report, never simulation state.
+    Combat(crate::game::CombatNotice),
     /// A complex power message.
     Industry(String),
     /// In-game chat (packet 18).

@@ -126,10 +126,8 @@ impl<D: Dispatcher> App<D> {
                 max_core::access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
             ) == 0
             {
-                self.hud.set_hint_styled(
-                    unitmenu::UNABLE_TO_ACTIVATE,
-                    crate::panels::MessageBoxStyle::Notice,
-                );
+                self.hud
+                    .set_notice(unitmenu::UNABLE_TO_ACTIVATE, crate::hud::NoticeKind::Hint);
 
                 return "activate: место выгрузки недоступно".to_string();
             }
@@ -155,10 +153,8 @@ impl<D: Dispatcher> App<D> {
             .state_ref()
             .transport_drop_possible(&transport, &cargo_unit)
         {
-            self.hud.set_hint_styled(
-                unitmenu::UNABLE_TO_ACTIVATE,
-                crate::panels::MessageBoxStyle::Notice,
-            );
+            self.hud
+                .set_notice(unitmenu::UNABLE_TO_ACTIVATE, crate::hud::NoticeKind::Hint);
 
             return "activate: некуда высадить — рядом с контейнером нет подходящей клетки"
                 .to_string();

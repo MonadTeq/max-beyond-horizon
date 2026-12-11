@@ -1685,6 +1685,74 @@ fn warning_message_box_paints_a_red_tint_behind_white_text() {
     assert!(white > 0, "белый текст поверх красного фона");
 }
 
+/// The three owner notification styles blend a semi-transparent tint over the
+/// frame once per pixel and keep the text white (`NotificationStyle`).
+#[test]
+fn notification_styles_blend_semi_transparent_colours_behind_white_text() {
+    let background = Rgba::rgb(96, 96, 96);
+
+    for style in [
+        NotificationStyle::Negative,
+        NotificationStyle::Info,
+        NotificationStyle::Warning,
+    ] {
+        let mut frame = RgbaBuffer::filled(160, 60, background);
+        let painted = draw_notification(&mut frame, PixelRect::new(0, 0, 160, 60), "HX", style);
+
+        assert!(painted > 0, "{style:?}: the box must paint pixels");
+
+        // The box starts at `(area.ulx, area.uly + 10)`; its corner is the blended
+        // frame, not an opaque fill (`Rgba::mix` — the alpha weight of the tint).
+        let corner = frame.get(0, 10).expect("frame pixel");
+        assert_eq!(corner, background.mix(style.tint(), style.alpha()));
+        assert_eq!(corner.a, 255, "{style:?}: the frame stays opaque");
+        assert!(
+            frame.get(159, 59) == Some(background),
+            "{style:?}: the area outside the box is untouched"
+        );
+
+        // White text: `_` is drawn with `Rgba::WHITE` over `Rgba::BLACK`.
+        let white = frame
+            .pixels()
+            .chunks_exact(4)
+            .filter(|pixel| pixel[0] == 255 && pixel[1] == 255 && pixel[2] == 255)
+            .count();
+        assert!(white > 0, "{style:?}: white text over the tint");
+
+        // The owner colours: red for a loss, dark for info, dark-yellow for a warning.
+        match style {
+            NotificationStyle::Negative => {
+                assert!(corner.r > corner.g && corner.r > corner.b, "{corner:?}");
+            }
+            NotificationStyle::Info => {
+                assert_eq!(corner.r, corner.g, "{corner:?}");
+                assert_eq!(corner.g, corner.b, "{corner:?}");
+                assert!(corner.r < 128, "semi-transparent dark: {corner:?}");
+            }
+            NotificationStyle::Warning => {
+                assert!(corner.r > corner.g && corner.g > corner.b, "{corner:?}");
+            }
+        }
+    }
+}
+
+/// Every notification class blends over the same frame differently, so a frame
+/// test can tell the three styles apart.
+#[test]
+fn the_three_notification_styles_are_distinct() {
+    let under = Rgba::rgb(80, 80, 80);
+    let negative = NotificationStyle::Negative.blend(under);
+    let info = NotificationStyle::Info.blend(under);
+    let warning = NotificationStyle::Warning.blend(under);
+
+    assert_ne!(negative, info);
+    assert_ne!(info, warning);
+    assert_ne!(negative, warning);
+    assert!(negative.r > warning.r, "{negative:?} vs {warning:?}");
+    assert!(warning.r > info.r, "{warning:?} vs {info:?}");
+    assert!(warning.g > info.g, "{warning:?} vs {info:?}");
+}
+
 /// Colors — the `GameManager_DrawInfoDisplayRow` thresholds (1/4 and 1/2 of the base).
 #[test]
 fn stat_row_colors_follow_the_cpp_thresholds() {

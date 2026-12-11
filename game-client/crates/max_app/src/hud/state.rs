@@ -70,10 +70,11 @@ pub struct HudState {
     /// UI state: not part of the snapshot/CRC. Lives until a click on the map/selection
     /// change, like `MessageManager_ClearMessageBox` in C++.
     pub hint: Option<String>,
-    /// Background style of [`Self::hint`] — the `MessageBoxStyle` of the C++ call
-    /// (`MESSAGE_BOX_INFO`/`NOTICE`/`WARNING`). UI state, not part of the
-    /// snapshot/CRC.
-    pub hint_style: crate::panels::MessageBoxStyle,
+    /// Background style of [`Self::hint`] — one of the three owner notification
+    /// classes (`NotificationStyle`): negative (white on semi-transparent red),
+    /// informational (white on semi-transparent dark) or warning (white on
+    /// semi-transparent dark-yellow). UI state, not part of the snapshot/CRC.
+    pub hint_style: crate::panels::NotificationStyle,
     /// LOCK mode pins the enemy units whose SCAN/RANGE radii stay drawn — C++
     /// `GameManager_LockedUnits` (`game_manager.cpp:167`).
     ///
@@ -127,7 +128,7 @@ impl HudState {
             targeting_mode: false,
             shift_pressed: false,
             hint: None,
-            hint_style: crate::panels::MessageBoxStyle::Info,
+            hint_style: crate::panels::NotificationStyle::Info,
             locked_units: Vec::new(),
             rename: None,
             multi_select: None,
@@ -275,17 +276,17 @@ impl HudState {
         self.targeting_mode = false;
     }
 
-    /// Shows a hint above the map (`MessageManager_DrawMessage`), `MESSAGE_BOX_INFO`.
+    /// Shows a hint above the map with one of the three notification styles.
     pub fn set_hint(&mut self, text: impl Into<String>) {
-        self.set_hint_styled(text, crate::panels::MessageBoxStyle::Info);
+        self.set_hint_styled(text, crate::panels::NotificationStyle::Info);
     }
 
-    /// Shows a hint with an explicit `MessageBoxStyle` — the background table of the
-    /// C++ call (`MessageManager_DrawMessage(..., style, ...)`).
+    /// Shows a hint with an explicit [`crate::panels::NotificationStyle`] — the
+    /// owner class of the event (negative/informational/warning).
     pub fn set_hint_styled(
         &mut self,
         text: impl Into<String>,
-        style: crate::panels::MessageBoxStyle,
+        style: crate::panels::NotificationStyle,
     ) {
         self.hint = Some(text.into());
         self.hint_style = style;
