@@ -16,8 +16,6 @@ flowchart LR
         setup["SCR.0000.004 Setup dialog"]
         intro["SCR.0000.005 Introduction"]
         credits["SCR.0000.006 Credits"]
-        jl["SCR.0000.007 Join List"]
-        cf["SCR.0000.008 Create Form"]
     end
 
     subgraph PRE["Start phases"]
@@ -107,3 +105,7 @@ flowchart LR
     game -->|"campaign story"| st
     st -->|"resume session"| game
     gl -->|"to menu"| m
+
+    %% Suspended (Horizon, server on hold; owner decision 2026-12-05):
+    %% SCR.0000.007 Join List and SCR.0000.008 Create Form keep their Screen
+    %% variants in the client but are out of the active map — see README.

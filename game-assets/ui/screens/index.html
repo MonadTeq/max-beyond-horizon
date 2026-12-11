@@ -19,7 +19,7 @@
   .badge { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 12px; font-weight: 600; }
   .screen { background: #1f4d2e; color: #a8e6b8; }
   .popup  { background: #4d2e1f; color: #f0c9a8; }
-  .todo   { background: #5a2a2a; color: #ffb0b0; }
+  .suspended { background: #3a3a20; color: #e6d68c; }
   .img { max-width: 150px; height: auto; display: block; border: 1px solid #333; cursor: zoom-in; }
   .img:focus-visible { outline: 2px solid #7fb2e5; outline-offset: 2px; }
 
@@ -47,28 +47,30 @@
 <p>
   The complete inventory of the game screens and dialogs of
   <em>M.A.X.: Beyond Rust Horizon</em>, rooted at the Main Menu
-  (<code>SCR.0000</code>). Frames are linked to <code>i/&lt;ID&gt;.png</code>;
-  the two Horizon lobby screens that have no capture yet carry a
-  <code>TODO</code> badge and are listed in the shooting plan.
+  (<code>SCR.0000</code>). Frames are linked to <code>i/&lt;ID&gt;.png</code>.
+  The two Horizon lobby screens are out of the active map — the Horizon server
+  is on hold (owner decision 2026-12-05) — and are listed in the
+  <a href="#suspended">Suspended</a> section below.
   Sources: the Rust <code>Screen</code> enum
   (<code>ui/context.rs</code>), the in-session window state of
   <code>App</code> (<code>lib.rs</code>, <code>render/screens.rs</code>) and
   the setup/start-phase stage enums (<code>setup.rs</code>,
   <code>pregame.rs</code>). See
-  <a href="README.md">README.md</a> for the full map and shooting plan.
+  <a href="README.md">README.md</a> for the counts, the frames and the porting
+  notes.
 </p>
 
 <p class="legend">
   <span><b>Type:</b></span>
   <span><span class="badge screen">Screen</span> full-frame surface</span>
   <span><span class="badge popup">POPUP</span> modal window over a surface</span>
-  <span><span class="badge todo">TODO</span> no frame yet</span>
+  <span><span class="badge suspended">SUSPENDED</span> out of the active map (Horizon, server on hold)</span>
 </p>
 
 <h2>Summary</h2>
 <table class="counts">
-  <tr><th>Total</th><th>Screen</th><th>POPUP</th><th>With frame</th><th>Pending frame (TODO)</th></tr>
-  <tr><td>43</td><td>29</td><td>14</td><td>41</td><td>2</td></tr>
+  <tr><th>Active</th><th>Screen</th><th>POPUP</th><th>With frame</th><th>Suspended</th></tr>
+  <tr><td>41</td><td>27</td><td>14</td><td>41</td><td>2</td></tr>
 </table>
 
 <h2>Screen map</h2>
@@ -87,9 +89,7 @@
 │  └─ SCR.0000.003.005   Load Hot Seat Game (SaveLoadMenu)      Screen
 ├─ SCR.0000.004   Setup dialog (Preferences/OptionsMenu)        POPUP
 ├─ SCR.0000.005   Introduction (MVE video)                      Screen
-├─ SCR.0000.006   Credits                                       Screen
-├─ SCR.0000.007   Join List (Horizon lobby)                     Screen
-└─ SCR.0000.008   Create Form (Horizon lobby)                   Screen
+└─ SCR.0000.006   Credits                                       Screen
 
 SCR.0000.100   Pre-game: Mobilization (CargoMenu)               Screen
 SCR.0000.101   Pre-game: Landing Site Select                    Screen
@@ -139,8 +139,6 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <tr><td class="id">SCR.0000.004</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.004.png" alt="SCR.0000.004"></td><td>Setup dialog (<code>Screen::Preferences</code>, variant <code>Setup</code>; <code>OptionsMenu</code>, <code>SETUPPIC</code>/<code>PREFSPIC</code>) over the main menu.</td></tr>
 <tr><td class="id">SCR.0000.005</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.005.png" alt="SCR.0000.005"></td><td>MVE intro video <code>maxint.mve</code> (<code>Screen::Introduction</code>).</td></tr>
 <tr><td class="id">SCR.0000.006</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.006.png" alt="SCR.0000.006"></td><td>Scrolling credits over <code>CREDITS</code> (<code>Screen::Credits</code>).</td></tr>
-<tr><td class="id">SCR.0000.007</td><td><span class="badge screen">Screen</span></td><td><span class="badge todo">TODO</span></td><td>Horizon lobby game list (<code>Screen::JoinList</code>, <code>list_games</code>); <code>MULTGAME</code> join rows + Refresh/Join/Back. No frame yet — see the shooting plan.</td></tr>
-<tr><td class="id">SCR.0000.008</td><td><span class="badge screen">Screen</span></td><td><span class="badge todo">TODO</span></td><td>Horizon game creation form and 8×3 planet picker (<code>Screen::CreateForm</code>, <code>PLANETSE</code>). No frame yet — see the shooting plan.</td></tr>
 <tr><td class="id">SCR.0000.100</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.100.png" alt="SCR.0000.100"></td><td>Pre-game mobilization: buy starting units for <code>team_gold</code> (<code>PreGameStage::Mobilize</code>, <code>CargoMenu</code>, <code>CARGOPIC</code>).</td></tr>
 <tr><td class="id">SCR.0000.101</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.101.png" alt="SCR.0000.101"></td><td>Pre-game landing point choice (<code>PreGameStage::Landing</code>, <code>GAME_STATE_7_SITE_SELECT</code>).</td></tr>
 <tr><td class="id">SCR.0000.102</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.png" alt="SCR.0000.102"></td><td>Running match: map + HUD + panels + minimap (<code>Screen::InSession</code>).</td></tr>
@@ -176,22 +174,33 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <pre id="mmd-source"></pre>
 </details>
 
-<h2>Shooting plan</h2>
+<h2 id="suspended">Suspended (Horizon, server on hold)</h2>
 <p>
-  Two Horizon lobby screens have no frame yet; they carry a
-  <code>TODO</code> badge. The QA driver already knows their screen names
-  (<code>expect screen=JoinList</code> / <code>expect screen=CreateForm</code>)
-  and ships a deterministic <code>QaMenuClient</code> whose
-  <code>list_games</code> returns a fixed table, so the frames are
-  reproducible. In-session frames are shot in a real session (AGENTS.md rule 8).
+  The Horizon lobby is out of the active map: the Horizon server is on hold
+  (owner decision 2026-12-05). The two screens stay documented because their
+  <code>Screen</code> variants, draw paths and transport wiring exist in the
+  client; only the Horizon game-list and game-creation service is suspended, so
+  a normal build cannot reach them and they carry no frames. The P2P path
+  provides the same join/create role through the
+  <code>NetworkMenu</code> (<code>SCR.0000.003.001</code>), which stays active.
 </p>
 <table>
-<thead><tr><th>ID</th><th>Screen</th><th>Scenario / command</th></tr></thead>
+<thead><tr><th>ID</th><th>Screen</th><th>Code</th><th>Status</th></tr></thead>
 <tbody>
-<tr><td class="id">SCR.0000.007</td><td>Join List (Horizon lobby)</td><td><code>Screen::JoinList</code> fed by <code>QaMenuClient::list_games</code>; add a QA <code>menu joinlist</code> navigation (or <code>shot join-list</code> that builds the list via <code>list_games</code>).</td></tr>
-<tr><td class="id">SCR.0000.008</td><td>Create Form (Horizon lobby)</td><td><code>Screen::CreateForm(CreateForm::default())</code>; add a QA <code>shot create-form</code> that opens the form from the join list (<code>Action::Create</code>).</td></tr>
+<tr><td class="id">SCR.0000.007</td><td>Join List</td><td><code>Screen::JoinList</code> — the <code>list_games</code> game table on the <code>MULTGAME</code> join rows (Refresh/Join/Back); joins by game id through <code>SessionRequest</code>.</td><td><span class="badge suspended">SUSPENDED</span></td></tr>
+<tr><td class="id">SCR.0000.008</td><td>Create Form</td><td><code>Screen::CreateForm(CreateForm::default())</code> — the creation fields and the 8×3 planet picker on <code>PLANETSE</code>; posts the <code>CreateGameParams</code> and enters the created game.</td><td><span class="badge suspended">SUSPENDED</span></td></tr>
 </tbody>
 </table>
+<p>
+  Capture plan (when the transport resumes): the QA driver already knows the
+  screen names (<code>expect screen=JoinList</code> /
+  <code>expect screen=CreateForm</code>) and ships a deterministic
+  <code>QaMenuClient</code> whose <code>list_games</code> returns a fixed table,
+  so the frames remain reproducible. The missing step is the navigation: a QA
+  <code>menu joinlist</code> (or a <code>shot join-list</code> that builds the
+  list via <code>list_games</code>), then a <code>shot create-form</code> that
+  opens the form from the join list (<code>Action::Create</code>).
+</p>
 
 <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Frame preview" hidden>
   <button class="lightbox-close" id="lightbox-close" type="button" aria-label="Close preview">×</button>
