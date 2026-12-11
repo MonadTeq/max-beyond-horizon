@@ -1354,3 +1354,78 @@ exact-diff scan confines the change to the two name boxes and the three counter
 boxes in the transfer frame and to the title row in the research frames; every
 other pixel is identical. No oracle, simulation, snapshot/CRC pin or test bank
 was changed.
+
+## 2026-12-11 — the Reports row selector and the modal turn timer
+
+Two owner defects of 2026-12-11 touched pixels: the selected-row mark of the
+`Units` report and the `MM:SS` countdown drawn over the repair-shop modal. Both
+were re-pinned against the oracle; the repair-shop frames got their first
+benchmarks.
+
+### 1. Reports `Units` — the row selector is the icon-cell bracket
+
+`ReportMenu::DrawUnits` marks the selected row with
+`GameManager_DrawUnitSelector` over the **icon cell only**
+(`reportmenu.cpp:719-723`): `offsetx = window_ulx`, `item_height = window_ulx + 32`,
+`scaling_factor = BUILDING ? 0x40000 : 0x20000`, default `double_marker = false`.
+Both factors cancel `GFX_SCALE_DENOMINATOR`, so the call yields a single pass of
+four 8 px corner brackets in a 30×30 box at `(CONTENT.ulx, uly + 9)`, colour
+`0xFF` (white) (`game_manager.cpp:744-836`). The port drew a green full-width
+rectangle `(20, uly + 4, 458, 42)` instead, riding over the statistics
+(`x 137…280`), the cell and the status columns — the owner's "the marker rides
+over the unit's figures" defect.
+
+`reports::draw::draw_row_selector` now draws the oracle bracket geometry with the
+same `report_line` primitive; a unit test
+(`reports::tests::the_row_selector_marks_only_the_icon_cell`) pins the eight
+segments and asserts no marker pixel exists right of `CONTENT.ulx + 30`.
+
+### 2. Repair shop — the modal turn timer is vertically centred
+
+`GameManager_DrawTimer` passes the countdown to
+`Text_TextBox(…, horizontal = true, vertical = true)` in a 62×24 box at
+`(524,10)` (`game_manager.cpp:2154-2188`); `Text_TextBox` shifts the line by
+`((height + 1) − font_height) / 2 = 7` (`text.cpp:716-718`), so the text top is
+`17`, not `10`. `panels::draw_modal_turn_timer` now applies that offset; a unit
+test (`panels::tests::the_modal_turn_timer_is_vertically_centered`) pins the
+first ink row at `uly + 8` (the digits start one pixel below the cell top).
+
+The button captions were **not** changed: the oracle sets
+`GNW_TEXT_FONT_5` (10 px) on the slot and menu buttons
+(`repairshopmenu.cpp:161-163`, `:434-438`), and the only smaller ported GNW font
+is `FONT2` (9 px, uppercase only, the report-stats row font,
+`reportstats.cpp:259`). A `Font2` switch would diverge from the oracle and
+change the case of every caption.
+
+### Re-pinned frames (deliberate)
+
+| Frame | Was (old golden) | Became | Why |
+|---|---|---|---|
+| `reports/reports-units.png` | 1 043 px (0.340 %), max Δ=255, bbox `(20,248)-(478,290)` | **0 px** | the bracket replaces the full-row rectangle |
+| `reports/reports-filters.png` | 1 043 px (0.340 %), max Δ=255, bbox `(20,248)-(478,290)` | **0 px** | the same `Units` row |
+| `game-assets/ui/screens/i/SCR.0000.102.007.001.png` | 1 043 px (0.340 %), same bbox | **0 px** | the same `Units` tab in the inventory |
+| `game-assets/ui/screens/i/SCR.0000.102.006.png` and `.001…006` | 228 px (0.074 %), max Δ=231, bbox `(539,11)-(569,25)` | **0 px** | the timer text moved from `y = 10` to `y = 17` |
+
+The reports difference is larger than the new brackets alone because the old
+22 px-high rectangle is **removed** across the row; the repair-shop difference is
+confined to the countdown bbox. `reports-casualties`, `reports-score` and the
+canonical `SCR.0000.102.007.png` (the Score tab) stayed byte-identical.
+
+### New benchmarks
+
+The repair-shop captures had no golden before. They are now pinned:
+
+| Directory | Frames | Scenario |
+|---|---|---|
+| `qa/golden/repair-shops/` | 4: `repair-shop-hangar`, `-depot`, `-barracks`, `-transport` | `screens-repair-shops.qa` |
+| `qa/golden/repair-shops-dock/` | 2: `repair-shop-dock-empty`, `-loaded` | `screens-repair-shops-dock.qa` |
+
+**Gate.** `qa_run reports.qa` PASS (5 frames); `qa_run screens-subviews.qa` PASS;
+`qa_run screens-repair-shops.qa` PASS (805 frames, 4 shots); `qa_run
+screens-repair-shops-dock.qa` PASS (205 frames, 2 shots); `qa_run
+screens-inventory.qa` PASS (10 shots). `qa_golden_check ../qa/out/reports-after
+../qa/golden/reports` — **4/4, 0 px**; `qa_golden_check
+../qa/out/screens-repair-shops-after ../qa/golden/repair-shops` — **4/4, 0 px**;
+`qa_golden_check ../qa/out/screens-repair-shops-dock-after
+../qa/golden/repair-shops-dock` — **2/2, 0 px**. No oracle, simulation,
+snapshot/CRC pin or test bank was changed.
