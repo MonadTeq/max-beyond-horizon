@@ -44,6 +44,10 @@ The defect record format: **the symptom (how it should be → what it is now)** 
   12 000 ticks: `end_turn_retry_counter` grows ~8/1000 ticks and is reset by `tasks_pending`
   (`AiPlayer::check_end_turn`/`Ai_SetTasksPendingFlag`), turn 1 without combat; a defect separate from the turn-close
   drain; the soak stays in quarantine until it is closed (the criteria — in test-optimization.md).
+- 🔴 **Soak early end (turn 8/15)** (IMPORTANT) — `soak-100.qa`/`soak_headless` end the match early
+  (turn 8 / 15) — pre-existing, reproduced byte-identical on the baseline (`git stash` on HEAD,
+  2026-12-12); the owner acknowledged it as a separate task. Cause to triage (likely the survival
+  status `Lost` on a passive loadout / a victory-limit interaction).
 
 ### Fixed
 - **Loading into an air transport** — the port of `Paths_FinishMove`+`LoadUnit` → ✅ `b174d12`
