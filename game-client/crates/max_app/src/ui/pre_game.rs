@@ -9,6 +9,17 @@ pub fn startup_screen(intro: Option<PathBuf>, subtitles: Option<SubtitleTrack>) 
     Screen::startup(intro, subtitles)
 }
 
+/// `V_M278` — «Select starting location.» (`GameManager_SelectStartingLocation`,
+/// `game_manager.cpp:1341-1342`). The menu layer has no `Sfx` queue (it plays
+/// directly), so the voice obeys `disable_voice` here.
+fn announce_landing_site(ctx: &mut UiContext) {
+    if ctx.preferences.voice_enabled() {
+        let _ = ctx
+            .audio
+            .play_once(crate::sfx::Sfx::SelectStartingLocation.tag());
+    }
+}
+
 impl Screen {
     /// Startup screen: the intro movie when it is readable, otherwise the main menu.
     ///
@@ -124,6 +135,12 @@ impl Screen {
                 let finished = flow.finished();
                 let ready = flow.setup.clone();
 
+                // The queue may open directly on the landing screen (no `CargoMenu`
+                // phase): the advisor line belongs to the first showing.
+                if !finished && flow.stage_label() == "landing" {
+                    announce_landing_site(ctx);
+                }
+
                 *self = Self::PreGame(flow);
                 ctx.status.clear();
 
@@ -157,10 +174,17 @@ impl Screen {
         // (`pregame::apply_input`): the network start-phase frame runs the same
         // one, so the two drivers accept exactly the same keys and clicks.
         let armed = crate::press::origin().is_some();
+        let previous_stage = flow.stage_label();
         let outcome = crate::pregame::apply_input(flow, event, armed);
         let back_to_form = outcome == crate::pregame::PreGameOutcome::Back;
         let confirmed = outcome == crate::pregame::PreGameOutcome::Confirmed;
         let open_help = outcome == crate::pregame::PreGameOutcome::Help;
+
+        // `GameManager_SelectStartingLocation` (`game_manager.cpp:1341-1342`):
+        // entering the landing screen plays the advisor's `V_M278`.
+        if flow.stage_label() != previous_stage && flow.stage_label() == "landing" {
+            announce_landing_site(ctx);
+        }
 
         if back_to_form {
             *self = Self::LocalSetup(flow.form.clone());
