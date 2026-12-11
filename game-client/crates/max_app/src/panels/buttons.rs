@@ -505,9 +505,8 @@ pub fn end_turn_turn_passed(state: StateRef<'_>) -> bool {
 /// order whose `finished_turn` is not set, which is the same on every client,
 /// and when every team has passed the local team the last `06` left stays.
 ///
-/// A local/hot-seat match keeps the turn machine: the button follows
-/// `active_turn_team` while the local turn is open, and after the local `06` the
-/// first still-playing peer.
+/// A local/hot-seat match keeps the turn machine: the button follows the acting team
+/// exactly like `GameManager_ActiveTurnTeam` (`game_manager.cpp:2411`).
 pub fn end_turn_shown_team(state: StateRef<'_>) -> TeamId {
     let player = state.player_team();
 
@@ -537,22 +536,19 @@ pub fn end_turn_shown_team(state: StateRef<'_>) -> TeamId {
             .unwrap_or(player);
     }
 
-    let active = state.active_turn_team();
-
-    if !end_turn_turn_passed(state) {
-        return active;
-    }
-
-    (0..PLAYER_TEAM_COUNT)
-        .map(|team| TeamId(team as u8))
-        .find(|&team| {
-            team != player
-                && state.team(team).is_some_and(|info| {
-                    matches!(info.team_type, TeamKind::Player | TeamKind::Remote)
-                        && !info.finished_turn
-                })
-        })
-        .unwrap_or(player)
+    // A local/hot-seat match: `GameManager_ActiveTurnTeam` and nothing else. The
+    // sequential machine sets it for every started team — a computer team included
+    // (`GameState::start_team`) — so after the local 06 the button reports the
+    // **next** active team: the next human's turn is released (yellow `ENDTRN_U`),
+    // the computer's turn is pressed in that team's colour, exactly as
+    // `GameManager_UpdateGui` (`game_manager.cpp:2411`, `:2430-2488`) reassigns the
+    // active team before `GameManager_MenuClickEndTurnButton`
+    // (`CopyDown(ActiveTurnTeam + R_ENDT_D)`, `:3977-3983`).
+    //
+    // Searching for "the next human/remote team" instead and falling back to the
+    // local team painted the button in the pressing human's colour for the whole
+    // computer turn of a single-player match.
+    state.active_turn_team()
 }
 
 /// The look of the End Turn button for the current frame: pressed on a computer

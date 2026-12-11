@@ -176,6 +176,74 @@ fn end_turn_press_follows_the_passed_turn() {
     );
 }
 
+/// The End Turn colour follows the **next active team** after a local End Turn.
+///
+/// `GameManager_UpdateGui(team, …)` assigns `GameManager_ActiveTurnTeam = team`
+/// (`game_manager.cpp:2411`) before it touches the button, and
+/// `GameManager_MenuClickEndTurnButton` copies the down image
+/// `R_ENDT_D + ActiveTurnTeam` with the caption in `FontColor(team + 1, …)`
+/// (`:3977-3983`, `:7860-7883`). A single-player RED (human) / GREEN (computer)
+/// match must therefore paint the button in **GREEN's** colour for the whole
+/// computer turn — not in the pressing human's RED (the defect the predicate fixes).
+#[test]
+fn end_turn_takes_the_next_active_teams_colour_after_a_local_turn() {
+    use max_core::events::command_finished_turn;
+    use max_core::universe::GameUniverse;
+
+    let mut universe = GameUniverse::default();
+    universe.set_network_game(false);
+    universe.team_mut(TeamId::RED).expect("RED").team_type = TeamKind::Player;
+    universe.team_mut(TeamId::GREEN).expect("GREEN").team_type = TeamKind::Computer;
+    universe.set_player_team(TeamId::RED);
+    universe.begin_round();
+    universe.start_next_team().expect("RED opens the round");
+
+    // RED's own turn: the button is released, the raised yellowish label
+    // (`TEAM_TYPE_PLAYER` → `MenuClickEndTurnButton(true)`).
+    let state = StateRef::from(&universe);
+    assert_eq!(end_turn_shown_team(state), TeamId::RED);
+    assert!(
+        !end_turn_shown_pressed(state),
+        "the human's own turn: released"
+    );
+    assert_eq!(
+        end_turn_caption_color_index(state, false),
+        None,
+        "the raised `ENDTRN_U` label is team-neutral"
+    );
+
+    // RED ends the turn: `06` sets RED's `finished_turn` and the sequential machine
+    // starts the computer team (`GameManager_TeamTurnTurnBased`).
+    universe.apply_now(command_finished_turn(TeamId::RED));
+    universe
+        .start_next_team()
+        .expect("GREEN follows RED in the round");
+
+    let state = StateRef::from(&universe);
+    assert!(
+        universe
+            .snapshot()
+            .team(TeamId::RED)
+            .expect("RED")
+            .finished_turn,
+        "RED's `finished_turn` stays set for the whole computer turn"
+    );
+    assert_eq!(
+        end_turn_shown_team(state),
+        TeamId::GREEN,
+        "the button reports the next active team, not the pressing one"
+    );
+    assert!(
+        end_turn_shown_pressed(state),
+        "a computer team's turn keeps the button pressed"
+    );
+    assert_eq!(
+        end_turn_caption_color_index(state, true),
+        Some(end_turn_caption_color(TeamId::GREEN)),
+        "the pressed caption takes GREEN's colour (`FontColor(team + 1, …)`)"
+    );
+}
+
 /// The observer gate applies on the **first** turn of a sequential round.
 ///
 /// A Turn Based network round is `GameManager_TeamTurnTurnBased`
