@@ -109,24 +109,88 @@ Remarks:
 | Total screens/dialogs | **46** |
 | `Screen` | **29** |
 | `POPUP` | **17** |
-| With an existing golden frame | **38** |
-| Without a frame (`TODO-i`) | **8** |
+| With a frame | **42** |
+| Not ported (placeholder frame) | **4** |
 
-## Shooting plan (screens without a frame)
+## Frames
 
-Frames live in `i/<ID>.png`; `TODO-i` marks the missing ones. For each, the
-scenario/command that reaches it.
+A real frame lives in `i/<ID>.png` and is a 640×480 `qa_run` capture. A screen
+that the client does not implement has a `NOT PORTED` placeholder in
+`i/not-ported/<ID>.png` instead of a screenshot.
+
+The four frames shot for this inventory (2026-12-11):
+
+| ID | Screen | Frame |
+|---|---|---|
+| `SCR.0000.003.004` | Hot Seat Scenarios (Mission Select) | `i/SCR.0000.003.004.png` |
+| `SCR.0000.102.006` | Repair shop menu | `i/SCR.0000.102.006.png` |
+| `SCR.0000.102.016` | OK/Cancel confirmation | `i/SCR.0000.102.016.png` |
+| `SCR.0000.102.017` | Exit dialog | `i/SCR.0000.102.017.png` |
+
+The frames are deterministic: two runs of the scenario give byte-identical PNGs.
+The commands that reach them:
+
+```qa
+# Hot Seat Scenarios (Multiplayer Menu → button 4).
+shot main-menu
+menu multiplayer
+click 485 329                 # Hot Seat Scenarios
+assert screen=MissionSelect
+shot hot-seat-scenarios
+
+# A local match, then the in-session dialogs.
+menu new_game
+setup done
+setup done
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+mobilize done
+landing grid 22 22
+landing done
+tick 10
+shot in-session
+
+key ESC                       # exit confirmation; a second Esc cancels it
+shot exit-dialog
+key ESC
+
+select unit 0
+spawn Depot                   # QA-only: a repair shop next to the selected unit
+select type Depot
+unit-menu open
+unit-menu item activate
+shot repair-shop
+key ESC
+
+save_v70 save10.dta           # slot 10 is the quick-save slot
+key alt_s                     # OKCancelMenu of the quick save
+shot ok-cancel
+key ESC
+```
+
+The same steps are the `qa/scripts/screens-inventory.qa` scenario. Run it with
+the QA driver from `game-client/`:
+
+```sh
+cargo run -p max_app --no-default-features --example qa_run -- \
+    ../qa/scripts/screens-inventory.qa ../qa/out/screens-inventory
+```
+
+## Not-ported screens (placeholder frames)
+
+The four rows below have no client implementation, so they have no screenshot.
+`i/not-ported/<ID>.png` is a placeholder; every other row links a real frame.
 
 | ID | Screen | How to reach it |
 |---|---|---|
-| SCR.0000.003.004 | Hot Seat Scenarios (Mission Select) | Main menu → `Multiplayer Game` → `Hot Seat Scenarios` (`Shift+T`). `GameSetupMenu_Menu(MISSION_CATEGORY_MULTI_PLAYER_SCENARIO, true, false)`, `menu.cpp:2424`. Ported; no dedicated hot-seat list frame yet (the single-player list `mission-select.png` is a different category). |
-| SCR.0000.003.005 | Load Hot Seat Game (SaveLoadMenu) | Main menu → `Multiplayer Game` → `Load Hot Seat Game` (`Shift+L`). `SaveLoadMenu_MenuLoop(MISSION_CATEGORY_HOT_SEAT, false)`, `menu.cpp:2407`. Not wired yet in the port (status line). |
+| SCR.0000.003.005 | Load Hot Seat Game (SaveLoadMenu) | Main menu → `Multiplayer Game` → `Load Hot Seat Game` (`Shift+L`). `SaveLoadMenu_MenuLoop(MISSION_CATEGORY_HOT_SEAT, false)`, `menu.cpp:2407`. Not wired: the button prints a status line. |
 | SCR.0000.102.004 | Quick build | In-session, quick-build panel (`QuickBuild_Menu`, `game_manager.cpp:5464`). Not ported (`render/units.rs:106` notes the preview is absent). |
-| SCR.0000.102.006 | Repair shop menu | In-session, unit popup → `Repair`/`Reload`/`Upgrade` shop (`RepairShopMenu_Menu`, `repairshopmenu.cpp:735`; port `repairshopmenu.rs`). No golden frame yet. |
 | SCR.0000.102.013 | Chat window | In-session `Chat` button / `ChatMenu_Menu`, `chatmenu.cpp:265`. Only the HUD `ChatInput` line is ported; the `CHATWNDO` window with team targets is a gap. |
 | SCR.0000.102.015 | Desync popup | In-session on a confirmed CRC-45 mismatch (`DesyncMenu_Menu`, `menu.cpp:2505`; `desyncmenu.cpp`). Headless audit only in the port; the popup is not ported. |
-| SCR.0000.102.016 | OK/Cancel confirmation | In-session modal confirmations (`OKCancelMenu_Menu`, `menu.cpp:2503`, e.g. survey/self-destruct confirm). |
-| SCR.0000.102.017 | Exit dialog | In-session exit confirmation (`exit_dialog.rs`). |
 
-QA frames are shot in-game per AGENTS.md rule 8 (a session with map/panels/units),
-not on the splash/main menu.
+The in-session frames are shot in a real session (map, HUD, panels and units),
+per AGENTS.md rule 8. Menu frames (the Hot Seat Scenarios list) are captured on
+their own screens.

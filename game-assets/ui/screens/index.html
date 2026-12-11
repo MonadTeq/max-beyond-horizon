@@ -20,6 +20,7 @@
   .screen { background: #1f4d2e; color: #a8e6b8; }
   .popup  { background: #4d2e1f; color: #f0c9a8; }
   .todo   { background: #5a2a2a; color: #ffb0b0; }
+  .notported { background: #3a2a20; color: #f0b080; }
   .img { max-width: 150px; height: auto; display: block; border: 1px solid #333; cursor: zoom-in; }
   .img:focus-visible { outline: 2px solid #7fb2e5; outline-offset: 2px; }
 
@@ -48,7 +49,9 @@
   The complete inventory of the game screens and dialogs of
   <em>M.A.X.: Beyond Rust Horizon</em>, rooted at the Main Menu
   (<code>SCR.0000</code>). Frames are linked to <code>i/&lt;ID&gt;.png</code>;
-  missing ones are marked <code>TODO-i</code> and listed in the shooting plan.
+  screens that the client does not implement carry a
+  <code>NOT PORTED</code> placeholder from <code>i/not-ported/</code> and are
+  listed in the shooting plan.
   Sources: the Klei oracle (<code>menu.cpp</code>, <code>game_manager.cpp</code>,
   <code>networkmenu.cpp</code>, …), the Rust <code>Screen</code> enum
   (<code>ui/context.rs</code>) and the analysis docs. See
@@ -59,13 +62,13 @@
   <span><b>Type:</b></span>
   <span><span class="badge screen">Screen</span></span>
   <span><span class="badge popup">POPUP</span></span>
-  <span><span class="badge todo">TODO-i</span> no frame yet</span>
+  <span><span class="badge notported">NOT PORTED</span> placeholder, no client screen</span>
 </p>
 
 <h2>Summary</h2>
 <table class="counts">
-  <tr><th>Total</th><th>Screen</th><th>POPUP</th><th>With frame</th><th>Without frame (TODO-i)</th></tr>
-  <tr><td>46</td><td>29</td><td>17</td><td>38</td><td>8</td></tr>
+  <tr><th>Total</th><th>Screen</th><th>POPUP</th><th>With frame</th><th>Not ported (placeholder)</th></tr>
+  <tr><td>46</td><td>29</td><td>17</td><td>42</td><td>4</td></tr>
 </table>
 
 <h2>Screen map</h2>
@@ -139,8 +142,8 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <tr><td class="id">SCR.0000.003.002</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.002.png" alt="SCR.0000.003.002"></td><td>Multiplayer Setup Menu in join mode: packet-28 host discovery list, jars, Ready (<code>networkmenu.cpp</code> <code>DrawJoinScreen</code>).</td></tr>
 <tr><td class="id">SCR.0000.003.002.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.002.001.png" alt="SCR.0000.003.002.001"></td><td>Clan picker over the join Network Menu.</td></tr>
 <tr><td class="id">SCR.0000.003.003</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.003.png" alt="SCR.0000.003.003"></td><td>Hot-seat team selection (title “Hot Seat Menu”, 2–4 humans); shares the Options/Planet/Clan chain with Custom Game (<code>menu_custom_game_menu(false)</code>).</td></tr>
-<tr><td class="id">SCR.0000.003.004</td><td><span class="badge screen">Screen</span></td><td><span class="badge todo">TODO-i</span></td><td>Mission list in hot-seat mode (<code>GameSetupMenu</code>, <code>MULTI_PLAYER_SCENARIO</code>, <code>is_single_player=false</code>).</td></tr>
-<tr><td class="id">SCR.0000.003.005</td><td><span class="badge screen">Screen</span></td><td><span class="badge todo">TODO-i</span></td><td>Save/load menu for hot-seat (<code>SaveLoadMenu_MenuLoop</code>, <code>MISSION_CATEGORY_HOT_SEAT</code>).</td></tr>
+<tr><td class="id">SCR.0000.003.004</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.004.png" alt="SCR.0000.003.004"></td><td>Mission list in hot-seat mode (title “Multiplayer Scenarios”; <code>GameSetupMenu</code>, <code>MULTI_PLAYER_SCENARIO</code>, <code>is_single_player=false</code>).</td></tr>
+<tr><td class="id">SCR.0000.003.005</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/not-ported/SCR.0000.003.005.png" alt="SCR.0000.003.005"><br><span class="badge notported">NOT PORTED</span></td><td>Save/load menu for hot-seat (<code>SaveLoadMenu_MenuLoop</code>, <code>MISSION_CATEGORY_HOT_SEAT</code>). The <code>Load Hot Seat Game</code> button prints a status line; the screen is not wired.</td></tr>
 <tr><td class="id">SCR.0000.004</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.004.png" alt="SCR.0000.004"></td><td>Setup dialog (<code>OptionsMenu</code>, <code>SETUPPIC</code>; <code>menu_setup_window</code>, <code>menu.cpp:2331</code>).</td></tr>
 <tr><td class="id">SCR.0000.005</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.005.png" alt="SCR.0000.005"></td><td>MVE intro video <code>maxint.mve</code> (<code>Movie_PlayIntro</code>; <code>intro.rs</code>).</td></tr>
 <tr><td class="id">SCR.0000.006</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.006.png" alt="SCR.0000.006"></td><td>Scrolling credits over <code>CREDITS</code> (<code>menu_credits_menu_loop</code>, <code>menu.cpp:1332</code>).</td></tr>
@@ -150,20 +153,20 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <tr><td class="id">SCR.0000.102.001</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.001.png" alt="SCR.0000.102.001"></td><td>Unit order popup (move/attack/build/…, <code>UNTBTN</code>; <code>unitmenu.rs</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.002</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.002.png" alt="SCR.0000.102.002"></td><td>Selected-unit statistics (<code>UnitStats_Menu</code>, <code>game_manager.cpp:6752</code>; <code>unitstats.rs</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.003</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.003.png" alt="SCR.0000.102.003"></td><td>Factory build list and production queue (<code>BuildMenu</code>; <code>buildmenu.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.004</td><td><span class="badge popup">POPUP</span></td><td><span class="badge todo">TODO-i</span></td><td>Quick-build panel (<code>QuickBuild_Menu</code>, <code>game_manager.cpp:5464</code>); not ported.</td></tr>
+<tr><td class="id">SCR.0000.102.004</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/not-ported/SCR.0000.102.004.png" alt="SCR.0000.102.004"><br><span class="badge notported">NOT PORTED</span></td><td>Quick-build panel (<code>QuickBuild_Menu</code>, <code>game_manager.cpp:5464</code>); not ported.</td></tr>
 <tr><td class="id">SCR.0000.102.005</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.005.png" alt="SCR.0000.102.005"></td><td>Mine production allocation: raw/fuel/gold (<code>AllocateMenu</code>; <code>allocmenu.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.006</td><td><span class="badge popup">POPUP</span></td><td><span class="badge todo">TODO-i</span></td><td>Repair/reload/upgrade/activate shop (<code>RepairShopMenu_Menu</code>, <code>repairshopmenu.cpp:735</code>; <code>repairshopmenu.rs</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.006</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.006.png" alt="SCR.0000.102.006"></td><td>Repair/reload/upgrade/activate shop (<code>RepairShopMenu_Menu</code>, <code>repairshopmenu.cpp:735</code>; <code>repairshopmenu.rs</code>). The frame shows the empty slot list of a newly deployed Depot.</td></tr>
 <tr><td class="id">SCR.0000.102.007</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.007.png" alt="SCR.0000.102.007"></td><td>Reports: Units/Casualties/Score tabs and filters (<code>ReportMenu</code>, <code>REP_FRME</code>; <code>reports.rs</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.008</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.008.png" alt="SCR.0000.102.008"></td><td>Research topic allocation (<code>ResearchMenu</code>, <code>RSRCHPIC</code>; <code>researchmenu.rs</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.009</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.009.png" alt="SCR.0000.102.009"></td><td>Unit upgrades for credits (<code>UpgradeMenu</code>; <code>upgrademenu.rs</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.010</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.010.png" alt="SCR.0000.102.010"></td><td>Cargo transfer between units (<code>TransferMenu_Menu</code>; <code>transfermenu.rs</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.011</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.011.png" alt="SCR.0000.102.011"></td><td>In-game FILES save/load (<code>SaveLoadMenu_MenuLoop</code>; <code>saveload.rs</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.012</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.012.png" alt="SCR.0000.102.012"></td><td>In-game options (<code>OptionsMenu</code>, <code>PREFSPIC</code>; <code>preferences.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.013</td><td><span class="badge popup">POPUP</span></td><td><span class="badge todo">TODO-i</span></td><td>Team-target chat window (<code>ChatMenu_Menu</code>, <code>CHATWNDO</code>; <code>chatmenu.cpp</code>); only the HUD <code>ChatInput</code> line is ported.</td></tr>
+<tr><td class="id">SCR.0000.102.013</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/not-ported/SCR.0000.102.013.png" alt="SCR.0000.102.013"><br><span class="badge notported">NOT PORTED</span></td><td>Team-target chat window (<code>ChatMenu_Menu</code>, <code>CHATWNDO</code>; <code>chatmenu.cpp</code>); only the HUD <code>ChatInput</code> line is ported.</td></tr>
 <tr><td class="id">SCR.0000.102.014</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.014.png" alt="SCR.0000.102.014"></td><td>Pause modal (“Game paused”; <code>PauseMenu_Menu</code> → <code>DialogMenu_Menu</code>, <code>menu.cpp:1747</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.015</td><td><span class="badge popup">POPUP</span></td><td><span class="badge todo">TODO-i</span></td><td>Restart/Quit on a confirmed CRC mismatch (<code>DesyncMenu_Menu</code>, <code>desyncmenu.cpp</code>); headless audit only in the port.</td></tr>
-<tr><td class="id">SCR.0000.102.016</td><td><span class="badge popup">POPUP</span></td><td><span class="badge todo">TODO-i</span></td><td>Modal confirmation (<code>OKCancelMenu_Menu</code>, <code>menu.cpp:2503</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.017</td><td><span class="badge popup">POPUP</span></td><td><span class="badge todo">TODO-i</span></td><td>Exit-to-menu/desktop confirmation (<code>exit_dialog.rs</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.015</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/not-ported/SCR.0000.102.015.png" alt="SCR.0000.102.015"><br><span class="badge notported">NOT PORTED</span></td><td>Restart/Quit on a confirmed CRC mismatch (<code>DesyncMenu_Menu</code>, <code>desyncmenu.cpp</code>); headless audit only in the port.</td></tr>
+<tr><td class="id">SCR.0000.102.016</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.016.png" alt="SCR.0000.102.016"></td><td>Modal confirmation (<code>OKCancelMenu_Menu</code>, <code>menu.cpp:2503</code>); the frame is the quick-save confirmation (<code>OK to save file?</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.017</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.017.png" alt="SCR.0000.102.017"></td><td>Exit-to-menu/desktop confirmation (<code>exit_dialog.rs</code>); the frame is the <code>Esc</code> confirmation over the match.</td></tr>
 <tr><td class="id">SCR.0000.102.018</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.018.png" alt="SCR.0000.102.018"></td><td>Unit self-destruct confirmation (<code>selfdestruct.rs</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.019</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.019.png" alt="SCR.0000.102.019"></td><td>Hot-seat “X Team: Begin turn.” modal (<code>DialogMenu</code>; <code>hotseat.rs</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.020</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.020.png" alt="SCR.0000.102.020"></td><td>Game Over screen with team columns and <code>ENDARM</code> (<code>menu_draw_game_over_screen</code>; <code>winloss.rs</code>).</td></tr>
@@ -180,19 +183,19 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 </details>
 
 <h2>Shooting plan</h2>
-<p>Screens without a frame (<code>TODO-i</code>). Frames must be shot in-game
-(AGENTS.md rule 8).</p>
+<p>The four screens below have no client implementation, so they have no
+screenshot: the image is a <code>NOT PORTED</code> placeholder. The other four
+frames that were missing (the Hot Seat Scenarios list, the repair shop, the
+<code>OKCancelMenu</code> and the exit dialog) were shot on 2026-12-11 with
+<code>qa_run</code>; the steps are in <a href="README.md">README.md</a>. In-session
+frames are shot in a real session (AGENTS.md rule 8).</p>
 <table>
 <thead><tr><th>ID</th><th>Screen</th><th>Scenario / command</th></tr></thead>
 <tbody>
-<tr><td class="id">SCR.0000.003.004</td><td>Hot Seat Scenarios</td><td>Main menu → Multiplayer Game → Hot Seat Scenarios (<code>Shift+T</code>); <code>GameSetupMenu_Menu(MISSION_CATEGORY_MULTI_PLAYER_SCENARIO, true, false)</code>.</td></tr>
-<tr><td class="id">SCR.0000.003.005</td><td>Load Hot Seat Game</td><td>Main menu → Multiplayer Game → Load Hot Seat Game (<code>Shift+L</code>); <code>SaveLoadMenu_MenuLoop(MISSION_CATEGORY_HOT_SEAT, false)</code>. Not wired yet.</td></tr>
+<tr><td class="id">SCR.0000.003.005</td><td>Load Hot Seat Game</td><td>Main menu → Multiplayer Game → Load Hot Seat Game (<code>Shift+L</code>); <code>SaveLoadMenu_MenuLoop(MISSION_CATEGORY_HOT_SEAT, false)</code>. Not wired: the button prints a status line.</td></tr>
 <tr><td class="id">SCR.0000.102.004</td><td>Quick build</td><td>In-session quick-build panel (<code>QuickBuild_Menu</code>). Not ported.</td></tr>
-<tr><td class="id">SCR.0000.102.006</td><td>Repair shop menu</td><td>In-session unit popup → Repair/Reload/Upgrade shop (<code>RepairShopMenu_Menu</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.013</td><td>Chat window</td><td>In-session Chat button (<code>ChatMenu_Menu</code>). Only the HUD input line is ported.</td></tr>
-<tr><td class="id">SCR.0000.102.015</td><td>Desync popup</td><td>Confirmed CRC-45 mismatch (<code>DesyncMenu_Menu</code>). Not ported.</td></tr>
-<tr><td class="id">SCR.0000.102.016</td><td>OK/Cancel confirmation</td><td>In-session modal confirms (<code>OKCancelMenu_Menu</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.017</td><td>Exit dialog</td><td>In-session exit confirmation (<code>exit_dialog.rs</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.015</td><td>Desync popup</td><td>Confirmed CRC-45 mismatch (<code>DesyncMenu_Menu</code>). Not ported; headless audit only.</td></tr>
 </tbody>
 </table>
 

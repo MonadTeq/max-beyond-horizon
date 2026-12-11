@@ -1,0 +1,66 @@
+# screens-inventory.qa — the frames of `game-assets/ui/screens`.
+#
+# This is a capture scenario, not a regression test: it walks the screens that
+# the UI inventory listed as missing and writes a 640×480 frame of each. The
+# four frames are copied into `game-assets/ui/screens/i/<ID>.png`; the ID
+# mapping and the frame list live in `game-assets/ui/screens/README.md`.
+#
+#   cargo run -p max_app --no-default-features --example qa_run -- \
+#       ../qa/scripts/screens-inventory.qa ../qa/out/screens-inventory
+#
+# The run is deterministic: two runs give byte-identical PNGs.
+
+# --- SCR.0000.003.004 Hot Seat Scenarios (Mission Select) ------------------
+shot main-menu
+assert screen=MainMenu
+
+menu multiplayer
+assert screen=MultiplayerMenu
+click 485 329                 # Hot Seat Scenarios (button 4)
+assert screen=MissionSelect
+shot hot-seat-scenarios
+key ESC
+assert screen=NewGameMenu
+key ESC
+assert screen=MainMenu
+
+# --- A local match for the in-session dialogs ------------------------------
+menu new_game
+assert screen=Options
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 22 22
+landing done
+assert screen=InGame
+tick 10
+shot in-session
+
+# --- SCR.0000.102.017 Exit dialog (`OKCancelMenu` on Esc) ------------------
+key ESC
+shot exit-dialog
+key ESC                       # Cancel: back to the match
+
+# --- SCR.0000.102.006 Repair shop menu -------------------------------------
+select unit 0
+spawn Depot                   # QA-only: a repair shop next to the selected unit
+select type Depot
+unit-menu open
+unit-menu item activate
+shot repair-shop
+key ESC
+
+# --- SCR.0000.102.016 OK/Cancel confirmation (quick save) ------------------
+save_v70 save10.dta           # slot 10 is the quick-save slot
+key alt_s                     # `GameManager_SaveLoadGame(true)` confirmation
+shot ok-cancel
+key ESC                       # Cancel: keep playing
