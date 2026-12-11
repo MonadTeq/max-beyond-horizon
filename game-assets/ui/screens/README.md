@@ -140,13 +140,14 @@ Remarks:
 | `Screen` | **26** |
 | `POPUP` | **14** |
 | With a frame | **40** |
-| Sub-view frames (deeper IDs) | **7** |
+| Sub-view frames (deeper IDs) | **11** |
 | Out of the active map (suspended/unfinished) | **3** |
 
 Every active **screen/dialog** entry has a frame. Sub-views that are not
-separate entries — the `MissionSelect` category titles and the `Reports`
-`Units`/`Casualties`/`Score` tabs — carry deeper frame IDs under the parent's
-canonical ID, see [Sub-view frames](#sub-view-frames). The three entries out of
+separate entries — the `MissionSelect` category titles, the `Reports`
+`Units`/`Casualties`/`Score` tabs and the four repair-shop holds — carry deeper
+frame IDs under the parent's canonical ID, see
+[Sub-view frames](#sub-view-frames). The three entries out of
 the active map — the two suspended Horizon lobby screens (`SCR.0000.007` Join
 List, `SCR.0000.008` Create Form) and the unfinished Upgrade menu
 (`SCR.0000.102.009`) — are documented separately and are not counted in the
@@ -177,6 +178,12 @@ repair shop, the OK/Cancel confirmation and the exit dialog:
 | `SCR.0000.102.016` | OK/Cancel confirmation | `i/SCR.0000.102.016.png` |
 | `SCR.0000.102.017` | Exit dialog | `i/SCR.0000.102.017.png` |
 
+The canonical `i/SCR.0000.102.006.png` repair-shop frame shows the empty slot
+list of a freshly deployed Depot. The same screen with a hold that actually
+contains a unit — a Hangar, a Depot, a Barracks and a transport — is captured
+as the four sub-view frames `i/SCR.0000.102.006.001..004.png`, see
+[Repair shop with stored units](#repair-shop-with-stored-units).
+
 `i/SCR.0000.003.004.png` is a capture of the `MissionSelect` screen in hot-seat
 mode; the canonical Mission Select frame is `i/SCR.0000.001.001.png`. It, and
 the other pre-collapse mode captures (`i/SCR.0000.002.png`,
@@ -184,12 +191,12 @@ the other pre-collapse mode captures (`i/SCR.0000.002.png`,
 `i/SCR.0000.003.003.png`), are kept on disk for reference but are not inventory
 entries.
 
-Seven sub-view frames use deeper IDs under their parent's canonical ID — the
-four `MissionSelect` category titles and the three `Reports` tabs, see
-[Sub-view frames](#sub-view-frames).
+Eleven sub-view frames use deeper IDs under their parent's canonical ID — the
+four `MissionSelect` category titles, the three `Reports` tabs and the four
+repair-shop holds, see [Sub-view frames](#sub-view-frames).
 
-The frames are deterministic: two runs of the scenario give byte-identical
-PNGs. The commands that reach them:
+The frames are deterministic: two runs of `screens-inventory.qa` give
+byte-identical PNGs. The commands that reach them:
 
 ```qa
 # Hot Seat Scenarios (Multiplayer Menu → button 4).
@@ -266,10 +273,13 @@ are captured on their own screens.
 ## Sub-view frames
 
 Sub-views of an already-listed screen that are **not** separate entries (a
-mission category title, a report tab) keep the parent's canonical ID and get a
-deeper frame ID — the "one screen, one canonical ID" rule is preserved. All
-seven frames are 640×480 `qa_run` captures of
-`qa/scripts/screens-subviews.qa`; two runs give byte-identical PNGs.
+mission category title, a report tab, a shop with a loaded hold) keep the
+parent's canonical ID and get a deeper frame ID — the "one screen, one
+canonical ID" rule is preserved. All eleven frames are 640×480 `qa_run`
+captures: the four `MissionSelect` titles and the three `Reports` tabs come
+from `qa/scripts/screens-subviews.qa`, the four repair-shop holds from
+`qa/scripts/screens-repair-shops.qa`. Two runs of either script give
+byte-identical PNGs.
 
 | ID | Parent | Sub-view | Frame |
 |---|---|---|---|
@@ -280,6 +290,10 @@ seven frames are 640×480 `qa_run` captures of
 | `SCR.0000.102.007.001` | `SCR.0000.102.007` | Reports — Units tab | `i/SCR.0000.102.007.001.png` |
 | `SCR.0000.102.007.002` | `SCR.0000.102.007` | Reports — Casualties tab | `i/SCR.0000.102.007.002.png` |
 | `SCR.0000.102.007.003` | `SCR.0000.102.007` | Reports — Score tab | `i/SCR.0000.102.007.003.png` |
+| `SCR.0000.102.006.001` | `SCR.0000.102.006` | Repair shop — Hangar with a Fighter | `i/SCR.0000.102.006.001.png` |
+| `SCR.0000.102.006.002` | `SCR.0000.102.006` | Repair shop — Depot with a Tank | `i/SCR.0000.102.006.002.png` |
+| `SCR.0000.102.006.003` | `SCR.0000.102.006` | Repair shop — Barracks with Infantry | `i/SCR.0000.102.006.003.png` |
+| `SCR.0000.102.006.004` | `SCR.0000.102.006` | Repair shop — transport with an Infiltrator | `i/SCR.0000.102.006.004.png` |
 
 The canonical `i/SCR.0000.001.001.png` is the Custom Scenarios capture (it is
 byte-identical to `i/SCR.0000.001.001.004.png`); `i/SCR.0000.102.007.png` is
@@ -345,6 +359,57 @@ the QA driver from `game-client/`:
 ```sh
 cargo run -p max_app --no-default-features --example qa_run -- \
     ../qa/scripts/screens-subviews.qa ../qa/out/screens-subviews
+```
+
+### Repair shop with stored units
+
+`RepairShopMenu` (`SCR.0000.102.006`) lists the units stored in one container,
+one numbered slot per unit, with the per-slot `Activate`/`Reload`/`Repair`/
+`Upgrade` buttons and the `… All` column of a stationary shop. A freshly
+deployed container is empty, so the canonical frame shows the empty slot list;
+these four frames capture the screen with a hold that really contains a unit:
+
+| Frame | Shop | Window | Stored unit |
+|---|---|---|---|
+| `i/SCR.0000.102.006.001.png` | `HANGAR` | `HANGRFRM`, four wide slots | `FIGHTER` (Mk I Fighter 1: Hits 12/12, Ammo 4/4) |
+| `i/SCR.0000.102.006.002.png` | `DEPOT` | `DEPOTFRM`, six slots | `TANK` (Mk I Tank 1: Hits 24/24, Ammo 13/13) |
+| `i/SCR.0000.102.006.003.png` | `BARRACKS` | `DEPOTFRM`, six slots | `INFANTRY` (Mk I Infantry 1: Hits 8/8, Ammo 4/4) |
+| `i/SCR.0000.102.006.004.png` | `CLNTRANS` (transport) | `DEPOTFRM`, six slots, only `Activate` | `COMMANDO` (Mk I Infiltrator 1: Hits 8/8, Ammo 12/12) |
+
+The hold is filled through the player's own input path — the `load` item of the
+unit command menu arms `CURSOR_LOAD`, a click on the passenger issues
+`ORDER_MOVE_TO_UNIT`, the passenger walks/flies to the shop and the shop takes
+it into the hold (`ORDER_IDLE` with the shop as parent) — not by writing the
+state directly:
+
+```qa
+select type Hangar
+spawn Fighter                  # QA-only: the passenger next to the shop
+select type Hangar
+unit-menu open
+unit-menu item load
+assert cursor=load
+click unit Fighter             # CURSOR_LOAD: the fighter flies to the hangar
+tick 200                       # the flight and the landing into the hold
+select type Hangar
+assert unit-storage=1          # the hold really carries one unit
+unit-menu open
+unit-menu item activate        # RepairShopMenu on HANGRFRM
+shot repair-shop-hangar
+key ESC
+```
+
+The scenario spawns the shops and their passengers into a local match (RED
+human, GREEN computer, Turn Based, No Limit, landing site `30 22`). Every
+passenger type is unique (Fighter, Tank, Infantry, Infiltrator) because the
+`click unit NAME` helper resolves a type name to the newest unit of that type,
+and a hold already carrying a unit keeps it in the unit lists — two shops with
+the same passenger type would make that click ambiguous. The same steps are the
+`qa/scripts/screens-repair-shops.qa` scenario:
+
+```sh
+cargo run -p max_app --no-default-features --example qa_run -- \
+    ../qa/scripts/screens-repair-shops.qa ../qa/out/screens-repair-shops
 ```
 
 ## Suspended and unfinished (out of the active map)

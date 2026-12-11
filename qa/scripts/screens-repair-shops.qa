@@ -1,0 +1,130 @@
+# screens-repair-shops.qa — the repair-shop frames of the UI inventory with
+# units stored in each shop.
+#
+# The canonical `SCR.0000.102.006` frame (`screens-inventory.qa`) shows the slot
+# list of a freshly deployed, empty Depot. This scenario captures the same
+# screen with a hold that actually contains a unit, which is what the owner
+# asked for: the hangar, the depot, the barracks and the transport variants.
+# The four frames are copied into `game-assets/ui/screens/i/SCR.0000.102.006.00N.png`;
+# the ID mapping and the frame list live in `game-assets/ui/screens/README.md`.
+#
+#   cargo run -p max_app --no-default-features --example qa_run -- \
+#       ../qa/scripts/screens-repair-shops.qa ../qa/out/screens-repair-shops
+#
+# The run is deterministic: two runs give byte-identical PNGs.
+#
+# How a unit gets into a hold (the player's own input path, no QA shortcut):
+#   select the shop -> `unit-menu open` (a repeated click on it) -> the `load`
+#   item arms the `CURSOR_LOAD` mode -> a click on the passenger issues
+#   `ORDER_MOVE_TO_UNIT` -> the passenger walks/flies to the shop -> the shop
+#   takes it into the hold (`RepairShopMenu` lists `ORDER_IDLE` units whose
+#   parent is the shop). `assert unit-storage=1` is the gate that the hold
+#   really holds one unit before the frame is shot.
+#
+# Every passenger type is unique (Fighter, Tank, Infantry, Infiltrator): the
+# `click unit NAME` helper resolves a type name to the newest unit of that
+# type, and a hold already carrying one keeps the unit in the lists, so two
+# shops with the same passenger type would make the click ambiguous.
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110                 # Turn Timers: No Limit
+click 500 100                 # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+tick 5
+
+# --- 1/4: Hangar with a Fighter (HANGRFRM, four wide slots) ----------------
+select unit 0
+spawn Hangar
+assert unit-count Hangar=1
+select type Hangar
+spawn Fighter
+assert unit-count Fighter=1
+select type Hangar
+unit-menu open
+assert unit-menu-item=load
+unit-menu item load
+assert cursor=load
+click unit Fighter             # CURSOR_LOAD: the fighter flies to the hangar
+tick 200                       # the flight and the landing into the hold
+select type Hangar
+assert unit-storage=1
+unit-menu open
+assert unit-menu-item=activate
+unit-menu item activate        # RepairShopMenu on HANGRFRM
+shot repair-shop-hangar
+key ESC
+
+# --- 2/4: Depot with a Tank (DEPOTFRM, six slots) --------------------------
+select type Hangar
+spawn Depot
+assert unit-count Depot=1
+select type Depot
+spawn Tank
+select type Depot
+unit-menu open
+unit-menu item load
+assert cursor=load
+click unit Tank                # CURSOR_LOAD: the tank drives to the depot
+tick 200
+select type Depot
+assert unit-storage=1
+unit-menu open
+unit-menu item activate
+shot repair-shop-depot
+key ESC
+
+# --- 3/4: Barracks with Infantry (DEPOTFRM) -------------------------------
+select type Depot
+spawn Barracks
+assert unit-count Barracks=1
+select type Barracks
+spawn Infantry
+assert unit-count Infantry>=1
+select type Barracks
+unit-menu open
+unit-menu item load
+assert cursor=load
+click unit Infantry            # CURSOR_LOAD: the infantry walks to the barracks
+tick 200
+select type Barracks
+assert unit-storage=1
+unit-menu open
+unit-menu item activate
+shot repair-shop-barracks
+key ESC
+
+# --- 4/4: Armoured Personnel Carrier with an Infiltrator (mobile transport) -
+select type Barracks
+spawn Armoured Personnel Carrier
+assert unit-count Armoured Personnel Carrier=1
+select type Armoured Personnel Carrier
+spawn Infiltrator
+assert unit-count Infiltrator=1
+select type Armoured Personnel Carrier
+unit-menu open
+unit-menu item load
+assert cursor=load
+click unit Infiltrator          # the commando is infantry-class: it boards the carrier
+tick 200
+select type Armoured Personnel Carrier
+assert unit-storage=1
+unit-menu open
+unit-menu item activate
+shot repair-shop-transport
+key ESC

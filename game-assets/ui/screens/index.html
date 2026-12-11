@@ -78,9 +78,10 @@
 </table>
 <p>
   Every active <em>screen/dialog</em> entry has a frame. Sub-views that are not
-  separate entries — the <code>MissionSelect</code> category titles and the
-  <code>Reports</code> tabs — carry deeper frame IDs under the parent's
-  canonical ID: <a href="#sub-view-frames">Sub-view frames</a>.
+  separate entries — the <code>MissionSelect</code> category titles, the
+  <code>Reports</code> tabs and the four repair-shop holds — carry deeper frame
+  IDs under the parent's canonical ID:
+  <a href="#sub-view-frames">Sub-view frames</a>.
 </p>
 
 <h2>Screen map</h2>
@@ -156,7 +157,7 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <tr><td class="id">SCR.0000.102.003</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.003.png" alt="SCR.0000.102.003"></td><td>Factory build list and production queue (<code>BuildMenu</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.004</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.004.png" alt="SCR.0000.102.004"></td><td>Quick-build panel (<code>QuickBuildMenu</code>, <code>QWKBUILD</code>), debug-only <code>Alt+Z</code>.</td></tr>
 <tr><td class="id">SCR.0000.102.005</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.005.png" alt="SCR.0000.102.005"></td><td>Mine production allocation: raw/fuel/gold — a full 640×480 <code>ALLOCFRM</code> window (<code>AllocMenu</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.006</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.006.png" alt="SCR.0000.102.006"></td><td>Repair/reload/upgrade/activate shop — a full 640×480 <code>DEPOTFRM</code>/<code>HANGRFRM</code> window (<code>RepairShopMenu</code>). The frame shows the empty slot list of a newly deployed Depot.</td></tr>
+<tr><td class="id">SCR.0000.102.006</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.006.png" alt="SCR.0000.102.006"></td><td>Repair/reload/upgrade/activate shop — a full 640×480 <code>DEPOTFRM</code>/<code>HANGRFRM</code> window (<code>RepairShopMenu</code>). The canonical frame shows the empty slot list of a newly deployed Depot; the four holds with a unit inside (Hangar, Depot, Barracks, transport) are captured as <code>i/SCR.0000.102.006.001..004.png</code> — <a href="#repair-shop-with-stored-units">Repair shop with stored units</a>.</td></tr>
 <tr><td class="id">SCR.0000.102.007</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.007.png" alt="SCR.0000.102.007"></td><td>Reports: <code>Units</code>/<code>Casualties</code>/<code>Score</code> tabs (default <code>Units</code>) and the eight filters (<code>ReportsMenu</code>, <code>REP_FRME</code>). The canonical frame is the <code>Score</code> tab; the three tabs are captured as <code>i/SCR.0000.102.007.001..003.png</code> — <a href="#sub-view-frames">Sub-view frames</a>.</td></tr>
 <tr><td class="id">SCR.0000.102.008</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.008.png" alt="SCR.0000.102.008"></td><td>Research topic allocation (<code>ResearchMenu</code>, <code>RSRCHPIC</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.010</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.010.png" alt="SCR.0000.102.010"></td><td>Cargo transfer between units — a 308×162 <code>XFERPIC</code> window over the map (<code>TransferMenu</code>).</td></tr>
@@ -185,11 +186,14 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <h2 id="sub-view-frames">Sub-view frames</h2>
 <p>
   Sub-views of an already-listed screen that are <strong>not</strong> separate
-  entries (a mission category title, a report tab) keep the parent's canonical
-  ID and get a deeper frame ID — the "one screen, one canonical ID" rule is
-  preserved. The seven frames are 640×480 <code>qa_run</code> captures of
-  <code>qa/scripts/screens-subviews.qa</code>; two runs give byte-identical
-  PNGs.
+  entries (a mission category title, a report tab, a shop with a loaded hold)
+  keep the parent's canonical ID and get a deeper frame ID — the "one screen,
+  one canonical ID" rule is preserved. All eleven frames are 640×480
+  <code>qa_run</code> captures: the four <code>MissionSelect</code> titles and
+  the three <code>Reports</code> tabs come from
+  <code>qa/scripts/screens-subviews.qa</code>, the four repair-shop holds from
+  <code>qa/scripts/screens-repair-shops.qa</code>. Two runs of either script
+  give byte-identical PNGs.
 </p>
 
 <table>
@@ -204,6 +208,10 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <tr><td class="id">SCR.0000.102.007.001</td><td class="id">SCR.0000.102.007</td><td>Reports — Units tab</td><td><img class="img" src="i/SCR.0000.102.007.001.png" alt="SCR.0000.102.007.001"></td></tr>
 <tr><td class="id">SCR.0000.102.007.002</td><td class="id">SCR.0000.102.007</td><td>Reports — Casualties tab</td><td><img class="img" src="i/SCR.0000.102.007.002.png" alt="SCR.0000.102.007.002"></td></tr>
 <tr><td class="id">SCR.0000.102.007.003</td><td class="id">SCR.0000.102.007</td><td>Reports — Score tab</td><td><img class="img" src="i/SCR.0000.102.007.003.png" alt="SCR.0000.102.007.003"></td></tr>
+<tr><td class="id">SCR.0000.102.006.001</td><td class="id">SCR.0000.102.006</td><td>Repair shop — Hangar with a Fighter</td><td><img class="img" src="i/SCR.0000.102.006.001.png" alt="SCR.0000.102.006.001"></td></tr>
+<tr><td class="id">SCR.0000.102.006.002</td><td class="id">SCR.0000.102.006</td><td>Repair shop — Depot with a Tank</td><td><img class="img" src="i/SCR.0000.102.006.002.png" alt="SCR.0000.102.006.002"></td></tr>
+<tr><td class="id">SCR.0000.102.006.003</td><td class="id">SCR.0000.102.006</td><td>Repair shop — Barracks with Infantry</td><td><img class="img" src="i/SCR.0000.102.006.003.png" alt="SCR.0000.102.006.003"></td></tr>
+<tr><td class="id">SCR.0000.102.006.004</td><td class="id">SCR.0000.102.006</td><td>Repair shop — transport with an Infiltrator</td><td><img class="img" src="i/SCR.0000.102.006.004.png" alt="SCR.0000.102.006.004"></td></tr>
 </tbody>
 </table>
 
@@ -274,6 +282,60 @@ shot reports-score</pre>
 </p>
 <pre>cargo run -p max_app --no-default-features --example qa_run -- \
     ../qa/scripts/screens-subviews.qa ../qa/out/screens-subviews</pre>
+
+<h3 id="repair-shop-with-stored-units">Repair shop with stored units</h3>
+<p>
+  <code>RepairShopMenu</code> (<code>SCR.0000.102.006</code>) lists the units
+  stored in one container, one numbered slot per unit, with the per-slot
+  <code>Activate</code>/<code>Reload</code>/<code>Repair</code>/<code>Upgrade</code>
+  buttons and the <code>… All</code> column of a stationary shop. A freshly
+  deployed container is empty, so the canonical frame shows the empty slot list;
+  these four frames capture the screen with a hold that really contains a unit:
+</p>
+<table>
+<thead>
+<tr><th>Frame</th><th>Shop</th><th>Window</th><th>Stored unit</th></tr>
+</thead>
+<tbody>
+<tr><td class="id">i/SCR.0000.102.006.001.png</td><td><code>HANGAR</code></td><td><code>HANGRFRM</code>, four wide slots</td><td><code>FIGHTER</code> (Mk I Fighter 1: Hits 12/12, Ammo 4/4)</td></tr>
+<tr><td class="id">i/SCR.0000.102.006.002.png</td><td><code>DEPOT</code></td><td><code>DEPOTFRM</code>, six slots</td><td><code>TANK</code> (Mk I Tank 1: Hits 24/24, Ammo 13/13)</td></tr>
+<tr><td class="id">i/SCR.0000.102.006.003.png</td><td><code>BARRACKS</code></td><td><code>DEPOTFRM</code>, six slots</td><td><code>INFANTRY</code> (Mk I Infantry 1: Hits 8/8, Ammo 4/4)</td></tr>
+<tr><td class="id">i/SCR.0000.102.006.004.png</td><td><code>CLNTRANS</code> (transport)</td><td><code>DEPOTFRM</code>, six slots, only <code>Activate</code></td><td><code>COMMANDO</code> (Mk I Infiltrator 1: Hits 8/8, Ammo 12/12)</td></tr>
+</tbody>
+</table>
+<p>
+  The hold is filled through the player's own input path — the <code>load</code>
+  item of the unit command menu arms <code>CURSOR_LOAD</code>, a click on the
+  passenger issues <code>ORDER_MOVE_TO_UNIT</code>, the passenger walks/flies to
+  the shop and the shop takes it into the hold (<code>ORDER_IDLE</code> with the
+  shop as parent) — not by writing the state directly:
+</p>
+<pre>select type Hangar
+spawn Fighter                  # QA-only: the passenger next to the shop
+select type Hangar
+unit-menu open
+unit-menu item load
+assert cursor=load
+click unit Fighter             # CURSOR_LOAD: the fighter flies to the hangar
+tick 200                       # the flight and the landing into the hold
+select type Hangar
+assert unit-storage=1          # the hold really carries one unit
+unit-menu open
+unit-menu item activate        # RepairShopMenu on HANGRFRM
+shot repair-shop-hangar
+key ESC</pre>
+<p>
+  The scenario spawns the shops and their passengers into a local match (RED
+  human, GREEN computer, Turn Based, No Limit, landing site <code>30 22</code>).
+  Every passenger type is unique (Fighter, Tank, Infantry, Infiltrator) because
+  the <code>click unit NAME</code> helper resolves a type name to the newest
+  unit of that type, and a hold already carrying a unit keeps it in the unit
+  lists — two shops with the same passenger type would make that click
+  ambiguous. The same steps are the
+  <code>qa/scripts/screens-repair-shops.qa</code> scenario:
+</p>
+<pre>cargo run -p max_app --no-default-features --example qa_run -- \
+    ../qa/scripts/screens-repair-shops.qa ../qa/out/screens-repair-shops</pre>
 
 <h2 id="suspended">Suspended and unfinished (out of the active map)</h2>
 <p>
