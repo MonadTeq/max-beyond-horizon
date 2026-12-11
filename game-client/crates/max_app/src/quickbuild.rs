@@ -51,6 +51,7 @@ use max_core::UnitType;
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
 use max_render::text::{draw_text_gnw, GnwFontId};
 
+use crate::local::SessionLocal;
 use crate::menu::{draw_big_image_at, draw_image_button, MenuButtonPair};
 use crate::panels::UiPalette;
 use crate::ui::{InputEvent, Key};
@@ -443,7 +444,10 @@ impl<D: Dispatcher> crate::App<D> {
 
     /// Places the picked type at the cell (`GameManager_DeployUnit`,
     /// `quickbuild.cpp:565-595`). Returns `false` for an invalid cell.
-    pub fn deploy_quick_build(&mut self) -> bool {
+    pub fn deploy_quick_build(&mut self) -> bool
+    where
+        crate::App<D>: SessionLocal,
+    {
         let Some(preview) = self.quick_build_preview else {
             return false;
         };
@@ -465,6 +469,21 @@ impl<D: Dispatcher> crate::App<D> {
         else {
             return false;
         };
+
+        // `Remote_SendNetPacket_14` of the oracle (`quickbuild.cpp:586-590`): the
+        // deploy reaches the peers as packet 14. The local spawn above is the
+        // deploying client's copy; the receiving apply path is a separate item.
+        if self.session_channel().is_lockstep() {
+            self.hud_mut()
+                .pending
+                .push(max_core::input::Command::Deploy(
+                    max_core::input::Packet14DeployUnit {
+                        team,
+                        unit_type: preview.unit_type,
+                        grid: cell,
+                    },
+                ));
+        }
 
         let player = self.player_team();
         if let Some(unit) = self.universe.unit_mut(id) {
