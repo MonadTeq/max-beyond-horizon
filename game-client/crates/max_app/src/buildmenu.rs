@@ -167,6 +167,13 @@ pub const FACTORY_RATES: [PixelRect; 3] = [
 pub const HEADER: PixelRect = PixelRect::new(327, 7, 158, 18);
 /// The "Unit" label (`209,264,80,17`).
 pub const UNIT_LABEL: PixelRect = PixelRect::new(209, 264, 80, 17);
+/// Description text box of the build menu — `Text_TextBox(window.buffer,
+/// window.width, description, 16, 17, 290, 230, GNW_TEXT_OUTLINE | 0xA2)`
+/// (`buildmenu.cpp:541`).
+///
+/// A frame rectangle: the build menu window is the whole 640×480 frame, unlike
+/// the `CargoMenu`, whose box is offset by the portrait window ([`crate::mobilize::DESCRIPTION`]).
+pub const BUILD_DESCRIPTION: PixelRect = PixelRect::new(16, 17, 290, 230);
 
 /// `BuildMenu` portrait window (`AbstractBuildMenu::Draw`,
 /// `buildmenu.cpp:522-529`): `local_window.buffer = &window.buffer[11 + 640*13]`
@@ -346,7 +353,10 @@ impl BuildMenu {
             queue_active: false,
             build_rate: unit.build_rate.max(1),
             repeat: unit.repeat_build,
-            show_description: false,
+            // `button_description_rest_state` is a static initialised `{true}`
+            // (`abstractmenu.hpp:30`), shared by every menu: the description is
+            // drawn over the portrait by default.
+            show_description: true,
             status: String::new(),
         };
 

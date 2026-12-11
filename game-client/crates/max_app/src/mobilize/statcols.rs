@@ -79,10 +79,19 @@ pub(crate) fn report_stats_number(value: i32) -> String {
 /// Unit description over the portrait.
 ///
 /// `Text_TextBox(unit_portrait_window.buffer, dialog_window.width, description,
-/// 16, 17, 280, 230, GNW_TEXT_OUTLINE | 0xA2, false, false)`:
-/// font 5, line spacing `Text_GetHeight + 1` (outline), 20 lines,
-/// a black copy at `(x+1, y+1)` (`Text_BlitTTF` + `GNW_TEXT_OUTLINE`).
-pub(crate) fn draw_description(frame: &mut RgbaBuffer, palette: &UiPalette, unit: UnitType) -> u32 {
+/// 16, 17, <width>, 230, GNW_TEXT_OUTLINE | 0xA2, false, false)`:
+/// font 5, line spacing `Text_GetHeight + 1` (outline), a black copy at
+/// `(x+1, y+1)` (`Text_BlitTTF` + `GNW_TEXT_OUTLINE`).
+///
+/// `rect` is the text box: the `CargoMenu` passes [`DESCRIPTION`]
+/// (16, 17 of the portrait window, 280×230), the `BuildMenu` its own
+/// `(16, 17, 290, 230)` (`buildmenu.cpp:541`).
+pub(crate) fn draw_description(
+    frame: &mut RgbaBuffer,
+    palette: &UiPalette,
+    unit: UnitType,
+    rect: PixelRect,
+) -> u32 {
     let text = cargo_unit_data::unit_description(unit);
 
     if text.is_empty() {
@@ -93,16 +102,15 @@ pub(crate) fn draw_description(frame: &mut RgbaBuffer, palette: &UiPalette, unit
     let color = palette.rgba(STAT_COLOR_LABEL);
     let outline = palette.rgba(STAT_COLOR_OUTLINE);
     let line_height = font.height() + 1;
-    let max_rows = (DESCRIPTION.height / line_height).max(0) as usize;
-    let lines = wrap_gnw_text(text, DESCRIPTION.width);
+    let max_rows = (rect.height / line_height).max(0) as usize;
+    let lines = wrap_gnw_text(text, rect.width);
     let mut painted = 0;
 
     for (row, line) in lines.iter().take(max_rows).enumerate() {
-        let y = DESCRIPTION.uly + row as i32 * line_height;
+        let y = rect.uly + row as i32 * line_height;
 
-        painted +=
-            draw_text_gnw(frame, DESCRIPTION.ulx + 1, y + 1, font, line, outline).max(0) as u32;
-        painted += draw_text_gnw(frame, DESCRIPTION.ulx, y, font, line, color).max(0) as u32;
+        painted += draw_text_gnw(frame, rect.ulx + 1, y + 1, font, line, outline).max(0) as u32;
+        painted += draw_text_gnw(frame, rect.ulx, y, font, line, color).max(0) as u32;
     }
 
     painted

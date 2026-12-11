@@ -480,3 +480,43 @@ fn the_wheel_scrolls_the_factory_list_and_queue() {
     menu.wheel(-100);
     assert_eq!(menu.queue_selected, menu.queue.len() - 1);
 }
+
+/// `abstractmenu.hpp:30`: `button_description_rest_state` starts at `true`, so the
+/// description is drawn over the portrait by default; the build menu uses its own
+/// box `(16, 17, 290?230)` (`buildmenu.cpp:541`), not the `CargoMenu` one.
+#[test]
+fn the_description_is_shown_by_default_in_the_build_menu_box() {
+    let mut state = state();
+    let constructor = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
+        .expect("constructor");
+    let mut menu = BuildMenu::new(StateRef::from(&state), constructor).expect("menu");
+
+    assert!(menu.show_description, "the oracle default is on");
+    assert_eq!(BUILD_DESCRIPTION, PixelRect::new(16, 17, 290, 230));
+    assert_ne!(
+        BUILD_DESCRIPTION,
+        crate::mobilize::DESCRIPTION,
+        "the build menu has its own box, not the CargoMenu one"
+    );
+
+    // The `BLDDES` toggle turns it off and on again.
+    assert_eq!(
+        menu.click(
+            StateRef::from(&state),
+            DESCRIPTION.ulx + 1,
+            DESCRIPTION.uly + 1
+        ),
+        BuildMenuAction::None
+    );
+    assert!(!menu.show_description);
+    assert_eq!(
+        menu.click(
+            StateRef::from(&state),
+            DESCRIPTION.ulx + 1,
+            DESCRIPTION.uly + 1
+        ),
+        BuildMenuAction::None
+    );
+    assert!(menu.show_description);
+}

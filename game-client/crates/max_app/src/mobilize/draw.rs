@@ -280,7 +280,7 @@ impl Mobilization {
 
         // Description — over the portrait, `button_description_rest_state`.
         if self.description {
-            painted += draw_description(frame, palette, unit);
+            painted += draw_description(frame, palette, unit, DESCRIPTION);
         }
 
         painted += draw_stats(frame, cargo, palette, &self.stats_rows());

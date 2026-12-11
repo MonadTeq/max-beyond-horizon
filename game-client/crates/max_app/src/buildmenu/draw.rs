@@ -3,6 +3,7 @@
 //! Split from `buildmenu` under HR-2.2; behaviour-neutral.
 
 use super::*;
+use max_render::text::draw_text_gnw_centered_shadowed;
 
 impl BuildMenu {
     /// Draws the screen over the 640×480 frame.
@@ -230,11 +231,16 @@ impl BuildMenu {
             }
         }
 
-        // Description of the selected type — over the portrait (`Text_TextBox` 16,17,
-        // 290×230, `button_description_rest_state`).
+        // Description of the selected type — over the portrait, the build menu's
+        // own box (16, 17, 290×230, `buildmenu.cpp:541`).
         if self.show_description {
             if let Some(unit_type) = portrait_type {
-                painted += crate::mobilize::draw_description(frame, &palette, unit_type);
+                painted += crate::mobilize::draw_description(
+                    frame,
+                    &palette,
+                    unit_type,
+                    BUILD_DESCRIPTION,
+                );
             }
         }
 
@@ -244,8 +250,21 @@ impl BuildMenu {
         let max_rate = self.max_rate(state);
         let build_rate = self.build_rate.min(max_rate.max(1));
 
-        painted += draw_text_gnw(frame, 374, labels_y - 2, font, "Turns", dim).max(0) as u32;
-        painted += draw_text_gnw(frame, 410, labels_y - 2, font, "Cost", dim).max(0) as u32;
+        // `Text_TextBox(&window, _(53cf)/_(2180), 368, <y>, 41, 13, true, true)` and
+        // the `Cost` label at 409 — the `Fonts_GoldColor` labels of the oracle, not
+        // the port's old magenta `0x5A` text.
+        painted += draw_label(
+            frame,
+            &palette,
+            PixelRect::new(368, labels_y, 41, 13),
+            "Turns",
+        );
+        painted += draw_label(
+            frame,
+            &palette,
+            PixelRect::new(409, labels_y, 41, 13),
+            "Cost",
+        );
 
         for (index, rate) in BUILD_RATES.iter().enumerate() {
             // C++ `AbstractBuildMenu::Draw`: the 2×/4× rows are not drawn if
@@ -265,33 +284,30 @@ impl BuildMenu {
         }
 
         if self.factory {
-            painted += draw_text_gnw(frame, 390, 325, font, "Repeat", dim).max(0) as u32;
+            // `Text_TextBox(&window, _(b6b7), 395, 322, 50, 17, true, true)`: the
+            // `Repeat` caption; the on/off state is the button's rest state.
+            painted += draw_label(frame, &palette, PixelRect::new(395, 322, 50, 17), "Repeat");
+        }
+
+        // Status/error — the port's own diagnostic line. The original game screen
+        // carries no status/help line (`debug_text.rs`), so it is drawn only with
+        // `--debug-text`.
+        if crate::debug_text::enabled() {
+            let status = if self.status.is_empty() {
+                "Enter: build  Esc: cancel  1/2/3: speed"
+            } else {
+                self.status.as_str()
+            };
             painted += draw_text_gnw(
                 frame,
-                470,
-                325,
+                11,
+                466,
                 font,
-                if self.repeat { "on" } else { "off" },
-                if self.repeat { green } else { text },
+                &status.chars().take(38).collect::<String>(),
+                if self.status.is_empty() { dim } else { yellow },
             )
             .max(0) as u32;
         }
-
-        // Status/error — the bottom line (before the `Cancel` buttons, x=307).
-        let status = if self.status.is_empty() {
-            "Enter: build  Esc: cancel  1/2/3: speed"
-        } else {
-            self.status.as_str()
-        };
-        painted += draw_text_gnw(
-            frame,
-            11,
-            466,
-            font,
-            &status.chars().take(38).collect::<String>(),
-            if self.status.is_empty() { dim } else { yellow },
-        )
-        .max(0) as u32;
 
         // Buttons.
         let rates = if self.factory {
@@ -480,6 +496,31 @@ pub(crate) fn draw_button(
     }
 
     painted
+}
+
+/// A `Text_TextBox(&window, …, true, true)` label: `GNW_TEXT_FONT_5` in
+/// `Fonts_GoldColor` (`fonts.cpp:24`), centered in the rectangle.
+///
+/// The build menu draws no such label with a palette color of its own; the oracle
+/// passes the default `Text_TextBox` color (`text.hpp:38`).
+pub(crate) fn draw_label(
+    frame: &mut RgbaBuffer,
+    palette: &UiPalette,
+    rect: PixelRect,
+    label: &str,
+) -> u32 {
+    let (base, outline, shadow) = crate::setup::GOLD;
+
+    draw_text_gnw_centered_shadowed(
+        frame,
+        rect,
+        GnwFontId::Font5.font(),
+        label,
+        palette.rgba(base),
+        palette.rgba(outline),
+        palette.rgba(shadow),
+    )
+    .max(0) as u32
 }
 
 /// Clipping of a long name by width (like `mobilize::fit_label`).
