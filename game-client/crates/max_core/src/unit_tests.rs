@@ -343,3 +343,43 @@ fn complex_membership_boundaries() {
     assert_eq!(turret.flags & STANDALONE, STANDALONE);
     assert!(turret.is_complex_member());
 }
+
+/// `UnitInfo::HasUpgradeableAttributes` (`unitinfo.cpp:1403`): a unit can be
+/// upgraded when its own row still loses to the team row in at least one
+/// attribute; `ATTRIB_TURNS` improves downwards (and the team value must be at
+/// least one turn). A row difference that is only the mark (`version`) or the
+/// `in_use` flag is not an upgrade.
+#[test]
+fn has_upgradeable_attributes_follows_the_cpp_predicate() {
+    let unit = UnitInfo::new(UnitType::Tank, TeamId::RED, UnitId::new(TeamId::RED, 1));
+    let base = unit.base_values;
+
+    assert!(
+        !unit.has_upgradeable_attributes(&base),
+        "the same row has nothing to upgrade"
+    );
+
+    let mut better_hits = base;
+    better_hits.hits += 5;
+    assert!(unit.has_upgradeable_attributes(&better_hits));
+
+    let mut better_armor = base;
+    better_armor.armor += 1;
+    assert!(unit.has_upgradeable_attributes(&better_armor));
+
+    // ATTRIB_TURNS: a lower team value is the improvement.
+    assert!(base.turns >= 2);
+    let mut faster_build = base;
+    faster_build.turns -= 1;
+    assert!(unit.has_upgradeable_attributes(&faster_build));
+
+    // A zero-turn build is not a valid upgrade (the C++ `>= 1` guard).
+    let mut free_build = base;
+    free_build.turns = 0;
+    assert!(!unit.has_upgradeable_attributes(&free_build));
+
+    // Only the mark changed: the values are equal, so there is no upgrade.
+    let mut next_mark = base;
+    next_mark.version += 1;
+    assert!(!unit.has_upgradeable_attributes(&next_mark));
+}

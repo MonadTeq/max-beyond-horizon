@@ -95,6 +95,7 @@ pub(crate) use self::mission::mission_win_loss;
 pub(crate) use self::production::cargo_get_net_production;
 pub(crate) use self::production::cargo_get_net_production_for_total;
 pub use self::production::get_normal_rate_build_cost;
+pub use self::production::get_upgrade_cost;
 pub(crate) use self::status::default_win_loss_conditions;
 pub(crate) use self::status::survival_status;
 pub(crate) use self::status::team_turn_value;

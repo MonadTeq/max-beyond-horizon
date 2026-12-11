@@ -93,6 +93,9 @@ pub const BROWN: (u8, u8, u8) = (164, 173, 199);
 pub const YELLOW: (u8, u8, u8) = (162, 8, 199);
 /// `Fonts_BrightSilverColor` (`fonts.cpp`).
 pub const SILVER: (u8, u8, u8) = (162, 172, 199);
+/// `Fonts_GoldColor` (`fonts.cpp:24`) — the default `Text_TextBox`/button caption
+/// color (`base`, `outline`, `shadow`).
+pub const GOLD: (u8, u8, u8) = (165, 175, 199);
 
 // ---------------------------------------------------------------------------
 // GameConfigMenu: panels and titles

@@ -259,8 +259,8 @@ pub use universe::{
 pub use victory::{
     cargo_fuel_consumption_rate, cargo_gold_consumption_rate, cargo_life_consumption_rate,
     cargo_power_consumption_rate, cargo_raw_consumption_rate, cargo_type_of,
-    get_normal_rate_build_cost, relevant_list, CargoType, MissionCategory, NetProduction,
-    UnitClass, WinLossStatus, PLAYING_TEAMS,
+    get_normal_rate_build_cost, get_upgrade_cost, relevant_list, CargoType, MissionCategory,
+    NetProduction, UnitClass, WinLossStatus, PLAYING_TEAMS,
 };
 
 #[cfg(test)]

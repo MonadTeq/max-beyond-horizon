@@ -34,10 +34,29 @@
 //!
 //! The `Activate` button of a slot sits at `(stats.ulx − 12, stats.uly + 42)`
 //! (`DPTBAY_U/D`, caption `_(2443)` "Activate", caption box 70×21).
-//! `Done` is at `(511,372)` (`DPTMNUUP/DN`, `_(27af)`), the page arrows at
-//! `(504,426)`/`(530,426)` (`DPTUP_*`/`DPTDN_*`), help at `(584,426)`
-//! (`DPTHP_*`). `unit_slot_index` pages by `unit_slots_per_screen`; an arrow is
-//! disabled when it cannot move (`UpdateButtons`, `:1008-1025`).
+//! A **stationary repair shop** adds `Reload` at `(stats.ulx − 12, stats.uly + 67)`
+//! (`_(bdc0)`), `Repair` at `(stats.ulx + 63, stats.uly + 42)` (`_(1196)`) and
+//! `Upgrade` at `(stats.ulx + 63, stats.uly + 67)` (`_(7ec0)`) — all four on the
+//! `DPTBAY` picture; a mobile transport has only `Activate`
+//! (`repairshopmenu.cpp:173-202`, `:394`, `:423`).
+//! `Done` is at `(511,372)` (`DPTMNUUP/DN`, `_(27af)`), the `… All` column at
+//! `(511,277)`/`(511,302)`/`(511,327)` (`Reload All` `_(e609)`, `Repair All`
+//! `_(670f)`, `Upgrade All` `_(003c)`), the material stock at `(520,53)`/
+//! `(529,76)`/`(546,106,20,115)`; the page arrows at `(504,426)`/`(530,426)`
+//! (`DPTUP_*`/`DPTDN_*`), help at `(584,426)` (`DPTHP_*`). `unit_slot_index`
+//! pages by `unit_slots_per_screen`; an arrow is disabled when it cannot move
+//! (`UpdateButtons`, `:1008-1025`).
+//!
+//! # Orders
+//!
+//! `Reload`/`Repair`/`Upgrade` set the shop's `parent` to the target unit and
+//! issue `ORDER_RELOAD`/`ORDER_REPAIR`/`ORDER_UPGRADE` in `ORDER_STATE_INIT`
+//! (`repairshopmenu.cpp:693-733`); the processors live in
+//! `max_core::unit_order` (`UnitInfo::Reload`/`ProcessRepair`/`Upgrade`). The
+//! `… All` variants repeat the action for every stored unit whose predicate still
+//! holds. The viability predicates mirror `IsReloadViable`/`IsRepairViable`/
+//! `IsUpgradeViable` (`:608-655`): raw materials of the shop complex for reload
+//! and repair, and `GetUpgradeCost()` for an upgradeable, not regenerating unit.
 //!
 //! # Differences from the oracle
 //!
@@ -46,10 +65,11 @@
 //!   are drawn as text (`Hits h/m`, `Ammo a/m` or `Cargo c/m`) instead of the
 //!   `ReportStats` rows with `SI_*` icons — the mechanics (which unit is listed
 //!   and released) are the same, the statistics decoration is simplified;
-//! * the `Reload`/`Repair`/`Upgrade` (and their `… All`) buttons of the
-//!   repair-shop **buildings** (`repairshopmenu.cpp:173-202,474-524`) are not
-//!   ported: this screen is the "which stored unit" selector of the manual-run
-//!   defect. The oracle's `Order` mechanics for them are a separate feature;
+//! * the slot buttons are drawn only for a slot that holds a unit (the oracle
+//!   registers the disabled pictures of every slot button even for an empty slot);
+//!   `Activate All` (`repairshopmenu.cpp:440-450`, `:792-852`) is not ported —
+//!   the per-slot `Activate` and the `Reload`/`Repair`/`Upgrade` (`… All`)
+//!   buttons are;
 //! * the keyboard (`1..6` — activate a slot, `Up`/`Down` — page, `H`/`?` — help,
 //!   `Esc`/`Enter` — Done) is a Rust client extension: in C++ the dialogue is
 //!   mouse-only (`Esc`/`KP_ENTER` close it), and headless QA has no mouse.
@@ -58,18 +78,17 @@
 //!
 //! Everything here is UI: [`RepairShopMenu`] is not part of the snapshot/CRC.
 //! Choosing a slot only *selects* the stored unit / issues the oracle's order
-//! (`RepairShopMenu::Activate`), so the simulation changes exactly as in C++.
-
+//! (`RepairShopMenu::Activate`, `Reload`/`Repair`/`Upgrade`), so the simulation
+//! changes exactly as in C++.
 use max_assets::image::{BigImage, SimpleImage};
-use max_core::enums::{UnitOrder, UnitType};
+use max_core::enums::{unit_flags, UnitOrder, UnitType};
 use max_core::unit::UnitId;
 use max_core::unit_values::{ATTRIB_AMMO, ATTRIB_HITS, ATTRIB_STORAGE};
 use max_core::universe::StateRef;
-use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
-use max_render::text::{draw_text_gnw_centered, GnwFontId};
+use max_core::UnitListKind;
+use max_render::buffer::PixelRect;
 
-use crate::menu::{blit_simple, draw_big_image, draw_image_button, MenuButtonPair};
-use crate::panels::UiPalette;
+use crate::menu::MenuButtonPair;
 use crate::ui::Key;
 
 /// Number of slot pictures a `RepairShopMenu` object has
@@ -93,10 +112,37 @@ pub const SLOT_STATS_HEIGHT: i32 = 30;
 pub const ACTIVATE_CAPTION: (i32, i32) = (70, 21);
 /// `Activate` caption — `_(2443)` (`language.json`, en-US).
 pub const CAPTION_ACTIVATE: &str = "Activate";
+/// `Reload` caption — `_(bdc0)`.
+pub const CAPTION_RELOAD: &str = "Reload";
+/// `Repair` caption — `_(1196)`.
+pub const CAPTION_REPAIR: &str = "Repair";
+/// `Upgrade` caption — `_(7ec0)`.
+pub const CAPTION_UPGRADE: &str = "Upgrade";
+/// `Reload All` caption — `_(e609)`.
+pub const CAPTION_RELOAD_ALL: &str = "Reload All";
+/// `Repair All` caption — `_(670f)`.
+pub const CAPTION_REPAIR_ALL: &str = "Repair All";
+/// `Upgrade All` caption — `_(003c)`.
+pub const CAPTION_UPGRADE_ALL: &str = "Upgrade All";
+/// `Material in Complex` label — `_(c46e)` (`repairshopmenu.cpp:508`).
+pub const CAPTION_MATERIAL_IN_COMPLEX: &str = "Material in Complex";
 /// `Done` caption — `_(27af)` (`language.json`, en-US).
 pub const CAPTION_DONE: &str = "Done";
 /// `Done` button — `(511, 372)`, `DPTMNUUP/DN`.
 pub const DONE_RECT: PixelRect = PixelRect::new(511, 372, 90, 23);
+/// `Reload All` — `(511, 277)`, `DPTMNUUP/DN` (`repairshopmenu.cpp:479`).
+pub const RELOAD_ALL_RECT: PixelRect = PixelRect::new(511, 277, 90, 23);
+/// `Repair All` — `(511, 302)` (`repairshopmenu.cpp:486`).
+pub const REPAIR_ALL_RECT: PixelRect = PixelRect::new(511, 302, 90, 23);
+/// `Upgrade All` — `(511, 327)` (`repairshopmenu.cpp:493`).
+pub const UPGRADE_ALL_RECT: PixelRect = PixelRect::new(511, 327, 90, 23);
+/// `Material in Complex` label — `(520, 53, 72, 20)`, `_(c46e)`
+/// (`repairshopmenu.cpp:508`).
+pub const RAW_LABEL_RECT: PixelRect = PixelRect::new(520, 53, 72, 20);
+/// Material bar — `(546, 106, 20, 115)` (`repairshopmenu.cpp:500`).
+pub const RAW_BAR_RECT: PixelRect = PixelRect::new(546, 106, 20, 115);
+/// Material value box — `(529, 76, 54, 12)` (`repairshopmenu.cpp:503`).
+pub const RAW_VALUE_RECT: PixelRect = PixelRect::new(529, 76, 54, 12);
 /// Page up — `(504, 426)`, `DPTUP_UP/DPTUP_DN`.
 pub const PAGE_UP_RECT: PixelRect = PixelRect::new(504, 426, 26, 23);
 /// Page down — `(530, 426)`, `DPTDN_UP/DPTDN_DN`.
@@ -127,6 +173,8 @@ pub struct RepairShopAssets {
     pub help: Option<MenuButtonPair>,
     /// `DPTMNUUP/DN` — `Done`.
     pub done: Option<MenuButtonPair>,
+    /// `VERTRAW` — the vertical material bar (`LoadVerticalBar`, `:1089`).
+    pub raw_bar: Option<SimpleImage>,
     /// `A_*` armory portraits by unit type (`Unit::GetArmoryPortrait`) — the
     /// slot pictures of `RepairShopSlot::Draw` (`repairshopmenu.cpp:243-245`).
     ///
@@ -177,6 +225,7 @@ impl RepairShopAssets {
             page_down_disabled: simple("DPTDN_X"),
             help: pair("DPTHP_UP", "DPTHP_DN"),
             done: pair("DPTMNUUP", "DPTMNUDN"),
+            raw_bar: simple("VERTRAW"),
             armory_portraits,
         }
     }
@@ -212,6 +261,19 @@ pub enum RepairShopAction {
     None,
     /// `RepairShopSlot_OnClick_Activate` — release this stored unit.
     Activate(UnitId),
+    /// `RepairShopSlot_OnClick_Reload` (`repairshopmenu.cpp:747`) — reload the
+    /// stored unit from the shop's complex.
+    Reload(UnitId),
+    /// `RepairShopSlot_OnClick_Repair` (`:763`).
+    Repair(UnitId),
+    /// `RepairShopSlot_OnClick_Upgrade` (`:779`).
+    Upgrade(UnitId),
+    /// `RepairShopMenu_OnClick_ReloadAll` (`:854`).
+    ReloadAll,
+    /// `RepairShopMenu_OnClick_RepairAll` (`:875`).
+    RepairAll,
+    /// `RepairShopMenu_OnClick_UpgradeAll` (`:896`).
+    UpgradeAll,
     /// `RepairShopMenu_OnClick_Done`/`Esc` — close the window.
     Done,
     /// `RepairShopMenu_OnClick_Help` — `HelpMenu_Menu("TRANSFER_SETUP")`.
@@ -250,6 +312,13 @@ pub struct RepairShopMenu {
     pub slots_per_screen: usize,
     /// `repairshop->GetUnitType() == HANGAR` (`HANGRFRM` + 4 slots).
     pub is_hangar: bool,
+    /// `is_shop` of `RepairShopSlot` (`:394`, `:423`): the stationary repair-shop
+    /// buildings own the `Reload`/`Repair`/`Upgrade` buttons and the `… All`
+    /// column; a mobile transport has only `Activate`.
+    pub is_shop: bool,
+    /// `raw_material_in_complex` (`:512`) — the complex stock at open, the height
+    /// reference of the material bar.
+    pub raw_in_complex: i32,
 }
 
 impl RepairShopMenu {
@@ -261,15 +330,27 @@ impl RepairShopMenu {
         }
 
         let is_hangar = unit.unit_type == UnitType::Hangar;
+        // `repairshopmenu.cpp:527-538`: a `HANGAR` lists the mobile air units,
+        // every other container the mobile land/sea ones.
+        let kind = if is_hangar {
+            UnitListKind::MobileAir
+        } else {
+            UnitListKind::MobileLandSea
+        };
         let units: Vec<UnitId> = state
-            .unit_ids_in_order()
-            .into_iter()
+            .unit_list(kind)
+            .iter()
+            .copied()
             .filter(|id| {
                 state.unit(*id).is_some_and(|stored| {
                     stored.orders == UnitOrder::Idle && stored.parent_unit == Some(shop)
                 })
             })
             .collect();
+        let raw_in_complex = unit
+            .complex
+            .map(|complex| state.get_cargo_info(unit.team, complex).0.raw)
+            .unwrap_or(0);
 
         Some(Self {
             shop,
@@ -281,6 +362,8 @@ impl RepairShopMenu {
                 SLOTS_PER_SCREEN
             },
             is_hangar,
+            is_shop: unit.flags & unit_flags::STATIONARY != 0,
+            raw_in_complex,
         })
     }
 
@@ -326,6 +409,130 @@ impl RepairShopMenu {
         )
     }
 
+    /// `Reload` button of a screen slot (`unit_stats_bounds->ulx - 12`,
+    /// `unit_stats_bounds->uly + 67`).
+    pub fn reload_rect(&self, slot: usize) -> PixelRect {
+        let activate = self.activate_rect(slot);
+
+        PixelRect::new(
+            activate.ulx,
+            activate.uly + 25,
+            ACTIVATE_CAPTION.0,
+            ACTIVATE_CAPTION.1,
+        )
+    }
+
+    /// `Repair` button of a screen slot (`unit_stats_bounds->ulx + 63`,
+    /// `unit_stats_bounds->uly + 42`).
+    pub fn repair_rect(&self, slot: usize) -> PixelRect {
+        let activate = self.activate_rect(slot);
+
+        PixelRect::new(
+            activate.ulx + 75,
+            activate.uly,
+            ACTIVATE_CAPTION.0,
+            ACTIVATE_CAPTION.1,
+        )
+    }
+
+    /// `Upgrade` button of a screen slot (`unit_stats_bounds->ulx + 63`,
+    /// `unit_stats_bounds->uly + 67`).
+    pub fn upgrade_rect(&self, slot: usize) -> PixelRect {
+        let activate = self.activate_rect(slot);
+
+        PixelRect::new(
+            activate.ulx + 75,
+            activate.uly + 25,
+            ACTIVATE_CAPTION.0,
+            ACTIVATE_CAPTION.1,
+        )
+    }
+
+    /// `repairshop->GetComplex()->GetCargoInfo(materials, capacity)` — the raw
+    /// material stock of the shop's complex (`0` without a complex).
+    fn complex_raw(&self, state: StateRef<'_>) -> i32 {
+        state
+            .unit(self.shop)
+            .and_then(|shop| shop.complex)
+            .map(|complex| state.get_cargo_info(self.shop_team(state), complex).0.raw)
+            .unwrap_or(0)
+    }
+
+    /// Team of the shop (the repair-shop list and the complex belong to one team).
+    fn shop_team(&self, state: StateRef<'_>) -> max_core::team::TeamId {
+        state
+            .unit(self.shop)
+            .map(|shop| shop.team)
+            .unwrap_or(max_core::team::TeamId::RED)
+    }
+
+    /// `RepairShopMenu::IsReloadViable` (`:608-624`): the unit is short of ammo
+    /// and the complex has raw materials.
+    pub fn is_reload_viable(&self, state: StateRef<'_>, target: UnitId) -> bool {
+        let Some(unit) = state.unit(target) else {
+            return false;
+        };
+
+        i32::from(unit.ammo) < unit.base_values.get_attribute(ATTRIB_AMMO)
+            && self.complex_raw(state) > 0
+    }
+
+    /// `RepairShopMenu::IsRepairViable` (`:626-642`): the unit is damaged and the
+    /// complex has raw materials.
+    pub fn is_repair_viable(&self, state: StateRef<'_>, target: UnitId) -> bool {
+        let Some(unit) = state.unit(target) else {
+            return false;
+        };
+
+        i32::from(unit.hits) < unit.base_values.get_attribute(ATTRIB_HITS)
+            && self.complex_raw(state) > 0
+    }
+
+    /// `RepairShopMenu::IsUpgradeViable` (`:644-655`): not a regenerating unit,
+    /// with an attribute below the team row, and the complex can pay
+    /// `GetUpgradeCost()`.
+    pub fn is_upgrade_viable(&self, state: StateRef<'_>, target: UnitId) -> bool {
+        let Some(unit) = state.unit(target) else {
+            return false;
+        };
+
+        if unit.flags & unit_flags::REGENERATING_UNIT != 0 {
+            return false;
+        }
+
+        let Some(team_units) = state.team_units().get(unit.team.0 as usize) else {
+            return false;
+        };
+        let Some(current) = team_units.current_values.get(unit.unit_type as usize) else {
+            return false;
+        };
+
+        unit.has_upgradeable_attributes(current)
+            && self.complex_raw(state) >= max_core::get_upgrade_cost(unit)
+    }
+
+    /// Whether any stored unit of the list can be reloaded (`UpdateButtons`,
+    /// `:1038-1050`).
+    pub fn any_reload_viable(&self, state: StateRef<'_>) -> bool {
+        self.units
+            .iter()
+            .any(|unit| self.is_reload_viable(state, *unit))
+    }
+
+    /// Whether any stored unit can be repaired.
+    pub fn any_repair_viable(&self, state: StateRef<'_>) -> bool {
+        self.units
+            .iter()
+            .any(|unit| self.is_repair_viable(state, *unit))
+    }
+
+    /// Whether any stored unit can be upgraded.
+    pub fn any_upgrade_viable(&self, state: StateRef<'_>) -> bool {
+        self.units
+            .iter()
+            .any(|unit| self.is_upgrade_viable(state, *unit))
+    }
+
     /// Stored unit shown in a screen slot (relative to `slot_index`).
     pub fn visible_unit(&self, slot: usize) -> Option<UnitId> {
         self.units.get(self.slot_index + slot).copied()
@@ -354,7 +561,11 @@ impl RepairShopMenu {
     }
 
     /// Mouse click in the 640×480 frame.
-    pub fn click(&mut self, x: i32, y: i32) -> RepairShopAction {
+    ///
+    /// The `Reload`/`Repair`/`Upgrade` buttons are enabled only when their
+    /// viability predicate holds (`RepairShopSlot::UpdateButtons`, `:331-361`), so
+    /// a click on a disabled button does nothing — like the original.
+    pub fn click(&mut self, state: StateRef<'_>, x: i32, y: i32) -> RepairShopAction {
         if DONE_RECT.contains(x, y) {
             return RepairShopAction::Done;
         }
@@ -373,11 +584,71 @@ impl RepairShopMenu {
             return RepairShopAction::None;
         }
 
+        if self.is_shop {
+            if RELOAD_ALL_RECT.contains(x, y) {
+                return if self.any_reload_viable(state) {
+                    RepairShopAction::ReloadAll
+                } else {
+                    RepairShopAction::None
+                };
+            }
+
+            if REPAIR_ALL_RECT.contains(x, y) {
+                return if self.any_repair_viable(state) {
+                    RepairShopAction::RepairAll
+                } else {
+                    RepairShopAction::None
+                };
+            }
+
+            if UPGRADE_ALL_RECT.contains(x, y) {
+                return if self.any_upgrade_viable(state) {
+                    RepairShopAction::UpgradeAll
+                } else {
+                    RepairShopAction::None
+                };
+            }
+        }
+
         for slot in 0..self.slots_per_screen {
+            let Some(unit) = self.visible_unit(slot) else {
+                continue;
+            };
+
             if self.activate_rect(slot).contains(x, y) {
-                if let Some(unit) = self.visible_unit(slot) {
-                    return RepairShopAction::Activate(unit);
-                }
+                return if state.unit(unit).is_some_and(activate_viable) {
+                    RepairShopAction::Activate(unit)
+                } else {
+                    RepairShopAction::None
+                };
+            }
+
+            if !self.is_shop {
+                continue;
+            }
+
+            if self.reload_rect(slot).contains(x, y) {
+                return if self.is_reload_viable(state, unit) {
+                    RepairShopAction::Reload(unit)
+                } else {
+                    RepairShopAction::None
+                };
+            }
+
+            if self.repair_rect(slot).contains(x, y) {
+                return if self.is_repair_viable(state, unit) {
+                    RepairShopAction::Repair(unit)
+                } else {
+                    RepairShopAction::None
+                };
+            }
+
+            if self.upgrade_rect(slot).contains(x, y) {
+                return if self.is_upgrade_viable(state, unit) {
+                    RepairShopAction::Upgrade(unit)
+                } else {
+                    RepairShopAction::None
+                };
             }
         }
 
@@ -385,7 +656,7 @@ impl RepairShopMenu {
     }
 
     /// Keyboard (Rust client; see the module header).
-    pub fn key(&mut self, key: Key) -> RepairShopAction {
+    pub fn key(&mut self, state: StateRef<'_>, key: Key) -> RepairShopAction {
         match key {
             Key::Escape | Key::Enter => RepairShopAction::Done,
             Key::Char('h' | 'H' | '?') => RepairShopAction::Help,
@@ -402,7 +673,9 @@ impl RepairShopMenu {
 
                 if slot < self.slots_per_screen {
                     if let Some(unit) = self.visible_unit(slot) {
-                        return RepairShopAction::Activate(unit);
+                        if state.unit(unit).is_some_and(activate_viable) {
+                            return RepairShopAction::Activate(unit);
+                        }
                     }
                 }
 
@@ -420,213 +693,12 @@ impl RepairShopMenu {
     }
 
     /// Input event.
-    pub fn input(&mut self, event: crate::ui::InputEvent) -> RepairShopAction {
+    pub fn input(&mut self, state: StateRef<'_>, event: crate::ui::InputEvent) -> RepairShopAction {
         match event {
-            crate::ui::InputEvent::MouseClick(x, y) => self.click(x, y),
-            crate::ui::InputEvent::Key(key) => self.key(key),
+            crate::ui::InputEvent::MouseClick(x, y) => self.click(state, x, y),
+            crate::ui::InputEvent::Key(key) => self.key(state, key),
             _ => RepairShopAction::None,
         }
-    }
-
-    /// `RepairShopMenu::Draw`: the background, the visible slots and the buttons.
-    pub fn draw(
-        &self,
-        frame: &mut RgbaBuffer,
-        assets: Option<&RepairShopAssets>,
-        palette: &UiPalette,
-        state: StateRef<'_>,
-    ) -> u32 {
-        let Some(assets) = assets else {
-            return 0;
-        };
-        let Some(background) = assets.background(self.is_hangar) else {
-            return 0;
-        };
-
-        let mut painted = draw_big_image(frame, background);
-        let font = GnwFontId::Font5.font();
-
-        for slot in 0..self.slots_per_screen {
-            let Some(id) = self.visible_unit(slot) else {
-                continue;
-            };
-            let Some(unit) = state.unit(id) else {
-                continue;
-            };
-            let image = self.slot_image_rect(slot);
-            let stats = self.slot_stats_rect(slot);
-
-            // `RepairShopSlot::Draw` (`repairshopmenu.cpp:236-251`): the armory
-            // portrait `A_*`, taken at the slot's top-left corner. Aircraft are
-            // 200×128, land/sea units 128×128 — exactly the slot picture size, so
-            // no scaling is needed. C++ indexes the picture through the window
-            // palette; the port draws big images with their own palette, which for
-            // `A_*` is the `DEPOTFRM`/`HANGRFRM` one. A type without `A_*` is a
-            // building (`INVALID_ID` for all non-holdable types), never a slot unit.
-            if let Some(picture) = assets.armory_portrait(unit.unit_type) {
-                painted += draw_big_picture(frame, picture, (image.ulx, image.uly), image);
-            }
-
-            // `RepairShopSlot::Draw` writes the display name into the picture area
-            // (`Text_TextBox(..., 10, 3, width - 20, height - 6, GNW_TEXT_OUTLINE)`);
-            // the C++ text is `unit->GetDisplayName()` (`repairshopmenu.cpp:253`).
-            let name = crate::unit_names::unit_display_name(unit);
-            let name_rect = PixelRect::new(image.ulx + 10, image.uly + 4, image.width - 20, 12);
-            painted += draw_text_gnw_centered(
-                frame,
-                name_rect,
-                font,
-                &name,
-                palette.rgba(crate::panels::GREEN),
-            )
-            .max(0) as u32;
-
-            // `RepairShopSlot::DrawStats`: hits in the upper half, ammo/cargo in the
-            // lower half. The `SI_*` icons are not drawn (see "Differences").
-            let hits = format!(
-                "Hits {}/{}",
-                unit.hits,
-                unit.base_values.get_attribute(ATTRIB_HITS)
-            );
-            painted += draw_text_gnw_centered(
-                frame,
-                PixelRect::new(stats.ulx, stats.uly, stats.width, stats.height / 2),
-                font,
-                &hits,
-                palette.rgba(crate::panels::TEXT),
-            )
-            .max(0) as u32;
-
-            let second = if unit.base_values.get_attribute(ATTRIB_AMMO) > 0 {
-                format!(
-                    "Ammo {}/{}",
-                    unit.ammo,
-                    unit.base_values.get_attribute(ATTRIB_AMMO)
-                )
-            } else {
-                format!(
-                    "Cargo {}/{}",
-                    unit.storage,
-                    unit.base_values.get_attribute(ATTRIB_STORAGE)
-                )
-            };
-            painted += draw_text_gnw_centered(
-                frame,
-                PixelRect::new(
-                    stats.ulx,
-                    stats.uly + stats.height / 2,
-                    stats.width,
-                    stats.height / 2,
-                ),
-                font,
-                &second,
-                palette.rgba(crate::panels::TEXT),
-            )
-            .max(0) as u32;
-
-            // `RepairShopSlot::UpdateButtons`: enabled only when `IsActivateViable`.
-            if let Some(pair) = assets.activate.as_ref() {
-                if activate_viable(unit) {
-                    painted += blit_simple(
-                        frame,
-                        palette,
-                        pair.image(false),
-                        self.activate_rect(slot).ulx,
-                        self.activate_rect(slot).uly,
-                        true,
-                    );
-                    // The oracle swaps the up picture for `DPTBAYDN`
-                    // (`CopyUpDisabled(DPTBAYDN)`, `repairshopmenu.cpp:167`).
-                    painted += blit_simple(
-                        frame,
-                        palette,
-                        pair.image(true),
-                        self.activate_rect(slot).ulx,
-                        self.activate_rect(slot).uly,
-                        true,
-                    );
-                }
-            }
-        }
-
-        // The `Activate` caption is drawn over every slot button (the picture is gray
-        // and small; the centered `GNW_TEXT_FONT_2` label is the C++ `SetCaption`).
-        for slot in 0..self.slots_per_screen {
-            if self.visible_unit(slot).is_some() {
-                let rect = self.activate_rect(slot);
-                painted += draw_text_gnw_centered(
-                    frame,
-                    rect,
-                    GnwFontId::Font2.font(),
-                    CAPTION_ACTIVATE,
-                    palette.rgba(crate::panels::TEXT),
-                )
-                .max(0) as u32;
-            }
-        }
-
-        if let Some(pair) = assets.page_up.as_ref() {
-            let image = if self.can_page_up() {
-                pair.image(false)
-            } else {
-                assets
-                    .page_up_disabled
-                    .as_ref()
-                    .unwrap_or(pair.image(false))
-            };
-            painted += blit_simple(
-                frame,
-                palette,
-                image,
-                PAGE_UP_RECT.ulx,
-                PAGE_UP_RECT.uly,
-                true,
-            );
-        }
-
-        if let Some(pair) = assets.page_down.as_ref() {
-            let image = if self.can_page_down() {
-                pair.image(false)
-            } else {
-                assets
-                    .page_down_disabled
-                    .as_ref()
-                    .unwrap_or(pair.image(false))
-            };
-            painted += blit_simple(
-                frame,
-                palette,
-                image,
-                PAGE_DOWN_RECT.ulx,
-                PAGE_DOWN_RECT.uly,
-                true,
-            );
-        }
-
-        if let Some(pair) = assets.done.as_ref() {
-            painted += draw_image_button(
-                frame,
-                palette,
-                pair.image(false),
-                pair.image(true),
-                DONE_RECT,
-                CAPTION_DONE,
-                false,
-            );
-        }
-
-        if let Some(pair) = assets.help.as_ref() {
-            painted += blit_simple(
-                frame,
-                palette,
-                pair.image(false),
-                HELP_RECT.ulx,
-                HELP_RECT.uly,
-                true,
-            );
-        }
-
-        painted
     }
 }
 
@@ -636,40 +708,7 @@ pub fn activate_viable(unit: &max_core::unit::UnitInfo) -> bool {
     !unit.is_air() || unit.speed > 0
 }
 
-/// Copies a big image with its own palette at `origin`, clipped by `clip`.
-///
-/// The `RepairShopMenu` backgrounds (`DEPOTFRM`/`HANGRFRM`) are decoded with their
-/// own palettes too ([`crate::menu::draw_big_image`]); the `A_*` armory portraits
-/// share the depot palette, so the slot picture stays consistent with the window.
-fn draw_big_picture(
-    frame: &mut RgbaBuffer,
-    image: &BigImage,
-    origin: (i32, i32),
-    clip: PixelRect,
-) -> u32 {
-    let mut painted = 0;
-
-    for y in 0..image.height as u32 {
-        for x in 0..image.width as u32 {
-            let px = origin.0 + x as i32;
-            let py = origin.1 + y as i32;
-
-            if !clip.contains(px, py) {
-                continue;
-            }
-
-            let Some(index) = image.pixel(x, y) else {
-                continue;
-            };
-
-            if frame.set(px, py, Rgba::from_rgb(image.color(index))) {
-                painted += 1;
-            }
-        }
-    }
-
-    painted
-}
+mod draw;
 
 #[cfg(test)]
 #[path = "repairshopmenu_tests.rs"]

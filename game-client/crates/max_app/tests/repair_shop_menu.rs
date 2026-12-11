@@ -25,6 +25,7 @@ use max_core::enums::{UnitOrder, UnitType};
 use max_core::geo::{Point, DIRECTION_OFFSETS};
 use max_core::team::{TeamId, TeamKind};
 use max_core::unit::UnitId;
+use max_core::unit_values::{ATTRIB_AMMO, ATTRIB_HITS};
 use max_render::buffer::Rgba;
 use max_render::layout::MAIN_MAP;
 
@@ -486,4 +487,203 @@ fn slots_draw_the_armory_portrait_of_the_stored_unit() {
     }
 
     assert_eq!(compared, 128 * 88);
+}
+
+/// Adds a `MaterialStorage` next to the shop so that the complex holds raw
+/// materials (`Complex::GetCargoInfo` sums the member buildings) and stocks it.
+fn stock_complex(app: &mut App, shop: UnitId, raw: i32) -> max_core::team::ComplexId {
+    let (grid_x, grid_y, size) = {
+        let unit = app.state_ref().unit(shop).expect("shop");
+
+        (unit.grid.x, unit.grid.y, if unit.is_quad() { 2 } else { 1 })
+    };
+    let storage = spawn_at(
+        app,
+        UnitType::MaterialStorage,
+        Point::new(grid_x + size, grid_y),
+    );
+    let complex = app
+        .state_ref()
+        .unit(shop)
+        .and_then(|unit| unit.complex)
+        .expect("the shop joins a complex");
+    assert_eq!(
+        app.state_ref().unit(storage).and_then(|unit| unit.complex),
+        Some(complex),
+        "the storage building joins the shop complex"
+    );
+
+    if raw > 0 {
+        app.universe_mut()
+            .complex_transfer(TeamId::RED, complex, raw, 0, 0);
+    }
+
+    complex
+}
+
+fn complex_raw(app: &App, complex: max_core::team::ComplexId) -> i32 {
+    app.state_ref().get_cargo_info(TeamId::RED, complex).0.raw
+}
+
+/// The repair-shop buttons of a `HANGAR` through the player's path: a click on
+/// `Repair`/`Reload`/`Upgrade` issues the oracle's order (`RepairShopMenu::Repair`
+/// et al., `repairshopmenu.cpp:693-733`) and the local match applies it at once.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn the_hangar_buttons_repair_reload_and_upgrade_a_stored_aircraft() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
+
+    let grid = free_2x2(&app);
+    let hangar = spawn_at(&mut app, UnitType::Hangar, grid);
+    let complex = stock_complex(&mut app, hangar, 40);
+    let fighter = spawn_at(
+        &mut app,
+        UnitType::Fighter,
+        Point::new(grid.x + 4, grid.y + 4),
+    );
+
+    store_passenger(&mut app, hangar, fighter);
+
+    let (base_hits, ammo_limit, version_before) = {
+        let unit = app.state_ref().unit(fighter).expect("fighter");
+
+        (
+            unit.base_values.get_attribute(ATTRIB_HITS),
+            unit.base_values.get_attribute(ATTRIB_AMMO) as u8,
+            unit.base_values.version,
+        )
+    };
+    let team_armor = app.state_ref().team_units()[TeamId::RED.0 as usize]
+        .current_unit_values(UnitType::Fighter as u16)
+        .armor;
+    {
+        let unit = app.universe_mut().unit_mut(fighter).expect("fighter");
+
+        unit.hits = 2;
+        unit.ammo = 0;
+        // A better own armor makes the merged upgrade row unique (`UpgradeInt`).
+        unit.base_values.armor = team_armor + 5;
+    }
+    // A purchased team upgrade: the fighter row is behind the team on hits.
+    app.universe_mut()
+        .team_units_mut(TeamId::RED)
+        .expect("RED economy")
+        .current_unit_values_mut(UnitType::Fighter as u16)
+        .hits += 10;
+
+    app.viewport_mut().center_on_grid(grid.x, grid.y);
+    open_slot_list(&mut app, hangar);
+
+    let (repair, reload, upgrade) = {
+        let menu = app.repair_shop().expect("slot list");
+
+        assert!(menu.is_shop, "a hangar owns the shop buttons");
+        assert_eq!(menu.units, vec![fighter]);
+        (
+            menu.repair_rect(0),
+            menu.reload_rect(0),
+            menu.upgrade_rect(0),
+        )
+    };
+
+    let raw_before = complex_raw(&app, complex);
+    click(&mut app, (repair.ulx + 1, repair.uly + 1));
+    assert_eq!(
+        i32::from(app.state_ref().unit(fighter).expect("fighter").hits),
+        base_hits,
+        "Repair restores the damage level"
+    );
+    assert!(
+        complex_raw(&app, complex) < raw_before,
+        "the complex pays the repair cost"
+    );
+    assert!(
+        app.repair_shop().is_some(),
+        "Repair keeps the slot list open"
+    );
+
+    let raw_before = complex_raw(&app, complex);
+    click(&mut app, (reload.ulx + 1, reload.uly + 1));
+    assert_eq!(
+        app.state_ref().unit(fighter).expect("fighter").ammo,
+        ammo_limit,
+        "Reload refills the ammo"
+    );
+    assert!(complex_raw(&app, complex) < raw_before);
+
+    let raw_before = complex_raw(&app, complex);
+    click(&mut app, (upgrade.ulx + 1, upgrade.uly + 1));
+    let upgraded = app.state_ref().unit(fighter).expect("fighter");
+    assert_eq!(
+        upgraded.base_values.get_attribute(ATTRIB_HITS),
+        base_hits + 10,
+        "Upgrade merges the better team value"
+    );
+    assert_eq!(
+        upgraded.base_values.version,
+        version_before + 1,
+        "the unique own value row gets the next mark"
+    );
+    assert!(
+        complex_raw(&app, complex) < raw_before,
+        "the complex pays the upgrade cost"
+    );
+    assert!(
+        app.repair_shop().is_some(),
+        "Upgrade keeps the slot list open"
+    );
+}
+
+/// `Repair All` (`repairshopmenu.cpp:875-894`): every viable stored unit receives
+/// its own `ORDER_REPAIR`, in the list order.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn repair_all_orders_every_viable_stored_unit() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
+
+    let grid = free_2x2(&app);
+    let hangar = spawn_at(&mut app, UnitType::Hangar, grid);
+    stock_complex(&mut app, hangar, 40);
+
+    let mut fighters = Vec::new();
+    for (index, unit_type) in [UnitType::Fighter, UnitType::Bomber]
+        .into_iter()
+        .enumerate()
+    {
+        let fighter = spawn_at(
+            &mut app,
+            unit_type,
+            Point::new(grid.x + 4, grid.y + 4 + index as i16),
+        );
+        store_passenger(&mut app, hangar, fighter);
+        app.universe_mut().unit_mut(fighter).expect("aircraft").hits = 1;
+        fighters.push(fighter);
+    }
+
+    app.viewport_mut().center_on_grid(grid.x, grid.y);
+    open_slot_list(&mut app, hangar);
+
+    let rect = max_app::repairshopmenu::REPAIR_ALL_RECT;
+    click(&mut app, (rect.ulx + 1, rect.uly + 1));
+
+    for fighter in fighters {
+        let unit = app.state_ref().unit(fighter).expect("aircraft");
+        assert_eq!(
+            i32::from(unit.hits),
+            unit.base_values.get_attribute(ATTRIB_HITS),
+            "Repair All repairs every stored unit"
+        );
+    }
 }

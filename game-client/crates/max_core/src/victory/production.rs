@@ -144,3 +144,10 @@ pub fn get_normal_rate_build_cost(unit: &UnitInfo) -> i32 {
         cargo_raw_consumption_rate(UnitType::HeavyVehiclePlant, 1) * turns
     }
 }
+
+/// `UnitInfo::GetUpgradeCost()` (`unitinfo.cpp:3735`): a quarter of
+/// [`get_normal_rate_build_cost`], the raw material price of one mark upgrade
+/// paid from the shop's complex (`UnitInfo::Upgrade`, `unitinfo.cpp:4349`).
+pub fn get_upgrade_cost(unit: &UnitInfo) -> i32 {
+    get_normal_rate_build_cost(unit) / 4
+}

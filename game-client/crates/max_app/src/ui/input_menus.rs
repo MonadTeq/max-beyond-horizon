@@ -72,8 +72,9 @@ pub(crate) fn unit_stats_control<D: Dispatcher>(
     }
 }
 
-/// The repair-shop buttons: the paging arrows, `Done`, `Help` and the per-slot
-/// `Activate` buttons (`RepairShopMenu::activate_rect`).
+/// The repair-shop buttons: the paging arrows, `Done`, `Help`, the per-slot
+/// `Activate` (`RepairShopMenu::activate_rect`) and — for a repair-shop building —
+/// the per-slot `Reload`/`Repair`/`Upgrade` and the `… All` column.
 pub(crate) fn repair_shop_control<D: Dispatcher>(
     app: &App<D>,
     x: i32,
@@ -92,9 +93,32 @@ pub(crate) fn repair_shop_control<D: Dispatcher>(
         }
     }
 
-    (0..menu.slots_per_screen)
-        .map(|slot| menu.activate_rect(slot))
-        .find(|rect| rect.contains(x, y))
+    if menu.is_shop {
+        for rect in [
+            crate::repairshopmenu::RELOAD_ALL_RECT,
+            crate::repairshopmenu::REPAIR_ALL_RECT,
+            crate::repairshopmenu::UPGRADE_ALL_RECT,
+        ] {
+            if rect.contains(x, y) {
+                return Some(rect);
+            }
+        }
+    }
+
+    for slot in 0..menu.slots_per_screen {
+        for rect in [
+            menu.activate_rect(slot),
+            menu.reload_rect(slot),
+            menu.repair_rect(slot),
+            menu.upgrade_rect(slot),
+        ] {
+            if rect.contains(x, y) {
+                return Some(rect);
+            }
+        }
+    }
+
+    None
 }
 
 /// The rate/page/queue buttons of the open `BuildMenu` (rows stay press-selected).
@@ -286,9 +310,11 @@ where
 /// `GameManager_DisableMainMenu`): the map/panels receive no input. A click on a
 /// slot's `Activate` button (or the `1..6` hotkeys) calls
 /// `RepairShopMenu::Activate` for **that** stored unit and closes the window
-/// (`RepairShopSlot_OnClick_Activate` → `Deinit()`); `Done`/`Esc`/`Enter` close
-/// it without an order (`RepairShopMenu_OnClick_Done`); `?` opens
-/// `HelpMenu_Menu("TRANSFER_SETUP")` over it (the `default` branch of
+/// (`RepairShopSlot_OnClick_Activate` → `Deinit()`); `Reload`/`Repair`/`Upgrade`
+/// (and their `… All` variants) issue the shop order and keep the window open
+/// (`RepairShopMenu::Reload`/`Repair`/`Upgrade`, `repairshopmenu.cpp:693-733`).
+/// `Done`/`Esc`/`Enter` close it without an order (`RepairShopMenu_OnClick_Done`);
+/// `?` opens `HelpMenu_Menu("TRANSFER_SETUP")` over it (the `default` branch of
 /// `RepairShopMenu_OnClick_Help`, `repairshopmenu.cpp:944-970`).
 pub(crate) fn session_repair_shop_input<D: Dispatcher>(
     app: &mut App<D>,
@@ -300,6 +326,7 @@ where
     let Some(action) = app.repair_shop_input(event) else {
         return Transition::None;
     };
+    let apply_local = app.session_channel().is_local();
 
     match action {
         crate::repairshopmenu::RepairShopAction::None => {}
@@ -312,6 +339,43 @@ where
         crate::repairshopmenu::RepairShopAction::Activate(cargo) => {
             let line = app.repair_shop_activate(cargo);
             app.hud_mut().push_log(line);
+        }
+        crate::repairshopmenu::RepairShopAction::Reload(target) => {
+            if let Some(line) =
+                app.repair_shop_order(target, max_core::enums::UnitOrder::Reload, apply_local)
+            {
+                app.hud_mut().push_log(line);
+            }
+        }
+        crate::repairshopmenu::RepairShopAction::Repair(target) => {
+            if let Some(line) =
+                app.repair_shop_order(target, max_core::enums::UnitOrder::Repair, apply_local)
+            {
+                app.hud_mut().push_log(line);
+            }
+        }
+        crate::repairshopmenu::RepairShopAction::Upgrade(target) => {
+            if let Some(line) =
+                app.repair_shop_order(target, max_core::enums::UnitOrder::Upgrade, apply_local)
+            {
+                app.hud_mut().push_log(line);
+            }
+        }
+        crate::repairshopmenu::RepairShopAction::ReloadAll => {
+            let issued = app.repair_shop_order_all(max_core::enums::UnitOrder::Reload, apply_local);
+            app.hud_mut()
+                .push_log(format!("Reload All: {issued} unit(s)"));
+        }
+        crate::repairshopmenu::RepairShopAction::RepairAll => {
+            let issued = app.repair_shop_order_all(max_core::enums::UnitOrder::Repair, apply_local);
+            app.hud_mut()
+                .push_log(format!("Repair All: {issued} unit(s)"));
+        }
+        crate::repairshopmenu::RepairShopAction::UpgradeAll => {
+            let issued =
+                app.repair_shop_order_all(max_core::enums::UnitOrder::Upgrade, apply_local);
+            app.hud_mut()
+                .push_log(format!("Upgrade All: {issued} unit(s)"));
         }
     }
 

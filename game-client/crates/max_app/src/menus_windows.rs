@@ -75,10 +75,90 @@ impl<D: Dispatcher> App<D> {
         event: InputEvent,
     ) -> Option<repairshopmenu::RepairShopAction> {
         let mut menu = self.repair_shop.take()?;
-        let action = menu.input(event);
+        let action = menu.input(self.state_ref(), event);
         self.repair_shop = Some(menu);
 
         Some(action)
+    }
+    /// `RepairShopMenu::Reload`/`Repair`/`Upgrade` (`repairshopmenu.cpp:693-733`):
+    /// stage the shop with `parent = target` and issue
+    /// `ORDER_RELOAD`/`ORDER_REPAIR`/`ORDER_UPGRADE`/`ORDER_STATE_INIT`.
+    ///
+    /// The order travels as packet 08/**P2** ([`unitmenu::p2_order`] — the level
+    /// whose payload carries the parent). `apply_local` repeats the offline path of
+    /// `RepairShopMenu_ProcessOrders` (`:972-982`): the command is applied at once
+    /// and the shop's order is processed, so the slot statistics and the material
+    /// bar show the result before the menu redraws. In a network match the command
+    /// stays in [`hud::HudState::pending`] and goes out with the next packet.
+    ///
+    /// Returns the UI log line.
+    pub fn repair_shop_order(
+        &mut self,
+        target: UnitId,
+        order: UnitOrder,
+        apply_local: bool,
+    ) -> Option<String> {
+        let shop = self.repair_shop.as_ref()?.shop;
+        let command = unitmenu::p2_order(
+            self.state_ref(),
+            shop,
+            order,
+            UnitOrderState::Init,
+            Some(target),
+        )?;
+
+        self.hud.pending.push(command);
+
+        if apply_local {
+            self.flush_orders();
+            self.universe.process_order(shop);
+        }
+
+        let name = self
+            .state_ref()
+            .unit(target)
+            .map(crate::unit_names::unit_display_name)
+            .unwrap_or_default();
+
+        Some(format!("{order:?}: {name} ({})", target.0))
+    }
+    /// `RepairShopMenu_OnClick_ReloadAll`/`RepairAll`/`UpgradeAll` (`:854-906`):
+    /// issue the order for every stored unit whose predicate still holds, in the
+    /// list order (`RepairShopMenu::units`).
+    ///
+    /// The predicates are re-evaluated before every unit: each action spends raw
+    /// materials, so a later unit may no longer be viable — exactly the loop of
+    /// the original. Returns how many orders were issued.
+    pub fn repair_shop_order_all(&mut self, order: UnitOrder, apply_local: bool) -> usize {
+        let Some(menu) = self.repair_shop.as_ref() else {
+            return 0;
+        };
+        let targets = menu.units.clone();
+        let mut issued = 0;
+
+        for target in targets {
+            let viable = match order {
+                UnitOrder::Reload => self
+                    .repair_shop
+                    .as_ref()
+                    .is_some_and(|menu| menu.is_reload_viable(self.state_ref(), target)),
+                UnitOrder::Repair => self
+                    .repair_shop
+                    .as_ref()
+                    .is_some_and(|menu| menu.is_repair_viable(self.state_ref(), target)),
+                UnitOrder::Upgrade => self
+                    .repair_shop
+                    .as_ref()
+                    .is_some_and(|menu| menu.is_upgrade_viable(self.state_ref(), target)),
+                _ => false,
+            };
+
+            if viable && self.repair_shop_order(target, order, apply_local).is_some() {
+                issued += 1;
+            }
+        }
+
+        issued
     }
     /// `RepairShopMenu::Activate` (`repairshopmenu.cpp:661-690`) for the stored
     /// unit the player picked in the slot list.

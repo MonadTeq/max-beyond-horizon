@@ -22,7 +22,10 @@ use serde::{Deserialize, Serialize};
 use crate::enums::{ResearchTopic, UnitOrder, UnitOrderState, UnitType};
 use crate::geo::{PathStep, Point};
 use crate::team::{ComplexId, TeamId};
-use crate::unit_values::UnitValues;
+use crate::unit_values::{
+    UnitValues, ATTRIB_AMMO, ATTRIB_ARMOR, ATTRIB_ATTACK, ATTRIB_HITS, ATTRIB_RANGE, ATTRIB_ROUNDS,
+    ATTRIB_SCAN, ATTRIB_SPEED, ATTRIB_TURNS,
+};
 
 // `UnitId`, `UnitListKind`, `Rect` and `UnitPresentation` are leaf types
 // of the lower layer (`max_types`, F5.2/F5.3); here they are re-exported so that the path
@@ -528,6 +531,36 @@ impl UnitInfo {
     #[inline]
     pub fn rank(&self) -> i32 {
         derived_experience(self.experience)
+    }
+
+    /// `UnitInfo::HasUpgradeableAttributes()` (`unitinfo.cpp:1403`): the unit's own
+    /// values can still be merged with the team's current values.
+    ///
+    /// `current` — `UnitsManager_GetCurrentUnitValues(&TeamInfo[team], unit_type)`
+    /// (the team row of the same type after research and purchased upgrades). The
+    /// comparison starts from `UnitValues::operator==`, which already includes the
+    /// values mark (`version`), so a unit whose own values are the team row has
+    /// nothing to upgrade. Every attribute except `ATTRIB_FUEL` is compared; for
+    /// `ATTRIB_TURNS` a lower value is the improvement (and the team value must
+    /// still be at least one turn).
+    pub fn has_upgradeable_attributes(&self, current: &UnitValues) -> bool {
+        if self.base_values == *current {
+            return false;
+        }
+
+        let base = |attribute: u8| self.base_values.get_attribute(attribute);
+        let team = |attribute: u8| current.get_attribute(attribute);
+        let lower = |attribute: u8| base(attribute) > team(attribute);
+
+        base(ATTRIB_HITS) < team(ATTRIB_HITS)
+            || base(ATTRIB_ATTACK) < team(ATTRIB_ATTACK)
+            || base(ATTRIB_ARMOR) < team(ATTRIB_ARMOR)
+            || base(ATTRIB_SPEED) < team(ATTRIB_SPEED)
+            || base(ATTRIB_RANGE) < team(ATTRIB_RANGE)
+            || base(ATTRIB_ROUNDS) < team(ATTRIB_ROUNDS)
+            || base(ATTRIB_SCAN) < team(ATTRIB_SCAN)
+            || base(ATTRIB_AMMO) < team(ATTRIB_AMMO)
+            || (lower(ATTRIB_TURNS) && team(ATTRIB_TURNS) >= 1)
     }
 
     /// The "unit is a complex member" predicate (`UnitInfo::IsComplexMember`).

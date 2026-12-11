@@ -2,6 +2,7 @@
 //! Split from `unit_order` under HR-2.2; behaviour-neutral.
 
 use super::*;
+use crate::unit_values::{ATTRIB_HITS, ATTRIB_TURNS};
 
 /// `UnitsManager_ProcessOrderIdle` (`units_manager.cpp:3118`).
 pub(crate) fn process_order_idle(ctx: &mut OrderContext<'_>) {
@@ -12,18 +13,211 @@ pub(crate) fn process_order_idle(ctx: &mut OrderContext<'_>) {
 
 /// `UnitsManager_ProcessOrderRepair` (`units_manager.cpp:3124`) +
 /// `UnitInfo::ProcessRepair` (`unitinfo.cpp:5258`).
+///
+/// The repair shop (`this`) repairs its parent: a stationary shop pays from the
+/// complex stock (`Complex::GetCargoInfo` + `Complex::Transfer`), a mobile
+/// transport from its own `storage`. Every step consumes raw materials and
+/// restores `hits`; the order is transient and is restored at the end.
 pub(crate) fn process_order_repair(ctx: &mut OrderContext<'_>) {
     ai_task_flag(ctx.world, "Repairing");
 
-    if ctx.unit.complex.is_some() {
-        // TODO(P3): repair for complex materials (`Complex::GetCargoInfo`,
-        // `UnitInfo::Repair`).
-    } else if let Some(parent_id) = ctx.unit.parent_unit {
-        // TODO(P3): `parent->Repair(storage)` and charging `storage`.
-        schedule_delayed_tasks(ctx.world, parent_id, true);
+    // `SmartPointer<UnitInfo> parent(GetParent())`: C++ would dereference a null
+    // parent; the port keeps the unit consistent instead (the order is restored).
+    let Some(parent_id) = ctx.unit.parent_unit else {
+        ctx.restore_orders();
+        return;
+    };
+    let Some(mut parent) = ctx.other(parent_id) else {
+        ctx.restore_orders();
+        return;
+    };
+
+    if let Some(complex) = ctx.unit.complex {
+        let (materials, _) = crate::alloc::get_cargo_info(ctx.world, ctx.unit.team, complex);
+        let repair_cost = repair(&mut parent, materials.raw);
+
+        crate::transfer::complex_transfer(ctx.world, ctx.unit.team, complex, -repair_cost, 0, 0);
+        ctx.sync_from_world();
+    } else {
+        let repair_cost = repair(&mut parent, i32::from(ctx.unit.storage));
+
+        ctx.unit.storage = ctx.unit.storage.wrapping_sub(repair_cost as i16);
     }
 
+    ctx.world.write_unit(parent_id, parent);
+    // `parent->RefreshScreen()` is the draw-bounds update of the original — UI.
     ctx.restore_orders();
+    schedule_delayed_tasks(ctx.world, parent_id, true);
+}
+
+/// `UnitInfo::GetTurnsToRepair()` (`unitinfo.cpp:1146`): the raw material cost of
+/// repairing the unit to its maximum hits.
+///
+/// `hits_damage / (base_hits * 4)` is the share of one build cost — a unit pays
+/// a quarter of its normal build cost per full hit bar repaired. A unit without
+/// hits has nothing to repair (C++ divides by zero here; the port returns 0).
+fn turns_to_repair(unit: &UnitInfo) -> i32 {
+    let base_hits = unit.base_values.get_attribute(ATTRIB_HITS);
+
+    if base_hits <= 0 {
+        return 0;
+    }
+
+    let hits_damage = base_hits - i32::from(unit.hits);
+
+    (base_hits * 4 + crate::get_normal_rate_build_cost(unit) * hits_damage - 1) / (base_hits * 4)
+}
+
+/// `UnitInfo::Repair(int32_t materials)` (`unitinfo.cpp:4213`): repairs as many
+/// hits as `materials` buy and returns the materials actually spent.
+///
+/// When the stock cannot pay for the whole damage level, the repaired amount is
+/// proportional to `materials` (`hits * 4 * materials / build_cost`), and the cost
+/// is recomputed from that amount — the same two-step rounding as the original.
+fn repair(unit: &mut UnitInfo, materials: i32) -> i32 {
+    let base_hits = unit.base_values.get_attribute(ATTRIB_HITS);
+
+    if base_hits <= 0 {
+        return 0;
+    }
+
+    let build_cost = crate::get_normal_rate_build_cost(unit);
+
+    if build_cost <= 0 {
+        return 0;
+    }
+
+    let mut hits_damage_level = base_hits - i32::from(unit.hits);
+    let mut repair_cost = turns_to_repair(unit);
+
+    if repair_cost > materials {
+        hits_damage_level = (base_hits * 4 * materials) / build_cost;
+        repair_cost = (base_hits * 4 + build_cost * hits_damage_level - 1) / (base_hits * 4);
+    }
+
+    let new_hits = i32::from(unit.hits) + hits_damage_level;
+    unit.hits = new_hits.min(i32::from(u16::MAX)) as u16;
+
+    check_if_destroyed(unit);
+
+    repair_cost
+}
+
+/// `UnitsManager_ProcessOrderUpgrade` (`units_manager.cpp:3228`) +
+/// `UnitInfo::Upgrade` (`unitinfo.cpp:4339`).
+///
+/// The shop (`this`) upgrades its parent: when the team's current values differ
+/// from the parent's own values and the complex has `GetUpgradeCost()` raw
+/// materials, the parent is merged to the team row ([`upgrade_unit`]) and the
+/// complex is charged. The order is transient and the shop's parent is cleared
+/// afterwards (`SetParent(nullptr)`).
+pub(crate) fn process_order_upgrade(ctx: &mut OrderContext<'_>) {
+    ai_task_flag(ctx.world, "Upgrading");
+
+    let Some(parent_id) = ctx.unit.parent_unit else {
+        ctx.restore_orders();
+        ctx.unit.parent_unit = None;
+        return;
+    };
+    let Some(mut parent) = ctx.other(parent_id) else {
+        ctx.restore_orders();
+        ctx.unit.parent_unit = None;
+        return;
+    };
+
+    let mut result = false;
+    let team_values =
+        *ctx.world.team_units[parent.team.0 as usize].current_unit_values(parent.unit_type as u16);
+
+    if parent.base_values != team_values {
+        if let Some(complex) = ctx.unit.complex {
+            let (materials, _) = crate::alloc::get_cargo_info(ctx.world, ctx.unit.team, complex);
+            let materials_cost = crate::get_upgrade_cost(&parent);
+
+            if materials.raw >= materials_cost {
+                upgrade_unit(ctx.world, parent_id, &mut parent);
+                crate::transfer::complex_transfer(
+                    ctx.world,
+                    ctx.unit.team,
+                    complex,
+                    -materials_cost,
+                    0,
+                    0,
+                );
+                ctx.sync_from_world();
+                result = true;
+            }
+        }
+    }
+
+    ctx.world.write_unit(parent_id, parent);
+    ctx.restore_orders();
+    ctx.unit.parent_unit = None;
+    schedule_delayed_tasks(ctx.world, parent_id, result);
+}
+
+/// `UnitInfo::UpgradeInt()` (`unitinfo.cpp:3969`): merges the unit's own values
+/// with the team's current values, attribute by attribute.
+///
+/// Every attribute takes the better value (`ATTRIB_TURNS` — the lower one, but at
+/// least 1); when the merged row equals the team row the unit shares it (`version`
+/// unchanged), otherwise it becomes a unique row with `version + 1`. Current hits
+/// shift by the change of `ATTRIB_HITS` and are capped at `UINT16_MAX`; the scan
+/// coverage of the old values is removed and the new one is added
+/// (`Access_UpdateMapStatus`).
+fn upgrade_unit(state: &mut GameState, unit_id: UnitId, unit: &mut UnitInfo) {
+    let team_values =
+        *state.team_units[unit.team.0 as usize].current_unit_values(unit.unit_type as u16);
+    let merged = merged_values(&team_values, unit);
+
+    let best_values = if merged == team_values {
+        // The unit shares the team row (`best_values = team_values`): the mark and
+        // the version of the row are kept, the row is only marked as in use.
+        let mut shared = merged;
+        shared.mark_as_in_use();
+        shared
+    } else {
+        // A unique unit version: `SetVersion(base_values->GetVersion() + 1)`.
+        let mut unique = merged;
+        unique.version = unit.base_values.version.wrapping_add(1);
+        unique.mark_as_in_use();
+        unique
+    };
+
+    let new_hits = i32::from(unit.hits) + best_values.get_attribute(ATTRIB_HITS)
+        - unit.base_values.get_attribute(ATTRIB_HITS);
+    unit.hits = new_hits.min(i32::from(u16::MAX)) as u16;
+
+    check_if_destroyed(unit);
+
+    let old = unit.clone();
+    unit.base_values = best_values;
+
+    state.write_unit(unit_id, unit.clone());
+    state.update_map_status(unit_id, true);
+    state.update_map_status_unit(&old, false);
+}
+
+/// The merged values row of [`upgrade_unit`] (`UnitInfo::UpgradeInt`): the better
+/// value of the unit row and the team row, attribute by attribute.
+fn merged_values(
+    team_values: &crate::unit_values::UnitValues,
+    unit: &UnitInfo,
+) -> crate::unit_values::UnitValues {
+    let mut best_values = *team_values;
+
+    for attribute in crate::unit_values::ATTRIB_ATTACK..crate::unit_values::ATTRIB_COUNT {
+        let current_value = unit.base_values.get_attribute(attribute);
+        let team_value = team_values.get_attribute(attribute);
+
+        if attribute == ATTRIB_TURNS {
+            best_values.set_attribute(attribute, current_value.min(team_value).max(1));
+        } else {
+            best_values.set_attribute(attribute, current_value.max(team_value));
+        }
+    }
+
+    best_values
 }
 
 /// `UnitsManager_ProcessOrderReload` (`units_manager.cpp:3130`) +
@@ -223,17 +417,6 @@ pub(crate) fn process_order_disable(ctx: &mut OrderContext<'_>) {
     animate(&ctx.unit);
 }
 
-/// `UnitsManager_ProcessOrderUpgrade` (`units_manager.cpp:3228`) +
-/// `UnitInfo::Upgrade` (`unitinfo.cpp:4339`).
-pub(crate) fn process_order_upgrade(ctx: &mut OrderContext<'_>) {
-    ai_task_flag(ctx.world, "Upgrading");
-
-    // TODO(P3): attribute version and complex materials check
-    // (`GetUpgradeCost`, `UpgradeInt`).
-    ctx.restore_orders();
-    ctx.unit.parent_unit = None;
-}
-
 /// `UnitsManager_ProcessOrderLayMine` (`units_manager.cpp:3234`).
 pub(crate) fn process_order_lay_mine(ctx: &mut OrderContext<'_>) {
     ai_task_flag(ctx.world, "lay mines");
@@ -421,3 +604,7 @@ pub(crate) fn process_order(state: &mut GameState, id: UnitId) {
 
     ctx.commit();
 }
+
+#[cfg(test)]
+#[path = "orders_shop_tests.rs"]
+mod tests;
