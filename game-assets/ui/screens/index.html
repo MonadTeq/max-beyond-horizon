@@ -304,6 +304,20 @@ shot reports-score</pre>
 </tbody>
 </table>
 <p>
+  The slot statistics are the oracle's <code>ReportStats_DrawRow</code> rows
+  (<code>reportstats.cpp:213-284</code>): the <code>current/base</code> value
+  coloured by the ratio, the <code>Hits</code>/<code>Ammo</code>/<code>Cargo</code>
+  label and the <code>SI_*</code>/<code>EI_*</code> pips — the same primitive the
+  reports and the corner panel use. The <code>… All</code> and <code>Done</code>
+  captions are the oracle's <code>GNW_TEXT_FONT_5</code>
+  (<code>repairshopmenu.cpp:438</code>), so they fit the 90×23 button. The match
+  runs a 180 s Turn Limit: the repair shop is a full-screen modal and
+  <code>GameManager_DrawTimer</code> (<code>game_manager.cpp:2141-2191</code>)
+  repaints the live <code>MM:SS</code> countdown over it at <code>(524,10)</code>;
+  with <code>No Limit</code> the oracle draws nothing there. The QA clock steps
+  with <code>dt = 0</code>, so the frame shows <code>03:00</code>.
+</p>
+<p>
   The hold is filled through the player's own input path — the <code>load</code>
   item of the unit command menu arms <code>CURSOR_LOAD</code>, a click on the
   passenger issues <code>ORDER_MOVE_TO_UNIT</code>, the passenger walks/flies to
@@ -326,7 +340,7 @@ shot repair-shop-hangar
 key ESC</pre>
 <p>
   The scenario spawns the shops and their passengers into a local match (RED
-  human, GREEN computer, Turn Based, No Limit, landing site <code>30 22</code>).
+  human, GREEN computer, Turn Based, Turn Limit 180 s, landing site <code>30 22</code>).
   Every passenger type is unique (Fighter, Tank, Infantry, Infiltrator) because
   the <code>click unit NAME</code> helper resolves a type name to the newest
   unit of that type, and a hold already carrying a unit keeps it in the unit
@@ -336,6 +350,21 @@ key ESC</pre>
 </p>
 <pre>cargo run -p max_app --no-default-features --example qa_run -- \
     ../qa/scripts/screens-repair-shops.qa ../qa/out/screens-repair-shops</pre>
+
+<h3>DOCK variant (prepared for QA)</h3>
+<p>
+  A <code>DOCK</code> is a repair shop for the sea domain: its slots carry the
+  <code>E_DOCK</code> 128×128 frame behind the armory portrait
+  (<code>repairshopmenu.cpp:412-415</code>), so an empty slot shows the dock frame
+  and a stored ship its portrait over it. Only a sea unit can be loaded
+  (<code>Access_GetReceiverUnit</code>). The frame pair is not part of the
+  inventory yet — QA captures it separately; the ready scenario is
+  <code>qa/scripts/screens-repair-shops-dock.qa</code> (a <code>DOCK</code> at
+  <code>(37,22)</code> on the SNOW_1 lake and a <code>CORVETTE</code> at
+  <code>(39,22)</code>, empty and loaded shots).
+</p>
+<pre>cargo run -p max_app --no-default-features --example qa_run -- \
+    ../qa/scripts/screens-repair-shops-dock.qa ../qa/out/screens-repair-shops-dock</pre>
 
 <h2 id="suspended">Suspended and unfinished (out of the active map)</h2>
 <p>

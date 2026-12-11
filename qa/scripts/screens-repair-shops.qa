@@ -8,6 +8,14 @@
 # The four frames are copied into `game-assets/ui/screens/i/SCR.0000.102.006.00N.png`;
 # the ID mapping and the frame list live in `game-assets/ui/screens/README.md`.
 #
+# The match runs a 180 s Turn Limit instead of `No Limit`: the repair shop is a
+# full-screen modal, and the oracle's `GameManager_DrawTimer`
+# (`game_manager.cpp:2141-2191`) repaints the live `MM:SS` countdown over the
+# topmost window. With a running timer the frames show that counter at
+# `(524,10)` in the top-right corner; with `No Limit` the oracle draws nothing
+# there, so a `No Limit` frame cannot show the feature. The QA clock steps with
+# `dt = 0` (`QaRunner::frame`), so the value is a stable `03:00`.
+#
 #   cargo run -p max_app --no-default-features --example qa_run -- \
 #       ../qa/scripts/screens-repair-shops.qa ../qa/out/screens-repair-shops
 #
@@ -29,7 +37,7 @@
 assert screen=MainMenu
 menu new_game
 assert screen=Options
-click 240 110                 # Turn Timers: No Limit
+click 240 157                 # Turn Timers: 180 s (the modal countdown is visible)
 click 500 100                 # Play Mode: Turn Based
 setup done
 assert screen=Planet

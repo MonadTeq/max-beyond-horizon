@@ -371,10 +371,21 @@ these four frames capture the screen with a hold that really contains a unit:
 
 | Frame | Shop | Window | Stored unit |
 |---|---|---|---|
+| `i/SCR.0000.102.006.png` | `DEPOT` (empty) | `DEPOTFRM`, six empty slots | — |
 | `i/SCR.0000.102.006.001.png` | `HANGAR` | `HANGRFRM`, four wide slots | `FIGHTER` (Mk I Fighter 1: Hits 12/12, Ammo 4/4) |
 | `i/SCR.0000.102.006.002.png` | `DEPOT` | `DEPOTFRM`, six slots | `TANK` (Mk I Tank 1: Hits 24/24, Ammo 13/13) |
 | `i/SCR.0000.102.006.003.png` | `BARRACKS` | `DEPOTFRM`, six slots | `INFANTRY` (Mk I Infantry 1: Hits 8/8, Ammo 4/4) |
 | `i/SCR.0000.102.006.004.png` | `CLNTRANS` (transport) | `DEPOTFRM`, six slots, only `Activate` | `COMMANDO` (Mk I Infiltrator 1: Hits 8/8, Ammo 12/12) |
+
+The slot statistics are the oracle's `ReportStats_DrawRow` rows
+(`reportstats.cpp:213-284`): the `current/base` value coloured by the ratio, the
+`Hits`/`Ammo`/`Cargo` label and the `SI_*`/`EI_*` pips — the same primitive the
+reports and the corner panel use. The `… All` and `Done` captions are the
+oracle's `GNW_TEXT_FONT_5` (`repairshopmenu.cpp:438`), so they fit the 90×23
+button. The match runs a 180 s Turn Limit: the repair shop is a full-screen
+modal and `GameManager_DrawTimer` (`game_manager.cpp:2141-2191`) repaints the
+live `MM:SS` countdown over it at `(524,10)`; with `No Limit` the oracle draws
+nothing there. The QA clock steps with `dt = 0`, so the frame shows `03:00`.
 
 The hold is filled through the player's own input path — the `load` item of the
 unit command menu arms `CURSOR_LOAD`, a click on the passenger issues
@@ -400,8 +411,8 @@ key ESC
 ```
 
 The scenario spawns the shops and their passengers into a local match (RED
-human, GREEN computer, Turn Based, No Limit, landing site `30 22`). Every
-passenger type is unique (Fighter, Tank, Infantry, Infiltrator) because the
+human, GREEN computer, Turn Based, Turn Limit 180 s, landing site `30 22`).
+Every passenger type is unique (Fighter, Tank, Infantry, Infiltrator) because the
 `click unit NAME` helper resolves a type name to the newest unit of that type,
 and a hold already carrying a unit keeps it in the unit lists — two shops with
 the same passenger type would make that click ambiguous. The same steps are the
@@ -411,6 +422,27 @@ the same passenger type would make that click ambiguous. The same steps are the
 cargo run -p max_app --no-default-features --example qa_run -- \
     ../qa/scripts/screens-repair-shops.qa ../qa/out/screens-repair-shops
 ```
+
+### DOCK variant (prepared for QA)
+
+A `DOCK` is a repair shop for the sea domain: its slots carry the `E_DOCK`
+128×128 frame behind the armory portrait (`repairshopmenu.cpp:412-415`), so an
+empty slot shows the dock frame and a stored ship its portrait over it. Only a
+sea unit can be loaded (`Access_GetReceiverUnit`: `unit->IsSea() &&
+other->GetUnitType() == DOCK`). The frame pair is not part of the inventory yet
+— QA captures it separately; the ready scenario is
+`qa/scripts/screens-repair-shops-dock.qa`:
+
+```sh
+cargo run -p max_app --no-default-features --example qa_run -- \
+    ../qa/scripts/screens-repair-shops-dock.qa ../qa/out/screens-repair-shops-dock
+```
+
+It stands a `DOCK` on the SNOW_1 lake east of the landing site at `(37,22)`
+(2×2 footprint, cells `37..38 × 22..23`) and a `CORVETTE` at `(39,22)`, opens
+the empty slot list (`repair-shop-dock-empty`), then fills the hold through the
+player's own `load` path and opens it again (`repair-shop-dock-loaded`). Two
+runs give byte-identical PNGs.
 
 ## Suspended and unfinished (out of the active map)
 
