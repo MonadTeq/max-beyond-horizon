@@ -100,8 +100,19 @@ pub fn sentry_animation_active(unit: &max_core::unit::UnitInfo) -> bool {
 /// ([`max_core::unit::UnitInfo::route_pending`]), so that predicate — and not a
 /// distance estimate — drives the walk clock. The `103` bound inside the block
 /// stays hard-coded (see [`INFANTRY_WALK_IMAGE_INDEX_MAX`]).
+///
+/// A **movement order** is required on top of the pending route. The oracle's move
+/// end is `UnitInfo::MoveFinished` (`unitinfo.cpp:3654-3674`), which resets the walk
+/// frame (`UpdateSpriteFrame(0, image_index_max)`) and is driven by the movement
+/// order. The task layer removes its `TaskMove` task without touching
+/// `UnitInfo::path`, so a forced retreat can leave a route installed on a unit that
+/// no longer walks it; gating on [`max_core::unit::UnitInfo::has_move_order`] returns
+/// the sprite to the standing pose instead of spinning the walk clock over the stale
+/// path.
 pub fn walk_animation_active(unit: &max_core::unit::UnitInfo) -> bool {
-    matches!(unit.unit_type, UnitType::Infiltrator | UnitType::Infantry) && unit.route_pending()
+    matches!(unit.unit_type, UnitType::Infiltrator | UnitType::Infantry)
+        && unit.has_move_order()
+        && unit.route_pending()
 }
 
 /// Whether the infiltrator is drawn with the revealed "busted" hull pose.

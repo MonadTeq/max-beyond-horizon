@@ -21,8 +21,9 @@ mod original_data;
 use std::path::{Path, PathBuf};
 
 use max_app::render::{
-    draw_unit_sprites_with_animation, unit_frame_index_with_animation, BUSTED_COMMANDO_IMAGE_BASE,
-    DEATH_ANIMATION_IMAGE_BASE, INFANTRY_WALK_BLOCKS, INFANTRY_WALK_IMAGE_INDEX_MAX,
+    draw_unit_sprites_with_animation, unit_frame_index_with_animation, walk_animation_active,
+    BUSTED_COMMANDO_IMAGE_BASE, DEATH_ANIMATION_IMAGE_BASE, INFANTRY_WALK_BLOCKS,
+    INFANTRY_WALK_IMAGE_INDEX_MAX,
 };
 use max_app::{App, AppConfig, Assets, ORDER_TICK_SECONDS};
 use max_core::access::unit_type_flags;
@@ -167,6 +168,45 @@ fn the_walk_clock_advances_and_wraps_at_103() {
     unit.path = None;
     unit.state = UnitOrderState::ExecutingOrder;
     app.universe_mut().write_unit(id, unit);
+
+    app.update_visual_units(ORDER_TICK_SECONDS);
+    assert_eq!(app.unit_animation(id).walk_step, 0);
+    assert_eq!(drawn_frame(&app, id), angle);
+}
+
+/// A forced retreat leaves a stale route: `TaskMove::Finished` (`taskmove.cpp:512`)
+/// removes the task without touching `UnitInfo::path`, so the unit can stand in a
+/// non-movement order while its path is still installed. The walk clock must mirror
+/// `UnitInfo::MoveFinished` (`unitinfo.cpp:3668-3674`, `UpdateSpriteFrame(0, …)`) and
+/// return to the standing pose instead of spinning over the stale route.
+#[test]
+fn a_forced_retreat_returns_to_the_standing_pose() {
+    let (mut app, id) = app_with(UnitType::Infiltrator, UnitOrder::Move);
+    let angle = usize::from(app.state_ref().unit(id).expect("unit").angle);
+    let stale_path = app
+        .state_ref()
+        .unit(id)
+        .and_then(|unit| unit.path.clone())
+        .expect("the test route");
+
+    for _ in 0..3 {
+        app.update_visual_units(ORDER_TICK_SECONDS);
+    }
+    assert_eq!(app.unit_animation(id).walk_step, 3);
+
+    // The retreat moved through the task layer: the order is back to `AWAIT` (the
+    // destination is reached) while `path` is still installed, and even a mid-walk
+    // state must not keep the walk block alive.
+    let mut unit = app.state_ref().unit(id).cloned().expect("unit");
+    unit.orders = UnitOrder::Await;
+    unit.state = UnitOrderState::InProgress;
+    unit.path = Some(stale_path);
+    app.universe_mut().write_unit(id, unit);
+
+    assert!(
+        !walk_animation_active(app.state_ref().unit(id).expect("unit")),
+        "a non-movement order over a stale path is not a walk"
+    );
 
     app.update_visual_units(ORDER_TICK_SECONDS);
     assert_eq!(app.unit_animation(id).walk_step, 0);
