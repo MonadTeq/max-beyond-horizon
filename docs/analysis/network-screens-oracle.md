@@ -893,4 +893,65 @@ with the oracle message). The local `save_load` suite keeps the local flow
 unchanged; no golden frame is taken with the `FILES` window open in a network
 match.
 
+---
+
+## 14. Three load/scenario buttons by the oracle (2026-12-11)
+
+The three buttons that open a save or scenario sub-screen, with the exact oracle
+call and the port gap. All three pass `is_saving_allowed = false` — they open the
+**load** mode of `SaveLoadMenu_MenuLoop` (or the scenario list), never save.
+
+### 14.1 NetworkMenu `Load` (control 11) — `EventLoadButton`
+
+**Oracle** (`networkmenu.cpp:440-472`). `EventLoadButton` calls
+`SaveLoadMenu_MenuLoop(MISSION_CATEGORY_MULTI, false)` (`networkmenu.cpp:446`) —
+the Save/Load menu for the **MULTI** (network) category in load mode. On a pick it
+sets `multi_scenario_id = save_slot`, reads the save
+(`SaveLoad_GetSaveFileInfo`), copies `team_clans`,
+`ReadIniSettings(GAME_STATE_10_LOAD_GAME)`, `UpdateSaveSettings(&save_file_info)`
+(→ `is_multi_scenario = true`, packet 37), `Reinit(true)`, then
+`NetSync(save_file_info)`. It loads a network save **into the lobby** (party
+settings, team names, clans re-synced); it does not start the match.
+
+**Port.** `NetworkMenuAction::Load` sets a status line (`ui/network.rs:466-476`).
+The `SaveLoadMenu`/`Screen::SaveLoad` component already exists (`saveload.rs`,
+`ui/context.rs:388`). To port: open `Screen::SaveLoad` for `MissionCategory::Multi`,
+then apply the chosen save's party to the form / live lobby (the packet-37 analogue
+of `UpdateSaveSettings`).
+
+### 14.2 NetworkMenu `Scenarios` (control 12) — `EventScenarioButton`
+
+**Oracle** (`networkmenu.cpp:474-509`). `EventScenarioButton` calls
+`GameSetupMenu_Menu(MISSION_CATEGORY_MULTI_PLAYER_SCENARIO, false, false)`
+(`networkmenu.cpp:477`) — the `GameSetupMenu` scenario list for multiplayer
+scenarios (`flag1 = false`, `is_single_player = false`). On a pick it sets
+`multi_scenario_id`, reads the scenario save, restores `play_mode`/`timer`/
+`endturn`, copies `team_clans`, then the same `ReadIniSettings` →
+`UpdateSaveSettings` → `Reinit(true)` → `NetSync(team_index)` chain.
+
+**Port.** `NetworkMenuAction::Scenario` sets a status line
+(`ui/network.rs:466-476`). `Screen::MissionSelect`/`MissionSelectForm` already
+exists and `Hot Seat Scenarios` is wired (§13.1). To port: open `MissionSelectForm`
+for `MissionCategory::MultiPlayerScenario` with `single_player = false`
+(`gamesetupmenu.rs`, `ui/pre_game.rs:98`), then re-apply the party to the lobby.
+
+### 14.3 Main menu `Load Game` — `menu.cpp:2536,2603`
+
+**Oracle.** The button is the second `main_menu_buttons[]` entry (index 1, hotkey
+Shift+L, `menu.cpp:2536`); the handler is `case GNW_KB_KEY_SHIFT_L`
+(`menu.cpp:2603-2619`). It calls `SaveLoadMenu_MenuLoop(MISSION_CATEGORY_CUSTOM,
+false)` (`menu.cpp:2606`) — the Save/Load menu for the **CUSTOM** (single-player)
+category, load mode — and on a pick sets `game_file_number` and starts the match
+directly via `GameManager_GameLoop(GAME_STATE_10_LOAD_GAME)` (`menu.cpp:2609-2611`).
+
+**Port.** `MainMenuAction::Unported("Load Game")` (`menu.rs:180-181`) — a status
+line, not the screen. To port: wire `Screen::SaveLoad` with
+`MissionCategory::Custom` (the exact analogue of the ported `Load Hot Seat Game`
+path, `ui/pre_game.rs:303-314`), then start the local game on
+`SaveLoadAction::Load`.
+
+> Category split: the main-menu `Load Game` loads **Custom** single-player saves
+> and starts the game at once, while the lobby `Load` (control 11) loads **Multi**
+> network saves and only re-syncs the lobby.
+
 
