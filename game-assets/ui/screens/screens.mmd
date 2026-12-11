@@ -1,0 +1,118 @@
+flowchart LR
+    subgraph MENU["Menu flow"]
+        m["SCR.0000 Main Menu"]
+        ng["SCR.0000.001 New Game Menu"]
+        ms["SCR.0000.001.001 Mission Select"]
+        opt["SCR.0000.001.002 Game Setup: Options"]
+        pl["SCR.0000.001.002.001 Planet Select"]
+        ply["SCR.0000.001.002.001.001 Players"]
+        cl["SCR.0000.001.002.001.001.001 Clan Select"]
+        tips["SCR.0000.001.003 Tips window"]
+        load["SCR.0000.002 Load Game"]
+        mp["SCR.0000.003 Multiplayer Menu"]
+        nhost["SCR.0000.003.001 Network Menu - Host"]
+        nopt["SCR.0000.003.001.001 Party Options"]
+        nclh["SCR.0000.003.001.002 Clan Select"]
+        njoin["SCR.0000.003.002 Network Menu - Join"]
+        nclj["SCR.0000.003.002.001 Clan Select"]
+        hs["SCR.0000.003.003 Hot Seat Game: Players"]
+        hss["SCR.0000.003.004 Hot Seat Scenarios"]
+        hsl["SCR.0000.003.005 Load Hot Seat Game"]
+        setup["SCR.0000.004 Setup dialog"]
+        intro["SCR.0000.005 Introduction"]
+        credits["SCR.0000.006 Credits"]
+    end
+
+    subgraph PRE["Start phases"]
+        mob["SCR.0000.100 Mobilization"]
+        land["SCR.0000.101 Landing Site Select"]
+    end
+
+    subgraph SES["In-session"]
+        game["SCR.0000.102 In-session game"]
+        um["SCR.0000.102.001 Unit command menu"]
+        us["SCR.0000.102.002 Unit stats dialog"]
+        bm["SCR.0000.102.003 Build menu"]
+        qb["SCR.0000.102.004 Quick build"]
+        am["SCR.0000.102.005 Allocate menu"]
+        rs["SCR.0000.102.006 Repair shop menu"]
+        rep["SCR.0000.102.007 Reports menu"]
+        res["SCR.0000.102.008 Research menu"]
+        up["SCR.0000.102.009 Upgrade menu"]
+        xf["SCR.0000.102.010 Transfer menu"]
+        sl["SCR.0000.102.011 Save/Load menu"]
+        pr["SCR.0000.102.012 Preferences dialog"]
+        ch["SCR.0000.102.013 Chat window"]
+        pa["SCR.0000.102.014 Pause dialog"]
+        ds["SCR.0000.102.015 Desync popup"]
+        ok["SCR.0000.102.016 OK/Cancel confirmation"]
+        ex["SCR.0000.102.017 Exit dialog"]
+        sd["SCR.0000.102.018 Self-destruct dialog"]
+        tn["SCR.0000.102.019 Turn notice"]
+        gl["SCR.0000.102.020 Victory/Defeat"]
+        st["SCR.0000.102.021 Campaign story"]
+        hp["SCR.0000.102.022 Help window"]
+    end
+
+    m --> ng
+    m --> load
+    m --> mp
+    m --> setup
+    m --> intro
+    m --> credits
+
+    ng -->|"Training / Scenario / Multiplayer Scenario / Campaign"| ms
+    ng -->|"Custom Game"| opt
+    ng --> tips
+    opt --> pl
+    pl --> ply
+    ply --> cl
+    cl -->|"Done / Cancel"| ply
+    ply -->|"Done"| mob
+
+    mp -->|"Host Network Game"| nhost
+    mp -->|"Join Network Game"| njoin
+    mp -->|"Hot Seat Game"| hs
+    mp -->|"Hot Seat Scenarios"| hss
+    mp -->|"Load Hot Seat Game"| hsl
+
+    nhost --> nopt
+    nhost --> nclh
+    nopt --> nhost
+    nclh --> nhost
+    nhost -->|"Start"| game
+    njoin --> nclj
+    nclj --> njoin
+    njoin -->|"Ready"| game
+
+    hs -->|"shared setup chain"| opt
+    hss -->|"same GameSetupMenu"| ms
+    hsl -->|"same SaveLoadMenu"| load
+
+    mob --> land
+    land --> game
+
+    game --> um
+    game --> us
+    game --> bm
+    game --> qb
+    game --> am
+    game --> rs
+    game --> rep
+    game --> res
+    game --> up
+    game --> xf
+    game --> sl
+    game --> pr
+    game --> ch
+    game --> pa
+    game --> ds
+    game --> ok
+    game --> ex
+    game --> sd
+    game --> tn
+    game --> hp
+    game -->|"match end"| gl
+    game -->|"campaign story"| st
+    st -->|"resume session"| game
+    gl -->|"to menu"| m
