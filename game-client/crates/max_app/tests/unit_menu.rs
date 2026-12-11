@@ -11,6 +11,9 @@ mod original_data;
 #[path = "unit_menu/builder.rs"]
 mod builder;
 
+#[path = "unit_menu/double_click.rs"]
+mod double_click;
+
 use std::path::{Path, PathBuf};
 
 use max_app::local::LocalSetup;
@@ -212,9 +215,12 @@ fn menu_items_follow_unit_type() {
 
     let _ = key(&mut app, Key::Escape);
 
-    // Builder: `Build` as the first item.
+    // Builder: `Build` as the first item. The double click now opens the
+    // `BuildMenu` directly (`App::open_double_click_menu`), so the popup items
+    // are inspected through the menu API (the oracle's hotkeys keep them live).
     let builder = spawn(&mut app, UnitType::Constructor);
-    open_menu(&mut app, builder);
+    app.hud_mut().select(Some(builder));
+    assert!(app.open_unit_menu(), "меню строителя открывается");
     let menu = app.unit_menu().expect("меню строителя");
     assert_eq!(menu.items[0].id, ItemId::Build);
     assert!(menu.items[0].enabled);
@@ -224,7 +230,8 @@ fn menu_items_follow_unit_type() {
     // unconditionally (`UnitsManager_Popup_InitRepairShops`,
     // `units_manager.cpp:1022-1033`) and opens the `RepairShopMenu` slot list.
     let transport = spawn(&mut app, UnitType::ArmouredPersonnelCarrier);
-    open_menu(&mut app, transport);
+    app.hud_mut().select(Some(transport));
+    assert!(app.open_unit_menu(), "меню транспорта открывается");
     let menu = app.unit_menu().expect("меню транспорта");
     let load = menu
         .index_of(ItemId::Load)
@@ -397,7 +404,8 @@ fn depot_activate_opens_the_repair_shop_list() {
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let depot = spawn(&mut app, UnitType::Depot);
-    open_menu(&mut app, depot);
+    app.hud_mut().select(Some(depot));
+    assert!(app.open_unit_menu(), "меню депо открывается");
 
     let index = app
         .unit_menu()

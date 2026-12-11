@@ -1097,3 +1097,147 @@ fn command_keys_follow_the_cpp_order_state_gate() {
         "a ready ground unit refuses keys"
     );
 }
+
+/// The QoL double-click target — the oracle popup item of hotkey `1` by unit
+/// type (`UnitsManager_Popup_Init*`, `units_manager.cpp:816-1058`).
+#[test]
+fn direct_double_click_screen_follows_the_oracle_first_item() {
+    let screen = |unit_type: UnitType| {
+        let mut state = test_state();
+        let id = spawn(&mut state, unit_type);
+        let unit = state.snapshot().unit(id).expect("unit").clone();
+
+        direct_screen(&unit)
+    };
+
+    for unit_type in [
+        UnitType::Engineer,
+        UnitType::Constructor,
+        UnitType::Shipyard,
+        UnitType::LightVehiclePlant,
+        UnitType::HeavyVehiclePlant,
+        UnitType::AirUnitsPlant,
+        UnitType::TrainingHall,
+    ] {
+        assert_eq!(
+            screen(unit_type),
+            Some(DirectScreen::Build),
+            "{unit_type:?}: the first item is Build"
+        );
+    }
+
+    for unit_type in [
+        UnitType::Barracks,
+        UnitType::Depot,
+        UnitType::Hangar,
+        UnitType::Dock,
+        UnitType::ArmouredPersonnelCarrier,
+        UnitType::SeaTransport,
+        UnitType::AirTransport,
+    ] {
+        assert_eq!(
+            screen(unit_type),
+            Some(DirectScreen::RepairShop),
+            "{unit_type:?}: the first item is Activate"
+        );
+    }
+
+    assert_eq!(
+        screen(UnitType::MiningStation),
+        Some(DirectScreen::Allocate),
+        "MININGST: the first item is allocate"
+    );
+
+    for unit_type in [
+        UnitType::Tank,
+        UnitType::Scout,
+        UnitType::Surveyor,
+        UnitType::RepairUnit,
+        UnitType::GoldRefinery,
+        UnitType::ResearchCentre,
+        UnitType::EcoSphere,
+        UnitType::SupplyTruck,
+        UnitType::PowerGenerator,
+        UnitType::Infiltrator,
+    ] {
+        assert_eq!(
+            screen(unit_type),
+            None,
+            "{unit_type:?}: no direct screen, the command menu stays"
+        );
+    }
+}
+
+/// The state gates of [`direct_screen`]: the direct screen opens only when the
+/// oracle would register the menu-opening item.
+#[test]
+fn direct_double_click_screen_respects_the_oracle_item_gates() {
+    let mut state = test_state();
+    let factory = spawn(&mut state, UnitType::LightVehiclePlant);
+    let mut unit = state.snapshot().unit(factory).expect("factory").clone();
+
+    unit.state = UnitOrderState::UnitReady;
+    assert_eq!(
+        direct_screen(&unit),
+        None,
+        "a ready factory launches the unit"
+    );
+
+    let mut state = test_state();
+    let builder = spawn(&mut state, UnitType::Constructor);
+    let mut unit = state.snapshot().unit(builder).expect("builder").clone();
+
+    unit.orders = UnitOrder::Build;
+    unit.state = UnitOrderState::BuildInProgress;
+    assert_eq!(
+        direct_screen(&unit),
+        None,
+        "a building builder offers stop, not Build"
+    );
+    unit.state = UnitOrderState::BuildCancel;
+    assert_eq!(
+        direct_screen(&unit),
+        Some(DirectScreen::Build),
+        "a cancelled build offers Build again"
+    );
+
+    unit.orders = UnitOrder::Disable;
+    unit.state = UnitOrderState::ExecutingOrder;
+    assert_eq!(
+        direct_screen(&unit),
+        None,
+        "ORDER_DISABLE does not open the command menu"
+    );
+
+    for unit_type in [
+        UnitType::Hangar,
+        UnitType::Dock,
+        UnitType::Depot,
+        UnitType::Barracks,
+        UnitType::AirTransport,
+        UnitType::SeaTransport,
+        UnitType::ArmouredPersonnelCarrier,
+    ] {
+        let mut state = test_state();
+        let id = spawn(&mut state, unit_type);
+        let mut unit = state.snapshot().unit(id).expect("shop").clone();
+
+        unit.orders = UnitOrder::PowerOff;
+        assert_eq!(
+            direct_screen(&unit),
+            None,
+            "{unit_type:?}: a powered-off shop offers start, not Activate"
+        );
+    }
+
+    let mut state = test_state();
+    let mine = spawn(&mut state, UnitType::MiningStation);
+    let mut unit = state.snapshot().unit(mine).expect("mine").clone();
+
+    unit.orders = UnitOrder::PowerOff;
+    assert_eq!(
+        direct_screen(&unit),
+        None,
+        "a powered-off mine offers start, not allocate"
+    );
+}

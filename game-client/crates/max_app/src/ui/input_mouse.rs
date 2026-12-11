@@ -414,6 +414,22 @@ where
     app.hud_mut().preview = None;
     session_show_unit_status(app, id);
 
+    // QoL: the repeated click opens the type's screen directly (`BuildMenu` for
+    // a builder/factory, `RepairShopMenu` for a container, `AllocMenu` for a
+    // mine) instead of the command menu — [`crate::App::open_double_click_menu`].
+    if !popup_was_open && app.open_double_click_menu() {
+        let line = if app.build_menu().is_some() {
+            format!("Build menu: {label}")
+        } else if app.repair_shop().is_some() {
+            format!("Repair shop: {label}")
+        } else {
+            format!("Allocate: {label}")
+        };
+        app.hud_mut().push_log(line);
+
+        return Transition::None;
+    }
+
     if !popup_was_open && app.open_unit_menu() {
         let line = match app.unit_menu() {
             Some(menu) => format!("Unit menu: {label} ({})", menu.items.len()),

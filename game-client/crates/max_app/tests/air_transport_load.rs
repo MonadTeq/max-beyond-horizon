@@ -134,7 +134,12 @@ fn click(app: &mut App, point: (i32, i32)) {
     let _ = handle_session_input(app, InputEvent::MouseRelease(point.0, point.1));
 }
 
-/// Selection + repeated click = command menu (`GameManager_ClickUnit`).
+/// Selects the transport and opens its command menu.
+///
+/// A repeated click now opens the `RepairShopMenu` directly
+/// (`App::open_double_click_menu`), so the popup is opened through its API; the
+/// oracle's global hotkeys keep the items reachable with the popup closed
+/// (`GameManager_ProcessPopupMenuInput`, `game_manager.cpp:2661-2692`).
 fn open_menu(app: &mut App, id: UnitId) {
     app.close_unit_menu();
     app.hud_mut().select(None);
@@ -144,9 +149,10 @@ fn open_menu(app: &mut App, id: UnitId) {
     let grid = app.state_ref().unit(id).expect("юнит").grid;
     let point = screen_point(app, grid);
     click(app, point);
-    click(app, point);
+    app.hud_mut().select(Some(id));
 
-    assert!(app.unit_menu().is_some(), "повторный клик открывает меню");
+    assert!(app.open_unit_menu(), "меню команд открывается");
+    assert!(app.unit_menu().is_some(), "меню команд открыто");
 }
 
 /// `CURSOR_LOAD` on an air transport: the transport flies to the passenger and takes it

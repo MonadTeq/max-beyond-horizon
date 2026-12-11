@@ -54,7 +54,10 @@ fn build_item_opens_build_menu() {
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
     let builder = spawn(&mut app, UnitType::Constructor);
-    open_menu(&mut app, builder);
+    // The double click now opens `BuildMenu` directly, so the popup is opened
+    // through its API here.
+    app.hud_mut().select(Some(builder));
+    assert!(app.open_unit_menu(), "меню строителя открывается");
 
     let index = app
         .unit_menu()
@@ -81,7 +84,8 @@ fn builder_stop_cancels_the_build_and_build_returns() {
     let builder = spawn_with_free_2x2(&mut app, UnitType::Constructor);
 
     // Building order: command menu → Build → `BuildMenu` → Done (like a player).
-    open_menu(&mut app, builder);
+    app.hud_mut().select(Some(builder));
+    assert!(app.open_unit_menu(), "меню строителя открывается");
     let index = app
         .unit_menu()
         .and_then(|menu| menu.index_of(ItemId::Build))
@@ -184,7 +188,10 @@ fn builder_stop_cancels_the_build_and_build_returns() {
     );
 
     // The builder can build again: `Build` returned to the menu and is enabled.
-    open_menu(&mut app, builder);
+    // The popup is opened through its API — a double click would open
+    // `BuildMenu` directly (`App::open_double_click_menu`).
+    app.hud_mut().select(Some(builder));
+    assert!(app.open_unit_menu(), "меню строителя открывается");
     let build = app
         .unit_menu()
         .and_then(|menu| menu.index_of(ItemId::Build))

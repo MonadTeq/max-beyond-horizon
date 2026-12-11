@@ -286,7 +286,7 @@ pub enum MessageBoxStyle {
 /// |---|---|---|---|
 /// | [`Self::Negative`] | semi-transparent red `#C82909` | white | the recipient is the victim: its unit/building destroyed, captured or disabled |
 /// | [`Self::Info`] | semi-transparent dark | white | the recipient is the actor: a unit built, an enemy destroyed/captured/disabled |
-/// | [`Self::Warning`] | semi-transparent orange `#F5B027` | black | resource allocation/factory automation, an enemy spotted, an attack attempt |
+/// | [`Self::Warning`] | semi-transparent orange `#F5B027` | white | resource allocation/factory automation, an enemy spotted, an attack attempt |
 ///
 /// The blend is per frame pixel ([`Rgba::mix`]), not a palette table: the same
 /// tint works over terrain, chrome and sprites.
@@ -297,7 +297,7 @@ pub enum NotificationStyle {
     /// Informational notice — white on semi-transparent dark.
     #[default]
     Info,
-    /// Pre-warning/attention notice — black on semi-transparent orange.
+    /// Pre-warning/attention notice — white on semi-transparent orange.
     Warning,
 }
 
@@ -311,13 +311,10 @@ impl NotificationStyle {
         }
     }
 
-    /// The label colour of the class: black on the orange warning tint, white on
-    /// the red and the dark tints.
+    /// The label colour of the class: white on every tint (the owner palette
+    /// keeps the warning font white on the orange `#F5B027` background).
     pub const fn text(self) -> Rgba {
-        match self {
-            Self::Negative | Self::Info => Rgba::WHITE,
-            Self::Warning => Rgba::BLACK,
-        }
+        Rgba::WHITE
     }
 
     /// Blend weight of the tint in `0..=255` (`160` ≈ 63 %): the background stays

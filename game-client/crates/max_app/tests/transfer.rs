@@ -114,15 +114,21 @@ fn frame_point(app: &mut App, id: UnitId) -> (i32, i32) {
     (x + MAIN_MAP.ulx, y + MAIN_MAP.uly)
 }
 
-/// Selects the unit and opens the command menu with a repeated click.
+/// Selects the unit and opens the command menu.
+///
+/// A double click now opens the type's direct screen for a mine/builder
+/// (`AllocMenu`/`BuildMenu`, `App::open_double_click_menu`), so the command
+/// popup is opened through its API here — its items stay reachable by the
+/// oracle's global hotkeys with the popup closed
+/// (`GameManager_ProcessPopupMenuInput`, `game_manager.cpp:2661-2692`).
 fn select_and_open_menu(app: &mut App, id: UnitId) {
     let point = frame_point(app, id);
     app.close_unit_menu();
     app.hud_mut().select(None);
     let _ = click(app, point);
     assert_eq!(app.hud().selected, Some(id), "первый клик выделяет");
-    let _ = click(app, point);
-    assert!(app.unit_menu().is_some(), "повторный клик открывает меню");
+    assert!(app.open_unit_menu(), "меню команд открывается");
+    assert!(app.unit_menu().is_some(), "меню команд открыто");
 }
 
 /// Prepares a mine → constructor transfer with known stocks:

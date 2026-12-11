@@ -91,6 +91,68 @@ pub(crate) fn init_kind(unit_type: UnitType) -> InitKind {
     }
 }
 
+/// The screen a **double click** opens directly (QoL, owner decision
+/// 2026-12-11).
+///
+/// The target is the oracle command-menu item of hotkey `1`, i.e. the first
+/// action the two-click selection offers in C++:
+///
+/// * `Build` — `UnitsManager_Popup_OnClick_Build` (`units_manager.cpp:816-831`)
+///   for `CONSTRCT`/`ENGINEER` and every factory
+///   (`units_manager.cpp:869-885`), opening `BuildMenu`;
+/// * `Activate` — `UnitsManager_Popup_OnClick_Activate`
+///   (`units_manager.cpp:997-1009`) for `HANGAR`/`DOCK`/`DEPOT`/`BARRACKS` and
+///   the transports (`units_manager.cpp:1022-1033`), opening `RepairShopMenu`;
+/// * `allocate` — `UnitsManager_Popup_OnClick_PowerOnAllocate`
+///   (`units_manager.cpp:1035-1046`) for `MININGST`, opening `AllocMenu`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectScreen {
+    /// `BuildMenu` (`UnitsManager_Popup_OnClick_Build`).
+    Build,
+    /// `RepairShopMenu` (`UnitsManager_Popup_OnClick_Activate`).
+    RepairShop,
+    /// `AllocMenu` (`UnitsManager_Popup_OnClick_PowerOnAllocate`).
+    Allocate,
+}
+
+/// The direct double-click screen of the unit, or `None` when the oracle's
+/// popup would not offer the corresponding item either.
+///
+/// The state gates mirror the item registration:
+///
+/// * a builder in `ORDER_BUILD` registers `stop`, not `Build`
+///   (`units_manager.cpp:716-726`) — the double click keeps the command menu;
+/// * a factory in `ORDER_STATE_UNIT_READY` does not build a popup at all: it
+///   launches the ready unit (`UnitsManager_Popup_PlaceNewUnit`,
+///   `units_manager.cpp:869-872`);
+/// * a powered-off repair shop / mine registers `start`, not
+///   `activate`/`allocate` (`units_manager.cpp:1022-1033`, `:1048-1058`).
+pub fn direct_screen(unit: &UnitInfo) -> Option<DirectScreen> {
+    if !can_open(unit) {
+        return None;
+    }
+
+    match init_kind(unit.unit_type) {
+        InitKind::Builders => {
+            let building = unit.orders == UnitOrder::Build
+                && unit.state != UnitOrderState::BuildCancel
+                && unit.state != UnitOrderState::BuildAbort;
+
+            (!building).then_some(DirectScreen::Build)
+        }
+        InitKind::Factories => {
+            (unit.state != UnitOrderState::UnitReady).then_some(DirectScreen::Build)
+        }
+        InitKind::RepairShops => {
+            (unit.orders != UnitOrder::PowerOff).then_some(DirectScreen::RepairShop)
+        }
+        InitKind::MiningStation => {
+            (unit.orders != UnitOrder::PowerOff).then_some(DirectScreen::Allocate)
+        }
+        _ => None,
+    }
+}
+
 /// `UnitInfo::HasUpgradeableAttributes` (`unitinfo.cpp:1403`).
 pub(crate) fn has_upgradeable_attributes(state: StateRef<'_>, unit: &UnitInfo) -> bool {
     let Some(team_units) = state.team_units().get(unit.team.0 as usize) else {

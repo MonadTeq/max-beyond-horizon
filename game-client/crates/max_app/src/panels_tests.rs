@@ -1738,7 +1738,7 @@ fn notification_styles_blend_semi_transparent_colours_behind_the_class_text() {
             "{style:?}: the area outside the box is untouched"
         );
 
-        // The class label colour: white on the red/dark tints, black on the orange.
+        // The class label colour: white on every owner tint.
         let text = frame
             .pixels()
             .chunks_exact(4)
@@ -1750,14 +1750,12 @@ fn notification_styles_blend_semi_transparent_colours_behind_the_class_text() {
             .count();
         assert!(text > 0, "{style:?}: the class text colour over the tint");
 
-        if style == NotificationStyle::Warning {
-            let white = frame
-                .pixels()
-                .chunks_exact(4)
-                .filter(|pixel| pixel[0] == 255 && pixel[1] == 255 && pixel[2] == 255)
-                .count();
-            assert_eq!(white, 0, "the warning text is black, not white");
-        }
+        let white = frame
+            .pixels()
+            .chunks_exact(4)
+            .filter(|pixel| pixel[0] == 255 && pixel[1] == 255 && pixel[2] == 255)
+            .count();
+        assert!(white > 0, "{style:?}: the class text is white");
 
         // The owner colours: red for a loss, dark for info, orange for a warning.
         match style {
@@ -1795,7 +1793,7 @@ fn the_three_notification_styles_are_distinct() {
 }
 
 /// The owner palette of the three notification classes: `#C82909` red with white
-/// text, `#181818` dark with white text, `#F5B027` orange with black text.
+/// text, `#181818` dark with white text, `#F5B027` orange with white text.
 #[test]
 fn the_notification_class_colours_are_the_owner_palette() {
     assert_eq!(NotificationStyle::Negative.tint(), Rgba::rgb(200, 41, 9));
@@ -1804,7 +1802,7 @@ fn the_notification_class_colours_are_the_owner_palette() {
 
     assert_eq!(NotificationStyle::Negative.text(), Rgba::WHITE);
     assert_eq!(NotificationStyle::Info.text(), Rgba::WHITE);
-    assert_eq!(NotificationStyle::Warning.text(), Rgba::BLACK);
+    assert_eq!(NotificationStyle::Warning.text(), Rgba::WHITE);
 }
 
 /// Colors — the `GameManager_DrawInfoDisplayRow` thresholds (1/4 and 1/2 of the base).

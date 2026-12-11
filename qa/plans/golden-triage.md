@@ -1594,3 +1594,63 @@ frames / 30 shots, `combat-tb.qa` 523 frames / 10 shots). `qa_golden_check
 green; the repository locks (comments, render boundary, UTF-8/BOM, test
 placement, insta, file sizes, unsafe, saves manifest, max_net) are green. No
 oracle, simulation, snapshot/CRC pin or save fixture changed.
+
+## 2026-12-11 — the WARN font returns to white and the double-click QoL
+
+Two owner items: the warning notification keeps the orange `#F5B027` background
+but its font is **white** again (the black label of the previous commit is
+reverted), and a double click on a builder/factory, a repair shop or a mine
+opens the corresponding screen directly (`BuildMenu`/`RepairShopMenu`/
+`AllocMenu`). Both are presentation-only; no simulation, snapshot or CRC byte
+moved.
+
+### 1. WARN notification — white text on the orange tint
+
+`NotificationStyle::text()` returns `Rgba::WHITE` for every class; the tint
+(`#C82909` red, `#181818` dark, `#F5B027` orange) and the 160/255 blend are
+unchanged. `draw_notification` and `draw_notification_hd` already use the
+method, so only the label pixels change.
+
+| Frame | Was (old golden, black text) | Became | Delta | Bbox |
+|---|---|---|---|---|
+| `combat-tb/combat-tb-units.png` | 0 px pinned | white WARN text | 462 px (0.150 %), max Δ=255 | `(190,39)-(378,48)` |
+| `combat-tb/combat-tb-tank-fired.png` | 0 px pinned | the same | 671 px (0.218 %), max Δ=255 | `(190,39)-(455,46)` |
+| `combat-tb/combat-tb-tank-restored.png` | 0 px pinned | the same | 671 px (0.218 %), max Δ=255 | `(190,39)-(455,46)` |
+
+The three benchmarks are re-shot from `qa/out/dblclick/combat-tb` (the same
+`combat-tb.qa` run, 523 frames / 10 shots, PASS); after the re-pin
+`qa_golden_check` gives **0 px** on all 10 frames. The other seven frames of
+the set did not change (the digit/text rows of the `INFO` class are untouched),
+and `production/buildmenu*.png`/`production-done.png` are unrelated to this
+item (the `INFO` label and the build-menu captions keep their pins).
+
+### 2. Double click — the direct screens
+
+`App::open_double_click_menu` (new module `menus_double_click.rs`) maps the
+oracle command item of hotkey `1` by type: `BuildMenu` for `CONSTRCT`/
+`ENGINEER` and the five factories, `RepairShopMenu` for `HANGAR`/`DOCK`/
+`DEPOT`/`BARRACKS`/`AIRTRANS`/`CLNTRANS`/`APC`, `AllocMenu` for `MININGST`
+(`units_manager.cpp:816-1058`). The oracle's state gates stay: a building
+builder, a `UNIT_READY` factory and a powered-off shop/mine keep the command
+popup. The popup items remain available through the global hotkeys.
+
+No golden frame changes: the QA `unit-menu open` command now calls
+`App::open_unit_menu` instead of a repeated map click (the popup is the same
+screen, drawn at the same anchor), and every menu scenario still PASSes with
+**0 px** against its set (`unit-menu`, `allocate`, `production`,
+`build-cancel`, `screens-inventory`, `screens-repair-shops`,
+`screens-repair-shops-dock`). The new coverage is in the Rust tests:
+`tests/unit_menu/double_click.rs` (the builders/factories, the
+containers/transports, the mine, and the states that keep the popup) plus the
+`unitmenu::tests::direct_double_click_*` type/gate tables.
+
+### Gate
+
+`cargo nextest run --profile ci` — 3743 passed (the known
+`max_ai_llm::replay_without_llm` flake retried green), 28 skipped;
+`cargo fmt --check` and the full clippy gate are green; the repository locks
+(comments, UTF-8/BOM/mojibake, test placement, property ids, insta, file sizes,
+unsafe, saves manifest, render boundary/read-only, max_net) are green. The
+oracles (`origins/max-cpp-port/`, `origins/max-original/`) did not change.
+
+

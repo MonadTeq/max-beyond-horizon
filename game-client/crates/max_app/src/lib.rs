@@ -550,6 +550,7 @@ mod boot;
 mod dialogs;
 mod input;
 mod menus_build;
+mod menus_double_click;
 mod menus_research;
 mod menus_unit;
 mod menus_upgrade;

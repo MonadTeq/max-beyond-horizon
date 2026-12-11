@@ -404,7 +404,7 @@ fn frame_shows_the_three_notification_styles() {
         );
         assert_eq!(
             NotificationStyle::Warning.text(),
-            max_render::buffer::Rgba::BLACK
+            max_render::buffer::Rgba::WHITE
         );
     });
 }

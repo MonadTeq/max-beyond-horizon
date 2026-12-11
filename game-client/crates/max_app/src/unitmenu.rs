@@ -26,6 +26,13 @@
 //! own unit only re-selects. The right button does **not** open the menu: on the
 //! selected unit it opens statistics (`UnitStats_Menu`), on another — selects it.
 //!
+//! QoL (owner decision 2026-12-11): for a builder/factory, a repair shop or a
+//! mine the repeated click skips the popup and opens the screen of the oracle's
+//! first command item directly — `BuildMenu`, `RepairShopMenu` or `AllocMenu`
+//! ([`crate::App::open_double_click_menu`], `DirectScreen`). The popup items stay
+//! reachable through their global hotkeys (`GameManager_ProcessPopupMenuInput`
+//! works with the popup closed, `game_manager.cpp:2661-2692`).
+//!
 //! `GameManager_InitPopupButtons` requires:
 //!
 //! * `unit->GetOrder() != ORDER_DISABLE`;
@@ -588,9 +595,11 @@ mod orders;
 pub use self::assets::UnitMenuAssets;
 pub use self::init::accepts_command_keys;
 pub use self::init::can_open;
+pub use self::init::direct_screen;
 pub use self::init::is_upgrade_available;
 pub use self::init::item_index_by_key;
 pub use self::init::items_for;
+pub use self::init::DirectScreen;
 pub use self::modes::cursor_mode_click;
 pub use self::modes::enter_mode_click;
 pub use self::modes::is_valid_stealth_target;

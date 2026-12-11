@@ -1941,6 +1941,17 @@ port the menu opens only by the repeated click — otherwise the existing golden
 frames would change (`mine-selected` in `move-input.qa`/`visual-screens.qa`),
 where a building is selected without the popup.
 
+**QoL double click (owner decision 2026-12-11):** on a builder/factory, a repair
+shop or a mine the repeated click now opens the screen of the oracle's first
+command item directly — `BuildMenu`, `RepairShopMenu`, `AllocMenu`
+(`App::open_double_click_menu`, `unitmenu::direct_screen`, the per-type item
+tables at `units_manager.cpp:816-1058`). A unit without such an item, or a state
+where the oracle would register `stop`/`start`/`Launch` instead (a building
+builder, a powered-off shop/mine, a `UNIT_READY` factory), keeps the command
+menu. The popup items remain reachable with the menu closed through the global
+hotkeys (`GameManager_ProcessPopupMenuInput`, `game_manager.cpp:2661-2692`), and
+the QA `unit-menu open` command now calls `App::open_unit_menu` directly.
+
 ### 18.2 The layout (by the C++ code)
 
 | Element | C++ | Value |
@@ -2051,26 +2062,30 @@ in the HUD log on an activation attempt (the QA command).
 
 * `max_app::unitmenu` — `ItemId`/`UnitMenuItem`/`UnitMenu`, `items_for` (a port
   of `InitCommons` + `Init*` + the `UnitsManager_RegisterButton` sorting),
-  `layout`/`button_rect`/`item_at`/`key`/`menu_event`/`draw`, the
-  `p1_order`/`p2_order`/`p3_order` orders, `cursor_mode_click`/
-  `enter_mode_click`.
+  `direct_screen` (the QoL double-click target by type), `layout`/`button_rect`/
+  `item_at`/`key`/`menu_event`/`draw`, the `p1_order`/`p2_order`/`p3_order`
+  orders, `cursor_mode_click`/`enter_mode_click`.
 * `Assets::unit_menu` loads `UNTBTN_U`/`UNTBTN_D`; the absence — a warning in
   the asset report (the menu does not draw).
-* 13 unit tests (`unitmenu::tests`): the item order/composition for a tank, a
+* Unit tests (`unitmenu::tests`): the item order/composition for a tank, a
   builder, a transport; `stop` only with a route; the pressed `sentry`; the
   layout geometry and the button step; the hotkeys; a disabled item does not
   fire; the `p1`/`p2`/`p3` orders and their application; the `repair`/`enter`
-  clicks; a plant with a ready unit does not open the menu.
-* 12 frame tests (`tests/unit_menu.rs`): the repeated click opens the menu,
-  the per-type items, `Esc` closes (and does not leave the match), the modality
+  clicks; a plant with a ready unit does not open the menu; the QoL
+  `direct_screen` type table and its state gates.
+* Frame tests (`tests/unit_menu.rs`, `tests/unit_menu/double_click.rs`): the
+  repeated click opens the menu for a unit without a direct screen; the
+  per-type items; `Esc` closes (and does not leave the match), the modality
   (a click on another unit closes the menu and does not change the selection),
   a click on the `sentry` item gives `ORDER_SENTRY`, a hotkey removes it,
   `Build` opens `BuildMenu`, a disabled item does not fire, the menu visibly
   changes the frame, the order processor levels (`P1/P2/P3`), the cursor
-  `repair` and `enter`.
+  `repair` and `enter`; the double click opens `BuildMenu` for the builders and
+  factories, `RepairShopMenu` for the containers/transports and `AllocMenu` for
+  a mine, and keeps the command menu when no direct screen applies.
 * QA `qa/scripts/unit-menu.qa`: buying a tank and a builder in the
-  mobilization → the landing → `select type Tank` → `unit-menu open` (the
-  repeated click) → the item checks → `unit-menu item sentry`
+  mobilization → the landing → `select type Tank` → `unit-menu open` (the menu
+  API, `App::open_unit_menu`) → the item checks → `unit-menu item sentry`
   (`assert unit-order=sentry`) → the re-open (the pressed item) → `key 8`
   (remove) → `Esc` → the modality → the builder menu → `Build` opens
   `BuildMenu`. The frames `unit-menu-tank-selected`, `unit-menu-tank`,

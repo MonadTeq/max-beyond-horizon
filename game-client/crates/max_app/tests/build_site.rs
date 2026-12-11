@@ -198,52 +198,34 @@ fn open_build_menu_via_key(app: &mut App, builder: UnitId) {
     assert!(app.unit_menu().is_none(), "попап не открывался");
 }
 
-/// Opens `BuildMenu` through the unit popup — the player path
-/// (`GameManager_ClickUnit` → `GameManager_InitPopupButtons` → the `Build` item).
+/// Opens `BuildMenu` with a **double click** on the builder — the QoL player
+/// path (`GameManager_ClickUnit` → `App::open_double_click_menu` → `BuildMenu`).
 ///
-/// A click on the already selected unit opens the popup, then a click on the
-/// `Build` (`unitmenu::ItemId::Build`) — `open_build_menu`.
-fn open_build_menu_via_popup(app: &mut App, builder: UnitId) {
-    app.hud_mut().select(Some(builder));
+/// The first click selects the builder, the second one opens the screen directly
+/// (the command popup is skipped, `App::open_double_click_menu`).
+fn open_build_menu_via_double_click(app: &mut App, builder: UnitId) {
+    app.hud_mut().select(None);
+    app.close_unit_menu();
     let grid = app.state_ref().unit(builder).expect("строитель").grid;
     let (x, y) = screen_point(app, grid);
 
-    let _ = handle_session_input(app, InputEvent::MouseMove(x, y));
+    lmb(app, x, y);
+    assert_eq!(app.hud().selected, Some(builder), "первый клик выделяет");
     lmb(app, x, y);
 
-    assert!(app.unit_menu().is_some(), "попап юнита открыт");
-
-    let rect = {
-        let menu = app.unit_menu().expect("попап");
-        let index = menu
-            .index_of(max_app::unitmenu::ItemId::Build)
-            .expect("пункт Build в попапе строителя");
-
-        menu.button_rect(index)
-    };
-
-    let _ = handle_session_input(
-        app,
-        InputEvent::MouseClick(rect.ulx + rect.width / 2, rect.uly + rect.height / 2),
-    );
-    let _ = handle_session_input(
-        app,
-        InputEvent::MouseRelease(rect.ulx + rect.width / 2, rect.uly + rect.height / 2),
-    );
-
-    assert!(app.unit_menu().is_none(), "попап закрылся после Build");
+    assert!(app.unit_menu().is_none(), "попап не открывался");
     assert!(
         app.build_menu().is_some(),
-        "Build в попапе открывает BuildMenu"
+        "двойной клик открывает BuildMenu"
     );
 }
 
 /// Site selection through the specified `BuildMenu` opening path.
 ///
-/// `popup == false` — the `B` key; `popup == true` — the popup `Build` item.
-fn order_site_selection_via(app: &mut App, builder: UnitId, popup: bool) -> Point {
-    if popup {
-        open_build_menu_via_popup(app, builder);
+/// `mouse == false` — the `B` key; `mouse == true` — the double click.
+fn order_site_selection_via(app: &mut App, builder: UnitId, mouse: bool) -> Point {
+    if mouse {
+        open_build_menu_via_double_click(app, builder);
     } else {
         open_build_menu_via_key(app, builder);
     }
@@ -404,14 +386,14 @@ fn lmb_places_the_site_in_the_chosen_cell_and_the_builder_works_at_its_center() 
     place_and_assert_centered(&mut app, builder, builder_grid, false);
 }
 
-/// The same scenario, but `BuildMenu` is opened via the user path — the unit popup
-/// `Build` item (`unitmenu`), not the `B` key.
+/// The same scenario, but `BuildMenu` is opened via the user path — a double
+/// click on the builder (`App::open_double_click_menu`), not the `B` key.
 #[cfg_attr(
     not(has_original_data),
     ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
-fn popup_build_places_the_site_and_centers_the_builder() {
+fn double_click_build_places_the_site_and_centers_the_builder() {
     if original_data::original_data_missing() {
         return;
     }
@@ -422,7 +404,7 @@ fn popup_build_places_the_site_and_centers_the_builder() {
 }
 
 /// The ghost is drawn in the frame after `Done` regardless of the `BuildMenu`
-/// opening path (the `B` key or the unit popup).
+/// opening path (the `B` key or the double click).
 #[cfg_attr(
     not(has_original_data),
     ignore = "original game data is not present: place it into origins/max-original/; test skipped"
@@ -432,7 +414,7 @@ fn ghost_is_drawn_after_both_build_menu_paths() {
     if original_data::original_data_missing() {
         return;
     }
-    for popup in [false, true] {
+    for mouse in [false, true] {
         let mut app =
             game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
         // A 640×480 frame with `FRAMEPIC` loaded goes through
@@ -441,7 +423,7 @@ fn ghost_is_drawn_after_both_build_menu_paths() {
         let (builder, _builder_grid) = spawn_builder(&mut app);
         let before = app.render_frame();
 
-        let anchor = order_site_selection_via(&mut app, builder, popup);
+        let anchor = order_site_selection_via(&mut app, builder, mouse);
         let after = app.render_frame();
 
         let (cx, cy) = screen_point(&app, anchor);
@@ -450,14 +432,18 @@ fn ghost_is_drawn_after_both_build_menu_paths() {
         assert!(
             changed > 100,
             "призрак площадки нарисован в кадре (путь {}, {changed} px)",
-            if popup { "попап" } else { "B" }
+            if mouse {
+                "двойной клик"
+            } else {
+                "B"
+            }
         );
     }
 }
 
 /// Common scenario: site selection → LMB → 5 ticks → the builder in the tape center.
-fn place_and_assert_centered(app: &mut App, builder: UnitId, builder_grid: Point, popup: bool) {
-    order_site_selection_via(app, builder, popup);
+fn place_and_assert_centered(app: &mut App, builder: UnitId, builder_grid: Point, mouse: bool) {
+    order_site_selection_via(app, builder, mouse);
 
     // The player points at a cell left/above the builder: the site is placed
     // THERE (2×2 covering this cell), not at an automatically found place.

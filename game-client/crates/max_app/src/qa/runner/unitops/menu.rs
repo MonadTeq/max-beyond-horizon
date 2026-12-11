@@ -6,8 +6,14 @@ use super::*;
 
 impl QaRunner {
     /// `unit-menu …` — the command menu of the selected unit (C++
-    /// `GameManager_PopupButtons`): opening by the same repeated click, choosing
-    /// an item by clicking its button or a hotkey, closing with `Esc`.
+    /// `GameManager_PopupButtons`): opening through the menu API, choosing an item
+    /// by clicking its button or a hotkey, closing with `Esc`.
+    ///
+    /// The map double click is no longer the trigger for the popup: for a
+    /// builder/factory, a repair shop or a mine it opens the type's screen
+    /// directly (`App::open_double_click_menu`, QoL 2026-12-11), so the QA
+    /// command calls [`crate::App::open_unit_menu`] — the same items the oracle
+    /// builds in `GameManager_InitPopupButtons`.
     pub(crate) fn unit_menu(&mut self, action: UnitMenuCommand) -> Result<Flow, String> {
         match action {
             UnitMenuCommand::Open => {
@@ -21,15 +27,8 @@ impl QaRunner {
                     .map(|unit| unit.grid)
                     .ok_or_else(|| "unit-menu open: юнит исчез".to_string())?;
 
-                // Trigger — a repeated click on the already selected unit
-                // (`GameManager_ClickUnit`).
                 self.app.viewport_mut().center_on_grid(grid.x, grid.y);
-                let (x, y) = hud::tile_center(&self.app.map_viewport(), grid);
-                self.send(InputEvent::MouseClick(
-                    x + layout::MAIN_MAP.ulx,
-                    y + layout::MAIN_MAP.uly,
-                ))?;
-
+                self.app.open_unit_menu();
                 let Some(menu) = self.app.unit_menu() else {
                     // `UnitsManager_Popup_InitFactories` (`units_manager.cpp:869-872`):
                     // for a factory in `ORDER_STATE_UNIT_READY` the menu does not open —

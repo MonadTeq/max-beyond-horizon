@@ -110,8 +110,8 @@ fn key(app: &mut App, key: Key) -> Transition {
     handle_session_input(app, InputEvent::Key(key))
 }
 
-/// Selects the mine and opens the command menu with a repeated click.
-fn select_mine(app: &mut App) -> UnitId {
+/// Selects the mine with a single click (the first click selects only).
+fn select_mine(app: &mut App) -> (UnitId, (i32, i32)) {
     let id = mining_station(app);
     let grid = app.state_ref().unit(id).expect("шахта").grid;
 
@@ -125,24 +125,31 @@ fn select_mine(app: &mut App) -> UnitId {
     let _ = click(app, point);
     assert_eq!(app.hud().selected, Some(id), "первый клик выделяет шахту");
 
-    let _ = click(app, point);
-    assert!(app.unit_menu().is_some(), "повторный клик открывает меню");
+    (id, point)
+}
+
+/// Opens the command menu through its API — the global hotkeys stay live with
+/// the menu closed (`GameManager_ProcessPopupMenuInput`, `game_manager.cpp:2661-
+/// 2692`), so the popup items remain reachable without the repeated click.
+fn open_mine_popup(app: &mut App) -> UnitId {
+    let (id, _) = select_mine(app);
+    assert!(app.open_unit_menu(), "меню команд шахты открывается");
+    assert!(app.unit_menu().is_some(), "меню шахты открыто");
 
     id
 }
 
-/// Opens the dialog via the command menu `allocate` item (like a player).
+/// Opens the dialog with a **double click** (two clicks on the mine) — the QoL
+/// shortcut to `AllocMenu` (`App::open_double_click_menu`).
 fn open_alloc(app: &mut App) -> UnitId {
-    let id = select_mine(app);
-    let index = app
-        .unit_menu()
-        .and_then(|menu| menu.index_of(ItemId::Allocate))
-        .expect("пункт allocate есть у шахты");
-    let rect = app.unit_menu().expect("меню").button_rect(index);
+    let (id, point) = select_mine(app);
+    let _ = click(app, point);
 
-    let _ = click(app, (rect.ulx + rect.width / 2, rect.uly + rect.height / 2));
-    assert!(app.alloc_menu().is_some(), "allocate открывает диалог");
-    assert!(app.unit_menu().is_none(), "меню команд закрылось");
+    assert!(
+        app.alloc_menu().is_some(),
+        "двойной клик открывает AllocMenu"
+    );
+    assert!(app.unit_menu().is_none(), "меню команд не открывалось");
 
     id
 }
@@ -169,7 +176,7 @@ fn allocation_item_is_enabled_for_a_mining_station() {
     }
     let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
 
-    select_mine(&mut app);
+    open_mine_popup(&mut app);
 
     let menu = app.unit_menu().expect("меню шахты");
     let allocate = menu
