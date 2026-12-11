@@ -8,19 +8,16 @@ flowchart LR
         ply["SCR.0000.001.002.001.001 Players"]
         cl["SCR.0000.001.002.001.001.001 Clan Select"]
         tips["SCR.0000.001.003 Tips window"]
-        load["SCR.0000.002 Load Game"]
         mp["SCR.0000.003 Multiplayer Menu"]
-        nhost["SCR.0000.003.001 Network Menu - Host"]
+        nw["SCR.0000.003.001 Network Menu (host/join)"]
         nopt["SCR.0000.003.001.001 Party Options"]
-        nclh["SCR.0000.003.001.002 Clan Select"]
-        njoin["SCR.0000.003.002 Network Menu - Join"]
-        nclj["SCR.0000.003.002.001 Clan Select"]
-        hs["SCR.0000.003.003 Hot Seat Game: Players"]
-        hss["SCR.0000.003.004 Hot Seat Scenarios"]
+        ncl["SCR.0000.003.001.002 Clan Select"]
         hsl["SCR.0000.003.005 Load Hot Seat Game"]
         setup["SCR.0000.004 Setup dialog"]
         intro["SCR.0000.005 Introduction"]
         credits["SCR.0000.006 Credits"]
+        jl["SCR.0000.007 Join List"]
+        cf["SCR.0000.008 Create Form"]
     end
 
     subgraph PRE["Start phases"]
@@ -55,7 +52,6 @@ flowchart LR
     end
 
     m --> ng
-    m --> load
     m --> mp
     m --> setup
     m --> intro
@@ -70,24 +66,19 @@ flowchart LR
     cl -->|"Done / Cancel"| ply
     ply -->|"Done"| mob
 
-    mp -->|"Host Network Game"| nhost
-    mp -->|"Join Network Game"| njoin
-    mp -->|"Hot Seat Game"| hs
-    mp -->|"Hot Seat Scenarios"| hss
+    mp -->|"Host Network Game"| nw
+    mp -->|"Join Network Game"| nw
+    mp -->|"Hot Seat Game"| opt
+    mp -->|"Hot Seat Scenarios"| ms
     mp -->|"Load Hot Seat Game"| hsl
 
-    nhost --> nopt
-    nhost --> nclh
-    nopt --> nhost
-    nclh --> nhost
-    nhost -->|"Start"| game
-    njoin --> nclj
-    nclj --> njoin
-    njoin -->|"Ready"| game
+    nw --> nopt
+    nw --> ncl
+    nopt --> nw
+    ncl --> nw
+    nw -->|"Start / Ready"| game
 
-    hs -->|"shared setup chain"| opt
-    hss -->|"same GameSetupMenu"| ms
-    hsl -->|"same SaveLoadMenu"| load
+    hsl -->|"load chosen slot"| game
 
     mob --> land
     land --> game

@@ -1,41 +1,51 @@
 # M.A.X. UI screens — inventory and shooting plan
 
 The complete inventory of the game screens and dialogs for the
-`game-assets/ui/screens` package. Cross-checked from three sources:
+`game-assets/ui/screens` package. Cross-checked against the **current Rust
+client** (the `Screen` enum and the in-session windows), not the oracle:
 
-* the Klei oracle (`origins/max-cpp-port/src/menu.cpp`,
-  `origins/max-cpp-port/src/game_manager.cpp`, `networkmenu.cpp`,
-  `gamesetupmenu.cpp`, `saveloadmenu.cpp`, `researchmenu.cpp`,
-  `upgrademenu.cpp`, `reportmenu.cpp`, `repairshopmenu.cpp`, `chatmenu.cpp`,
-  `desyncmenu.cpp`, `clanselectmenu.cpp`, `planetselectmenu.cpp`,
-  `chooseplayermenu.cpp`, `gameconfigmenu.cpp`, `optionsmenu.cpp`,
-  `helpmenu.cpp`, `transfermenu.cpp`, `cargomenu.cpp`, `winloss`/`menu.cpp`);
 * the Rust port `Screen` enum (`game-client/crates/max_app/src/ui/context.rs`)
-  and the screen modules (`game-client/crates/max_app/src/*.rs`);
-* the analysis/plan documents (`docs/analysis/network-screens-oracle.md`,
-  `docs/architecture/client/plan-modes.md`,
-  `docs/architecture/server/lobby-ui.md`,
-  `docs/analysis/visual-1to1-status.md`).
+  — the authoritative source for the menu band;
+* the in-session window state of `App`
+  (`game-client/crates/max_app/src/lib.rs`) and its draw paths
+  (`src/render/screens.rs`) — the authoritative source for the match band;
+* the `Screen`/`SetupScreen`/`PreGameStage` stage enums
+  (`src/setup.rs`, `src/pregame.rs`) for the flattened sub-screens.
+
+The oracle (`origins/max-cpp-port/src/*.cpp`) is cited only as the name/layout
+reference, exactly like the Rust code does in its own comments.
 
 ## ID scheme
 
 * `SCR.0000` — the **Main Menu**, the root of the flow.
-* `SCR.0000.N` — a direct child of the Main Menu (a submenu or a modal dialog).
+* `SCR.0000.N` — a direct child of the Main Menu (a submenu, a modal dialog or
+  a Horizon lobby screen).
 * `SCR.0000.N.M` — one level deeper (a submenu of a submenu), and so on.
 * `SCR.0000.1xx` — the **match band**: the pre-game start phases
   (`SCR.0000.100` mobilization, `SCR.0000.101` landing) and the running session
   (`SCR.0000.102`). The in-session dialogs and menus nest under
   `SCR.0000.102.*`.
 
-**Type** is `Screen` (a full-frame surface) or `POPUP` (a modal window/dialog
-drawn over another surface). A map-interaction state (build-site preview, move
-preview, landing cursor) is not a screen by itself — it belongs to the
-`In-session` screen (`SCR.0000.102`) and is noted where relevant.
+**Type** is `Screen` (a full-frame surface: the screen owns the whole 640×480
+frame) or `POPUP` (a smaller modal window/dialog drawn over another surface).
+A map-interaction state (build-site preview, move preview, landing cursor) is
+not a screen by itself — it belongs to the `In-session` screen
+(`SCR.0000.102`). The in-place unit rename field over the corner portrait is
+the same class of HUD-only state, so it is not a screen either.
 
-A screen reachable in several modes (the `GameConfigMenu` options, the planet
-select, the players screen, the clan select, the save/load menu, the mission
-select) is listed **once** with a canonical ID; the transitions diagram records
-every way in.
+A screen reachable in several modes is listed **once** with a canonical ID; the
+transitions diagram records every way in. The mode variants of the current
+client are therefore folded into one entry:
+
+* `Screen::NetworkMenu` is **one** screen; `NetworkMenuMode::Host`/`Join`
+  select the host party view or the join host-list view of it.
+* `Screen::ClanSelect` is **one** screen opened from either mode of the
+  `NetworkMenu`.
+* the M-SP/M-HS setup is **one** `Screen::LocalSetup` with four sequential
+  stages (`SetupScreen::{Options, Planet, Players, Clan}`), listed as four
+  IDs below; the hot-seat mode only changes the `Players` title.
+* `Screen::MissionSelect` serves Training, Scenario, Multiplayer Scenario,
+  Campaign and Hot Seat Scenarios — one screen, five entry points.
 
 ## Screen map
 
@@ -46,35 +56,32 @@ SCR.0000   Main Menu                                            Screen
 │  ├─ SCR.0000.001.002   Game Setup: Options (GameConfigMenu)   Screen
 │  │  └─ SCR.0000.001.002.001   Game Setup: Planet Select       Screen
 │  │     └─ SCR.0000.001.002.001.001   Game Setup: Players      Screen
-│  │        └─ SCR.0000.001.002.001.001.001   Clan Select       Screen
+│  │        └─ SCR.0000.001.002.001.001.001   Game Setup: Clan Select  Screen
 │  └─ SCR.0000.001.003   Tips window                            POPUP
-├─ SCR.0000.002   Load Game (SaveLoadMenu)                      Screen
 ├─ SCR.0000.003   Multiplayer Menu                              Screen
-│  ├─ SCR.0000.003.001   Network Menu — Host                    Screen
-│  │  ├─ SCR.0000.003.001.001   Party Options (GameConfigMenu)  POPUP
+│  ├─ SCR.0000.003.001   Network Menu (host/join)               Screen
+│  │  ├─ SCR.0000.003.001.001   Party Options (GameConfigMenu)  Screen
 │  │  └─ SCR.0000.003.001.002   Clan Select                     Screen
-│  ├─ SCR.0000.003.002   Network Menu — Join                    Screen
-│  │  └─ SCR.0000.003.002.001   Clan Select                     Screen
-│  ├─ SCR.0000.003.003   Hot Seat Game: Players                 Screen
-│  ├─ SCR.0000.003.004   Hot Seat Scenarios (Mission Select)    Screen
 │  └─ SCR.0000.003.005   Load Hot Seat Game (SaveLoadMenu)      Screen
 ├─ SCR.0000.004   Setup dialog (Preferences/OptionsMenu)        POPUP
 ├─ SCR.0000.005   Introduction (MVE video)                      Screen
-└─ SCR.0000.006   Credits                                       Screen
+├─ SCR.0000.006   Credits                                       Screen
+├─ SCR.0000.007   Join List (Horizon lobby)                     Screen
+└─ SCR.0000.008   Create Form (Horizon lobby)                   Screen
 
 SCR.0000.100   Pre-game: Mobilization (CargoMenu)               Screen
 SCR.0000.101   Pre-game: Landing Site Select                    Screen
 SCR.0000.102   In-session game (map + HUD + panels)             Screen
 ├─ SCR.0000.102.001   Unit command menu                         POPUP
-├─ SCR.0000.102.002   Unit stats dialog                         POPUP
+├─ SCR.0000.102.002   Unit stats dialog                         Screen
 ├─ SCR.0000.102.003   Build menu (factory)                      Screen
 ├─ SCR.0000.102.004   Quick build                               POPUP
-├─ SCR.0000.102.005   Allocate menu (mine)                      POPUP
-├─ SCR.0000.102.006   Repair shop menu                          POPUP
+├─ SCR.0000.102.005   Allocate menu (mine)                      Screen
+├─ SCR.0000.102.006   Repair shop menu                          Screen
 ├─ SCR.0000.102.007   Reports menu                              Screen
 ├─ SCR.0000.102.008   Research menu                             Screen
 ├─ SCR.0000.102.009   Upgrade menu                              Screen
-├─ SCR.0000.102.010   Transfer menu                             Screen
+├─ SCR.0000.102.010   Transfer menu                             POPUP
 ├─ SCR.0000.102.011   Save/Load menu (FILES)                    Screen
 ├─ SCR.0000.102.012   Preferences dialog (in-game)              POPUP
 ├─ SCR.0000.102.013   Chat window                               POPUP
@@ -94,30 +101,38 @@ Remarks:
 * `Exit` (main menu) is an application action, not a screen, so it has no ID.
 * The attract demo (`play_attract_demo`, `menu.cpp:2571`) replays a recorded
   match on the `In-session` screen; it is not a separate screen.
-* `Custom Game` and `Hot Seat Game` share the same setup chain
-  (`SCR.0000.001.002` → `… .001` → `… .001.001` → `… .001.001.001`); the
-  `Players` screen shows `Custom Game Menu` or `Hot Seat Menu` depending on
-  `is_single_player` (`menu_choose_player_menu_loop`, `menu.cpp:1875`).
-* `Mission Select` (`GameSetupMenu`, `gamesetupmenu.cpp`) serves five entries:
-  Training, Scenario, Multiplayer Scenario, Campaign (from the New Game menu)
-  and Hot Seat Scenarios (from the Multiplayer menu).
+* `Screen::JoinList` (SCR.0000.007) and `Screen::CreateForm` (SCR.0000.008) are
+  the Horizon-transport lobby (game list from `list_games`, and the game
+  creation form). The P2P path reaches the same join/create role through the
+  `NetworkMenu` (SCR.0000.003.001), so the two Horizon screens are reachable
+  only through the QA driver/tests today.
+* The main-menu `Load Game` button is **not ported**: `MAIN_ACTIONS`
+  (`ui/menu_ids.rs`) skips it and the click prints a status line. The only
+  `SaveLoadMenu` screen is `Screen::SaveLoad` — `Load Hot Seat Game`
+  (SCR.0000.003.005). There is no main-menu load screen.
+* The help window (`HelpMenu`, `HELPFRAM`) is modal over **both** the menu
+  screens (`Screen::Help`) and the game (`App::help`); it is listed once as
+  SCR.0000.102.022.
 
 ## Counts
 
 | Metric | Value |
 |---|---|
-| Total screens/dialogs | **46** |
+| Total screens/dialogs | **43** |
 | `Screen` | **29** |
-| `POPUP` | **17** |
-| With a frame | **46** |
-| Not ported (placeholder frame) | **0** |
+| `POPUP` | **14** |
+| With a frame | **41** |
+| Pending frame (TODO) | **2** |
+
+The two pending frames are the Horizon lobby screens `Join List` and
+`Create Form`; their shooting plan is below.
 
 ## Frames
 
 A real frame lives in `i/<ID>.png` and is a 640×480 `qa_run` capture. Every
-screen in the inventory now has one.
+screen in the inventory except the two Horizon lobby screens has one.
 
-The four frames ported for this inventory (2026-12-11):
+The frames ported for this inventory (2026-12-11):
 
 | ID | Screen | Frame |
 |---|---|---|
@@ -126,7 +141,7 @@ The four frames ported for this inventory (2026-12-11):
 | `SCR.0000.102.013` | Chat window | `i/SCR.0000.102.013.png` |
 | `SCR.0000.102.015` | Desync popup | `i/SCR.0000.102.015.png` |
 
-The earlier four frames (same scenario) are the Hot Seat Scenarios list, the
+The earlier frames (same scenario) are the Hot Seat Scenarios list, the
 repair shop, the OK/Cancel confirmation and the exit dialog:
 
 | ID | Screen | Frame |
@@ -136,8 +151,15 @@ repair shop, the OK/Cancel confirmation and the exit dialog:
 | `SCR.0000.102.016` | OK/Cancel confirmation | `i/SCR.0000.102.016.png` |
 | `SCR.0000.102.017` | Exit dialog | `i/SCR.0000.102.017.png` |
 
-The frames are deterministic: two runs of the scenario give byte-identical PNGs.
-The commands that reach them:
+`i/SCR.0000.003.004.png` is a capture of the `MissionSelect` screen in hot-seat
+mode; the canonical Mission Select frame is `i/SCR.0000.001.001.png`. It, and
+the other pre-collapse mode captures (`i/SCR.0000.002.png`,
+`i/SCR.0000.003.002.png`, `i/SCR.0000.003.002.001.png`,
+`i/SCR.0000.003.003.png`), are kept on disk for reference but are not inventory
+entries.
+
+The frames are deterministic: two runs of the scenario give byte-identical
+PNGs. The commands that reach them:
 
 ```qa
 # Hot Seat Scenarios (Multiplayer Menu → button 4).
@@ -211,6 +233,18 @@ The in-session frames are shot in a real session (map, HUD, panels and units),
 per AGENTS.md rule 8. Menu frames (the Hot Seat Scenarios list, the load window)
 are captured on their own screens.
 
+## Shooting plan (TODO)
+
+The two Horizon lobby screens have no frame yet. The QA driver already knows
+their screen names (`expect screen=JoinList` / `expect screen=CreateForm`) and
+ships a deterministic `QaMenuClient` whose `list_games` returns a fixed table,
+so the frames are reproducible; only the navigation step is missing.
+
+| ID | Screen | Plan |
+|---|---|---|
+| `SCR.0000.007` | Join List (Horizon lobby) | `Screen::JoinList` with the `QaMenuClient` game table (`qa/runner.rs`); add a QA `menu joinlist` navigation or `shot join-list` that constructs the list via `list_games`, then `shot`. |
+| `SCR.0000.008` | Create Form (Horizon lobby) | `Screen::CreateForm(CreateForm::default())` — the planet picker + creation fields (`ui/menu/screens.rs` `draw_create_form`); add a QA `shot create-form` that opens the form from the join list (`Action::Create`). |
+
 ## Porting notes
 
 * **Load Hot Seat Game** — the `Multiplayer Menu` button opens the fully ported
@@ -227,3 +261,7 @@ are captured on their own screens.
 * **Desync popup** — the `HELPFRAM` Restart/Quit window, opened by the lockstep
   loop on a confirmed CRC-45 mismatch (and by a peer's packet 51). Quit returns
   to the main menu; Restart sends packet 51 and reports the restart request.
+* **Join List / Create Form** — the Horizon lobby pair (`list_games` /
+  `create_game`). `JoinList` joins via `SessionRequest` (game id), `CreateForm`
+  posts the `CreateGameParams` and enters the created game. Both are full-frame
+  menu screens drawn on `MULTGAME`/`PLANETSE` backgrounds.

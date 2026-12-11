@@ -20,7 +20,6 @@
   .screen { background: #1f4d2e; color: #a8e6b8; }
   .popup  { background: #4d2e1f; color: #f0c9a8; }
   .todo   { background: #5a2a2a; color: #ffb0b0; }
-  .notported { background: #3a2a20; color: #f0b080; }
   .img { max-width: 150px; height: auto; display: block; border: 1px solid #333; cursor: zoom-in; }
   .img:focus-visible { outline: 2px solid #7fb2e5; outline-offset: 2px; }
 
@@ -49,26 +48,27 @@
   The complete inventory of the game screens and dialogs of
   <em>M.A.X.: Beyond Rust Horizon</em>, rooted at the Main Menu
   (<code>SCR.0000</code>). Frames are linked to <code>i/&lt;ID&gt;.png</code>;
-  screens that the client does not implement carry a
-  <code>NOT PORTED</code> placeholder from <code>i/not-ported/</code> and are
-  listed in the shooting plan.
-  Sources: the Klei oracle (<code>menu.cpp</code>, <code>game_manager.cpp</code>,
-  <code>networkmenu.cpp</code>, …), the Rust <code>Screen</code> enum
-  (<code>ui/context.rs</code>) and the analysis docs. See
+  the two Horizon lobby screens that have no capture yet carry a
+  <code>TODO</code> badge and are listed in the shooting plan.
+  Sources: the Rust <code>Screen</code> enum
+  (<code>ui/context.rs</code>), the in-session window state of
+  <code>App</code> (<code>lib.rs</code>, <code>render/screens.rs</code>) and
+  the setup/start-phase stage enums (<code>setup.rs</code>,
+  <code>pregame.rs</code>). See
   <a href="README.md">README.md</a> for the full map and shooting plan.
 </p>
 
 <p class="legend">
   <span><b>Type:</b></span>
-  <span><span class="badge screen">Screen</span></span>
-  <span><span class="badge popup">POPUP</span></span>
-  <span><span class="badge notported">NOT PORTED</span> placeholder, no client screen</span>
+  <span><span class="badge screen">Screen</span> full-frame surface</span>
+  <span><span class="badge popup">POPUP</span> modal window over a surface</span>
+  <span><span class="badge todo">TODO</span> no frame yet</span>
 </p>
 
 <h2>Summary</h2>
 <table class="counts">
-  <tr><th>Total</th><th>Screen</th><th>POPUP</th><th>With frame</th><th>Not ported (placeholder)</th></tr>
-  <tr><td>46</td><td>29</td><td>17</td><td>42</td><td>4</td></tr>
+  <tr><th>Total</th><th>Screen</th><th>POPUP</th><th>With frame</th><th>Pending frame (TODO)</th></tr>
+  <tr><td>43</td><td>29</td><td>14</td><td>41</td><td>2</td></tr>
 </table>
 
 <h2>Screen map</h2>
@@ -78,35 +78,32 @@
 │  ├─ SCR.0000.001.002   Game Setup: Options (GameConfigMenu)   Screen
 │  │  └─ SCR.0000.001.002.001   Game Setup: Planet Select       Screen
 │  │     └─ SCR.0000.001.002.001.001   Game Setup: Players      Screen
-│  │        └─ SCR.0000.001.002.001.001.001   Clan Select       Screen
+│  │        └─ SCR.0000.001.002.001.001.001   Game Setup: Clan Select  Screen
 │  └─ SCR.0000.001.003   Tips window                            POPUP
-├─ SCR.0000.002   Load Game (SaveLoadMenu)                      Screen
 ├─ SCR.0000.003   Multiplayer Menu                              Screen
-│  ├─ SCR.0000.003.001   Network Menu — Host                    Screen
-│  │  ├─ SCR.0000.003.001.001   Party Options (GameConfigMenu)  POPUP
+│  ├─ SCR.0000.003.001   Network Menu (host/join)               Screen
+│  │  ├─ SCR.0000.003.001.001   Party Options (GameConfigMenu)  Screen
 │  │  └─ SCR.0000.003.001.002   Clan Select                     Screen
-│  ├─ SCR.0000.003.002   Network Menu — Join                    Screen
-│  │  └─ SCR.0000.003.002.001   Clan Select                     Screen
-│  ├─ SCR.0000.003.003   Hot Seat Game: Players                 Screen
-│  ├─ SCR.0000.003.004   Hot Seat Scenarios (Mission Select)    Screen
 │  └─ SCR.0000.003.005   Load Hot Seat Game (SaveLoadMenu)      Screen
 ├─ SCR.0000.004   Setup dialog (Preferences/OptionsMenu)        POPUP
 ├─ SCR.0000.005   Introduction (MVE video)                      Screen
-└─ SCR.0000.006   Credits                                       Screen
+├─ SCR.0000.006   Credits                                       Screen
+├─ SCR.0000.007   Join List (Horizon lobby)                     Screen
+└─ SCR.0000.008   Create Form (Horizon lobby)                   Screen
 
 SCR.0000.100   Pre-game: Mobilization (CargoMenu)               Screen
 SCR.0000.101   Pre-game: Landing Site Select                    Screen
 SCR.0000.102   In-session game (map + HUD + panels)             Screen
 ├─ SCR.0000.102.001   Unit command menu                         POPUP
-├─ SCR.0000.102.002   Unit stats dialog                         POPUP
+├─ SCR.0000.102.002   Unit stats dialog                         Screen
 ├─ SCR.0000.102.003   Build menu (factory)                      Screen
 ├─ SCR.0000.102.004   Quick build                               POPUP
-├─ SCR.0000.102.005   Allocate menu (mine)                      POPUP
-├─ SCR.0000.102.006   Repair shop menu                          POPUP
+├─ SCR.0000.102.005   Allocate menu (mine)                      Screen
+├─ SCR.0000.102.006   Repair shop menu                          Screen
 ├─ SCR.0000.102.007   Reports menu                              Screen
 ├─ SCR.0000.102.008   Research menu                             Screen
 ├─ SCR.0000.102.009   Upgrade menu                              Screen
-├─ SCR.0000.102.010   Transfer menu                             Screen
+├─ SCR.0000.102.010   Transfer menu                             POPUP
 ├─ SCR.0000.102.011   Save/Load menu (FILES)                    Screen
 ├─ SCR.0000.102.012   Preferences dialog (in-game)              POPUP
 ├─ SCR.0000.102.013   Chat window                               POPUP
@@ -126,52 +123,49 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <tr><th>ID</th><th>Type</th><th>Image</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td class="id">SCR.0000</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.png" alt="SCR.0000"></td><td>Root menu: New Game, Load Game, Multiplayer Game, Setup, Introduction, Credits, Exit (<code>main_menu</code>, <code>menu.cpp:2513</code>, <code>MAINPIC</code>).</td></tr>
-<tr><td class="id">SCR.0000.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.png" alt="SCR.0000.001"></td><td>New Game submenu: Training, Scenario, Custom Game, Multiplayer Scenario, Campaign, Tips, Cancel (<code>menu_new_game_menu_loop</code>, <code>menu.cpp:2171</code>).</td></tr>
-<tr><td class="id">SCR.0000.001.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.001.png" alt="SCR.0000.001.001"></td><td>Mission/scenario list of one category (<code>GameSetupMenu</code>, <code>gamesetupmenu.cpp</code>); used by Training, Scenario, Multiplayer Scenario, Campaign and Hot Seat Scenarios.</td></tr>
-<tr><td class="id">SCR.0000.001.002</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.002.png" alt="SCR.0000.001.002"></td><td>Game configuration: AI difficulty, turn/end-turn timers, play mode, starting credits, resource levels, victory condition (<code>GameConfigMenu</code>, <code>OPTNFRM</code>; <code>menu_options_menu_loop</code>, <code>menu.cpp:1812</code>).</td></tr>
-<tr><td class="id">SCR.0000.001.002.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.002.001.png" alt="SCR.0000.001.002.001"></td><td>24-planet picker with minimaps and a large picture (<code>PlanetSelectMenu</code>, <code>PLANETSE</code>; <code>menu_planet_select_menu_loop</code>, <code>menu.cpp:1757</code>).</td></tr>
-<tr><td class="id">SCR.0000.001.002.001.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.002.001.001.png" alt="SCR.0000.001.002.001.001"></td><td>Team slots (Human/Computer/None per team) and the clan emblem (<code>ChoosePlayerMenu</code>, <code>CHOSPLYR</code>; <code>menu_choose_player_menu_loop</code>, <code>menu.cpp:1875</code>).</td></tr>
-<tr><td class="id">SCR.0000.001.002.001.001.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.002.001.001.001.png" alt="SCR.0000.001.002.001.001.001"></td><td>Eight clan cards with emblems, names, description and bonuses (<code>ClanSelectMenu</code>, <code>CLANSEL</code>; <code>menu_clan_select_menu_loop</code>, <code>menu.cpp:1669</code>).</td></tr>
-<tr><td class="id">SCR.0000.001.003</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.001.003.png" alt="SCR.0000.001.003"></td><td>Tips window over the New Game menu (<code>menu_draw_tips</code>).</td></tr>
-<tr><td class="id">SCR.0000.002</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.002.png" alt="SCR.0000.002"></td><td>Save/load menu for a saved match (<code>SaveLoadMenu_MenuLoop</code>, <code>saveloadmenu.cpp</code>); also opened in-game via FILES.</td></tr>
-<tr><td class="id">SCR.0000.003</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.png" alt="SCR.0000.003"></td><td>Multiplayer submenu: Host Network Game, Join Network Game, Hot Seat Game, Hot Seat Scenarios, Load Hot Seat Game, Cancel (<code>menu_multiplayer_menu_loop</code>, <code>menu.cpp:2361</code>).</td></tr>
-<tr><td class="id">SCR.0000.003.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.001.png" alt="SCR.0000.003.001"></td><td>Multiplayer Setup Menu in host mode: party settings, four team jars, chat bars, Start gate (<code>networkmenu.cpp</code>; <code>Remote_Lobby</code>).</td></tr>
-<tr><td class="id">SCR.0000.003.001.001</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.003.001.001.png" alt="SCR.0000.003.001.001"></td><td>Party settings draft over the host lobby: timers, play mode, credits, resources, victory (<code>Screen::NetworkOptions</code>, <code>GameConfigMenu</code> mode 3).</td></tr>
-<tr><td class="id">SCR.0000.003.001.002</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.001.002.png" alt="SCR.0000.003.001.002"></td><td>Clan picker over the host Network Menu (<code>Screen::ClanSelect</code>, <code>clanselectmenu.cpp</code>).</td></tr>
-<tr><td class="id">SCR.0000.003.002</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.002.png" alt="SCR.0000.003.002"></td><td>Multiplayer Setup Menu in join mode: packet-28 host discovery list, jars, Ready (<code>networkmenu.cpp</code> <code>DrawJoinScreen</code>).</td></tr>
-<tr><td class="id">SCR.0000.003.002.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.002.001.png" alt="SCR.0000.003.002.001"></td><td>Clan picker over the join Network Menu.</td></tr>
-<tr><td class="id">SCR.0000.003.003</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.003.png" alt="SCR.0000.003.003"></td><td>Hot-seat team selection (title “Hot Seat Menu”, 2–4 humans); shares the Options/Planet/Clan chain with Custom Game (<code>menu_custom_game_menu(false)</code>).</td></tr>
-<tr><td class="id">SCR.0000.003.004</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.004.png" alt="SCR.0000.003.004"></td><td>Mission list in hot-seat mode (title “Multiplayer Scenarios”; <code>GameSetupMenu</code>, <code>MULTI_PLAYER_SCENARIO</code>, <code>is_single_player=false</code>).</td></tr>
-<tr><td class="id">SCR.0000.003.005</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/not-ported/SCR.0000.003.005.png" alt="SCR.0000.003.005"><br><span class="badge notported">NOT PORTED</span></td><td>Save/load menu for hot-seat (<code>SaveLoadMenu_MenuLoop</code>, <code>MISSION_CATEGORY_HOT_SEAT</code>). The <code>Load Hot Seat Game</code> button prints a status line; the screen is not wired.</td></tr>
-<tr><td class="id">SCR.0000.004</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.004.png" alt="SCR.0000.004"></td><td>Setup dialog (<code>OptionsMenu</code>, <code>SETUPPIC</code>; <code>menu_setup_window</code>, <code>menu.cpp:2331</code>).</td></tr>
-<tr><td class="id">SCR.0000.005</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.005.png" alt="SCR.0000.005"></td><td>MVE intro video <code>maxint.mve</code> (<code>Movie_PlayIntro</code>; <code>intro.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.006</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.006.png" alt="SCR.0000.006"></td><td>Scrolling credits over <code>CREDITS</code> (<code>menu_credits_menu_loop</code>, <code>menu.cpp:1332</code>).</td></tr>
-<tr><td class="id">SCR.0000.100</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.100.png" alt="SCR.0000.100"></td><td>Pre-game mobilization: buy starting units for <code>team_gold</code> (<code>CargoMenu</code>, <code>CARGOPIC</code>; <code>GameManager_CargoSelection</code>).</td></tr>
-<tr><td class="id">SCR.0000.101</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.101.png" alt="SCR.0000.101"></td><td>Pre-game landing point choice (4×4 clean land) on the map (<code>GameManager_SelectSite</code>, <code>GAME_STATE_7_SITE_SELECT</code>).</td></tr>
-<tr><td class="id">SCR.0000.102</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.png" alt="SCR.0000.102"></td><td>Running match: map + HUD + panels + minimap (<code>GameManager_GameLoop</code>; <code>Screen::InSession</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.001</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.001.png" alt="SCR.0000.102.001"></td><td>Unit order popup (move/attack/build/…, <code>UNTBTN</code>; <code>unitmenu.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.002</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.002.png" alt="SCR.0000.102.002"></td><td>Selected-unit statistics (<code>UnitStats_Menu</code>, <code>game_manager.cpp:6752</code>; <code>unitstats.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.003</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.003.png" alt="SCR.0000.102.003"></td><td>Factory build list and production queue (<code>BuildMenu</code>; <code>buildmenu.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.004</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/not-ported/SCR.0000.102.004.png" alt="SCR.0000.102.004"><br><span class="badge notported">NOT PORTED</span></td><td>Quick-build panel (<code>QuickBuild_Menu</code>, <code>game_manager.cpp:5464</code>); not ported.</td></tr>
-<tr><td class="id">SCR.0000.102.005</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.005.png" alt="SCR.0000.102.005"></td><td>Mine production allocation: raw/fuel/gold (<code>AllocateMenu</code>; <code>allocmenu.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.006</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.006.png" alt="SCR.0000.102.006"></td><td>Repair/reload/upgrade/activate shop (<code>RepairShopMenu_Menu</code>, <code>repairshopmenu.cpp:735</code>; <code>repairshopmenu.rs</code>). The frame shows the empty slot list of a newly deployed Depot.</td></tr>
-<tr><td class="id">SCR.0000.102.007</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.007.png" alt="SCR.0000.102.007"></td><td>Reports: Units/Casualties/Score tabs and filters (<code>ReportMenu</code>, <code>REP_FRME</code>; <code>reports.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.008</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.008.png" alt="SCR.0000.102.008"></td><td>Research topic allocation (<code>ResearchMenu</code>, <code>RSRCHPIC</code>; <code>researchmenu.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.009</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.009.png" alt="SCR.0000.102.009"></td><td>Unit upgrades for credits (<code>UpgradeMenu</code>; <code>upgrademenu.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.010</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.010.png" alt="SCR.0000.102.010"></td><td>Cargo transfer between units (<code>TransferMenu_Menu</code>; <code>transfermenu.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.011</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.011.png" alt="SCR.0000.102.011"></td><td>In-game FILES save/load (<code>SaveLoadMenu_MenuLoop</code>; <code>saveload.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.012</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.012.png" alt="SCR.0000.102.012"></td><td>In-game options (<code>OptionsMenu</code>, <code>PREFSPIC</code>; <code>preferences.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.013</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/not-ported/SCR.0000.102.013.png" alt="SCR.0000.102.013"><br><span class="badge notported">NOT PORTED</span></td><td>Team-target chat window (<code>ChatMenu_Menu</code>, <code>CHATWNDO</code>; <code>chatmenu.cpp</code>); only the HUD <code>ChatInput</code> line is ported.</td></tr>
-<tr><td class="id">SCR.0000.102.014</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.014.png" alt="SCR.0000.102.014"></td><td>Pause modal (“Game paused”; <code>PauseMenu_Menu</code> → <code>DialogMenu_Menu</code>, <code>menu.cpp:1747</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.015</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/not-ported/SCR.0000.102.015.png" alt="SCR.0000.102.015"><br><span class="badge notported">NOT PORTED</span></td><td>Restart/Quit on a confirmed CRC mismatch (<code>DesyncMenu_Menu</code>, <code>desyncmenu.cpp</code>); headless audit only in the port.</td></tr>
-<tr><td class="id">SCR.0000.102.016</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.016.png" alt="SCR.0000.102.016"></td><td>Modal confirmation (<code>OKCancelMenu_Menu</code>, <code>menu.cpp:2503</code>); the frame is the quick-save confirmation (<code>OK to save file?</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.017</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.017.png" alt="SCR.0000.102.017"></td><td>Exit-to-menu/desktop confirmation (<code>exit_dialog.rs</code>); the frame is the <code>Esc</code> confirmation over the match.</td></tr>
-<tr><td class="id">SCR.0000.102.018</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.018.png" alt="SCR.0000.102.018"></td><td>Unit self-destruct confirmation (<code>selfdestruct.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.019</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.019.png" alt="SCR.0000.102.019"></td><td>Hot-seat “X Team: Begin turn.” modal (<code>DialogMenu</code>; <code>hotseat.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.020</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.020.png" alt="SCR.0000.102.020"></td><td>Game Over screen with team columns and <code>ENDARM</code> (<code>menu_draw_game_over_screen</code>; <code>winloss.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.021</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.021.png" alt="SCR.0000.102.021"></td><td>Campaign intro/victory/defeat teletype (<code>menu.cpp:766-864</code>; <code>story.rs</code>).</td></tr>
-<tr><td class="id">SCR.0000.102.022</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.022.png" alt="SCR.0000.102.022"></td><td>Modal <code>HELPFRAM</code> help window, 32 sections (<code>HelpMenu_Menu</code>; <code>helpmenu.rs</code>).</td></tr>
+<tr><td class="id">SCR.0000</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.png" alt="SCR.0000"></td><td>Root menu: New Game, Load Game, Multiplayer Game, Setup, Introduction, Credits, Exit. The <code>Load Game</code> button is not ported and prints a status line.</td></tr>
+<tr><td class="id">SCR.0000.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.png" alt="SCR.0000.001"></td><td>New Game submenu: Training, Scenario, Custom Game, Multiplayer Scenario, Campaign, Tips, Cancel (<code>Screen::NewGameMenu</code>).</td></tr>
+<tr><td class="id">SCR.0000.001.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.001.png" alt="SCR.0000.001.001"></td><td>Mission/scenario list of one category (<code>Screen::MissionSelect</code>, <code>gamesetupmenu.rs</code>); used by Training, Scenario, Multiplayer Scenario, Campaign and Hot Seat Scenarios.</td></tr>
+<tr><td class="id">SCR.0000.001.002</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.002.png" alt="SCR.0000.001.002"></td><td>Game configuration — stage 1 of <code>Screen::LocalSetup</code> (<code>SetupScreen::Options</code>, <code>GameConfigMenu</code>, <code>OPTNFRM</code>): AI difficulty, timers, play mode, credits, resources, victory condition.</td></tr>
+<tr><td class="id">SCR.0000.001.002.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.002.001.png" alt="SCR.0000.001.002.001"></td><td>24-planet picker — stage 2 (<code>SetupScreen::Planet</code>, <code>PLANETSE</code>).</td></tr>
+<tr><td class="id">SCR.0000.001.002.001.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.002.001.001.png" alt="SCR.0000.001.002.001.001"></td><td>Team slots (Human/Computer/None) and the clan emblem — stage 3 (<code>SetupScreen::Players</code>, <code>CHOSPLYR</code>); the title is <code>Hot Seat Menu</code> in hot-seat mode.</td></tr>
+<tr><td class="id">SCR.0000.001.002.001.001.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.001.002.001.001.001.png" alt="SCR.0000.001.002.001.001.001"></td><td>Eight clan cards — stage 4 (<code>SetupScreen::Clan</code>, <code>CLANSEL</code>).</td></tr>
+<tr><td class="id">SCR.0000.001.003</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.001.003.png" alt="SCR.0000.001.003"></td><td>Tips window over the New Game menu (<code>TipsWindow</code>).</td></tr>
+<tr><td class="id">SCR.0000.003</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.png" alt="SCR.0000.003"></td><td>Multiplayer submenu: Host Network Game, Join Network Game, Hot Seat Game, Hot Seat Scenarios, Load Hot Seat Game, Cancel.</td></tr>
+<tr><td class="id">SCR.0000.003.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.001.png" alt="SCR.0000.003.001"></td><td>Multiplayer Setup Menu (<code>Screen::NetworkMenu</code>, <code>MULTGAME</code>) — one screen, two modes: host party + four team jars + <code>Start</code>, or join host list + <code>Ready</code>.</td></tr>
+<tr><td class="id">SCR.0000.003.001.001</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.001.001.png" alt="SCR.0000.003.001.001"></td><td>Party settings over the host lobby (<code>Screen::NetworkOptions</code>, <code>GameConfigMenu</code>): timers, play mode, credits, resources, victory.</td></tr>
+<tr><td class="id">SCR.0000.003.001.002</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.001.002.png" alt="SCR.0000.003.001.002"></td><td>Clan picker over the Network Menu (<code>Screen::ClanSelect</code>), opened from either host or join mode.</td></tr>
+<tr><td class="id">SCR.0000.003.005</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.003.005.png" alt="SCR.0000.003.005"></td><td>Save/load menu for hot-seat (<code>Screen::SaveLoad</code>, load-only <code>SaveLoadMenu</code>); a chosen slot returns <code>Transition::LoadSave</code>.</td></tr>
+<tr><td class="id">SCR.0000.004</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.004.png" alt="SCR.0000.004"></td><td>Setup dialog (<code>Screen::Preferences</code>, variant <code>Setup</code>; <code>OptionsMenu</code>, <code>SETUPPIC</code>/<code>PREFSPIC</code>) over the main menu.</td></tr>
+<tr><td class="id">SCR.0000.005</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.005.png" alt="SCR.0000.005"></td><td>MVE intro video <code>maxint.mve</code> (<code>Screen::Introduction</code>).</td></tr>
+<tr><td class="id">SCR.0000.006</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.006.png" alt="SCR.0000.006"></td><td>Scrolling credits over <code>CREDITS</code> (<code>Screen::Credits</code>).</td></tr>
+<tr><td class="id">SCR.0000.007</td><td><span class="badge screen">Screen</span></td><td><span class="badge todo">TODO</span></td><td>Horizon lobby game list (<code>Screen::JoinList</code>, <code>list_games</code>); <code>MULTGAME</code> join rows + Refresh/Join/Back. No frame yet — see the shooting plan.</td></tr>
+<tr><td class="id">SCR.0000.008</td><td><span class="badge screen">Screen</span></td><td><span class="badge todo">TODO</span></td><td>Horizon game creation form and 8×3 planet picker (<code>Screen::CreateForm</code>, <code>PLANETSE</code>). No frame yet — see the shooting plan.</td></tr>
+<tr><td class="id">SCR.0000.100</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.100.png" alt="SCR.0000.100"></td><td>Pre-game mobilization: buy starting units for <code>team_gold</code> (<code>PreGameStage::Mobilize</code>, <code>CargoMenu</code>, <code>CARGOPIC</code>).</td></tr>
+<tr><td class="id">SCR.0000.101</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.101.png" alt="SCR.0000.101"></td><td>Pre-game landing point choice (<code>PreGameStage::Landing</code>, <code>GAME_STATE_7_SITE_SELECT</code>).</td></tr>
+<tr><td class="id">SCR.0000.102</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.png" alt="SCR.0000.102"></td><td>Running match: map + HUD + panels + minimap (<code>Screen::InSession</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.001</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.001.png" alt="SCR.0000.102.001"></td><td>Unit order buttons over the map (<code>UnitMenu</code>, <code>UNTBTN</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.002</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.002.png" alt="SCR.0000.102.002"></td><td>Selected-unit statistics — a full 640×480 <code>STATS</code> window (<code>UnitStatsMenu</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.003</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.003.png" alt="SCR.0000.102.003"></td><td>Factory build list and production queue (<code>BuildMenu</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.004</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.004.png" alt="SCR.0000.102.004"></td><td>Quick-build panel (<code>QuickBuildMenu</code>, <code>QWKBUILD</code>), debug-only <code>Alt+Z</code>.</td></tr>
+<tr><td class="id">SCR.0000.102.005</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.005.png" alt="SCR.0000.102.005"></td><td>Mine production allocation: raw/fuel/gold — a full 640×480 <code>ALLOCFRM</code> window (<code>AllocMenu</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.006</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.006.png" alt="SCR.0000.102.006"></td><td>Repair/reload/upgrade/activate shop — a full 640×480 <code>DEPOTFRM</code>/<code>HANGRFRM</code> window (<code>RepairShopMenu</code>). The frame shows the empty slot list of a newly deployed Depot.</td></tr>
+<tr><td class="id">SCR.0000.102.007</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.007.png" alt="SCR.0000.102.007"></td><td>Reports: Units/Casualties/Score tabs and filters (<code>ReportsMenu</code>, <code>REP_FRME</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.008</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.008.png" alt="SCR.0000.102.008"></td><td>Research topic allocation (<code>ResearchMenu</code>, <code>RSRCHPIC</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.009</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.009.png" alt="SCR.0000.102.009"></td><td>Unit upgrades for credits (<code>UpgradeMenu</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.010</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.010.png" alt="SCR.0000.102.010"></td><td>Cargo transfer between units — a 308×162 <code>XFERPIC</code> window over the map (<code>TransferMenu</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.011</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.011.png" alt="SCR.0000.102.011"></td><td>In-game FILES save/load (<code>SaveLoadMenu</code>, <code>LOADPIC</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.012</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.012.png" alt="SCR.0000.102.012"></td><td>In-game options (<code>OptionsMenu</code>, <code>PREFSPIC</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.013</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.013.png" alt="SCR.0000.102.013"></td><td>Team-target chat window (<code>ChatMenu</code>, <code>CHATWNDO</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.014</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.014.png" alt="SCR.0000.102.014"></td><td>Pause modal (“Game paused”; <code>DialogMenu</code>, <code>Alt+P</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.015</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.015.png" alt="SCR.0000.102.015"></td><td>Restart/Quit on a confirmed CRC mismatch (<code>DesyncMenu</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.016</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.016.png" alt="SCR.0000.102.016"></td><td>Modal confirmation (<code>SaveConfirm</code>, <code>OKCancelMenu</code>); the frame is the quick-save confirmation (<code>OK to save file?</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.017</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.017.png" alt="SCR.0000.102.017"></td><td>Exit-to-menu/desktop confirmation (<code>ExitDialog</code>); the frame is the <code>Esc</code> confirmation over the match.</td></tr>
+<tr><td class="id">SCR.0000.102.018</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.018.png" alt="SCR.0000.102.018"></td><td>Unit self-destruct confirmation (<code>SelfDestructMenu</code>, <code>SELFDSTR</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.019</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.019.png" alt="SCR.0000.102.019"></td><td>Hot-seat “X Team: Begin turn.” modal (<code>TurnNotice</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.020</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.020.png" alt="SCR.0000.102.020"></td><td>Game Over screen with team columns and <code>ENDARM</code> (<code>Screen::GameOver</code>, <code>winloss.rs</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.021</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.021.png" alt="SCR.0000.102.021"></td><td>Campaign intro/victory/defeat teletype (<code>Screen::MissionStory</code>, <code>story.rs</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.022</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.022.png" alt="SCR.0000.102.022"></td><td>Modal <code>HELPFRAM</code> help window (<code>HelpMenu</code>) — reachable over both the menu screens and the game.</td></tr>
 </tbody>
 </table>
 
@@ -183,19 +177,19 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 </details>
 
 <h2>Shooting plan</h2>
-<p>The four screens below have no client implementation, so they have no
-screenshot: the image is a <code>NOT PORTED</code> placeholder. The other four
-frames that were missing (the Hot Seat Scenarios list, the repair shop, the
-<code>OKCancelMenu</code> and the exit dialog) were shot on 2026-12-11 with
-<code>qa_run</code>; the steps are in <a href="README.md">README.md</a>. In-session
-frames are shot in a real session (AGENTS.md rule 8).</p>
+<p>
+  Two Horizon lobby screens have no frame yet; they carry a
+  <code>TODO</code> badge. The QA driver already knows their screen names
+  (<code>expect screen=JoinList</code> / <code>expect screen=CreateForm</code>)
+  and ships a deterministic <code>QaMenuClient</code> whose
+  <code>list_games</code> returns a fixed table, so the frames are
+  reproducible. In-session frames are shot in a real session (AGENTS.md rule 8).
+</p>
 <table>
 <thead><tr><th>ID</th><th>Screen</th><th>Scenario / command</th></tr></thead>
 <tbody>
-<tr><td class="id">SCR.0000.003.005</td><td>Load Hot Seat Game</td><td>Main menu → Multiplayer Game → Load Hot Seat Game (<code>Shift+L</code>); <code>SaveLoadMenu_MenuLoop(MISSION_CATEGORY_HOT_SEAT, false)</code>. Not wired: the button prints a status line.</td></tr>
-<tr><td class="id">SCR.0000.102.004</td><td>Quick build</td><td>In-session quick-build panel (<code>QuickBuild_Menu</code>). Not ported.</td></tr>
-<tr><td class="id">SCR.0000.102.013</td><td>Chat window</td><td>In-session Chat button (<code>ChatMenu_Menu</code>). Only the HUD input line is ported.</td></tr>
-<tr><td class="id">SCR.0000.102.015</td><td>Desync popup</td><td>Confirmed CRC-45 mismatch (<code>DesyncMenu_Menu</code>). Not ported; headless audit only.</td></tr>
+<tr><td class="id">SCR.0000.007</td><td>Join List (Horizon lobby)</td><td><code>Screen::JoinList</code> fed by <code>QaMenuClient::list_games</code>; add a QA <code>menu joinlist</code> navigation (or <code>shot join-list</code> that builds the list via <code>list_games</code>).</td></tr>
+<tr><td class="id">SCR.0000.008</td><td>Create Form (Horizon lobby)</td><td><code>Screen::CreateForm(CreateForm::default())</code>; add a QA <code>shot create-form</code> that opens the form from the join list (<code>Action::Create</code>).</td></tr>
 </tbody>
 </table>
 
