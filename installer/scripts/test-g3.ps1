@@ -1,14 +1,26 @@
-# Gate G3 tests for the portable NSIS installer.
+# Gate G3 tests for the Windows NSIS installer.
 #
-# Covers: silent install into a chosen folder, catalog contents, game start
-# (headless --new-game / --demo from the installed saves folder), optional Start
-# Menu shortcut, upgrade over an existing installation, uninstall with saves
-# kept, uninstall with /SAVES, and oracle cleanliness.
+# Covers the owner decision 2026-12-12 (docs/development/distro-installers.md
+# section D): the package carries the client and its project assets only - no
+# original game data and no HD remaster - and the game is installed into a
+# subfolder of the original M.A.X. folder, reading the original in place.
+#
+# Checks: the setup size (no data/remaster in the package), a silent install
+# into <original>\<subfolder>, the installed payload and its hashes, the absence
+# of data/ and remaster/ in the install folder, the game launched from the
+# install folder against the original data, the optional Start Menu shortcut,
+# an upgrade that keeps settings and player data, an uninstall that removes only
+# the client, a silent install refused when the parent folder has no MAX.RES,
+# no ARP entries and untouched oracles.
+#
+# The working root is outside the repository on purpose: the client searches
+# the executable's ancestors for a data marker, and a repository checkout above
+# the work root would shadow the fake original. The work root is kept after the
+# run (the log, g3-result.json, the installed copies) for inspection.
 param(
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
     [string]$Setup = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..')).Path 'dist\MAXGAME-0.1.28a-setup.exe'),
-    [string]$WorkRoot = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path '.tmp\g3'),
-    [switch]$KeepWork
+    [string]$WorkRoot = (Join-Path $env:TEMP 'maxgame-g3')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,13 +62,38 @@ function Hash([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
-function Run([string]$File, [string[]]$Arguments, [string]$WorkingDirectory = $WorkRoot, [int]$TimeoutSeconds = 180) {
-    $process = Start-Process -FilePath $File -ArgumentList $Arguments -WorkingDirectory $WorkingDirectory -PassThru
+# Runs a native command (the setup, the uninstaller or the game) with a working
+# directory and an output capture; returns the exit code and both streams.
+function Invoke-Native([string]$File, [string[]]$Arguments, [string]$WorkingDirectory, [int]$TimeoutSeconds = 300) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $File
+    # NSIS takes everything after an unquoted /D= as the install folder, so the
+    # /D switch must stay unquoted and keep its place at the end of the list.
+    $psi.Arguments = ($Arguments | ForEach-Object {
+            if ($_ -like '/D=*') { $_ }
+            elseif ($_ -match '\s') { '"' + $_ + '"' }
+            else { $_ }
+        }) -join ' '
+    $psi.WorkingDirectory = $WorkingDirectory
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+
+    $process = [System.Diagnostics.Process]::Start($psi)
+    $stdout = $process.StandardOutput.ReadToEndAsync()
+    $stderr = $process.StandardError.ReadToEndAsync()
+
     if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
         $process.Kill()
-        throw "timeout: $File $Arguments"
+        throw "timeout: $File $($psi.Arguments)"
     }
-    return $process.ExitCode
+
+    return [pscustomobject]@{
+        exit = $process.ExitCode
+        stdout = $stdout.Result
+        stderr = $stderr.Result
+    }
 }
 
 function WaitUntil([scriptblock]$Condition, [int]$TimeoutSeconds = 60) {
@@ -68,16 +105,12 @@ function WaitUntil([scriptblock]$Condition, [int]$TimeoutSeconds = 60) {
     return $false
 }
 
-function Start-Uninstaller([string]$InstallDir, [string[]]$Arguments = @('/S')) {
+function Start-Uninstaller([string]$InstallDir) {
     $uninstaller = Join-Path $InstallDir 'uninstall.exe'
     if (Test-Path $uninstaller) {
-        Start-Process -FilePath $uninstaller -ArgumentList $Arguments -WorkingDirectory $InstallDir | Out-Null
+        Start-Process -FilePath $uninstaller -ArgumentList @('/S') -WorkingDirectory $InstallDir | Out-Null
     }
 }
-
-$programs = [Environment]::GetFolderPath('Programs')
-$shortcutFolder = Join-Path $programs 'MAX - Beyond Rust Horizon'
-$shortcutLink = Join-Path $shortcutFolder 'MAX - Beyond Rust Horizon.lnk'
 
 function Get-ArpMatches {
     $roots = @(
@@ -85,178 +118,206 @@ function Get-ArpMatches {
         'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
         'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
     )
-    $matches = @()
+    $found = @()
     foreach ($root in $roots) {
         if (-not (Test-Path $root)) { continue }
         foreach ($key in (Get-ChildItem $root -ErrorAction SilentlyContinue)) {
             $name = (Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue).DisplayName
             if ($name -and ($name -match 'Beyond Rust Horizon|MAXGAME')) {
-                $matches += "$($key.PSPath) = $name"
+                $found += "$($key.PSPath) = $name"
             }
         }
     }
-    return $matches
+    return $found
 }
 
 $inventory = Get-Content (Join-Path $RepoRoot 'installer\data-inventory.json') -Raw | ConvertFrom-Json
-$maxResEntry = $inventory.files | Where-Object { $_.path -eq 'MAX.RES' } | Select-Object -First 1
+function InventoryEntry([string]$Path) {
+    return $inventory.files | Where-Object { $_.path -eq $Path } | Select-Object -First 1
+}
+$patchesEntry = InventoryEntry 'PATCHES.RES'
+$maxintEntry = InventoryEntry 'maxint.json'
+
 $oracleBefore = (& git -C $RepoRoot status --porcelain -- origins/max-original origins/max-cpp-port origins/max-original-dasm) -join "`n"
 $arpBefore = @(Get-ArpMatches)
 
-$install1 = Join-Path $WorkRoot 'install-default'
-$install2 = Join-Path $WorkRoot 'install-shortcut'
-$install3 = Join-Path $WorkRoot 'install-delete-saves'
+# A faithful stand-in for the player's original installation: the licensed data
+# exactly as it is shipped by the original game (no PATCHES.RES / maxint.json,
+# those are project assets inside the package).
+$original = Join-Path $WorkRoot 'original'
+New-Item -ItemType Directory -Force $original | Out-Null
+Log "copying the original data set to $original"
+Copy-Item (Join-Path $RepoRoot 'origins\max-original\*') $original -Recurse -Force
+
+$install1 = Join-Path $original 'MAX - Beyond Rust Horizon'
+$install2 = Join-Path $original 'Gate Shortcut'
+$badTarget = Join-Path $WorkRoot 'not-the-original\MAX - Beyond Rust Horizon'
+
+$programs = [Environment]::GetFolderPath('Programs')
+$shortcutFolder = Join-Path $programs 'MAX - Beyond Rust Horizon'
+$shortcutLink = Join-Path $shortcutFolder 'MAX - Beyond Rust Horizon.lnk'
+
+$payload = @(
+    'game.exe',
+    'SDL3.dll',
+    'PATCHES.RES',
+    'maxint.json',
+    'play.cmd',
+    'settings.jsonc',
+    'README.txt',
+    'CHANGELOG.md',
+    'LICENSE',
+    'THIRD_PARTY_LICENSES.txt'
+)
 
 Log "setup: $Setup"
 Log "work: $WorkRoot"
 
-# --- 1. Silent install, no shortcut -------------------------------------------------
+# --- 1. The package itself -------------------------------------------------------
 
-$exit = Run $Setup @('/S', "/D=$install1")
-Check 'silent install exits with 0' { $exit -eq 0 }
-Check 'game.exe and SDL3.dll are installed' {
-    (Test-Path (Join-Path $install1 'game.exe')) -and (Test-Path (Join-Path $install1 'SDL3.dll'))
+Check 'setup binary exists' { Test-Path $Setup }
+Check 'setup is small (no original data, no remaster in the package)' {
+    (Get-Item $Setup).Length -lt 60MB
 }
-Check 'data/ contains all 509 inventory files' {
-    (Get-ChildItem (Join-Path $install1 'data') -File -Recurse | Measure-Object).Count -eq $inventory.totals.files
-}
-Check 'MAX.RES sha256 matches the inventory' {
-    (Hash (Join-Path $install1 'data\MAX.RES')) -eq $maxResEntry.sha256
-}
-Check 'PATCHES.RES and maxint.json are in data/' {
-    (Test-Path (Join-Path $install1 'data\PATCHES.RES')) -and (Test-Path (Join-Path $install1 'data\maxint.json'))
-}
-Check 'mandatory remaster is installed' {
-    (Test-Path (Join-Path $install1 'remaster\remaster-manifest.json')) -and
-    ((Get-ChildItem (Join-Path $install1 'remaster') -File -Filter '*.ktx2' | Measure-Object).Count -ge 8)
-}
-Check 'docs and settings template are installed' {
-    @('LICENSE', 'THIRD_PARTY_LICENSES.txt', 'README.txt', 'CHANGELOG.md', 'settings.jsonc') |
-        ForEach-Object { Test-Path (Join-Path $install1 $_) } | Where-Object { -not $_ } | Measure-Object | ForEach-Object { $_.Count -eq 0 }
-}
-Check 'saves/ and missions/ directories exist' {
-    (Test-Path (Join-Path $install1 'saves')) -and (Test-Path (Join-Path $install1 'missions'))
+
+# --- 2. Silent install into a subfolder of the original --------------------------
+
+$install1Result = Invoke-Native $Setup @('/S', "/D=$install1") $WorkRoot
+Check 'silent install exits with 0' { $install1Result.exit -eq 0 }
+Check 'the client payload is installed' {
+    @($payload | Where-Object { -not (Test-Path (Join-Path $install1 $_)) }).Count -eq 0
 }
 Check 'uninstall.exe is inside the install folder' { Test-Path (Join-Path $install1 'uninstall.exe') }
+Check 'no data/ folder in the install folder' { -not (Test-Path (Join-Path $install1 'data')) }
+Check 'no remaster/ folder in the install folder' { -not (Test-Path (Join-Path $install1 'remaster')) }
+Check 'no original data files in the install folder' {
+    (-not (Test-Path (Join-Path $install1 'MAX.RES'))) -and (-not (Test-Path (Join-Path $install1 'COLOR.PAL')))
+}
+Check 'the installed payload is small (under 40 MB)' {
+    ((Get-ChildItem $install1 -File -Recurse | Measure-Object -Property Length -Sum).Sum) -lt 40MB
+}
+Check 'PATCHES.RES matches the data inventory' {
+    (Hash (Join-Path $install1 'PATCHES.RES')) -eq $patchesEntry.sha256
+}
+Check 'maxint.json matches the data inventory' {
+    (Hash (Join-Path $install1 'maxint.json')) -eq $maxintEntry.sha256
+}
+Check 'maxint.json is placed next to the original MAXINT.MVE' {
+    (Hash (Join-Path $original 'maxint.json')) -eq $maxintEntry.sha256
+}
+Check 'the original data is untouched by the install' {
+    (Hash (Join-Path $original 'MAX.RES')) -eq (InventoryEntry 'MAX.RES').sha256
+}
 Check 'no Start Menu shortcut without /SHORTCUT' { -not (Test-Path $shortcutLink) }
 Check 'no ARP uninstall entry is written' { (@(Get-ArpMatches)).Count -eq 0 }
 
-# --- 2. Game starts from the installed catalog and reads saves from it -------------
+# --- 3. The installed client runs against the original in place -------------------
 
-New-Item -ItemType Directory -Force (Join-Path $install1 'saves') | Out-Null
-foreach ($save in @('SAVE1.CAM', 'SAVE1.TRA', 'SAVE1.SCE', 'SAVE1.MPS')) {
-    $source = Join-Path $RepoRoot "origins\max-original\$save"
-    if (Test-Path $source) {
-        Copy-Item $source (Join-Path $install1 'saves') -Force
-    }
+$framePath = Join-Path $WorkRoot 'frame.ppm'
+$launchArgs = @('--patches', (Join-Path $install1 'PATCHES.RES'))
+$newGame = Invoke-Native (Join-Path $install1 'game.exe') (@('--new-game', '--out', $framePath) + $launchArgs) $install1 300
+Check 'installed game.exe --new-game exits with 0 from the install folder' { $newGame.exit -eq 0 }
+Check '--new-game loaded PATCHES.RES from the package' { $newGame.stdout -match 'PATCHES\.RES=[1-9]\d*' }
+Check '--new-game loaded MAX.RES and the planet map from the original' {
+    ($newGame.stdout -match 'assets: MAX\.RES=[1-9]\d*') -and ($newGame.stdout -match 'world=SNOW_1')
 }
-Set-Content -Path (Join-Path $install1 'preferences.ini') -Value "g3_marker=1" -Encoding ascii
-Add-Content -Path (Join-Path $install1 'settings.jsonc') -Value '// g3 marker' -Encoding utf8
+Check '--new-game wrote the frame file' {
+    (Test-Path $framePath) -and ((Get-Item $framePath).Length -gt 100000)
+}
 
-$smokeDir = Join-Path $WorkRoot 'smoke'
-New-Item -ItemType Directory -Force $smokeDir | Out-Null
-$smokePpm = Join-Path $smokeDir 'frame.ppm'
-$gameExit = Run (Join-Path $install1 'game.exe') @('--new-game', '--out', $smokePpm) $smokeDir 180
-Check 'installed game.exe --new-game exits with 0 from a foreign CWD' { $gameExit -eq 0 }
-Check '--new-game wrote the frame file' { (Test-Path $smokePpm) -and ((Get-Item $smokePpm).Length -gt 100000) }
+$savePath = Join-Path $original 'SAVE1.CAM'
+$demo = Invoke-Native (Join-Path $install1 'game.exe') (@('--demo', $savePath, '--turns', '1') + $launchArgs) $install1 300
+Check 'installed game.exe --demo exits with 0' { $demo.exit -eq 0 }
+Check '--demo ran the tick loop' { $demo.stdout -match 'ticks=1 turn=1' }
+Check 'the client resolved the original data without a fallback warning' {
+    ($demo.stdout + $demo.stderr) -notmatch 'fallback'
+}
+Check 'the client writes its log into the install folder' {
+    Test-Path (Join-Path $install1 'logs\maxgame.log')
+}
 
-$demoExit = Run (Join-Path $install1 'game.exe') @('--demo', (Join-Path $install1 'saves\SAVE1.CAM'), '--turns', '1') $WorkRoot 180
-Check 'installed game.exe --demo reads a save from saves/' { $demoExit -eq 0 }
+# --- 4. Silent install with /SHORTCUT ---------------------------------------------
 
-# --- 3. Silent install with /SHORTCUT ----------------------------------------------
-
-$exit2 = Run $Setup @('/S', '/SHORTCUT', "/D=$install2")
-Check 'silent install with /SHORTCUT exits with 0' { $exit2 -eq 0 }
-Check 'Start Menu shortcut exists only with /SHORTCUT' { Test-Path $shortcutLink }
+$install2Result = Invoke-Native $Setup @('/S', '/SHORTCUT', "/D=$install2") $WorkRoot
+Check 'silent install with /SHORTCUT exits with 0' { $install2Result.exit -eq 0 }
+Check 'Start Menu shortcut exists with /SHORTCUT' { Test-Path $shortcutLink }
 if (Test-Path $shortcutLink) {
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($shortcutLink)
     Check 'shortcut target is the installed game.exe' {
-        $shell = New-Object -ComObject WScript.Shell
-        $target = $shell.CreateShortcut($shortcutLink).TargetPath
-        [IO.Path]::GetFullPath($target) -ieq [IO.Path]::GetFullPath((Join-Path $install2 'game.exe'))
+        [IO.Path]::GetFullPath($shortcut.TargetPath) -ieq [IO.Path]::GetFullPath((Join-Path $install2 'game.exe'))
+    }
+    Check 'shortcut working folder is the install folder' {
+        [IO.Path]::GetFullPath($shortcut.WorkingDirectory) -ieq [IO.Path]::GetFullPath($install2)
+    }
+    Check 'shortcut passes --patches with the packaged PATCHES.RES' {
+        ($shortcut.Arguments -match '--patches') -and
+        ($shortcut.Arguments -match 'PATCHES\.RES') -and
+        ($shortcut.Arguments -match [regex]::Escape($install2))
     }
 }
 
-# --- 4. Upgrade over the existing installation -------------------------------------
+# --- 5. Upgrade over the existing installation ------------------------------------
 
-$savesBefore = @{}
-foreach ($file in (Get-ChildItem (Join-Path $install1 'saves') -File)) {
-    $savesBefore[$file.Name] = Hash $file.FullName
-}
-$settingsHash = Hash (Join-Path $install1 'settings.jsonc')
-$prefsHash = Hash (Join-Path $install1 'preferences.ini')
+$settingsMarker = Join-Path $install1 'settings.jsonc'
+Add-Content -Path $settingsMarker -Value '// g3 marker' -Encoding utf8
+$settingsHash = Hash $settingsMarker
+$savesDir = Join-Path $original 'saves'
+New-Item -ItemType Directory -Force $savesDir | Out-Null
+$saveMarker = Join-Path $savesDir 'g3-marker.sav'
+Set-Content -Path $saveMarker -Value 'g3 player data' -Encoding ascii
+$saveHash = Hash $saveMarker
+$maxResHash = Hash (Join-Path $original 'MAX.RES')
 
-$exitUpgrade = Run $Setup @('/S', "/D=$install1")
-Check 'upgrade install exits with 0' { $exitUpgrade -eq 0 }
-Check 'upgrade keeps all save files byte-for-byte' {
-    $ok = $true
-    foreach ($name in $savesBefore.Keys) {
-        if ((Hash (Join-Path $install1 "saves\$name")) -ne $savesBefore[$name]) { $ok = $false }
-    }
-    $ok
-}
-Check 'upgrade keeps settings.jsonc and preferences.ini' {
-    ((Hash (Join-Path $install1 'settings.jsonc')) -eq $settingsHash) -and
-    ((Hash (Join-Path $install1 'preferences.ini')) -eq $prefsHash)
-}
-Check 'upgrade restores game data from the package' {
-    (Hash (Join-Path $install1 'data\MAX.RES')) -eq $maxResEntry.sha256
-}
+$upgradeResult = Invoke-Native $Setup @('/S', "/D=$install1") $WorkRoot
+Check 'upgrade install exits with 0' { $upgradeResult.exit -eq 0 }
+Check 'upgrade keeps settings.jsonc' { (Hash $settingsMarker) -eq $settingsHash }
+Check 'upgrade keeps player data next to the original' { (Hash $saveMarker) -eq $saveHash }
+Check 'upgrade keeps the original MAX.RES untouched' { (Hash (Join-Path $original 'MAX.RES')) -eq $maxResHash }
 
-# --- 5. Uninstall keeps saves by default -------------------------------------------
+# --- 6. Uninstall removes only the client ----------------------------------------
 
 Start-Uninstaller $install1
-$uninstalled = WaitUntil { -not (Test-Path (Join-Path $install1 'game.exe')) } 60
-$uninstalledClean = WaitUntil {
-    (-not (Test-Path (Join-Path $install1 'data'))) -and
-    (-not (Test-Path (Join-Path $install1 'uninstall.exe')))
-} 60
-Check 'silent uninstall removes game.exe' { $uninstalled }
-Check 'silent uninstall removes data/ and uninstall.exe' { $uninstalledClean }
-Check 'uninstall keeps saves by default' {
-    (Test-Path (Join-Path $install1 'saves\SAVE1.CAM')) -and
-    (Test-Path (Join-Path $install1 'saves\SAVE1.TRA'))
+Check 'silent uninstall removes game.exe' { WaitUntil { -not (Test-Path (Join-Path $install1 'game.exe')) } 90 }
+Check 'silent uninstall removes the install folder' { WaitUntil { -not (Test-Path $install1) } 90 }
+Check 'uninstall keeps the player saves next to the original' { (Hash $saveMarker) -eq $saveHash }
+Check 'uninstall keeps the original data untouched' { (Hash (Join-Path $original 'MAX.RES')) -eq $maxResHash }
+Check 'uninstall keeps the companion maxint.json next to MAXINT.MVE' {
+    (Hash (Join-Path $original 'maxint.json')) -eq $maxintEntry.sha256
 }
-Check 'uninstall removes data/, remaster/ and settings' {
-    (-not (Test-Path (Join-Path $install1 'data'))) -and
-    (-not (Test-Path (Join-Path $install1 'remaster'))) -and
-    (-not (Test-Path (Join-Path $install1 'settings.jsonc'))) -and
-    (-not (Test-Path (Join-Path $install1 'uninstall.exe')))
-}
-Check 'uninstall leaves no Start Menu shortcut' { -not (Test-Path $shortcutLink) }
 
-# Install 2 is uninstalled too; its shortcut must disappear.
 Start-Uninstaller $install2
-Check 'uninstall removes the Start Menu shortcut' { WaitUntil { -not (Test-Path $shortcutLink) } 60 }
-Check 'uninstall removes the install folder when no saves exist' { WaitUntil { -not (Test-Path $install2) } 30 }
+Check 'uninstall removes the Start Menu shortcut' { WaitUntil { -not (Test-Path $shortcutLink) } 90 }
+Check 'uninstall removes the second install folder' { WaitUntil { -not (Test-Path $install2) } 90 }
 
-# --- 6. Uninstall with /SAVES deletes saves ----------------------------------------
+# --- 7. A silent install without the original folder is refused ------------------
 
-$exit3 = Run $Setup @('/S', "/D=$install3")
-New-Item -ItemType Directory -Force (Join-Path $install3 'saves') | Out-Null
-Set-Content -Path (Join-Path $install3 'saves\save1.cam') -Value 'g3 save' -Encoding ascii
-Start-Uninstaller $install3 @('/S', '/SAVES')
-Check 'uninstall /SAVES deletes saves' {
-    WaitUntil { -not (Test-Path (Join-Path $install3 'saves\save1.cam')) } 60
+$badResult = Invoke-Native $Setup @('/S', "/D=$badTarget") $WorkRoot
+Check 'silent install outside the original folder fails' { $badResult.exit -ne 0 }
+Check 'silent install outside the original folder installs nothing' {
+    -not (Test-Path (Join-Path $badTarget 'game.exe'))
 }
-Check 'uninstall /SAVES removes the empty install folder' { WaitUntil { -not (Test-Path $install3) } 30 }
 
-# --- 7. Oracles and registry -------------------------------------------------------
+# --- 8. Registry and oracles -----------------------------------------------------
 
 $oracleAfter = (& git -C $RepoRoot status --porcelain -- origins/max-original origins/max-cpp-port origins/max-original-dasm) -join "`n"
 Check 'oracles unchanged by the installer tests' { $oracleBefore -eq $oracleAfter }
 Check 'no ARP uninstall entry after all tests' { (@(Get-ArpMatches)).Count -eq 0 }
 Check 'start menu folder is gone' { -not (Test-Path $shortcutFolder) }
 
+# --- Report ----------------------------------------------------------------------
+
 $result = [pscustomobject]@{
     setup = $Setup
+    work_root = $WorkRoot
     checks_passed = $script:Checks.Count
     checks_failed = $script:Failures.Count
     failures = @($script:Failures)
-    work_root = $WorkRoot
 }
 $result | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $WorkRoot 'g3-result.json') -Encoding UTF8
 
 Log "result: $($script:Checks.Count) passed, $($script:Failures.Count) failed"
+Log "work root (kept for inspection): $WorkRoot"
 if ($script:Failures.Count -gt 0) {
     throw "G3 FAILED: $($script:Failures -join '; ')"
 }

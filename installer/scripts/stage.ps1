@@ -1,24 +1,27 @@
-# Stages the portable game catalog for the NSIS installer.
+# Stages the Windows installer payload for the NSIS installer.
 #
-# Layout (distro-installers.md §B):
-#   <OutDir>/game.exe          renamed release binary
+# Since the owner decision 2026-12-12 (docs/development/distro-installers.md
+# section D) the package no longer carries the original game data or the HD
+# remaster: the game is installed into a subfolder of the player's original
+# M.A.X. folder and reads the original in place. The payload is the client plus
+# the small project assets the client cannot run without:
+#
+#   <OutDir>/game.exe                 renamed release binary
 #   <OutDir>/SDL3.dll
-#   <OutDir>/data/             509 verified files from data-inventory.json
-#   <OutDir>/remaster/         mandatory HD remaster (target/remaster)
-#   <OutDir>/saves/            empty, created here for the installer
-#   <OutDir>/missions/         empty, created here for the installer
-#   <OutDir>/settings.jsonc    template (the installer keeps an existing file)
+#   <OutDir>/PATCHES.RES              mission descriptors/tables (project asset,
+#                                     sha256 verified against data-inventory.json)
+#   <OutDir>/maxint.json              intro subtitles (project asset, verified)
+#   <OutDir>/play.cmd                 launcher: sets the working folder + --patches
+#   <OutDir>/settings.jsonc           template (the installer keeps an existing file)
 #   <OutDir>/LICENSE, THIRD_PARTY_LICENSES.txt, README.txt, CHANGELOG.md
 #
-# The script only reads the oracles (origins/max-original/, origins/max-cpp-port/). Staging lives
-# outside git by default (.tmp/) and every copied data file is checked against the
-# inventory size and sha256.
+# The script only reads the oracles (origins/max-original/,
+# origins/max-cpp-port/assets/). Staging lives outside git by default (.tmp/).
 param(
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
     [string]$OutDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path '.tmp\installer\stage\game'),
     [string]$Inventory = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..')).Path 'data-inventory.json'),
     [string]$ReleaseDir = '',
-    [string]$RemasterDir = '',
     [switch]$SkipHash,
     [switch]$KeepTimestamps
 )
@@ -35,110 +38,74 @@ function Resolve-Required([string]$Path, [string]$What) {
 $RepoRoot = Resolve-Required $RepoRoot 'repository root'
 $Inventory = Resolve-Required $Inventory 'data inventory'
 if (-not $ReleaseDir) { $ReleaseDir = Join-Path $RepoRoot 'game-client\target\release' }
-if (-not $RemasterDir) { $RemasterDir = Join-Path $RepoRoot 'target\remaster' }
 $ReleaseDir = Resolve-Required $ReleaseDir 'release binary directory'
-$RemasterDir = Resolve-Required $RemasterDir 'remaster directory'
 
 $gameBinary = Resolve-Required (Join-Path $ReleaseDir 'maxgame.exe') 'release binary (maxgame.exe)'
 $sdlDll = Resolve-Required (Join-Path $ReleaseDir 'SDL3.dll') 'SDL3 runtime (SDL3.dll)'
-$remasterManifest = Resolve-Required (Join-Path $RemasterDir 'remaster-manifest.json') 'remaster manifest'
-$remasterAssets = @(Get-ChildItem $RemasterDir -File -Filter '*.ktx2')
-if ($remasterAssets.Count -eq 0) {
-    throw "no .ktx2 files in remaster directory: $RemasterDir"
-}
 
 $inventoryJson = Get-Content $Inventory -Raw | ConvertFrom-Json
-$files = @($inventoryJson.files)
-$expectedCount = [int]$inventoryJson.totals.files
-$expectedBytes = [long]$inventoryJson.totals.bytes
-
-if ($files.Count -ne $expectedCount) {
-    throw "inventory lists $($files.Count) files, totals say $expectedCount"
+$inventoryFiles = @{}
+foreach ($entry in @($inventoryJson.files)) {
+    $inventoryFiles[[string]$entry.path] = $entry
 }
 
-# Source roots, in priority order. PATCHES.RES and maxint.json live in the C++
-# port assets; the original game files live in origins/max-original (the Interplay oracle).
+# Source roots of the shipped project assets, in priority order. PATCHES.RES
+# and maxint.json are the C++ port's shared assets; the original game data
+# directory is the last resort (a full data set may carry an older copy).
 $sourceRoots = @(
-    (Join-Path $RepoRoot 'origins/max-original'),
     (Join-Path $RepoRoot 'origins\max-cpp-port\assets'),
     (Join-Path $RepoRoot 'assets'),
+    (Join-Path $RepoRoot 'origins/max-original'),
     (Join-Path $RepoRoot 'bin\linux-server-template')
 ) | Where-Object { Test-Path $_ }
+
+function Find-Source([string]$Relative) {
+    foreach ($root in $sourceRoots) {
+        $candidate = Join-Path $root $Relative
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            return (Resolve-Path -LiteralPath $candidate).Path
+        }
+    }
+    throw "source file not found for '$Relative' (tried: $($sourceRoots -join ', '))"
+}
+
+# Copies one payload file and verifies it against the data inventory entry of
+# the same relative path (size + sha256), so a package can never carry a
+# drifted project asset.
+function Copy-Verified([string]$Relative, [string]$Destination) {
+    $source = Find-Source $Relative
+    $entry = $inventoryFiles[$Relative]
+    if (-not $entry) {
+        throw "data inventory has no entry for '$Relative'"
+    }
+    $item = Get-Item -LiteralPath $source
+    if ([long]$item.Length -ne [long]$entry.size) {
+        throw "size mismatch for '$Relative': $($item.Length) != $($entry.size)"
+    }
+    if (-not $SkipHash) {
+        $hash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($hash -ne [string]$entry.sha256) {
+            throw "sha256 mismatch for '$Relative': $hash != $($entry.sha256)"
+        }
+    }
+    Copy-Item -LiteralPath $source -Destination $Destination -Force
+    return [pscustomobject]@{ path = $Relative; size = [long]$entry.size; sha256 = [string]$entry.sha256; source = $source }
+}
 
 if (Test-Path $OutDir) {
     Remove-Item $OutDir -Recurse -Force
 }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
-$dataDir = Join-Path $OutDir 'data'
-$remasterOut = Join-Path $OutDir 'remaster'
-New-Item -ItemType Directory -Force $dataDir, $remasterOut, (Join-Path $OutDir 'saves'), (Join-Path $OutDir 'missions') | Out-Null
-
-$staged = New-Object System.Collections.Generic.List[object]
-$copiedBytes = 0L
-$index = 0
-
-foreach ($entry in ($files | Sort-Object path)) {
-    $index++
-    $relative = [string]$entry.path
-    $source = $null
-    foreach ($root in $sourceRoots) {
-        $candidate = Join-Path $root $relative
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-            $source = $candidate
-            break
-        }
-    }
-    if (-not $source) {
-        throw "source file not found for '$relative' (tried: $($sourceRoots -join ', '))"
-    }
-
-    $item = Get-Item -LiteralPath $source
-    if ([long]$item.Length -ne [long]$entry.size) {
-        throw "size mismatch for '$relative': $($item.Length) != $($entry.size)"
-    }
-
-    if (-not $SkipHash) {
-        $hash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($hash -ne [string]$entry.sha256) {
-            throw "sha256 mismatch for '$relative': $hash != $($entry.sha256)"
-        }
-    }
-
-    $destination = Join-Path $dataDir $relative
-    $destinationParent = Split-Path -Parent $destination
-    if (-not (Test-Path $destinationParent)) {
-        New-Item -ItemType Directory -Force $destinationParent | Out-Null
-    }
-    Copy-Item -LiteralPath $source -Destination $destination -Force
-
-    if (-not $KeepTimestamps) {
-        [System.IO.File]::SetLastWriteTimeUtc($destination, [datetime]'2026-11-28T00:00:00Z')
-    }
-
-    $copiedBytes += [long]$entry.size
-    $staged.Add([pscustomobject]@{ path = $relative; size = [long]$entry.size; class = [string]$entry.class })
-}
-
-if ($staged.Count -ne $expectedCount) {
-    throw "staged $($staged.Count) data files, expected $expectedCount"
-}
-if ($copiedBytes -ne $expectedBytes) {
-    throw "staged $copiedBytes data bytes, expected $expectedBytes"
-}
-
-# Mandatory remaster.
-foreach ($asset in (Get-ChildItem $RemasterDir -File)) {
-    $destination = Join-Path $remasterOut $asset.Name
-    Copy-Item -LiteralPath $asset.FullName -Destination $destination -Force
-    if (-not $KeepTimestamps) {
-        [System.IO.File]::SetLastWriteTimeUtc($destination, [datetime]'2026-11-28T00:00:00Z')
-    }
-}
 
 # Binaries: the package ships game.exe, not maxgame.exe.
 $gameDestination = Join-Path $OutDir 'game.exe'
 Copy-Item -LiteralPath $gameBinary -Destination $gameDestination -Force
 Copy-Item -LiteralPath $sdlDll -Destination (Join-Path $OutDir 'SDL3.dll') -Force
+
+$assets = @(
+    (Copy-Verified 'PATCHES.RES' (Join-Path $OutDir 'PATCHES.RES')),
+    (Copy-Verified 'maxint.json' (Join-Path $OutDir 'maxint.json'))
+)
 
 # Documentation and license notices.
 Copy-Item -LiteralPath (Resolve-Required (Join-Path $RepoRoot 'LICENSE') 'LICENSE') -Destination (Join-Path $OutDir 'LICENSE') -Force
@@ -172,8 +139,12 @@ texts are reproduced below or in the distribution's source archive.
    M.A.X.: Mechanized Assault & Exploration is a trademark of Interplay
    Entertainment Corp. The original game assets (c) Interplay 1996. This
    project is a free, non-commercial fan remake, is not affiliated with or
-   endorsed by the rights holder, and redistributes the assets without
-   commercial intent.
+   endorsed by the rights holder.
+
+   THIS PACKAGE DOES NOT CONTAIN THE ORIGINAL GAME DATA. The client reads
+   MAX.RES, COLOR.PAL, the maps, the media and the missions from the player's
+   own M.A.X. installation in the parent folder. Only the project's own assets
+   (PATCHES.RES, maxint.json) and the client binaries are distributed here.
 
 --------------------------------------------------------------------------------
 SDL3 LICENSE
@@ -187,9 +158,33 @@ $((Get-Content $enetLicense -Raw).Trim())
 "@
 Set-Content -LiteralPath (Join-Path $OutDir 'THIRD_PARTY_LICENSES.txt') -Value $thirdParty -Encoding UTF8
 
+# Launcher. The client resolves its catalog from the working folder, so the
+# launcher enters the install folder before starting the game; PATCHES.RES is
+# named explicitly, which keeps the launch free of the fallback warning.
+$launcher = @'
+@echo off
+rem M.A.X.: Beyond Rust Horizon - portable launcher.
+rem The working folder must be this folder: the client finds the original game
+rem data (MAX.RES, COLOR.PAL, maps, media, missions) in the parent folder and
+rem writes saves/missions/preferences.ini next to MAX.RES.
+cd /d "%~dp0"
+start "" "%~dp0game.exe" --patches "%~dp0PATCHES.RES"
+'@ -replace "`r?`n", "`r`n"
+Set-Content -LiteralPath (Join-Path $OutDir 'play.cmd') -Value $launcher -Encoding ASCII
+
 $settingsTemplate = Join-Path $RepoRoot 'settings.jsonc'
 if (Test-Path $settingsTemplate) {
     Copy-Item -LiteralPath $settingsTemplate -Destination (Join-Path $OutDir 'settings.jsonc') -Force
+}
+else {
+    throw "settings template not found: $settingsTemplate"
+}
+
+# The payload must never contain the original data or the HD remaster again.
+foreach ($forbidden in @('data', 'remaster')) {
+    if (Test-Path (Join-Path $OutDir $forbidden)) {
+        throw "the staged payload must not contain '$forbidden' (distro-installers.md section D)"
+    }
 }
 
 if (-not $KeepTimestamps) {
@@ -198,21 +193,31 @@ if (-not $KeepTimestamps) {
     }
 }
 
+$payload = @(Get-ChildItem $OutDir -File | Sort-Object Name | ForEach-Object {
+    [pscustomobject]@{
+        path = $_.Name
+        bytes = $_.Length
+        sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+})
+$payloadBytes = [long](($payload | Measure-Object -Property bytes -Sum).Sum)
+
 $stagingReport = [pscustomobject]@{
-    schema = 1
+    schema = 2
     version = '0.1.28a'
     generated_at_utc = (Get-Date).ToUniversalTime().ToString('o')
+    package = 'windows-nsis-setup'
+    contains_original_data = $false
+    contains_remaster = $false
     inventory = [pscustomobject]@{
-        files = $expectedCount
-        bytes = $expectedBytes
+        files = [int]$inventoryJson.totals.files
+        bytes = [long]$inventoryJson.totals.bytes
+        assets_verified = @($assets.path)
         hash_verified = (-not $SkipHash)
     }
-    data_files = $staged.Count
-    data_bytes = $copiedBytes
-    classes = @($staged | Group-Object class | Sort-Object Name | ForEach-Object {
-        [pscustomobject]@{ class = $_.Name; files = $_.Count; bytes = [long](($_.Group | Measure-Object -Property size -Sum).Sum) }
-    })
-    remaster_files = @(Get-ChildItem $remasterOut -File).Count
+    payload_files = $payload.Count
+    payload_bytes = $payloadBytes
+    files = $payload
     game_exe = [pscustomobject]@{
         path = 'game.exe'
         bytes = (Get-Item $gameDestination).Length
@@ -226,7 +231,7 @@ $reportPath = Join-Path (Split-Path -Parent $OutDir) 'staging-report.json'
 $stagingReport | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $reportPath -Encoding UTF8
 
 "staging: $OutDir"
-"data: $($staged.Count) files, $('{0:N1}' -f ($copiedBytes / 1MB)) MiB, hash_verified=$(-not $SkipHash)"
-"remaster: $($stagingReport.remaster_files) files"
+"payload: $($payload.Count) files, $('{0:N1}' -f ($payloadBytes / 1MB)) MiB (no original data, no remaster)"
+"assets: $((@($assets | ForEach-Object { $_.path })) -join ', ') verified against data-inventory.json (hash_verified=$(-not $SkipHash))"
 "game.exe: $([math]::Round($stagingReport.game_exe.bytes / 1MB, 2)) MiB sha256=$($stagingReport.game_exe.sha256.Substring(0, 16))..."
 "report: $reportPath"
