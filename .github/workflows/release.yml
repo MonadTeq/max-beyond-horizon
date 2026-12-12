@@ -16,23 +16,31 @@ name: Release
 #                  oracles untouched. Also the G5.2 tag/tree/version check.
 #   test-report G2  nextest `report` lane -> HTML report -> test-report-release
 #                  artifact; `publish` waits for it.
-#   windows    G3  native MSVC + vcpkg SDL3 (build-windows-ui.ps1) -> portable
-#                  staging (stage.ps1) -> makensis -> MAXGAME-<ver>-setup.exe ->
-#                  silent install/uninstall/upgrade smoke (test-g3.ps1).
+#   windows    G3  native MSVC + vcpkg SDL3 (build-windows-ui.ps1) -> client
+#                  package (stage.ps1: game.exe + SDL3 + PATCHES.RES +
+#                  maxint.json + docs) -> makensis -> MAXGAME-<ver>-setup.exe ->
+#                  silent install/upgrade/uninstall smoke (test-g3.ps1). The
+#                  Windows package carries NO original game data and NO HD
+#                  remaster: the player installs it into a subfolder of their
+#                  own M.A.X. folder and the client reads that folder in place
+#                  (owner decision 2026-12-12, distro-installers.md §D).
 #   linux      G4  Docker (Ubuntu 22.04 + Rust 1.94.0) -> tar.xz + AppImage
 #                  (build-distro.sh) -> unpack/run/AppImage smoke (gate-g4.sh).
 #   publish    G5.1 combined SHA256SUMS over every artifact -> GitHub Release
 #                  with the CHANGELOG [<ver>] section -> published assets checked.
 #
-# The mandatory HD remaster (target/remaster, outside git) is rebuilt in both
-# platform jobs by qa/tools/remaster-encode, so the packages never depend
-# on a developer's local target/ directory.
+# The Linux package keeps the data and the mandatory HD remaster; both are
+# rebuilt in the platform job by qa/tools/remaster-encode (build-distro.sh), so
+# the packages never depend on a developer's local target/ directory.
 #
 # The licensed original game data (`origins/max-original/`) is not in git either (owner
 # decision: only the owner's licensed copy may be used). Every job below restores
 # it from the Actions cache keyed by `MAX_ORIGINAL_DATA_CACHE_KEY` and then runs a
 # preflight: an empty cache is a hard, explicit failure ("add the licensed
 # original as a secret/cache"), never a silent staging step with missing data.
+# For the Windows job the restored tree is the stand-in for the player's
+# original installation: test-g3.ps1 installs the package into a subfolder of a
+# copy of it.
 # Seed the cache from a self-hosted runner that holds `origins/max-original/` — see
 # origins/max-original/README.md, section "CI / релиз".
 #
@@ -284,7 +292,9 @@ jobs:
           if-no-files-found: warn
 
   # ---------------------------------------------------------------------------
-  # G3: portable Windows catalog and the NSIS installer.
+  # G3: the Windows client package and the NSIS installer. The package carries
+  # the client and the project assets only; the player's original M.A.X. folder
+  # is the data source (owner decision 2026-12-12, distro-installers.md §D).
   # ---------------------------------------------------------------------------
   windows:
     name: G3 Windows NSIS installer
@@ -349,22 +359,13 @@ jobs:
           "VCPKG_ROOT=$vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "VCPKG_DEFAULT_TRIPLET=x64-windows" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Build the mandatory HD remaster (R2 encoder, target/remaster)
-        shell: pwsh
-        run: |
-          cargo run --release --locked --manifest-path qa\tools\remaster-encode\Cargo.toml -- sample --root .
-          if ($LASTEXITCODE -ne 0) { throw "remaster-encode sample failed ($LASTEXITCODE)" }
-          cargo run --release --locked --manifest-path qa\tools\remaster-encode\Cargo.toml -- encode --root . --verify
-          if ($LASTEXITCODE -ne 0) { throw "remaster-encode encode failed ($LASTEXITCODE)" }
-          Get-ChildItem target\remaster | Select-Object Name, Length
-
       - name: Build the Windows UI client (MSVC + vcpkg SDL3 + sound)
         shell: pwsh
         run: |
           & powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -VcpkgRoot $env:VCPKG_ROOT
           if ($LASTEXITCODE -ne 0) { throw "build-windows-ui.ps1 failed ($LASTEXITCODE)" }
 
-      - name: Stage the portable catalog (data + remaster, sha256 verified)
+      - name: Stage the client package (no original data, no remaster)
         shell: pwsh
         run: |
           $release = Join-Path $PWD 'bin\target\release'
@@ -396,7 +397,7 @@ jobs:
           Copy-Item 'installer\dist\MAXGAME-*-setup.exe' release-assets\
           Copy-Item 'installer\dist\build-info.json' release-assets\
           Copy-Item 'bin\release\max_app-*-windows-x86_64-ui.zip' release-assets\
-          Copy-Item '.tmp\g3\g3-result.json' release-assets\
+          Copy-Item (Join-Path $env:TEMP 'maxgame-g3\g3-result.json') release-assets\
           Get-ChildItem release-assets | Select-Object Name, Length
 
       - name: Upload the Windows artifacts
@@ -624,8 +625,10 @@ jobs:
           {
             echo "M.A.X.: Beyond Rust Horizon ${version} — Windows x86_64 + Linux x86_64"
             echo
-            echo "Портативные поставки: игра, данные и HD-ремастер — в одном каталоге,"
-            echo "системная установка не нужна. Это пре-альфа (до 1.0 версию не поднимать)."
+            echo "Портативные поставки. Windows: клиент ставится в подкаталог каталога оригинальной"
+            echo "M.A.X. и читает данные оригинала на месте (данные и HD-ремастер в пакет не входят)."
+            echo "Linux: игра, данные и HD-ремастер — в одном каталоге, системная установка не нужна."
+            echo "Это пре-альфа (до 1.0 версию не поднимать)."
             echo
             cat changelog-section.md
             echo
@@ -633,7 +636,7 @@ jobs:
             echo
             echo "| Файл | Платформа | Что внутри |"
             echo "|---|---|---|"
-            echo "| \`${setup}\` | Windows x86_64 | NSIS-мастер (RU/EN): \`game.exe\` + SDL3 + data + remaster; тихая установка \`/S /D=<каталог>\` |"
+            echo "| \`${setup}\` | Windows x86_64 | NSIS-мастер (RU/EN, штатные экраны MUI2): \`game.exe\` + SDL3 + \`PATCHES.RES\` + \`maxint.json\` + документация; данные оригинала не входят, установка — в подкаталог каталога оригинала, тихая установка \`/S /D=<каталог>\` |"
             echo "| \`${zip}\` | Windows x86_64 | каталог клиента без установщика (MSVC + vcpkg SDL3, звук) |"
             echo "| \`${archive}\` | Linux x86_64 | распаковал → \`./run.sh\` (или \`./maxgame\`); сейвы внутри каталога |"
             echo "| \`${appimage}\` | Linux x86_64 | один файл; \`saves/\`/\`missions/\` — рядом с образом |"
@@ -649,7 +652,7 @@ jobs:
             echo "## Свидетельства гейтов"
             echo
             echo "- G1 — \`inventory-report.json\`: \`data-inventory.json\` совпадает с оракулами, 0 расхождений, два прогона байт-в-байт."
-            echo "- G3 — \`g3-result.json\`: тихая установка/деинсталляция, апгрейд, оракулы не тронуты."
+            echo "- G3 — \`g3-result.json\`: тихая установка в подкаталог оригинала, запуск клиента на данных оригинала, апгрейд, деинсталляция, оракулы не тронуты."
             echo "- G4 — \`g4-summary.json\`, \`g4.log\`: распаковка, запуск из чужого CWD, AppImage под Xvfb."
             echo "- Артефакты не подписаны: решение владельца D4 ещё открыто (distro-installers.md §E)."
           } > release-notes.generated.md
