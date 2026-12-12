@@ -89,19 +89,21 @@ impl<D: Dispatcher> crate::App<D> {
         }
     }
 
-    /// Settings file: `<catalog>/preferences.ini`, otherwise `<save_dir>/preferences.ini`
-    /// (C++ `settings.json` in `FilePathGamePref`).
+    /// Settings file: an explicit save directory, otherwise the player-data root
+    /// (`<user_dir>/preferences.ini`; C++ `settings.json` in `FilePathGamePref`).
     ///
-    /// An explicit `--save-dir` keeps the file next to the saves (the historical
-    /// behavior and the tests); in the portable catalog it lives at the catalog
-    /// root next to `settings.jsonc` (`distro-installers.md` §B), so a player can
-    /// copy the catalog as a whole.
+    /// An explicit `AppConfig::save_dir` (the library/QA path) keeps the file next
+    /// to the saves (the historical behavior and the tests); in the portable
+    /// catalog it lives at the install folder root next to `settings.jsonc`
+    /// (`distro-installers.md` §B), so a player can copy the catalog as a whole and
+    /// never writes into the original game folder.
     pub fn preferences_path(&self) -> PathBuf {
         let config = self.config();
 
         config
             .save_dir
             .clone()
+            .or_else(|| config.user_dir.clone())
             .or_else(|| config.game_root.clone())
             .unwrap_or_else(|| self.save_dir())
             .join("preferences.ini")

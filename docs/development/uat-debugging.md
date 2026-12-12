@@ -32,13 +32,13 @@ the port's hook is `local_finish_round`) — the client writes a full V70 save:
 | Property | Value |
 |---|---|
 | File | `save<turn>.dta` (`save3.dta`, `save4.dta`, …) |
-| Directory | `<game catalog>/qa-uat/saves` (`--uat-save-dir DIR` overrides) |
+| Directory | `<player-data root>/qa-uat/saves` (`--user-dir` sets the root, `--uat-save-dir DIR` overrides) |
 | Turn number | the turn the state enters after `finish_turn` |
 | Save name | `(UAT turn N)` |
 | Overwrite | never: one file per turn, no `.bak`, no slot rotation |
 
-In a development checkout the game catalog is the repository root, so the files
-land in `qa-uat/saves/` next to the UAT staging area. The directory is
+In a development checkout the player-data root is the repository root, so the
+files land in `qa-uat/saves/` next to the UAT staging area. The directory is
 deliberately **not** next to `MAX.RES`: `origins/max-original/` is the read-only
 Interplay Oracle (HR-3.1), and a diagnostic run must not write there.
 

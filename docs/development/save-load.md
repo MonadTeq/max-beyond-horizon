@@ -97,13 +97,16 @@ marked explicitly.
   `Custom`/`HotSeat`/`Multi` → `FilePathGamePref`, the remaining categories
   (campaign, training, demo, scenario, multi-scenario) → `FilePathGameData`.
 - **Port:** `MissionCategory::uses_pref_dir`, `App::save_root`; writing and loading a slot
-  use the same root; `AppConfig::save_dir` — `FilePathGamePref` (where `preferences.ini`
-  lives too), `AppConfig::save_data_dir` — `FilePathGameData` (by default the `MAX.RES`
-  directory).
-- **Simplification:** the port has no SDL preference directory, so by default both roots
-  coincide (the game data directory). The observable behavior matches the original with
-  explicitly set paths; the test `save_directory_follows_the_mission_category` checks
-  custom→pref, campaign→data for writing and loading.
+  use the same root; the player-data root `AppConfig::user_dir` (`--user-dir`/`--save-dir`)
+  holds both — `<user_dir>/saves` is `FilePathGamePref` (where `preferences.ini` lives too),
+  `<user_dir>/missions` is `FilePathGameData`. An explicit `AppConfig::save_dir`/
+  `save_data_dir` still names a directory directly (the QA/test path).
+- **Simplification:** without a user root (a library/test configuration) the port has no
+  SDL preference directory, so both roots coincide (the game data directory). The
+  observable behavior matches the original with explicitly set paths; the test
+  `save_directory_follows_the_mission_category` checks custom→pref, campaign→data for
+  writing and loading, and `tests/user_dir.rs` checks that a real save/load round trip
+  stays inside the player-data root.
 - Note: the Klei Oracle in `SaveLoadMenu_Save` (`saveloadmenu.cpp:599`) always writes to the
   pref directory; the port, at the owner's request (S1.4), applies the split to writing as
   well — otherwise a campaign would not be read from the data directory.

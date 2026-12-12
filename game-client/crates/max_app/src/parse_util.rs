@@ -171,12 +171,14 @@ pub(crate) fn repository_root() -> Option<PathBuf> {
 
 /// Directory of the per-turn UAT autosaves (`--uat`/`--autosave-every-turn`).
 ///
-/// Precedence: `--uat-save-dir`, `<game_root>/qa-uat/saves` of the portable
-/// catalog, the repository root of a development checkout, the working
-/// directory. The data directory with `MAX.RES` is deliberately not a
-/// candidate: in a checkout it is the read-only Interplay Oracle (HR-3.1).
+/// Precedence: `--uat-save-dir`, `<user_dir>/qa-uat/saves` of the player-data
+/// root, the catalog root of a portable installation, the repository root of a
+/// development checkout, the working directory. The data directory with `MAX.RES`
+/// is deliberately not a candidate: in a checkout it is the read-only Interplay
+/// Oracle (HR-3.1).
 pub(crate) fn resolve_uat_saves_dir(
     explicit: Option<&Path>,
+    user_dir: Option<&Path>,
     game_root: Option<&Path>,
     repository_root: Option<&Path>,
 ) -> PathBuf {
@@ -187,6 +189,7 @@ pub(crate) fn resolve_uat_saves_dir(
 
     explicit
         .map(Path::to_path_buf)
+        .or_else(|| user_dir.map(uat_dir))
         .or_else(|| game_root.map(uat_dir))
         .or_else(|| repository_root.map(uat_dir))
         .unwrap_or_else(|| {
@@ -365,6 +368,10 @@ UAT/ДЕБАГ (docs/development/uat-debugging.md):
 
 ДАННЫЕ:
     --data-dir <dir>     каталог MAX.RES/COLOR.PAL (по умолчанию origins/max-original)
+    --user-dir <dir>     каталог данных игрока: saves/, missions/, preferences.ini
+                         и qa-uat/ (alias --save-dir); по умолчанию — каталог
+                         установки (корень portable-каталога, иначе текущая
+                         рабочая папка). Данные оригинала не используются
     --assets-dir <dir>   каталог PATCHES.RES (по умолчанию assets)
     --world-dir <dir>    каталог .WRL-карт (по умолчанию рядом с MAX.RES)
     --max-res/--patches/--palette <path>   отдельные пути

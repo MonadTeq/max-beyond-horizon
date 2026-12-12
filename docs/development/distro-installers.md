@@ -42,24 +42,31 @@ installation) and reads the original in place.
   <chosen name>/                       ← the install folder (default "MAX - Beyond Rust Horizon")
     game.exe, SDL3.dll
     PATCHES.RES, maxint.json           the project's own assets (the client needs PATCHES.RES)
-    play.cmd                           launcher: sets the working folder and passes --patches
+    play.cmd                           launcher: the working folder, --patches and --user-dir
     settings.jsonc                     a template (an existing file is untouched on an update)
+    saves/, missions/, preferences.ini the player data: created by the client (--user-dir)
     logs/                              written by the client at launch
     LICENSE, THIRD_PARTY_LICENSES.*, README.txt, CHANGELOG.md
     uninstall.exe
 ```
 
+- **Two roots** (the same split on both platforms): the **data directory** is read-only
+  for the client (`MAX.RES`, `COLOR.PAL`, the maps and the media); the **player data**
+  (`saves/`, `missions/`, `preferences.ini`, `qa-uat/`) lives in the player-data root —
+  `--user-dir DIR` (alias `--save-dir`), `AppConfig::user_dir`.
 - The data marker search (`max_app::layout::detect`) resolves the catalog from the launch
   working folder; the parent of the working folder is the folder with `MAX.RES`. The
-  installer's shortcut, `play.cmd` and the finish-page launch all set the working folder to
-  the install folder, so the client reads the original in place. The catalog root is the
-  data folder, therefore the client writes `saves/`, `missions/` and `preferences.ini` next
-  to the original `MAX.RES`; the uninstaller never touches that folder.
-- The launcher passes no `--data-dir` on purpose: an explicit data path makes the original
-  folder itself the client's writable catalog root, so the client would write its saves
-  (`save1.dta` and the other original slot names) and `preferences.ini` straight into the
-  original folder. With the parent-folder discovery the player data lands in its own
-  `saves/` and `missions/` subfolders instead.
+  installer's shortcut, `play.cmd` and the finish-page launch all set the working folder
+  to the install folder and pass `--user-dir "<install>"`, so the client reads the
+  original in place and writes **into the install folder**. Without the flag the launch
+  folder inside the original is the player-data root by detection, so
+  `game.exe` started from Explorer keeps the same layout. The uninstaller never removes
+  `saves/`, `missions/` or `preferences.ini`.
+- The launcher passes no `--data-dir`: the parent-folder discovery already finds the
+  original in place. An explicit `--data-dir`/`--max-res`/`--palette` (QA, a hand-made
+  launch) keeps its data paths, and the player data then defaults to the working folder —
+  never to the original folder, whose `save*.dta`/`.cam` names would collide with the
+  original game's own files.
 - The data paths are the defaults of stage 2: the data marker `["origins/max-original","data"]`
   and the `settings.jsonc` priority (CLI → the game directory → the built-in default). Per-user
   defaults (B4) are NOT needed.
@@ -72,7 +79,7 @@ installation) and reads the original in place.
 |---|---|---|
 | 1 | Wizard design | **stock MUI2 screens only** — no custom bitmaps, icons, banners, header art or skin (owner decision 2026-12-12, replaces the 2026-11-28 custom skin) |
 | 2 | Components | **a single "Game (required)" component** (the binary + `PATCHES.RES` + `maxint.json` + the docs) + a "Start Menu shortcut" component (opt-in) |
-| 3 | Saves on uninstall | **untouched** — the player data lives next to the original `MAX.RES`, outside the install folder, so the uninstaller cannot and does not remove it (replaces the 2026-11-28 "also delete the saves" checkbox) |
+| 3 | Saves on uninstall | **kept** — the player data lives in the install folder (`--user-dir`), so the uninstaller removes only the client files, `settings.jsonc`, `logs/` and the optional shortcut; `saves/`, `missions/` and `preferences.ini` stay and the folder remains (replaces the 2026-11-28 "also delete the saves" checkbox and the earlier "next to the original" placement) |
 | 4 | Wizard languages | **RU + EN** |
 | 5 | Upgrade over | **yes** — the client files are updated, `settings.jsonc` is left untouched |
 | 6 | Disclaimer | **welcome page text**: a free non-commercial fan remake, the assets © Interplay 1996, the project is not connected with the rights holder; the same text names the install model |
@@ -95,7 +102,7 @@ Baseline (recorded earlier): NSIS 3.x; portability (nothing outside the install 
 |---|---|---|
 | 1 | `asset_inventory` → `data-inventory.json` (sha256) | G1: the manifest is exact, determinism, the oracles are clean |
 | 2 | Portable structure (the `data` marker, the `settings.jsonc` priority) | G2: smoke — the game from the chosen directory reads/writes everything INSIDE it; a staging layout with 0 shortages |
-| 3 | NSIS installer (the client package → a subfolder of the original, `uninstall.exe`) | G3: a silent install into `<original>\<subfolder>`, the client runs on the original data in place, the payload carries no data/remaster, an upgrade keeps the settings, the uninstall removes only the client, a silent install outside the original folder is refused |
+| 3 | NSIS installer (the client package → a subfolder of the original, `uninstall.exe`) | G3: a silent install into `<original>\<subfolder>`, the client runs on the original data in place, the player data (saves, missions, preferences.ini) is written into the install folder and never next to the original `MAX.RES`, the payload carries no data/remaster, an upgrade keeps the settings and the player data, the uninstall removes only the client and keeps the player data, a silent install outside the original folder is refused |
 | 4 | Linux tar.gz (portable) + optionally AppImage | G4: unpacked → launched → the saves in the game directory; the AppImage launches |
 | 5 | CI `release.yml` on a v* tag (Windows zip+NSIS, Linux tar.xz/AppImage, SHA256SUMS) | G5.1: a full run on the tag — G1/G3/G4 green, SHA256SUMS matches, the artifacts are published; G5.2: the tag only on a clean tree, the `ci.yml`/`ci.sh` regression green |
 

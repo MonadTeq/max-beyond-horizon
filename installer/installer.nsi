@@ -14,9 +14,10 @@
 ; catalog from the launch working folder (distro-installers.md section B), so
 ; the Start Menu shortcut, play.cmd and the finish-page launch all set the
 ; working folder to the install folder and the client finds MAX.RES in its
-; parent folder. The catalog root is the data folder, so the client writes
-; saves/, missions/ and preferences.ini next to MAX.RES; the uninstaller never
-; touches them (installer/README.md, "Where the player data goes").
+; parent folder. The install folder is the player-data root: --user-dir names it
+; explicitly, so saves/, missions/ and preferences.ini stay in the install folder
+; and never land next to the original MAX.RES. The uninstaller never removes
+; them (installer/README.md, "Where the player data goes").
 
 Unicode true
 
@@ -25,7 +26,7 @@ Unicode true
 !define INSTALL_SUBDIR "MAX - Beyond Rust Horizon"
 !define SHORTCUT_FOLDER "$SMPROGRAMS\MAX - Beyond Rust Horizon"
 !define SHORTCUT_LINK "$SMPROGRAMS\MAX - Beyond Rust Horizon\MAX - Beyond Rust Horizon.lnk"
-!define LAUNCH_ARGS '--patches $\"$INSTDIR\PATCHES.RES$\"'
+!define LAUNCH_ARGS '--patches $\"$INSTDIR\PATCHES.RES$\" --user-dir $\"$INSTDIR$\"'
 
 !ifndef STAGE
   !define STAGE "stage\game"
@@ -65,20 +66,20 @@ VIAddVersionKey "LegalCopyright" "Free non-commercial fan remake; game assets (c
 
 LangString BrhWelcomeTitle 1033 "M.A.X.: Beyond Rust Horizon ${VERSION}"
 LangString BrhWelcomeTitle 1049 "M.A.X.: Beyond Rust Horizon ${VERSION}"
-LangString BrhWelcomeText 1033 "This is a free, non-commercial fan remake of M.A.X.: Mechanized Assault & Exploration. The game assets are (c) Interplay 1996; the project is not affiliated with or endorsed by the rights holder.$\r$\n$\r$\nThe package contains the client only. The original game data (MAX.RES, COLOR.PAL, maps, media and missions) is used in place and is not copied: the game is installed into a subfolder of the original M.A.X. folder, so the folder you choose must be inside it (the parent folder must contain MAX.RES).$\r$\n$\r$\nPlayer data (saves, missions, preferences.ini) is written next to the original MAX.RES, because the client's catalog root is its data folder; the uninstaller never touches it."
-LangString BrhWelcomeText 1049 "Это бесплатный некоммерческий фан-ремейк игры M.A.X.: Mechanized Assault & Exploration. Игровые ассеты (c) Interplay 1996; проект не связан с правообладателем и не одобрен им.$\r$\n$\r$\nВ пакете только клиент. Данные оригинальной игры (MAX.RES, COLOR.PAL, карты, медиа и миссии) используются на месте и не копируются: игра устанавливается в подкаталог каталога оригинальной игры, поэтому выбранный каталог должен находиться внутри него (в родительском каталоге должен быть MAX.RES).$\r$\n$\r$\nДанные игрока (сейвы, миссии, preferences.ini) пишутся рядом с MAX.RES оригинала, потому что корень каталога клиента — это каталог данных; деинсталлятор их не трогает."
+LangString BrhWelcomeText 1033 "This is a free, non-commercial fan remake of M.A.X.: Mechanized Assault & Exploration. The game assets are (c) Interplay 1996; the project is not affiliated with or endorsed by the rights holder.$\r$\n$\r$\nThe package contains the client only. The original game data (MAX.RES, COLOR.PAL, maps, media and missions) is used in place and is not copied: the game is installed into a subfolder of the original M.A.X. folder, so the folder you choose must be inside it (the parent folder must contain MAX.RES).$\r$\n$\r$\nPlayer data (saves, missions, preferences.ini) is written into the install folder, never next to the original MAX.RES; the uninstaller keeps it."
+LangString BrhWelcomeText 1049 "Это бесплатный некоммерческий фан-ремейк игры M.A.X.: Mechanized Assault & Exploration. Игровые ассеты (c) Interplay 1996; проект не связан с правообладателем и не одобрен им.$\r$\n$\r$\nВ пакете только клиент. Данные оригинальной игры (MAX.RES, COLOR.PAL, карты, медиа и миссии) используются на месте и не копируются: игра устанавливается в подкаталог каталога оригинальной игры, поэтому выбранный каталог должен находиться внутри него (в родительском каталоге должен быть MAX.RES).$\r$\n$\r$\nДанные игрока (сейвы, миссии, preferences.ini) пишутся в каталог установки, а не рядом с MAX.RES оригинала; деинсталлятор их сохраняет."
 
-LangString BrhDirNote 1033 "Choose a subfolder of the original M.A.X. folder, for example C:\MAX\MAX - Beyond Rust Horizon. The parent folder must contain MAX.RES: the game reads the original data there and does not copy it.$\r$\n$\r$\nAn upgrade over an existing installation replaces the client files; settings.jsonc is kept."
-LangString BrhDirNote 1049 "Выберите подкаталог каталога оригинальной игры, например C:\MAX\MAX - Beyond Rust Horizon. В родительском каталоге должен быть MAX.RES: игра читает данные оригинала там и не копирует их.$\r$\n$\r$\nОбновление поверх существующей установки заменяет файлы клиента; settings.jsonc сохраняется."
+LangString BrhDirNote 1033 "Choose a subfolder of the original M.A.X. folder, for example C:\MAX\MAX - Beyond Rust Horizon. The parent folder must contain MAX.RES: the game reads the original data there and does not copy it.$\r$\n$\r$\nSaves, missions and preferences.ini are kept in this install folder.$\r$\n$\r$\nAn upgrade over an existing installation replaces the client files; settings.jsonc is kept."
+LangString BrhDirNote 1049 "Выберите подкаталог каталога оригинальной игры, например C:\MAX\MAX - Beyond Rust Horizon. В родительском каталоге должен быть MAX.RES: игра читает данные оригинала там и не копирует их.$\r$\n$\r$\nСейвы, миссии и preferences.ini хранятся в этом каталоге установки.$\r$\n$\r$\nОбновление поверх существующей установки заменяет файлы клиента; settings.jsonc сохраняется."
 
 LangString BrhBadParent 1033 "The chosen folder is not inside the original M.A.X. folder: the parent folder does not contain MAX.RES.$\r$\n$\r$\nChoose a subfolder of the original game folder, for example C:\MAX\MAX - Beyond Rust Horizon."
 LangString BrhBadParent 1049 "Выбранный каталог не находится внутри каталога оригинальной игры: в родительском каталоге нет MAX.RES.$\r$\n$\r$\nВыберите подкаталог каталога оригинальной игры, например C:\MAX\MAX - Beyond Rust Horizon."
 
-LangString BrhFinishText 1033 "${PRODUCT} ${VERSION} has been installed into:$\r$\n$INSTDIR$\r$\n$\r$\nThe original game data is read from the parent folder. Saves and preferences.ini are written there as well, next to MAX.RES."
-LangString BrhFinishText 1049 "${PRODUCT} ${VERSION} установлена в каталог:$\r$\n$INSTDIR$\r$\n$\r$\nДанные оригинальной игры читаются из родительского каталога. Туда же, рядом с MAX.RES, пишутся сейвы и preferences.ini."
+LangString BrhFinishText 1033 "${PRODUCT} ${VERSION} has been installed into:$\r$\n$INSTDIR$\r$\n$\r$\nThe original game data is read from the parent folder. Saves, missions and preferences.ini are kept in this install folder."
+LangString BrhFinishText 1049 "${PRODUCT} ${VERSION} установлена в каталог:$\r$\n$INSTDIR$\r$\n$\r$\nДанные оригинальной игры читаются из родительского каталога. Сейвы, миссии и preferences.ini хранятся в этом каталоге установки."
 
-LangString BrhUninstNote 1033 "The client files in this folder and, when it was created, the Start Menu shortcut are removed. Saves, missions and preferences.ini next to the original MAX.RES are kept."
-LangString BrhUninstNote 1049 "Будут удалены файлы клиента в этом каталоге и, если он создавался, ярлык в меню «Пуск». Сейвы, миссии и preferences.ini рядом с MAX.RES оригинала сохраняются."
+LangString BrhUninstNote 1033 "The client files in this folder and, when it was created, the Start Menu shortcut are removed. Saves, missions and preferences.ini in this install folder are kept — delete them manually if you no longer need them."
+LangString BrhUninstNote 1049 "Будут удалены файлы клиента в этом каталоге и, если он создавался, ярлык в меню «Пуск». Сейвы, миссии и preferences.ini в этом каталоге установки сохраняются — удалите их вручную, если они больше не нужны."
 
 LangString SecGame 1033 "Game (required)"
 LangString SecGame 1049 "Игра (обязательно)"
@@ -205,8 +206,9 @@ Section "Uninstall"
     Delete "$INSTDIR\maxint.json"
 
     ; Settings belong to the installation and are removed with it. Player data
-    ; (saves, missions, preferences.ini) lives next to the original MAX.RES and
-    ; is deliberately left alone.
+    ; (saves/, missions/, preferences.ini) is written into this install folder
+    ; (--user-dir) and is deliberately left alone: RMDir below then fails and the
+    ; folder stays with the player's files.
     Delete "$INSTDIR\settings.jsonc"
     Delete "$INSTDIR\uninstall.exe"
     RMDir "$INSTDIR"

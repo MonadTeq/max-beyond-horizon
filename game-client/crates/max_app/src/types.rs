@@ -79,13 +79,22 @@ pub struct AppConfig {
     pub demo_turns: u32,
     /// `FilePathGamePref` — the V70 save directory of `Custom`/`HotSeat`/`Multi`
     /// matches (`save1.dta`, autosave `save10.*`) and `preferences.ini`.
-    /// `None` — next to `MAX.RES`.
+    /// `None` — `<user_dir>/saves` (the historical directory next to `MAX.RES`
+    /// without a player-data root).
     pub save_dir: Option<PathBuf>,
     /// `FilePathGameData` — the V70 save directory of the mission categories
     /// (campaign, training, demo, scenario, multiplayer scenario), C++
-    /// `SaveLoad_GetFilePath` (`saveload.cpp:72-78`). `None` — `<game_root>/missions`
+    /// `SaveLoad_GetFilePath` (`saveload.cpp:72-78`). `None` — `<user_dir>/missions`
     /// in the portable layout, otherwise next to `MAX.RES`.
     pub save_data_dir: Option<PathBuf>,
+    /// The player-data root (`--user-dir`/`--save-dir`, `distro-installers.md`
+    /// §B): `saves/`, `missions/`, `preferences.ini` and the UAT autosaves live
+    /// here, **never** in the game data directory.
+    ///
+    /// `None` — the detected catalog root ([`Self::game_root`], the install
+    /// folder) decides; without a catalog the historical directory next to
+    /// `MAX.RES` stays in effect (a library/test configuration).
+    pub user_dir: Option<PathBuf>,
     /// The portable game catalog (`distro-installers.md` §B): `data/`, `saves/`,
     /// `missions/`, `remaster/`, `preferences.ini` and `settings.jsonc` live here.
     ///
@@ -102,7 +111,7 @@ pub struct AppConfig {
     pub autosave_every_turn: bool,
     /// Directory of the per-turn UAT autosaves.
     ///
-    /// `None` — [`App::uat_saves_dir`] derives `<game_root>/qa-uat/saves`
+    /// `None` — [`App::uat_saves_dir`] derives `<user_dir>/qa-uat/saves`
     /// (the launch code always resolves it, so a run never writes next to the
     /// read-only oracle data).
     pub uat_saves_dir: Option<PathBuf>,
@@ -129,6 +138,7 @@ impl Default for AppConfig {
             demo_turns: 5,
             save_dir: None,
             save_data_dir: None,
+            user_dir: None,
             game_root: None,
             autosave: true,
             autosave_every_turn: false,
@@ -240,6 +250,13 @@ impl AppConfig {
     /// (`SaveLoad_GetFilePath`, `saveload.cpp:72-78`).
     pub fn with_save_data_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.save_data_dir = Some(dir.into());
+        self
+    }
+
+    /// Player-data root (`--user-dir`/`--save-dir`, `distro-installers.md` §B):
+    /// `saves/`, `missions/`, `preferences.ini` and the UAT autosaves.
+    pub fn with_user_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.user_dir = Some(dir.into());
         self
     }
 

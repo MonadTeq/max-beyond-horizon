@@ -712,3 +712,40 @@ fn uat_save_dir_overrides_and_requires_the_feature() {
     );
     assert!(parse(&["--uat", "--uat-save-dir"]).is_err(), "no value");
 }
+
+/// `--user-dir`/`--save-dir` name the player-data root (`distro-installers.md`
+/// §B); the data paths keep their own values. Without the flag the working
+/// folder is the default when no catalog is resolved (`--data-dir` given).
+#[test]
+fn user_dir_flag_names_the_player_data_root() {
+    let cli = parse(&["--data-dir", "D:/data", "--user-dir", "D:/install"])
+        .expect("--user-dir разбирается");
+    assert_eq!(
+        cli.config.user_dir.as_deref(),
+        Some(std::path::Path::new("D:/install"))
+    );
+    assert_eq!(
+        cli.config.max_res,
+        std::path::PathBuf::from("D:/data/MAX.RES"),
+        "--user-dir does not touch the data paths"
+    );
+
+    // `--save-dir` is the short alias of the same root.
+    let cli = parse(&["--data-dir", "D:/data", "--save-dir", "D:/install"])
+        .expect("--save-dir разбирается");
+    assert_eq!(
+        cli.config.user_dir.as_deref(),
+        Some(std::path::Path::new("D:/install"))
+    );
+    assert_eq!(
+        cli.config.max_res,
+        std::path::PathBuf::from("D:/data/MAX.RES")
+    );
+
+    // No flag and no catalog: the working folder is the install directory.
+    let cli = parse(&["--data-dir", "D:/data"]).expect("default user dir");
+    assert_eq!(cli.config.user_dir, std::env::current_dir().ok());
+
+    assert!(parse(&["--user-dir"]).is_err(), "no value");
+    assert!(parse(&["--save-dir"]).is_err(), "no value");
+}

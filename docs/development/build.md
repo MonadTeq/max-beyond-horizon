@@ -155,8 +155,12 @@ A local match is written as a **real V70 save** (`GameState::to_save_bytes`,
   `SaveLoad_GetSaveFileName` in C++;
 - autosave — the end of each round, slot **10** (`save10.dta`), the name "(Turn N)"
   (`SETUP.auto_save`); disabled by `AppConfig::with_autosave(false)`;
-- directory — `AppConfig::save_dir` (`--save-dir`/`with_save_dir`), by default
-  the `MAX.RES` directory (`origins/max-original/`); QA writes saves to `qa/out/...`;
+- directory — the player-data root: `--user-dir DIR`/`AppConfig::with_user_dir` (alias
+  `--save-dir`), by default the install folder (the detected catalog root; the working
+  folder when `--data-dir` pins the data and no catalog is known); the
+  `saves/`/`missions/` subfolders and `preferences.ini` live there, never in the
+  `MAX.RES` directory (`AppConfig::save_dir`/`with_save_dir` still name a save
+  directory explicitly). QA writes saves to `qa/out/...`;
 - in a network session the window does not open: when saving, the original
   broadcasts packet 16, which the project's protocol does not have (loading over
   the network is forbidden in the original as well).

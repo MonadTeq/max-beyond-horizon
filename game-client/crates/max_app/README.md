@@ -86,7 +86,7 @@ Modes:
 | `--connect <host[:port]> --join <game> [--sdl]` | Horizon gRPC (default `127.0.0.1:8082`) → ENet → lobby → the game loop; without `--sdl` — headless, with `--sdl` — a window |
 | `--ui` | a compatible alias for the default GUI mode |
 | `--record <file.qa>` | recording a manual game into a `.qa` scenario for `qa_run` (works in GUI; an existing file is not overwritten — the `-1` suffix) |
-| `--uat` | UAT/debug run: one `save<turn>.dta` per completed turn in `<catalog>/qa-uat/saves` (slot 10 is not touched) and a panic backtrace in `logs/maxgame.log`; in `--demo`, `--turns` counts completed rounds |
+| `--uat` | UAT/debug run: one `save<turn>.dta` per completed turn in `<user-dir>/qa-uat/saves` (slot 10 is not touched) and a panic backtrace in `logs/maxgame.log`; in `--demo`, `--turns` counts completed rounds |
 | `--autosave-every-turn` | the per-turn saves alone, without the panic backtrace |
 | `--uat-save-dir DIR` | directory of the per-turn saves; requires `--uat` or `--autosave-every-turn` (`../../../docs/development/uat-debugging.md`) |
 | `--player/--team/--clan/--password` | lobby parameters |
@@ -94,6 +94,7 @@ Modes:
 | `--reconnect-timeout S` | the timeout of one reconnect attempt (ENet connect + `TP 00`) in seconds, default 10 |
 | `--turn-wait N` | the input window inside a session turn, seconds: `0`/none — headless, the turn closes right after the tick (that is how live-smoke/tests run); `N > 0` in GUI/with `--sdl` — the turn stays open until **End Turn** or `N` seconds, so the player can issue orders |
 | `--data-dir`, `--assets-dir`, `--world-dir`, `--max-res`, `--patches`, `--palette` | where to look for the game data |
+| `--user-dir DIR` (alias `--save-dir`) | the player-data root: `saves/`, `missions/`, `preferences.ini` and `qa-uat/`; default — the install folder (the detected catalog root, otherwise the working folder), never the original game data directory |
 
 By default `MAX.RES`/`COLOR.PAL` come from `origins/max-original/`, `PATCHES.RES` —
 from `assets/`; when launched from `game-client/`, the CLI finds the repository
@@ -102,7 +103,7 @@ root itself (the directory containing `game-client/` and `origins/max-original/`
 ### UAT debugging (`--uat`)
 
 A UAT run keeps every completed turn: `save<turn>.dta` under
-`<catalog>/qa-uat/saves`, written at the same end-of-round hook as the ordinary
+`<user-dir>/qa-uat/saves`, written at the same end-of-round hook as the ordinary
 autosave and without touching slot 10. A panic is appended with a backtrace to
 `logs/maxgame.log` (`RUST_BACKTRACE=full`). The headless check:
 

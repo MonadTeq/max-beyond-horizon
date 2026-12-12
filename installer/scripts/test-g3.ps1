@@ -8,10 +8,12 @@
 # Checks: the setup size (no data/remaster in the package), a silent install
 # into <original>\<subfolder>, the installed payload and its hashes, the absence
 # of data/ and remaster/ in the install folder, the game launched from the
-# install folder against the original data, the optional Start Menu shortcut,
-# an upgrade that keeps settings and player data, an uninstall that removes only
-# the client, a silent install refused when the parent folder has no MAX.RES,
-# no ARP entries and untouched oracles.
+# install folder against the original data, the player data (saves, missions,
+# preferences.ini) written into the install folder and never next to the
+# original MAX.RES, the optional Start Menu shortcut, an upgrade that keeps
+# settings and player data, an uninstall that removes only the client and keeps
+# the player data, a silent install refused when the parent folder has no
+# MAX.RES, no ARP entries and untouched oracles.
 #
 # The working root is outside the repository on purpose: the client searches
 # the executable's ancestors for a data marker, and a repository checkout above
@@ -214,7 +216,9 @@ Check 'no ARP uninstall entry is written' { (@(Get-ArpMatches)).Count -eq 0 }
 # --- 3. The installed client runs against the original in place -------------------
 
 $framePath = Join-Path $WorkRoot 'frame.ppm'
-$launchArgs = @('--patches', (Join-Path $install1 'PATCHES.RES'))
+$launchArgs = @('--patches', (Join-Path $install1 'PATCHES.RES'), '--user-dir', $install1)
+$originalNames = @(Get-ChildItem $original -Name | Sort-Object)
+$originalSaveHash = Hash (Join-Path $original 'save10.cam')
 $newGame = Invoke-Native (Join-Path $install1 'game.exe') (@('--new-game', '--out', $framePath) + $launchArgs) $install1 300
 Check 'installed game.exe --new-game exits with 0 from the install folder' { $newGame.exit -eq 0 }
 Check '--new-game loaded PATCHES.RES from the package' { $newGame.stdout -match 'PATCHES\.RES=[1-9]\d*' }
@@ -236,6 +240,27 @@ Check 'the client writes its log into the install folder' {
     Test-Path (Join-Path $install1 'logs\maxgame.log')
 }
 
+# The player data belongs to the install folder (--user-dir): a UAT run plays one
+# completed round, which writes the slot-10 autosave and the per-turn UAT save.
+$uat = Invoke-Native (Join-Path $install1 'game.exe') (@('--uat', '--demo', $savePath, '--turns', '1') + $launchArgs) $install1 300
+Check 'installed game.exe --uat --demo exits with 0' { $uat.exit -eq 0 }
+Check 'the autosave is written into the install folder' {
+    @(Get-ChildItem $install1 -Recurse -File -Filter 'save10.*' -ErrorAction SilentlyContinue).Count -ge 1
+}
+Check 'the per-turn UAT saves are written into the install folder' {
+    @(Get-ChildItem (Join-Path $install1 'qa-uat\saves') -File -ErrorAction SilentlyContinue).Count -ge 1
+}
+Check 'the client creates no player data next to the original MAX.RES' {
+    (-not (Test-Path (Join-Path $original 'saves'))) -and
+    (-not (Test-Path (Join-Path $original 'missions'))) -and
+    (-not (Test-Path (Join-Path $original 'qa-uat'))) -and
+    ((Hash (Join-Path $original 'save10.cam')) -eq $originalSaveHash)
+}
+Check 'the original folder has no new entries after the client runs' {
+    $after = @(Get-ChildItem $original -Name | Sort-Object)
+    @(Compare-Object $originalNames $after).Count -eq 0
+}
+
 # --- 4. Silent install with /SHORTCUT ---------------------------------------------
 
 $install2Result = Invoke-Native $Setup @('/S', '/SHORTCUT', "/D=$install2") $WorkRoot
@@ -255,6 +280,10 @@ if (Test-Path $shortcutLink) {
         ($shortcut.Arguments -match 'PATCHES\.RES') -and
         ($shortcut.Arguments -match [regex]::Escape($install2))
     }
+    Check 'shortcut passes --user-dir with the install folder' {
+        ($shortcut.Arguments -match '--user-dir') -and
+        ($shortcut.Arguments -match [regex]::Escape($install2))
+    }
 }
 
 # --- 5. Upgrade over the existing installation ------------------------------------
@@ -262,25 +291,34 @@ if (Test-Path $shortcutLink) {
 $settingsMarker = Join-Path $install1 'settings.jsonc'
 Add-Content -Path $settingsMarker -Value '// g3 marker' -Encoding utf8
 $settingsHash = Hash $settingsMarker
-$savesDir = Join-Path $original 'saves'
+$savesDir = Join-Path $install1 'saves'
 New-Item -ItemType Directory -Force $savesDir | Out-Null
 $saveMarker = Join-Path $savesDir 'g3-marker.sav'
 Set-Content -Path $saveMarker -Value 'g3 player data' -Encoding ascii
 $saveHash = Hash $saveMarker
+$preferencesMarker = Join-Path $install1 'preferences.ini'
+Set-Content -Path $preferencesMarker -Value "; g3 player preferences`nmusic=50" -Encoding ascii
+$preferencesHash = Hash $preferencesMarker
 $maxResHash = Hash (Join-Path $original 'MAX.RES')
 
 $upgradeResult = Invoke-Native $Setup @('/S', "/D=$install1") $WorkRoot
 Check 'upgrade install exits with 0' { $upgradeResult.exit -eq 0 }
 Check 'upgrade keeps settings.jsonc' { (Hash $settingsMarker) -eq $settingsHash }
-Check 'upgrade keeps player data next to the original' { (Hash $saveMarker) -eq $saveHash }
+Check 'upgrade keeps player data in the install folder' { (Hash $saveMarker) -eq $saveHash }
+Check 'upgrade keeps preferences.ini in the install folder' { (Hash $preferencesMarker) -eq $preferencesHash }
 Check 'upgrade keeps the original MAX.RES untouched' { (Hash (Join-Path $original 'MAX.RES')) -eq $maxResHash }
 
 # --- 6. Uninstall removes only the client ----------------------------------------
 
 Start-Uninstaller $install1
 Check 'silent uninstall removes game.exe' { WaitUntil { -not (Test-Path (Join-Path $install1 'game.exe')) } 90 }
-Check 'silent uninstall removes the install folder' { WaitUntil { -not (Test-Path $install1) } 90 }
-Check 'uninstall keeps the player saves next to the original' { (Hash $saveMarker) -eq $saveHash }
+Check 'silent uninstall keeps the player saves in the install folder' {
+    WaitUntil { (Hash $saveMarker) -eq $saveHash } 90
+}
+Check 'silent uninstall keeps preferences.ini in the install folder' {
+    WaitUntil { (Hash $preferencesMarker) -eq $preferencesHash } 90
+}
+Check 'the install folder stays because it holds player data' { Test-Path $install1 }
 Check 'uninstall keeps the original data untouched' { (Hash (Join-Path $original 'MAX.RES')) -eq $maxResHash }
 Check 'uninstall keeps the companion maxint.json next to MAXINT.MVE' {
     (Hash (Join-Path $original 'maxint.json')) -eq $maxintEntry.sha256

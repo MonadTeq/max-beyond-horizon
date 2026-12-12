@@ -11,7 +11,9 @@
 #   <OutDir>/PATCHES.RES              mission descriptors/tables (project asset,
 #                                     sha256 verified against data-inventory.json)
 #   <OutDir>/maxint.json              intro subtitles (project asset, verified)
-#   <OutDir>/play.cmd                 launcher: sets the working folder + --patches
+#   <OutDir>/play.cmd                 launcher: the working folder, --patches and
+#                                     --user-dir (the install folder owns the
+#                                     player data)
 #   <OutDir>/settings.jsonc           template (the installer keeps an existing file)
 #   <OutDir>/LICENSE, THIRD_PARTY_LICENSES.txt, README.txt, CHANGELOG.md
 #
@@ -160,15 +162,17 @@ Set-Content -LiteralPath (Join-Path $OutDir 'THIRD_PARTY_LICENSES.txt') -Value $
 
 # Launcher. The client resolves its catalog from the working folder, so the
 # launcher enters the install folder before starting the game; PATCHES.RES is
-# named explicitly, which keeps the launch free of the fallback warning.
+# named explicitly, which keeps the launch free of the fallback warning, and
+# --user-dir keeps the player data (saves, missions, preferences.ini) in the
+# install folder instead of the original game folder.
 $launcher = @'
 @echo off
 rem M.A.X.: Beyond Rust Horizon - portable launcher.
 rem The working folder must be this folder: the client finds the original game
 rem data (MAX.RES, COLOR.PAL, maps, media, missions) in the parent folder and
-rem writes saves/missions/preferences.ini next to MAX.RES.
+rem writes saves/missions/preferences.ini into this install folder (--user-dir).
 cd /d "%~dp0"
-start "" "%~dp0game.exe" --patches "%~dp0PATCHES.RES"
+start "" "%~dp0game.exe" --patches "%~dp0PATCHES.RES" --user-dir "%~dp0."
 '@ -replace "`r?`n", "`r`n"
 Set-Content -LiteralPath (Join-Path $OutDir 'play.cmd') -Value $launcher -Encoding ASCII
 

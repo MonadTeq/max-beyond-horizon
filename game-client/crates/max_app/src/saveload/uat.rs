@@ -31,9 +31,9 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
     /// Directory of the per-turn UAT autosaves.
     ///
     /// Resolution: the explicit `--uat-save-dir`/[`crate::AppConfig::uat_saves_dir`],
-    /// otherwise `<game_root>/qa-uat/saves` of the portable catalog. The launch
+    /// otherwise `<user_dir>/qa-uat/saves` of the player-data root. The launch
     /// code resolves the directory once, so a run never writes next to the
-    /// read-only oracle data; a library caller without both path fields gets the
+    /// read-only oracle data; a library caller without all path fields gets the
     /// working-directory default `qa-uat/saves` (tests set the directory
     /// explicitly).
     pub fn uat_saves_dir(&self) -> PathBuf {
@@ -44,8 +44,9 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
             .clone()
             .or_else(|| {
                 config
-                    .game_root
-                    .as_ref()
+                    .user_dir
+                    .clone()
+                    .or_else(|| config.game_root.clone())
                     .map(|root| root.join(UAT_DIR).join(UAT_SAVES_DIR))
             })
             .unwrap_or_else(|| PathBuf::from(UAT_DIR).join(UAT_SAVES_DIR))

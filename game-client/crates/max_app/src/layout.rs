@@ -11,6 +11,12 @@
 //! and [`AppConfig::game_root`], which the save/load and preferences layers use as
 //! the default writable root.
 //!
+//! The Windows package is installed into a subfolder of the original M.A.X.
+//! folder and reads the original data in place (§B): there is no `data/` marker,
+//! the data directory is the *parent* of the install folder. [`Catalog`] keeps the
+//! two apart — `data_dir` is the original folder, `root` is the install folder —
+//! so player data never lands next to the original `MAX.RES`.
+//!
 //! A development checkout keeps its historical writable location next to the
 //! `MAX.RES` directory when no catalog is known: every path here is a *default*,
 //! so library users and QA that pass explicit paths are not affected.
@@ -72,6 +78,20 @@ impl Catalog {
         }
     }
 
+    /// The catalog of an install folder that lives **inside** the original game
+    /// folder (the Windows distribution, `distro-installers.md` §B).
+    ///
+    /// `data_dir` is the original folder with `MAX.RES`; `root` is the install
+    /// folder the client was started from. The player data goes to `root` and the
+    /// original folder stays read-only apart from the game's own files.
+    pub fn install_inside(data_dir: impl Into<PathBuf>, root: impl Into<PathBuf>) -> Self {
+        Self {
+            root: root.into(),
+            data_dir: data_dir.into(),
+            marker: None,
+        }
+    }
+
     /// The game catalog (`<install-dir>` in the portable layout).
     pub fn root(&self) -> &Path {
         &self.root
@@ -123,6 +143,11 @@ impl Catalog {
 /// behavior. Returns [`None`] when no `MAX.RES` exists (no writable catalog is
 /// known, so the historical defaults stay in effect).
 ///
+/// When the data is found without a marker — the Windows package in a subfolder of
+/// the original game folder — the working folder (the install folder the launcher
+/// sets) becomes [`Catalog::root`] and the player data stays there, while
+/// [`Catalog::data_dir`] is the original folder (`distro-installers.md` §B).
+///
 /// A launch from an AppImage ([`APPIMAGE_ENV`]) keeps the data of the mounted
 /// AppDir but writes next to the `.AppImage` file: the mount is read-only.
 pub fn detect(config: &AppConfig, exe: Option<&Path>, cwd: Option<&Path>) -> Option<Catalog> {
@@ -140,7 +165,7 @@ fn detect_with_appimage(
     let exe_roots = exe.map(assets::exe_search_roots).unwrap_or_default();
 
     let catalog = if let Some(max_res) = assets::find_max_res_in(&exe_roots) {
-        catalog_from(&max_res, cwd)
+        catalog_from(&max_res, cwd, exe)
     } else {
         let roots = assets::data_search_roots_from(config, cwd, exe);
         let (max_res, _) = assets::resolve_max_res_at(config, &roots);
@@ -149,7 +174,7 @@ fn detect_with_appimage(
             return None;
         }
 
-        catalog_from(&max_res, cwd)
+        catalog_from(&max_res, cwd, exe)
     }?;
 
     // The AppImage runtime mounts the AppDir read-only (squashfs), so the catalog
@@ -177,7 +202,15 @@ fn appimage_game_root() -> Option<PathBuf> {
 /// Builds the catalog from the resolved `MAX.RES`; a relative path (a development
 /// checkout started from the repository root) is anchored to `cwd`, so the
 /// writable root does not depend on the process-wide working directory later.
-fn catalog_from(max_res: &Path, cwd: Option<&Path>) -> Option<Catalog> {
+///
+/// A data marker (`data/`, `origins/max-original/`) names the install folder
+/// itself. Without one — the Windows package installed into a subfolder of the
+/// original game folder (`distro-installers.md` §B) — the data directory is the
+/// parent and the launch directory is the install folder: the player data belongs
+/// to the launch directory, the original folder stays data-only. The launch
+/// directory is the working folder ([`crate::layout::detect`] is called with the
+/// `play.cmd`/shortcut folder) and, failing that, the executable's own folder.
+fn catalog_from(max_res: &Path, cwd: Option<&Path>, exe: Option<&Path>) -> Option<Catalog> {
     let data_dir = max_res.parent()?;
     let data_dir = if data_dir.is_absolute() {
         data_dir.to_path_buf()
@@ -185,13 +218,33 @@ fn catalog_from(max_res: &Path, cwd: Option<&Path>) -> Option<Catalog> {
         cwd?.join(data_dir)
     };
 
-    Some(Catalog::new(data_dir))
+    let catalog = Catalog::new(data_dir.clone());
+
+    if catalog.marker().is_some() {
+        return Some(catalog);
+    }
+
+    let launch_root = cwd
+        .into_iter()
+        .chain(exe.and_then(Path::parent))
+        .find(|dir| install_folder_inside(dir, &data_dir));
+
+    Some(match launch_root {
+        Some(root) => Catalog::install_inside(data_dir, root),
+        None => catalog,
+    })
+}
+
+/// Whether `dir` is an install folder inside `data_dir` — strictly below it, so a
+/// launch from the data folder itself keeps the flat layout.
+fn install_folder_inside(dir: &Path, data_dir: &Path) -> bool {
+    dir != data_dir && dir.starts_with(data_dir)
 }
 
 impl AppConfig {
     /// Applies the portable catalog: `MAX.RES`/`COLOR.PAL` come from its data
-    /// directory, and [`Self::game_root`] becomes the default writable root for
-    /// saves, preferences and the remaster.
+    /// directory, and [`Self::game_root`] becomes the default player-data root
+    /// for saves, missions, `preferences.ini` and the remaster.
     pub fn with_catalog(mut self, catalog: &Catalog) -> Self {
         self = self.with_data_dir(catalog.data_dir());
 

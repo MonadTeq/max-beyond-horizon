@@ -116,6 +116,16 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
         save_name: &str,
         backup: bool,
     ) -> Result<usize, String> {
+        // The player-data root is created by the game: an installed build starts
+        // with an empty install folder, so `saves/`/`missions/` do not exist yet
+        // (`distro-installers.md` §B, the `--user-dir` root).
+        if let Some(parent) = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| format!("не удалось создать {}: {error}", parent.display()))?;
+        }
         // C++: `CreateBackup` runs before `SaveLoad_Save`, so the previous file is
         // already the `.bak` when the new one is written.
         if backup {

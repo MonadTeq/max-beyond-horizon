@@ -48,12 +48,9 @@
   installation; the folder page and a silent install refuse a folder whose parent
   has no `MAX.RES` (exit code 2, nothing installed). The Start Menu shortcut,
   `play.cmd` and the finish-page launch set the working folder to the install
-  folder and pass `--patches`, so the client resolves the original `MAX.RES` in
-  the parent folder and reads the data in place. The player data (`saves/`,
-  `missions/`, `preferences.ini`) is written next to the original `MAX.RES` (the
-  client's catalog root is its data folder), so the uninstaller touches only the
-  client files and the optional shortcut — the "also delete the saves" checkbox
-  and the `/SAVES` switch are gone with that layout. `installer/scripts/stage.ps1`
+  folder and pass `--patches` and `--user-dir "<install>"`, so the client resolves
+  the original `MAX.RES` in the parent folder, reads the data in place and writes
+  the player data into the install folder. `installer/scripts/stage.ps1`
   stages the client payload and verifies `PATCHES.RES`/`maxint.json` against
   `installer/data-inventory.json` (and refuses to stage `data/` or `remaster/`);
   `installer/scripts/test-g3.ps1` was rebuilt for the new gate (payload and its
@@ -62,6 +59,24 @@
   the oracles). `installer/README.md` and
   `docs/development/distro-installers.md` §B/§D record the change; the Linux
   packages still carry the data and the mandatory remaster.
+
+- **The player data has its own root: saves, missions and `preferences.ini` no
+  longer land in the original game folder.** The client keeps the read-only data
+  directory (`MAX.RES`, `COLOR.PAL`, the maps, the media) apart from the
+  player-data root — `--user-dir DIR` (alias `--save-dir`, `AppConfig::user_dir`):
+  `<root>/saves` (`FilePathGamePref`), `<root>/missions` (`FilePathGameData`),
+  `<root>/preferences.ini` and `<root>/qa-uat/saves`. Without the flag the detected
+  catalog root is the root — the install folder for the Windows package, whose
+  launch folder now becomes the catalog root even though the data sits in the
+  parent — and, when `--data-dir`/`--max-res` pin the data (QA, hand-made
+  launches), the working folder. The historical `MAX.RES`-directory default stays
+  only for a library/test configuration without a catalog or a user root, so the
+  existing QA scripts keep their explicit paths. The save writer creates
+  `saves/`/`missions/` on the first write (an installed folder starts empty), and
+  the installer passes `--user-dir "<install>"` from the shortcut and `play.cmd`.
+  Tests: `crates/max_app/tests/user_dir.rs` (a save/load round trip inside the user
+  root, the install-folder discovery, the historical default) and the new layout
+  and CLI unit tests; the oracles are untouched.
 
 ### Fixed
 

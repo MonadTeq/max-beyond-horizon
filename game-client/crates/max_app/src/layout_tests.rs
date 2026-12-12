@@ -150,3 +150,71 @@ fn without_an_appimage_the_appdir_is_the_catalog_root() {
 
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// The Windows model (`distro-installers.md` §B): the client is installed into a
+/// subfolder of the original game folder, so the data directory is the *parent*
+/// of the working folder. The install folder — not the original folder — owns the
+/// player data.
+#[test]
+fn an_install_folder_inside_the_original_owns_the_player_data() {
+    let dir = temp_dir("install_inside");
+    let original = dir.join("original");
+    let install = original.join("MAX - Beyond Rust Horizon");
+    std::fs::create_dir_all(&install).expect("install dir");
+    std::fs::write(original.join("MAX.RES"), b"RES0").expect("write MAX.RES");
+    std::fs::write(install.join("game.exe"), b"").expect("write game.exe");
+
+    let catalog = detect_with_appimage(
+        &AppConfig::default(),
+        Some(&install.join("game.exe")),
+        Some(&install),
+        None,
+    )
+    .expect("catalog");
+
+    assert_eq!(
+        catalog.data_dir(),
+        original,
+        "the original folder keeps MAX.RES and the media"
+    );
+    assert_eq!(
+        catalog.root(),
+        install,
+        "the install folder owns saves/, missions/ and preferences.ini"
+    );
+    assert_eq!(catalog.marker(), None);
+    assert_eq!(catalog.saves_dir(), install.join("saves"));
+    assert_eq!(catalog.missions_dir(), install.join("missions"));
+    assert_eq!(catalog.preferences_path(), install.join("preferences.ini"));
+    assert_eq!(catalog.settings_path(), install.join("settings.jsonc"));
+    assert_ne!(
+        catalog.saves_dir(),
+        original.join("saves"),
+        "the client must not write its player data next to the original MAX.RES"
+    );
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// Without an install folder the flat layout keeps its historical root: a launch
+/// from the folder with `MAX.RES` writes the player data there.
+#[test]
+fn a_flat_data_folder_launched_from_itself_keeps_its_historical_root() {
+    let dir = temp_dir("flat_launch");
+    std::fs::write(dir.join("MAX.RES"), b"RES0").expect("write MAX.RES");
+    std::fs::write(dir.join("game.exe"), b"").expect("write game.exe");
+
+    let catalog = detect_with_appimage(
+        &AppConfig::default(),
+        Some(&dir.join("game.exe")),
+        Some(&dir),
+        None,
+    )
+    .expect("catalog");
+
+    assert_eq!(catalog.root(), dir);
+    assert_eq!(catalog.data_dir(), dir);
+    assert_eq!(catalog.saves_dir(), dir.join("saves"));
+
+    std::fs::remove_dir_all(dir).ok();
+}

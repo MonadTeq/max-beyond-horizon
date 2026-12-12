@@ -96,6 +96,7 @@ use ui_loop_step::step_local_session;
 mod cli;
 #[cfg(feature = "sdl")]
 mod hd_setup;
+mod parse_cli;
 mod parse_util;
 mod prints;
 mod run;

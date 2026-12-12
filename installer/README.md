@@ -20,10 +20,13 @@ original in place:
     PATCHES.RES                            the project's mission descriptors/tables; the
                                            client cannot start without it
     maxint.json                            the intro subtitles (project asset)
-    play.cmd                               the launcher: working folder + --patches
+    play.cmd                               the launcher: working folder + --patches + --user-dir
     settings.jsonc                         a template; an existing file is untouched
-    LICENSE, THIRD_PARTY_LICENSES.txt, README.txt, CHANGELOG.md
+    saves/                                 the player saves (created by the game)
+    missions/                              the category saves (campaign/training/scenarios)
+    preferences.ini                        the in-game preferences (created by the game)
     logs/                                  written by the client at launch
+    LICENSE, THIRD_PARTY_LICENSES.txt, README.txt, CHANGELOG.md
     uninstall.exe
 ```
 
@@ -53,30 +56,34 @@ nothing. The default install folder is probed from the GOG installer record
 (`GOG.com\Games\1207663773`), the folder the setup runs from and the usual install
 locations; when nothing is found, pick `<original>\<name>` on the folder page.
 
-The shortcut and `play.cmd` pass `--patches "<install>\PATCHES.RES"` as well, so the
-packaged tables are used and the client does not print its fallback warning. Launching
-`game.exe` from Explorer also works (Explorer sets the working folder to the
-executable's folder); a launch from an unrelated working folder does not find the data.
+The shortcut and `play.cmd` pass `--patches "<install>\PATCHES.RES"` and
+`--user-dir "<install>"`, so the packaged tables are used and the client's player data
+has an explicit root. Launching `game.exe` from Explorer also works: Explorer sets the
+working folder to the executable's folder, and `layout::detect` makes that folder (the
+install folder inside the original) the player-data root — no save ever goes next to the
+original `MAX.RES`.
 
-`--data-dir` is deliberately not passed: an explicit data path makes the original folder
-itself the client's writable catalog root, so the client would write its saves as
-`save1.dta` and its `preferences.ini` straight into the original folder, where they
-collide with the original game's own save files. The parent-folder discovery keeps the
-catalog root at the original folder but puts the client's player data into its own
-`saves/` and `missions/` subfolders.
+`--data-dir` is deliberately not passed: an explicit data path would pin the data
+directory, and the parent-folder discovery already finds the original in place.
 
 ### Where the player data goes
 
-The client's catalog root is its *data* folder, so the client writes **next to the
-original MAX.RES**, not into the install folder:
+The client has two roots (`AppConfig::user_dir`/`game_root` vs `data_dir`):
 
-* `saves/` — V70 saves and autosaves;
-* `missions/` — the category saves (campaign, training, scenarios);
-* `preferences.ini` — the in-game preferences.
+* **the data directory** — the original M.A.X. folder: `MAX.RES`, `COLOR.PAL`, the maps,
+  the media. The client only reads it;
+* **the player-data root** — the install folder, passed as `--user-dir` by the shortcut
+  and `play.cmd` (and resolved from the launch folder when `game.exe` is started
+  directly): `saves/` (V70 saves and autosaves), `missions/` (the category saves:
+  campaign, training, scenarios), `preferences.ini` (the in-game preferences) and
+  `qa-uat/` (the UAT autosaves).
 
-The original M.A.X. folder therefore has to be writable for the player (a read-only
-archive is not supported). The uninstaller removes only the client's own files inside
-the install folder: it never touches the original folder, its data or the player data.
+Keeping the player data in the install folder means the original folder is not polluted
+with the port's save files (the original game keeps its own `save*.dta`/`.cam`/... there)
+and the saves survive an update of the original game. The uninstaller removes only the
+client's own files: `saves/`, `missions/` and `preferences.ini` stay, so the install
+folder remains with the player's data and has to be deleted by hand when it is no longer
+wanted.
 
 `maxint.json` is the one file the installer writes outside the install folder: the
 client reads the subtitles next to `MAXINT.MVE`, so the file is copied into the original
@@ -105,7 +112,8 @@ The uninstaller: greeting → confirmation → removal → finished.
   install creates no shortcut. An existing shortcut is preselected on the components page.
 * An "over-the-top" update replaces the client files and keeps `settings.jsonc`.
 * Removal: the client files, the shipped assets, `logs/`, `settings.jsonc`, `uninstall.exe`
-  and the optional shortcut. Saves and `preferences.ini` next to the original are kept.
+  and the optional shortcut. The player data in the install folder (`saves/`, `missions/`,
+  `preferences.ini`) is kept, so the folder remains and is deleted by hand.
 * No registry entries, except the optional shortcut in the user's Start menu.
 
 ## The build
@@ -148,10 +156,13 @@ installation (a copy of `origins/max-original`, which has no `PATCHES.RES` and n
 * the client launched from the install folder: `--new-game` loads `MAX.RES`/the planet map
   from the original and `PATCHES.RES` from the package, `--demo` runs a save from the
   original, and the client writes `logs/` into the install folder;
-* the Start Menu shortcut only with `/SHORTCUT` (target, working folder and arguments);
+* the player data in the install folder: a `--uat --demo` run writes the slot-10 autosave
+  and the per-turn saves there, and nothing new appears next to the original `MAX.RES`;
+* the Start Menu shortcut only with `/SHORTCUT` (target, working folder, `--patches`,
+  `--user-dir`);
 * an upgrade that keeps `settings.jsonc` and the player data;
-* an uninstall that removes the client and leaves the original data, the player data and
-  the companion `maxint.json` in place;
+* an uninstall that removes the client and leaves the original data, the player data
+  (`saves/`, `missions/`, `preferences.ini`) and the companion `maxint.json` in place;
 * a silent install outside the original folder being refused (exit code 2, nothing installed);
 * the absence of ARP entries and the untouched oracles.
 
