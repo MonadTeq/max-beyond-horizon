@@ -33,6 +33,36 @@
   winner on both clients, host 1st place and guest 2nd place, both screens captured,
   0 lockstep position mismatches.
 
+### Changed
+
+- **The Windows installer no longer packages the original game data or the HD
+  remaster; it installs the client into the player's original M.A.X. folder.**
+  Owner decision 2026-12-12: the package carries `game.exe`, `SDL3.dll`,
+  `PATCHES.RES`, `maxint.json`, `play.cmd`, `settings.jsonc` and the documentation
+  only — about 18 MB on disk, a 5.3 MB setup, instead of the 509 data files
+  (385 718 310 bytes) and the `.ktx2` remaster. The wizard is the stock MUI2
+  interface: the custom frame/panel/banner/progress bitmaps, the patched
+  `nsDialogs` pages, the game icon and the skin logic are gone, together with
+  `installer/resources/` and `installer/scripts/prepare-ui.ps1`. The install
+  folder is a subfolder of the original game folder, its name chosen during the
+  installation; the folder page and a silent install refuse a folder whose parent
+  has no `MAX.RES` (exit code 2, nothing installed). The Start Menu shortcut,
+  `play.cmd` and the finish-page launch set the working folder to the install
+  folder and pass `--patches`, so the client resolves the original `MAX.RES` in
+  the parent folder and reads the data in place. The player data (`saves/`,
+  `missions/`, `preferences.ini`) is written next to the original `MAX.RES` (the
+  client's catalog root is its data folder), so the uninstaller touches only the
+  client files and the optional shortcut — the "also delete the saves" checkbox
+  and the `/SAVES` switch are gone with that layout. `installer/scripts/stage.ps1`
+  stages the client payload and verifies `PATCHES.RES`/`maxint.json` against
+  `installer/data-inventory.json` (and refuses to stage `data/` or `remaster/`);
+  `installer/scripts/test-g3.ps1` was rebuilt for the new gate (payload and its
+  hashes, no data/remaster, the client run on the original data, the shortcut, an
+  upgrade, an uninstall, a refused install outside the original folder, ARP and
+  the oracles). `installer/README.md` and
+  `docs/development/distro-installers.md` §B/§D record the change; the Linux
+  packages still carry the data and the mandatory remaster.
+
 ### Fixed
 
 - **The network landing phase no longer blacks out the window after a site is

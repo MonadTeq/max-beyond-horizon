@@ -2,29 +2,116 @@
 
 The portable deliveries of **M.A.X.: Beyond Rust Horizon 0.1.28a**: the Windows installer
 (NSIS, stage 3) and the Linux distributions (tar.gz + AppImage, stage 4).
-The requirements: `docs/development/distro-installers.md` §D.
+The plan and the requirements: `docs/development/distro-installers.md` §B and §D.
 
-## What is installed
+## Windows: what is installed
 
-Everything — into the chosen directory; the ARP registry and the system directories are not used:
+Since the owner decision 2026-12-12 the Windows package carries the client and the
+project's own assets only: **the original game data and the HD remaster are not
+packaged**. The game is installed into a subfolder of the player's original M.A.X.
+folder (the subfolder name is chosen during the installation) and the client reads the
+original in place:
 
 ```
-<install-dir>/
-  game.exe, SDL3.dll
-  data/                 509 files from origins/max-original + origins/max-cpp-port/assets
-                        (MAX.RES, PATCHES.RES, COLOR.PAL, maps, sounds,
-                         portraits, music, videos, maxint.json)
-  remaster/             the mandatory HD remaster (*.ktx2 + the manifest)
-  saves/, missions/     created empty; the game writes here
-  settings.jsonc        a template (an existing file is untouched on an update)
-  LICENSE, THIRD_PARTY_LICENSES.txt, README.txt, CHANGELOG.md
-  uninstall.exe
+<original M.A.X. folder>/                  the licensed data: MAX.RES, COLOR.PAL, *.WRL,
+                                           *.SPW, *.FLC, *.MSC, *.MVE, missions
+  MAX - Beyond Rust Horizon/               the install folder; any name, chosen at install
+    game.exe, SDL3.dll                     the client (renamed from maxgame.exe)
+    PATCHES.RES                            the project's mission descriptors/tables; the
+                                           client cannot start without it
+    maxint.json                            the intro subtitles (project asset)
+    play.cmd                               the launcher: working folder + --patches
+    settings.jsonc                         a template; an existing file is untouched
+    LICENSE, THIRD_PARTY_LICENSES.txt, README.txt, CHANGELOG.md
+    logs/                                  written by the client at launch
+    uninstall.exe
 ```
+
+The payload is about 18 MB on disk (the setup is about 5.3 MB): the client 14.1 MB,
+SDL3 2.4 MB, `PATCHES.RES` 0.8 MB, `maxint.json` 29 KB and the documentation.
+
+**Not in the package:** the original game data (MAX.RES, COLOR.PAL, the maps, sounds,
+portraits, music, videos and missions) and the HD remaster (`target/remaster`,
+`game-assets/hd`). HD is not shipped with the Windows installer; the client starts
+pixel-perfect (`display.scale: 1`).
+
+## How the client finds the original
+
+The client resolves its catalog from the **launch working folder**
+(`max_app::layout::detect`, `distro-installers.md` §B): from the working folder it finds
+`MAX.RES` in the *parent* folder. All three launch paths set the working folder to the
+install folder:
+
+* the Start Menu shortcut ("Start in" is the install folder);
+* `play.cmd` (`cd /d "%~dp0"`);
+* the "Launch the game" box on the finished page (`SetOutPath` sets the working folder
+  before `Exec`).
+
+The installer enforces the layout: the folder page refuses a folder whose parent has no
+`MAX.RES`, and a silent install into such a folder exits with code 2 and installs
+nothing. The default install folder is probed from the GOG installer record
+(`GOG.com\Games\1207663773`), the folder the setup runs from and the usual install
+locations; when nothing is found, pick `<original>\<name>` on the folder page.
+
+The shortcut and `play.cmd` pass `--patches "<install>\PATCHES.RES"` as well, so the
+packaged tables are used and the client does not print its fallback warning. Launching
+`game.exe` from Explorer also works (Explorer sets the working folder to the
+executable's folder); a launch from an unrelated working folder does not find the data.
+
+`--data-dir` is deliberately not passed: an explicit data path makes the original folder
+itself the client's writable catalog root, so the client would write its saves as
+`save1.dta` and its `preferences.ini` straight into the original folder, where they
+collide with the original game's own save files. The parent-folder discovery keeps the
+catalog root at the original folder but puts the client's player data into its own
+`saves/` and `missions/` subfolders.
+
+### Where the player data goes
+
+The client's catalog root is its *data* folder, so the client writes **next to the
+original MAX.RES**, not into the install folder:
+
+* `saves/` — V70 saves and autosaves;
+* `missions/` — the category saves (campaign, training, scenarios);
+* `preferences.ini` — the in-game preferences.
+
+The original M.A.X. folder therefore has to be writable for the player (a read-only
+archive is not supported). The uninstaller removes only the client's own files inside
+the install folder: it never touches the original folder, its data or the player data.
+
+`maxint.json` is the one file the installer writes outside the install folder: the
+client reads the subtitles next to `MAXINT.MVE`, so the file is copied into the original
+folder on the first install (an existing file is never overwritten) and it stays after an
+uninstall — the next install reuses it.
+
+## The wizard
+
+Stock MUI2 screens only: no custom bitmaps, icons, banners, header art or skin. Only the
+texts are project-specific.
+
+| Page | Notes |
+|---|---|
+| language | RU / EN, MUI's dialog; nothing is written to the registry |
+| welcome | the disclaimer and the install model (text) |
+| folder | the install folder, defaulted to `<original>\MAX - Beyond Rust Horizon` |
+| components | "Game (required)" + "Start Menu shortcut" (opt-in) |
+| install | the stock progress page |
+| finish | the stock page + the "Launch the game" checkbox |
+
+The uninstaller: greeting → confirmation → removal → finished.
+
+* Silent install: `MAXGAME-0.1.28a-setup.exe /S /D=<original>\<name>` (`/D` must be the
+  last argument and must not be quoted).
+* `/SHORTCUT` — the Start Menu shortcut for an unattended install; without it a silent
+  install creates no shortcut. An existing shortcut is preselected on the components page.
+* An "over-the-top" update replaces the client files and keeps `settings.jsonc`.
+* Removal: the client files, the shipped assets, `logs/`, `settings.jsonc`, `uninstall.exe`
+  and the optional shortcut. Saves and `preferences.ini` next to the original are kept.
+* No registry entries, except the optional shortcut in the user's Start menu.
 
 ## The build
 
 ```powershell
-# everything: UI-BMP -> staging (the sha256 check) -> makensis
+# everything: staging (the sha256 check of PATCHES.RES/maxint.json) -> makensis
 powershell -ExecutionPolicy Bypass -File installer\scripts\build-installer.ps1
 
 # a re-build without rebuilding the staging
@@ -32,57 +119,15 @@ powershell -ExecutionPolicy Bypass -File installer\scripts\build-installer.ps1 -
 ```
 
 The result: `installer/dist/MAXGAME-0.1.28a-setup.exe` (+ `build-info.json`).
+The intermediate artifacts are outside git: `.tmp/installer/stage` (the payload and
+`staging-report.json`).
 
-The intermediate artifacts are outside git: `.tmp/installer/{stage,ui}`.
+`scripts/stage.ps1` copies `game.exe`, `SDL3.dll`, `PATCHES.RES`, `maxint.json`,
+`play.cmd`, `settings.jsonc` and the documentation, verifies `PATCHES.RES` and
+`maxint.json` against `data-inventory.json` (size + sha256) and refuses to stage a
+`data/` or `remaster/` folder.
+
 NSIS 3.x is required (`C:\Program Files (x86)\NSIS\makensis.exe`), PowerShell 5.1+.
-
-## The skin
-
-The custom UI is built on MUI2 + `nsDialogs` and fully paints the window's client
-area:
-
-| Graphics | Use |
-|---|---|
-| `resources/installer_ui_main_frame.png` | the background of all pages (a dimmed frame with the MAX logo) |
-| `resources/install_in_progress_ui.png` | the install page's panel; the progress bar is embedded into its slot |
-| `resources/installer_ui_progress_bar.png` | the bar's live fill: `bar-fill.bmp` is clipped by the percentage in `BrhProgress` |
-| `resources/installer_ui_banner.png` | a cinematic strip on the "Finished" page |
-| `resources/game-icon.ico` | the installer/uninstaller/shortcut icon |
-
-`scripts/prepare-ui.ps1` converts the PNGs into 24-bit BMPs (NSIS does not load PNGs into
-static controls), generates the dark content card and `bar-fill.bmp`.
-`scripts/build-installer.ps1` generates `data-groups.nsh` — the whole `File` list
-(the base files, `data`, `remaster`); after every ~8 MB of copied bytes
-`BrhProgress` widens the fill and shows the percentage equal to the share of the
-already copied payload bytes. The generator's last step is 99%: 100%
-is set only after the installation actually finishes (the uninstaller,
-the shortcut), then the install page moves itself to the "Finished" screen. The Next button on
-the progress page is hidden — the page needs no click. The native NSIS bar
-is hidden. The MUI header and the branding are hidden; the bottom strip's background with the buttons
-is painted through `SetCtlColors $HWNDPARENT`. The checkbox text stays
-readable on the dark card thanks to `UXTHEME::SetWindowTheme` (the NSIS
-#443 bug workaround, as in MUI2). On the "Finished" screen the "Launch the game" row is placed by
-the measured text height, so RU and EN are aligned at any path length.
-
-The pages: the language choice (RU/EN, an MUI dialog) → the disclaimer → the directory →
-the components/shortcut → the installation → finished. The uninstaller: the greeting →
-the save-removal options → the removal → finished.
-
-## The behavior
-
-* A silent install: `MAXGAME-0.1.28a-setup.exe /S /D=<directory>`.
-* The auto-advance: the progress screen does not wait for a press — as soon as all the files
-  are copied, the uninstaller is written and the shortcut (if chosen) is created, the bar reaches
-  100% and the wizard opens the "Finished" screen itself.
-* A Start-menu shortcut — only with the checkbox on or the `/SHORTCUT` flag;
-  a silent install without the flag creates no shortcut.
-* An "over-the-top" update: the game/data/remaster files are overwritten,
-  `saves/`, `missions/`, `settings.jsonc`, `preferences.ini` are untouched.
-* The removal: the saves stay by default; the "Also remove the saves" checkbox
-  (or `/SAVES` in the silent mode) removes `saves/`. The settings files are removed
-  with the installation; the directory itself is removed if no saves remain in it.
-* No registry entries, except the optional shortcut in the user's
-  Start menu.
 
 ## The G3 tests
 
@@ -90,16 +135,31 @@ the save-removal options → the removal → finished.
 powershell -ExecutionPolicy Bypass -File installer\scripts\test-g3.ps1
 ```
 
-Checked: a silent install into the chosen directory, the 509 data files per
-the inventory, the remaster, a `game.exe --new-game` run from a foreign CWD,
-a `game.exe --demo` on a save from `saves/`, the shortcut only with `/SHORTCUT`,
-an upgrade with the saves/settings kept, a removal with the saves kept,
-`/SAVES`, the absence of ARP entries and the unchanged oracles.
+The work root is `%TEMP%\maxgame-g3` (outside the repository on purpose: the client
+searches the executable's ancestors for a data marker, and a checkout above the work root
+would shadow the fake original). The gate builds a stand-in for the player's original
+installation (a copy of `origins/max-original`, which has no `PATCHES.RES` and no
+`maxint.json`) and checks:
+
+* the setup is small — no original data and no remaster in the package;
+* a silent install into `<original>\MAX - Beyond Rust Horizon`, the installed payload,
+  its hashes against the inventory and the absence of `data/` and `remaster/`;
+* the companion `maxint.json` next to `MAXINT.MVE` and the untouched original `MAX.RES`;
+* the client launched from the install folder: `--new-game` loads `MAX.RES`/the planet map
+  from the original and `PATCHES.RES` from the package, `--demo` runs a save from the
+  original, and the client writes `logs/` into the install folder;
+* the Start Menu shortcut only with `/SHORTCUT` (target, working folder and arguments);
+* an upgrade that keeps `settings.jsonc` and the player data;
+* an uninstall that removes the client and leaves the original data, the player data and
+  the companion `maxint.json` in place;
+* a silent install outside the original folder being refused (exit code 2, nothing installed);
+* the absence of ARP entries and the untouched oracles.
 
 ## Linux: the portable tar.gz + AppImage (stage 4)
 
-Both deliveries are portable: no system install, the data, the mandatory
-remaster and the player data live in one directory.
+**Unlike Windows**, both Linux deliveries still carry the game data and the mandatory HD
+remaster: they are portable, with no system install, and the data, the remaster and the
+player data live in one directory.
 
 **The archive** (`maxgame-0.1.28a-linux.tar.xz`, ~247 MiB) unpacks into the game
 directory:

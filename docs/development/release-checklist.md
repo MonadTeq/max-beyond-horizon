@@ -38,12 +38,15 @@ this release.
 | Job | What it does | Gate |
 |---|---|---|
 | `inventory` | `asset_inventory` over the oracle union twice → `data-inventory.json`; the tag/tree/version checks | G1 + G5.2 |
-| `windows` | MSVC + vcpkg SDL3 (`build-windows-ui.ps1`) → `stage.ps1` → `makensis` (`build-installer.ps1`) → `MAXGAME-0.1.28a-setup.exe` | G3 (`test-g3.ps1`) |
+| `windows` | MSVC + vcpkg SDL3 (`build-windows-ui.ps1`) → `stage.ps1` (the client package) → `makensis` (`build-installer.ps1`) → `MAXGAME-0.1.28a-setup.exe` | G3 (`test-g3.ps1`) |
 | `linux` | Docker (`linux/Dockerfile`, `build-distro.sh`) → `maxgame-0.1.28a-linux.tar.xz` + `MAXGAME-0.1.28a-x86_64.AppImage` | G4 (`gate-g4.sh`) |
 | `publish` | a single `SHA256SUMS`, release notes from `CHANGELOG [0.1.28a]`, the GitHub Release, the published-asset checks | G5.1 |
 
-The mandatory remaster (`target/remaster`) is not stored in git — both
-platform jobs build it: `qa/tools/remaster-encode` (`sample` + `encode
+The Windows package carries the client and the project assets only (no original
+game data, no HD remaster): it is installed into a subfolder of the player's
+original M.A.X. folder (`development/distro-installers.md` §D, owner decision
+2026-12-12). The mandatory remaster (`target/remaster`) is not stored in git —
+the Linux job builds it: `qa/tools/remaster-encode` (`sample` + `encode
 --verify`, the `--locked` pin).
 
 ### Release order (bump CHANGELOG → tag → workflow)
@@ -108,8 +111,8 @@ i.e. G1/G3/G4 are already green. Then:
   Docker locally) are green on the tagged commit; `ci.yml`/`ci.sh` remain the
   only source of truth for the client's tests — `release.yml` does not
   duplicate them.
-- [ ] The oracles are untouched (checked in `inventory` and in
-  `stage.ps1`/G3).
+- [ ] The oracles are untouched (checked in `inventory` and in G3,
+  `test-g3.ps1`).
 
 ### Gate G5.3 — the wiki gate
 
@@ -133,7 +136,7 @@ Technical Writer; the sign-off is recorded here.
 
 | File | Source | Gate |
 |---|---|---|
-| `MAXGAME-0.1.28a-setup.exe` | `build-installer.ps1` (NSIS 3.x, the MUI2 skin) | G3 |
+| `MAXGAME-0.1.28a-setup.exe` | `build-installer.ps1` (NSIS 3.x, stock MUI2 pages; the client package, no original data/remaster) | G3 |
 | `max_app-0.1.28-alpha-windows-x86_64-ui.zip` | `build-windows-ui.ps1` (the name — Cargo semver; the installer — the display version) | — |
 | `maxgame-0.1.28a-linux.tar.xz` | `build-distro.sh` (the smaller of tar.gz/tar.xz) | G4 |
 | `MAXGAME-0.1.28a-x86_64.AppImage` | `build-distro.sh` (appimagetool 1.9.1) | G4 |
