@@ -3,7 +3,8 @@
 # The package carries the client and the project assets only - no original game
 # data and no HD remaster (owner decision 2026-12-12,
 # docs/development/distro-installers.md section D). The wizard is the stock
-# MUI2 interface, so there are no UI bitmaps to prepare.
+# MUI2 interface; its only resource is the project icon, used for the setup.exe
+# and the uninstaller executable icon.
 #
 # Staging lives under .tmp/ (outside git). The installer artifact is written to
 # installer/dist/.
@@ -35,6 +36,8 @@ if (-not $Makensis) {
 }
 
 if (-not (Test-Path $Nsi)) { throw "NSIS script not found: $Nsi" }
+$icon = Join-Path $RepoRoot 'installer\game-icon.ico'
+if (-not (Test-Path -LiteralPath $icon)) { throw "installer icon not found: $icon" }
 
 if (-not $SkipStage) {
     & (Join-Path $PSScriptRoot 'stage.ps1') -RepoRoot $RepoRoot -OutDir $StageDir -SkipHash:$SkipHash

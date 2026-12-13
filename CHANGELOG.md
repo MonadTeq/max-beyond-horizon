@@ -35,6 +35,17 @@
 
 ### Changed
 
+- **The Windows setup and the uninstaller carry the project icon, and the optional
+  shortcut lives on the Desktop.** Owner decision 2026-12-13:
+  `installer/game-icon.ico` is the executable icon of the setup and the uninstaller
+  (`MUI_ICON`/`MUI_UNICON`), while the wizard pages remain the stock MUI2 screens; the
+  "Start Menu shortcut" component becomes "Desktop shortcut" (`CreateShortcut` into
+  `$DESKTOP`, no Start Menu folder), with the RU/EN component texts, the uninstaller
+  note, the `/SHORTCUT` preselection, `installer/scripts/test-g3.ps1` (the desktop
+  path, a no-Start-Menu-folder check), `installer/scripts/build-installer.ps1` (the
+  icon preflight), `installer/README.md` and `docs/development/distro-installers.md`
+  §D aligned to it.
+
 - **The Windows installer no longer packages the original game data or the HD
   remaster; it installs the client into the player's original M.A.X. folder.**
   Owner decision 2026-12-12: the package carries `game.exe`, `SDL3.dll`,
@@ -42,7 +53,7 @@
   only — about 18 MB on disk, a 5.3 MB setup, instead of the 509 data files
   (385 718 310 bytes) and the `.ktx2` remaster. The wizard is the stock MUI2
   interface: the custom frame/panel/banner/progress bitmaps, the patched
-  `nsDialogs` pages, the game icon and the skin logic are gone, together with
+  `nsDialogs` pages, the wizard's game icon and the skin logic are gone, together with
   `installer/resources/` and `installer/scripts/prepare-ui.ps1`. The install
   folder is a subfolder of the original game folder, its name chosen during the
   installation; the folder page and a silent install refuse a folder whose parent

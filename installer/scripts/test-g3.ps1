@@ -10,7 +10,7 @@
 # of data/ and remaster/ in the install folder, the game launched from the
 # install folder against the original data, the player data (saves, missions,
 # preferences.ini) written into the install folder and never next to the
-# original MAX.RES, the optional Start Menu shortcut, an upgrade that keeps
+# original MAX.RES, the optional desktop shortcut, an upgrade that keeps
 # settings and player data, an uninstall that removes only the client and keeps
 # the player data, a silent install refused when the parent folder has no
 # MAX.RES, no ARP entries and untouched oracles.
@@ -62,6 +62,36 @@ function Check([string]$Name, [scriptblock]$Test) {
 function Hash([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+# The image hash of the 32x32 frame of an icon, used to compare an executable's
+# icon resource with the project icon.
+function Get-IconHash($Icon) {
+    $bitmap = $Icon.ToBitmap()
+    try {
+        $stream = New-Object System.IO.MemoryStream
+        try {
+            $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+            $stream.Position = 0
+            return (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash
+        }
+        finally { $stream.Dispose() }
+    }
+    finally { $bitmap.Dispose() }
+}
+
+# Compares the icon of a Windows executable with the project icon file.
+function Test-IconMatch([string]$Executable, [string]$IconPath) {
+    Add-Type -AssemblyName System.Drawing
+    $actual = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path -LiteralPath $Executable).Path)
+    $expected = [System.Drawing.Icon]::new($IconPath, 32, 32)
+    try {
+        return (Get-IconHash $actual) -eq (Get-IconHash $expected)
+    }
+    finally {
+        $actual.Dispose()
+        $expected.Dispose()
+    }
 }
 
 # Runs a native command (the setup, the uninstaller or the game) with a working
@@ -155,9 +185,9 @@ $install1 = Join-Path $original 'BRH'
 $install2 = Join-Path $original 'Gate Shortcut'
 $badTarget = Join-Path $WorkRoot 'not-the-original\BRH'
 
-$programs = [Environment]::GetFolderPath('Programs')
-$shortcutFolder = Join-Path $programs 'MAX - Beyond Rust Horizon'
-$shortcutLink = Join-Path $shortcutFolder 'MAX - Beyond Rust Horizon.lnk'
+$desktop = [Environment]::GetFolderPath('Desktop')
+$shortcutLink = Join-Path $desktop 'MAX - Beyond Rust Horizon.lnk'
+$startMenuFolder = Join-Path ([Environment]::GetFolderPath('Programs')) 'MAX - Beyond Rust Horizon'
 
 $payload = @(
     'game.exe',
@@ -178,6 +208,9 @@ Log "work: $WorkRoot"
 # --- 1. The package itself -------------------------------------------------------
 
 Check 'setup binary exists' { Test-Path $Setup }
+Check 'setup carries the project icon' {
+    Test-IconMatch $Setup (Join-Path $RepoRoot 'installer\game-icon.ico')
+}
 Check 'setup is small (no original data, no remaster in the package)' {
     (Get-Item $Setup).Length -lt 60MB
 }
@@ -190,6 +223,9 @@ Check 'the client payload is installed' {
     @($payload | Where-Object { -not (Test-Path (Join-Path $install1 $_)) }).Count -eq 0
 }
 Check 'uninstall.exe is inside the install folder' { Test-Path (Join-Path $install1 'uninstall.exe') }
+Check 'uninstall.exe carries the project icon' {
+    Test-IconMatch (Join-Path $install1 'uninstall.exe') (Join-Path $RepoRoot 'installer\game-icon.ico')
+}
 Check 'no data/ folder in the install folder' { -not (Test-Path (Join-Path $install1 'data')) }
 Check 'no remaster/ folder in the install folder' { -not (Test-Path (Join-Path $install1 'remaster')) }
 Check 'no original data files in the install folder' {
@@ -210,7 +246,7 @@ Check 'maxint.json is placed next to the original MAXINT.MVE' {
 Check 'the original data is untouched by the install' {
     (Hash (Join-Path $original 'MAX.RES')) -eq (InventoryEntry 'MAX.RES').sha256
 }
-Check 'no Start Menu shortcut without /SHORTCUT' { -not (Test-Path $shortcutLink) }
+Check 'no desktop shortcut without /SHORTCUT' { -not (Test-Path $shortcutLink) }
 Check 'no ARP uninstall entry is written' { (@(Get-ArpMatches)).Count -eq 0 }
 
 # --- 3. The installed client runs against the original in place -------------------
@@ -265,7 +301,7 @@ Check 'the original folder has no new entries after the client runs' {
 
 $install2Result = Invoke-Native $Setup @('/S', '/SHORTCUT', "/D=$install2") $WorkRoot
 Check 'silent install with /SHORTCUT exits with 0' { $install2Result.exit -eq 0 }
-Check 'Start Menu shortcut exists with /SHORTCUT' { Test-Path $shortcutLink }
+Check 'desktop shortcut exists with /SHORTCUT' { Test-Path $shortcutLink }
 if (Test-Path $shortcutLink) {
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($shortcutLink)
@@ -325,7 +361,7 @@ Check 'uninstall keeps the companion maxint.json next to MAXINT.MVE' {
 }
 
 Start-Uninstaller $install2
-Check 'uninstall removes the Start Menu shortcut' { WaitUntil { -not (Test-Path $shortcutLink) } 90 }
+Check 'uninstall removes the desktop shortcut' { WaitUntil { -not (Test-Path $shortcutLink) } 90 }
 Check 'uninstall removes the second install folder' { WaitUntil { -not (Test-Path $install2) } 90 }
 
 # --- 7. A silent install without the original folder is refused ------------------
@@ -340,8 +376,8 @@ Check 'silent install outside the original folder installs nothing' {
 
 $oracleAfter = (& git -C $RepoRoot status --porcelain -- origins/max-original origins/max-cpp-port origins/max-original-dasm) -join "`n"
 Check 'oracles unchanged by the installer tests' { $oracleBefore -eq $oracleAfter }
+Check 'no Start Menu folder is created' { -not (Test-Path $startMenuFolder) }
 Check 'no ARP uninstall entry after all tests' { (@(Get-ArpMatches)).Count -eq 0 }
-Check 'start menu folder is gone' { -not (Test-Path $shortcutFolder) }
 
 # --- Report ----------------------------------------------------------------------
 

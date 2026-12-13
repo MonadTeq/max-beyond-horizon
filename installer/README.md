@@ -45,7 +45,7 @@ The client resolves its catalog from the **launch working folder**
 `MAX.RES` in the *parent* folder. All three launch paths set the working folder to the
 install folder:
 
-* the Start Menu shortcut ("Start in" is the install folder);
+* the desktop shortcut ("Start in" is the install folder);
 * `play.cmd` (`cd /d "%~dp0"`);
 * the "Launch the game" box on the finished page (`SetOutPath` sets the working folder
   before `Exec`).
@@ -92,15 +92,17 @@ uninstall — the next install reuses it.
 
 ## The wizard
 
-Stock MUI2 screens only: no custom bitmaps, icons, banners, header art or skin. Only the
-texts are project-specific.
+Stock MUI2 screens only: no custom bitmaps, banners, header art or skin. Only the
+texts are project-specific. The setup and the uninstaller carry the project icon
+(`installer/game-icon.ico`) as their executable icon; the pages themselves stay
+MUI's own screens.
 
 | Page | Notes |
 |---|---|
 | language | RU / EN, MUI's dialog; nothing is written to the registry |
 | welcome | the disclaimer and the install model (text) |
 | folder | the install folder, defaulted to `<original>\BRH` |
-| components | "Game (required)" + "Start Menu shortcut" (opt-in) |
+| components | "Game (required)" + "Desktop shortcut" (opt-in) |
 | install | the stock progress page |
 | finish | the stock page + the "Launch the game" checkbox |
 
@@ -108,13 +110,14 @@ The uninstaller: greeting → confirmation → removal → finished.
 
 * Silent install: `MAXGAME-0.1.28a-setup.exe /S /D=<original>\<name>` (`/D` must be the
   last argument and must not be quoted).
-* `/SHORTCUT` — the Start Menu shortcut for an unattended install; without it a silent
+* `/SHORTCUT` — the desktop shortcut for an unattended install; without it a silent
   install creates no shortcut. An existing shortcut is preselected on the components page.
 * An "over-the-top" update replaces the client files and keeps `settings.jsonc`.
 * Removal: the client files, the shipped assets, `logs/`, `settings.jsonc`, `uninstall.exe`
-  and the optional shortcut. The player data in the install folder (`saves/`, `missions/`,
-  `preferences.ini`) is kept, so the folder remains and is deleted by hand.
-* No registry entries, except the optional shortcut in the user's Start menu.
+  and the optional desktop shortcut. The player data in the install folder (`saves/`,
+  `missions/`, `preferences.ini`) is kept, so the folder remains and is deleted by hand.
+* No registry entries and no Start Menu entries: the only item outside the install
+  folder is the optional desktop shortcut.
 
 ## The build
 
@@ -136,6 +139,9 @@ The intermediate artifacts are outside git: `.tmp/installer/stage` (the payload 
 `data/` or `remaster/` folder.
 
 NSIS 3.x is required (`C:\Program Files (x86)\NSIS\makensis.exe`), PowerShell 5.1+.
+The NSIS icon is `installer/game-icon.ico` (the multi-size project icon); the same
+artwork is the AppImage icon (`game-assets/game-icon.png`). `build-installer.ps1`
+refuses to run when the icon is missing.
 
 ## The G3 tests
 
@@ -158,8 +164,8 @@ installation (a copy of `origins/max-original`, which has no `PATCHES.RES` and n
   original, and the client writes `logs/` into the install folder;
 * the player data in the install folder: a `--uat --demo` run writes the slot-10 autosave
   and the per-turn saves there, and nothing new appears next to the original `MAX.RES`;
-* the Start Menu shortcut only with `/SHORTCUT` (target, working folder, `--patches`,
-  `--user-dir`);
+* the desktop shortcut only with `/SHORTCUT` (target, working folder, `--patches`,
+  `--user-dir`) and no Start Menu folder;
 * an upgrade that keeps `settings.jsonc` and the player data;
 * an uninstall that removes the client and leaves the original data, the player data
   (`saves/`, `missions/`, `preferences.ini`) and the companion `maxint.json` in place;

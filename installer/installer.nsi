@@ -6,13 +6,15 @@
 ; and the missions) is NOT packaged. The game is installed into a subfolder of
 ; the original M.A.X. folder and reads the original in place.
 ;
-; The wizard uses the stock MUI2 pages only: no custom bitmaps, icons, banners,
-; header art or skin. Only the page and section texts are project-specific; the
-; language dialog, the pages and all controls are MUI's own screens.
+; The wizard uses the stock MUI2 pages only: no custom bitmaps, banners, header
+; art or skin. Only the page and section texts are project-specific; the
+; language dialog, the pages and all controls are MUI's own screens. The setup
+; and the uninstaller carry the project icon (game-icon.ico) as their
+; executable icon (owner decision 2026-12-13).
 ;
 ; How the client finds the original after the install: the client resolves its
 ; catalog from the launch working folder (distro-installers.md section B), so
-; the Start Menu shortcut, play.cmd and the finish-page launch all set the
+; the desktop shortcut, play.cmd and the finish-page launch all set the
 ; working folder to the install folder and the client finds MAX.RES in its
 ; parent folder. The install folder is the player-data root: --user-dir names it
 ; explicitly, so saves/, missions/ and preferences.ini stay in the install folder
@@ -24,9 +26,13 @@ Unicode true
 !define PRODUCT "M.A.X.: Beyond Rust Horizon"
 !define VERSION "0.1.28a"
 !define INSTALL_SUBDIR "BRH"
-!define SHORTCUT_FOLDER "$SMPROGRAMS\MAX - Beyond Rust Horizon"
-!define SHORTCUT_LINK "$SMPROGRAMS\MAX - Beyond Rust Horizon\MAX - Beyond Rust Horizon.lnk"
+!define SHORTCUT_LINK "$DESKTOP\MAX - Beyond Rust Horizon.lnk"
 !define LAUNCH_ARGS '--patches $\"$INSTDIR\PATCHES.RES$\" --user-dir $\"$INSTDIR$\"'
+
+; The setup.exe and uninstaller icons. They are read from the installer project
+; folder, so a build never depends on the current working directory.
+!define MUI_ICON "${__FILEDIR__}\game-icon.ico"
+!define MUI_UNICON "${MUI_ICON}"
 
 !ifndef STAGE
   !define STAGE "stage\game"
@@ -78,17 +84,17 @@ LangString BrhBadParent 1049 "Выбранный каталог не наход�
 LangString BrhFinishText 1033 "${PRODUCT} ${VERSION} has been installed into:$\r$\n$INSTDIR$\r$\n$\r$\nThe original game data is read from the parent folder. Saves, missions and preferences.ini are kept in this install folder."
 LangString BrhFinishText 1049 "${PRODUCT} ${VERSION} установлена в каталог:$\r$\n$INSTDIR$\r$\n$\r$\nДанные оригинальной игры читаются из родительского каталога. Сейвы, миссии и preferences.ini хранятся в этом каталоге установки."
 
-LangString BrhUninstNote 1033 "The client files in this folder and, when it was created, the Start Menu shortcut are removed. Saves, missions and preferences.ini in this install folder are kept — delete them manually if you no longer need them."
-LangString BrhUninstNote 1049 "Будут удалены файлы клиента в этом каталоге и, если он создавался, ярлык в меню «Пуск». Сейвы, миссии и preferences.ini в этом каталоге установки сохраняются — удалите их вручную, если они больше не нужны."
+LangString BrhUninstNote 1033 "The client files in this folder and, when it was created, the desktop shortcut are removed. Saves, missions and preferences.ini in this install folder are kept — delete them manually if you no longer need them."
+LangString BrhUninstNote 1049 "Будут удалены файлы клиента в этом каталоге и, если он создавался, ярлык на рабочем столе. Сейвы, миссии и preferences.ini в этом каталоге установки сохраняются — удалите их вручную, если они больше не нужны."
 
 LangString SecGame 1033 "Game (required)"
 LangString SecGame 1049 "Игра (обязательно)"
 LangString SecGameDesc 1033 "game.exe, SDL3.dll, PATCHES.RES, maxint.json, the launcher, the docs and settings.jsonc (about 20 MB). The original game data is not copied."
 LangString SecGameDesc 1049 "game.exe, SDL3.dll, PATCHES.RES, maxint.json, программа запуска, документация и settings.jsonc (около 20 МБ). Данные оригинальной игры не копируются."
-LangString SecShortcut 1033 "Start Menu shortcut"
-LangString SecShortcut 1049 "Ярлык в меню «Пуск»"
-LangString SecShortcutDesc 1033 "Creates the shortcut only when this component is selected (or /SHORTCUT is passed); no other system entries are made."
-LangString SecShortcutDesc 1049 "Ярлык создаётся только при выборе этого компонента (или с ключом /SHORTCUT); других записей в системе нет."
+LangString SecShortcut 1033 "Desktop shortcut"
+LangString SecShortcut 1049 "Ярлык на рабочем столе"
+LangString SecShortcutDesc 1033 "Creates the desktop shortcut only when this component is selected (or /SHORTCUT is passed); no other system entries are made."
+LangString SecShortcutDesc 1049 "Ярлык на рабочем столе создаётся только при выборе этого компонента (или с ключом /SHORTCUT); других записей в системе нет."
 
 ; --- Pages: MUI2 stock screens (welcome -> folder -> components -> install -> finish)
 
@@ -174,7 +180,6 @@ Section /o "$(SecShortcut)" SecShortcut
     ; The shortcut carries the working folder and the PATCHES.RES argument, so
     ; the game starts exactly like play.cmd. It is the only artifact outside
     ; the install folder.
-    CreateDirectory "${SHORTCUT_FOLDER}"
     CreateShortcut "${SHORTCUT_LINK}" "$INSTDIR\game.exe" "${LAUNCH_ARGS}" "$INSTDIR\game.exe" 0
 SectionEnd
 
@@ -184,10 +189,9 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
-    ; Remove the optional Start Menu shortcut. Nothing else outside $INSTDIR was
+    ; Remove the optional desktop shortcut. Nothing else outside $INSTDIR was
     ; ever created by this installer, so nothing else is touched.
     Delete "${SHORTCUT_LINK}"
-    RMDir "${SHORTCUT_FOLDER}"
 
     ; Client files and the shipped project assets.
     Delete "$INSTDIR\game.exe"
@@ -223,7 +227,7 @@ Function .onInit
     ; writes no registry, so the choice lives in memory only.
     !insertmacro MUI_LANGDLL_DISPLAY
 
-    ; The Start Menu shortcut is opt-in: /SHORTCUT for unattended installs, the
+    ; The desktop shortcut is opt-in: /SHORTCUT for unattended installs, the
     ; component on the components page for the wizard, and an existing shortcut
     ; is preselected so an upgrade keeps it.
     SectionSetFlags ${SecShortcut} 0
