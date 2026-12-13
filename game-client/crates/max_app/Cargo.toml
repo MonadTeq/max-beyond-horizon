@@ -118,6 +118,13 @@ telemetry = [
     "dep:opentelemetry-stdout",
 ]
 
+[build-dependencies]
+# Windows executable resources (`build.rs`): embeds `game-assets/game-icon.ico`
+# as the `maxgame.exe` application icon via `rc.exe` (MSVC) or `windres` (GNU).
+# Windows-only at the call site: other targets return before touching the
+# resource compiler, so their binaries are unchanged.
+winres = "0.1"
+
 [dev-dependencies]
 # Boundary mock of the slot/wiring seams (Ar4/D7,
 # docs/qa/test-infrastructure-design.md §6.2): dev-only, never in a production

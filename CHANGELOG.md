@@ -18,6 +18,14 @@
 
 ### Added
 
+- **`maxgame.exe` carries the project icon in its PE resources.** `max_app/build.rs`
+  embeds `game-assets/game-icon.ico` through `winres` — `rc.exe` on MSVC and `windres`
+  on GNU — for Windows targets only, so the shared asset bank keeps the single icon
+  copy and every other target builds unchanged. Explorer, the taskbar and Alt-Tab now
+  show the M.A.X.: Beyond Rust Horizon icon. Verified on
+  `cargo build --release -p max_app`: the PE resource directory has `RT_GROUP_ICON`
+  with six `RT_ICON` images, and the shell extracts the 32×32 icon.
+
 - **A network match ends with the victory/defeat screen, and the result is the same on
   both clients.** The lockstep loop stopped on `check_end_game_conditions` without
   delivering the round's last barrier packets (ENet flushes only while the loop pumps
