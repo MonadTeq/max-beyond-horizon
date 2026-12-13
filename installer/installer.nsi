@@ -23,7 +23,7 @@ Unicode true
 
 !define PRODUCT "M.A.X.: Beyond Rust Horizon"
 !define VERSION "0.1.28a"
-!define INSTALL_SUBDIR "MAX - Beyond Rust Horizon"
+!define INSTALL_SUBDIR "BRH"
 !define SHORTCUT_FOLDER "$SMPROGRAMS\MAX - Beyond Rust Horizon"
 !define SHORTCUT_LINK "$SMPROGRAMS\MAX - Beyond Rust Horizon\MAX - Beyond Rust Horizon.lnk"
 !define LAUNCH_ARGS '--patches $\"$INSTDIR\PATCHES.RES$\" --user-dir $\"$INSTDIR$\"'
@@ -69,11 +69,11 @@ LangString BrhWelcomeTitle 1049 "M.A.X.: Beyond Rust Horizon ${VERSION}"
 LangString BrhWelcomeText 1033 "This is a free, non-commercial fan remake of M.A.X.: Mechanized Assault & Exploration. The game assets are (c) Interplay 1996; the project is not affiliated with or endorsed by the rights holder.$\r$\n$\r$\nThe package contains the client only. The original game data (MAX.RES, COLOR.PAL, maps, media and missions) is used in place and is not copied: the game is installed into a subfolder of the original M.A.X. folder, so the folder you choose must be inside it (the parent folder must contain MAX.RES).$\r$\n$\r$\nPlayer data (saves, missions, preferences.ini) is written into the install folder, never next to the original MAX.RES; the uninstaller keeps it."
 LangString BrhWelcomeText 1049 "Это бесплатный некоммерческий фан-ремейк игры M.A.X.: Mechanized Assault & Exploration. Игровые ассеты (c) Interplay 1996; проект не связан с правообладателем и не одобрен им.$\r$\n$\r$\nВ пакете только клиент. Данные оригинальной игры (MAX.RES, COLOR.PAL, карты, медиа и миссии) используются на месте и не копируются: игра устанавливается в подкаталог каталога оригинальной игры, поэтому выбранный каталог должен находиться внутри него (в родительском каталоге должен быть MAX.RES).$\r$\n$\r$\nДанные игрока (сейвы, миссии, preferences.ini) пишутся в каталог установки, а не рядом с MAX.RES оригинала; деинсталлятор их сохраняет."
 
-LangString BrhDirNote 1033 "Choose a subfolder of the original M.A.X. folder, for example C:\MAX\MAX - Beyond Rust Horizon. The parent folder must contain MAX.RES: the game reads the original data there and does not copy it.$\r$\n$\r$\nSaves, missions and preferences.ini are kept in this install folder.$\r$\n$\r$\nAn upgrade over an existing installation replaces the client files; settings.jsonc is kept."
-LangString BrhDirNote 1049 "Выберите подкаталог каталога оригинальной игры, например C:\MAX\MAX - Beyond Rust Horizon. В родительском каталоге должен быть MAX.RES: игра читает данные оригинала там и не копирует их.$\r$\n$\r$\nСейвы, миссии и preferences.ini хранятся в этом каталоге установки.$\r$\n$\r$\nОбновление поверх существующей установки заменяет файлы клиента; settings.jsonc сохраняется."
+LangString BrhDirNote 1033 "Choose a subfolder of the original M.A.X. folder, for example C:\MAX\BRH. The parent folder must contain MAX.RES: the game reads the original data there and does not copy it.$\r$\n$\r$\nSaves, missions and preferences.ini are kept in this install folder.$\r$\n$\r$\nAn upgrade over an existing installation replaces the client files; settings.jsonc is kept."
+LangString BrhDirNote 1049 "Выберите подкаталог каталога оригинальной игры, например C:\MAX\BRH. В родительском каталоге должен быть MAX.RES: игра читает данные оригинала там и не копирует их.$\r$\n$\r$\nСейвы, миссии и preferences.ini хранятся в этом каталоге установки.$\r$\n$\r$\nОбновление поверх существующей установки заменяет файлы клиента; settings.jsonc сохраняется."
 
-LangString BrhBadParent 1033 "The chosen folder is not inside the original M.A.X. folder: the parent folder does not contain MAX.RES.$\r$\n$\r$\nChoose a subfolder of the original game folder, for example C:\MAX\MAX - Beyond Rust Horizon."
-LangString BrhBadParent 1049 "Выбранный каталог не находится внутри каталога оригинальной игры: в родительском каталоге нет MAX.RES.$\r$\n$\r$\nВыберите подкаталог каталога оригинальной игры, например C:\MAX\MAX - Beyond Rust Horizon."
+LangString BrhBadParent 1033 "The chosen folder is not inside the original M.A.X. folder: the parent folder does not contain MAX.RES.$\r$\n$\r$\nChoose a subfolder of the original game folder, for example C:\MAX\BRH."
+LangString BrhBadParent 1049 "Выбранный каталог не находится внутри каталога оригинальной игры: в родительском каталоге нет MAX.RES.$\r$\n$\r$\nВыберите подкаталог каталога оригинальной игры, например C:\MAX\BRH."
 
 LangString BrhFinishText 1033 "${PRODUCT} ${VERSION} has been installed into:$\r$\n$INSTDIR$\r$\n$\r$\nThe original game data is read from the parent folder. Saves, missions and preferences.ini are kept in this install folder."
 LangString BrhFinishText 1049 "${PRODUCT} ${VERSION} установлена в каталог:$\r$\n$INSTDIR$\r$\n$\r$\nДанные оригинальной игры читаются из родительского каталога. Сейвы, миссии и preferences.ini хранятся в этом каталоге установки."

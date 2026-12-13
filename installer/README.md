@@ -15,7 +15,7 @@ original in place:
 ```
 <original M.A.X. folder>/                  the licensed data: MAX.RES, COLOR.PAL, *.WRL,
                                            *.SPW, *.FLC, *.MSC, *.MVE, missions
-  MAX - Beyond Rust Horizon/               the install folder; any name, chosen at install
+  BRH/                                     the install folder; any name, chosen at install
     game.exe, SDL3.dll                     the client (renamed from maxgame.exe)
     PATCHES.RES                            the project's mission descriptors/tables; the
                                            client cannot start without it
@@ -99,7 +99,7 @@ texts are project-specific.
 |---|---|
 | language | RU / EN, MUI's dialog; nothing is written to the registry |
 | welcome | the disclaimer and the install model (text) |
-| folder | the install folder, defaulted to `<original>\MAX - Beyond Rust Horizon` |
+| folder | the install folder, defaulted to `<original>\BRH` |
 | components | "Game (required)" + "Start Menu shortcut" (opt-in) |
 | install | the stock progress page |
 | finish | the stock page + the "Launch the game" checkbox |
@@ -150,7 +150,7 @@ installation (a copy of `origins/max-original`, which has no `PATCHES.RES` and n
 `maxint.json`) and checks:
 
 * the setup is small — no original data and no remaster in the package;
-* a silent install into `<original>\MAX - Beyond Rust Horizon`, the installed payload,
+* a silent install into `<original>\BRH`, the installed payload,
   its hashes against the inventory and the absence of `data/` and `remaster/`;
 * the companion `maxint.json` next to `MAXINT.MVE` and the untouched original `MAX.RES`;
 * the client launched from the install folder: `--new-game` loads `MAX.RES`/the planet map

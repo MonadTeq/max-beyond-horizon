@@ -151,9 +151,9 @@ New-Item -ItemType Directory -Force $original | Out-Null
 Log "copying the original data set to $original"
 Copy-Item (Join-Path $RepoRoot 'origins\max-original\*') $original -Recurse -Force
 
-$install1 = Join-Path $original 'MAX - Beyond Rust Horizon'
+$install1 = Join-Path $original 'BRH'
 $install2 = Join-Path $original 'Gate Shortcut'
-$badTarget = Join-Path $WorkRoot 'not-the-original\MAX - Beyond Rust Horizon'
+$badTarget = Join-Path $WorkRoot 'not-the-original\BRH'
 
 $programs = [Environment]::GetFolderPath('Programs')
 $shortcutFolder = Join-Path $programs 'MAX - Beyond Rust Horizon'
