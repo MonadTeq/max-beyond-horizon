@@ -11,6 +11,7 @@ verification against the C++ port.
 | [backbone-crate-assessment.md](backbone-crate-assessment.md) | Architect assessment: extracting the network protocol into a separate crate — options A–D, criteria, verdict (no extraction), revisit triggers, a behavior-neutral CRC zero-diff plan |
 | [owner-bugs-2026-12-06.md](owner-bugs-2026-12-06.md) | The owner's nine 2026-12-06 bug items: for each — the oracle rule with file:line (Klei C++ port), the Rust port status, and what to change; item 9 is verified correct |
 | [shortage-interrupt-oracle.md](shortage-interrupt-oracle.md) | Two End Turn bugs: a shortage must interrupt the turn transfer (`RefreshOrders`/`ValidateIndustry`), and the button colour must follow the next active team (`GameManager_UpdateGui` → `ActiveTurnTeam`) |
+| [mine-build-displacement-oracle.md](mine-build-displacement-oracle.md) | Mine build: the builder is displaced off the site and the placed building stays (`PrepareConstructionSite`/`StepMoveUnit`, `SpawnNewUnit`, `BuildingReady`); the port's inversion (building spawned on `target_grid` instead of the tape) and what to change |
 
 ## Where the RE materials live
 
