@@ -1349,6 +1349,211 @@ fn completion_places_the_building_on_the_tape_not_the_builder_target() {
     );
 }
 
+/// Regression for the owner's `save1.dta` ("bug-mine-mesplaced", 2026-12-13):
+/// the completed mine stood one cell off its `LRGTAPE`, on the builder's
+/// `target_grid`, while the constructor stayed on the site — the reported
+/// "the mine moves instead of the constructor". C++ `SpawnNewUnit`
+/// (`unitinfo.cpp:3529-3534`) places the building on the tape of the builder's
+/// cell; the port's parent-first tape lookup must keep that anchor even when the
+/// builder ended the site slide on a cell outside the footprint.
+#[test]
+fn completion_anchors_on_the_tape_when_the_builder_stands_at_its_target() {
+    let mut state = state_with_gold(100);
+    for y in 0..MAP_HEIGHT {
+        for x in 0..MAP_WIDTH {
+            let _ = state.map_mut().surface.set(x, y, Surface::LAND);
+        }
+    }
+    let constructor = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
+        .expect("constructor");
+    state.unit_mut(constructor).expect("constructor").storage = 40;
+
+    let mut manager = state.production_manager(TeamId::RED);
+    manager
+        .enqueue(constructor, UnitType::TrainingHall)
+        .expect("queue");
+    let report = manager.commit(constructor).expect("site");
+    drop(manager);
+
+    let tape = state
+        .snapshot()
+        .construction_utility(TeamId::RED, report.site)
+        .expect("tape");
+    let tape_grid = state.snapshot().unit(tape).expect("tape unit").grid;
+
+    // The save's state: the builder stands on its movement goal, off the tape,
+    // while the tape stays on the site.
+    let target = Point::new(tape_grid.x + 3, tape_grid.y + 3);
+    let mut builder = state.snapshot().unit(constructor).expect("builder").clone();
+    builder.grid = target;
+    builder.target_grid = target;
+    state.write_unit(constructor, builder);
+
+    for _ in 0..12 {
+        production_turn(&mut state);
+    }
+
+    let building = count_type(&state, UnitType::TrainingHall);
+    assert_eq!(building, 1, "the mine/plant is built");
+    let building = state
+        .snapshot()
+        .unit_ids_in_order()
+        .into_iter()
+        .find(|id| {
+            state
+                .snapshot()
+                .unit(*id)
+                .is_some_and(|unit| unit.unit_type == UnitType::TrainingHall)
+        })
+        .and_then(|id| state.snapshot().unit(id).map(|unit| (id, unit.grid)))
+        .expect("built Training Hall");
+
+    assert_eq!(
+        building.1, tape_grid,
+        "C++ SpawnNewUnit: the building stays on the site; only the builder moves"
+    );
+    assert_eq!(
+        state.snapshot().unit(constructor).map(|unit| unit.grid),
+        Some(target),
+        "the builder is not displaced by the completion"
+    );
+}
+
+/// The builder can carry more than one tape: a site whose utilities were not
+/// cleaned leaves its tape parented to it. The completion must take the tape that
+/// covers the builder's cell — the oracle's `Access_GetConstructionUtility(team,
+/// grid_x, grid_y)` lookup — and not the first parented one. Otherwise the next
+/// building lands on the abandoned site (the "the building moves instead of the
+/// constructor" family of defects: a stale `LRGTAPE` decides the cell).
+#[test]
+fn completion_ignores_a_stale_tape_of_the_same_builder() {
+    let mut state = state_with_gold(100);
+    for y in 0..MAP_HEIGHT {
+        for x in 0..MAP_WIDTH {
+            let _ = state.map_mut().surface.set(x, y, Surface::LAND);
+        }
+    }
+    let constructor = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
+        .expect("constructor");
+    state.unit_mut(constructor).expect("constructor").storage = 40;
+
+    let mut manager = state.production_manager(TeamId::RED);
+    manager
+        .enqueue(constructor, UnitType::TrainingHall)
+        .expect("queue");
+    let report = manager.commit(constructor).expect("site");
+    drop(manager);
+
+    let tape = state
+        .snapshot()
+        .construction_utility(TeamId::RED, report.site)
+        .expect("current tape");
+    let tape_grid = state.snapshot().unit(tape).expect("tape unit").grid;
+
+    // The abandoned site. Its tape is spawned second, but `AddToDrawList` inserts
+    // an equal-layer ground cover before the existing one, so it is the builder's
+    // first parented tape in list order.
+    let stale_grid = Point::new(40, 40);
+    let stale = state
+        .spawn_unit(UnitType::LargeTape, TeamId::RED, stale_grid, 0)
+        .expect("stale tape");
+    state.unit_mut(stale).expect("stale tape").parent_unit = Some(constructor);
+
+    // The builder stands on the current site (the oracle's own cell lookup sees it);
+    // the stale tape is elsewhere and must not win.
+    let mut builder = state.snapshot().unit(constructor).expect("builder").clone();
+    builder.grid = tape_grid;
+    builder.target_grid = tape_grid;
+    state.write_unit(constructor, builder);
+
+    for _ in 0..12 {
+        production_turn(&mut state);
+    }
+
+    let building = state
+        .snapshot()
+        .unit_ids_in_order()
+        .into_iter()
+        .find(|id| {
+            state
+                .snapshot()
+                .unit(*id)
+                .is_some_and(|unit| unit.unit_type == UnitType::TrainingHall)
+        })
+        .and_then(|id| state.snapshot().unit(id).map(|unit| (id, unit.grid)))
+        .expect("built Training Hall");
+
+    assert_eq!(
+        building.1, tape_grid,
+        "the covering tape wins over a stale parent tape"
+    );
+    assert_ne!(
+        building.1, stale_grid,
+        "the building must not land on the abandoned site"
+    );
+}
+
+/// `PrepareConstructionSite` (`unitinfo.cpp:4122-4132`): a hidden unit standing on
+/// the new footprint is moved off the site by `StepMoveUnit` (`:4041-4082`), while
+/// the tape/slab stay where the site was placed and the builder keeps its cell.
+#[test]
+fn hidden_unit_on_a_new_site_is_displaced_and_the_site_stays() {
+    let mut state = state_with_gold(100);
+    for y in 0..MAP_HEIGHT {
+        for x in 0..MAP_WIDTH {
+            let _ = state.map_mut().surface.set(x, y, Surface::LAND);
+        }
+    }
+    let site = Point::new(10, 10);
+    let constructor = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, site, 0)
+        .expect("constructor");
+    let infiltrator = state
+        .spawn_unit(UnitType::Infiltrator, TeamId::RED, site, 0)
+        .expect("infiltrator");
+
+    let construction = state
+        .deploy_construction_site(constructor, UnitType::TrainingHall, site)
+        .expect("site");
+
+    // `StepMoveUnit`: one cell below the anchor and then the `N` leg of the 3-cell
+    // square — (9, 11) is the first passable cell for the infiltrator.
+    assert_eq!(
+        state.snapshot().unit(infiltrator).map(|unit| unit.grid),
+        Some(Point::new(9, 11)),
+        "the hidden unit is moved off the footprint"
+    );
+    assert!(
+        !production::unit_bounds_contains(
+            state.snapshot().unit(infiltrator).expect("infiltrator"),
+            site
+        ),
+        "the displaced unit no longer stands on the site"
+    );
+    assert_eq!(
+        state.snapshot().unit(constructor).map(|unit| unit.grid),
+        Some(site),
+        "the builder is not displaced — only the hidden unit"
+    );
+    assert_eq!(
+        state
+            .snapshot()
+            .unit(construction.tape)
+            .map(|unit| unit.grid),
+        Some(site),
+        "the tape stays on the site"
+    );
+    assert!(
+        construction.slab.is_some_and(|slab| state
+            .snapshot()
+            .unit(slab)
+            .is_some_and(|unit| unit.grid == site)),
+        "the slab stays on the site"
+    );
+}
+
 /// One simulation tick — `GameUniverse::tick` (`GameManager_ProcessTick`): paths
 /// (`PollResults`) + the order machine. `process_orders` alone is not enough:
 /// `ORDER_MOVE`/`NEW_ORDER` waits for the path request result, which is applied

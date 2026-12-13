@@ -72,33 +72,184 @@ pub(crate) fn construction_utility(state: &GameState, team: TeamId, site: Point)
 /// cancel cleanup (`unit_order/tape.rs`, introduced by `8e0450ba`) both rely on the
 /// same anchor; a cell-only lookup could miss it and leave the site behind while the
 /// cancel path removed it.
+///
+/// A builder can carry **more than one** tape: a site whose utilities were not cleaned
+/// (a completed building whose `BuildingReady` never ran, an interrupted exit) leaves its
+/// tape parented to the builder. The current site is the one that covers the builder's
+/// cell — the oracle's own lookup, `Access_GetConstructionUtility(team, grid_x, grid_y)`
+/// (`unitinfo.cpp:3529-3534`) — so that tape wins. The old first-parent choice could
+/// anchor the next completed building on the abandoned site: the "the building moves
+/// instead of the constructor" defect (a stale `LRGTAPE` on another cell).
 pub(crate) fn construction_utility_for_builder(
     state: &GameState,
     team: TeamId,
     builder: UnitId,
     site: Point,
 ) -> Option<UnitId> {
-    let parented = state
-        .unit_ids_in_order()
-        .into_iter()
-        .filter_map(|id| state.unit(id))
-        .find(|candidate| {
-            candidate.team == team
-                && candidate.parent_unit == Some(builder)
-                && matches!(
-                    candidate.unit_type,
-                    UnitType::LargeTape | UnitType::SmallTape
-                )
-        })
-        .map(|candidate| candidate.id);
+    let mut parented: Option<UnitId> = None;
+    let mut covering: Option<UnitId> = None;
 
-    parented.or_else(|| construction_utility(state, team, site))
+    for id in state.unit_ids_in_order() {
+        let Some(candidate) = state.unit(id) else {
+            continue;
+        };
+
+        if candidate.team != team
+            || candidate.parent_unit != Some(builder)
+            || !matches!(
+                candidate.unit_type,
+                UnitType::LargeTape | UnitType::SmallTape
+            )
+        {
+            continue;
+        }
+
+        if parented.is_none() {
+            parented = Some(candidate.id);
+        }
+
+        if site_covers(candidate.unit_type, candidate.grid, site) {
+            covering = Some(candidate.id);
+            break;
+        }
+    }
+
+    covering
+        .or(parented)
+        .or_else(|| construction_utility(state, team, site))
+}
+
+/// Units standing on a new building's footprint that the site start must move off it —
+/// `UnitInfo_GetUnitsToDisplace` (`unitinfo.cpp:4085-4104`).
+///
+/// C++ only collects the **hidden** mobile types `COMMANDO`/`SUBMARNE`/`CLNTRANS`
+/// (`unitinfo.cpp:4095-4097`) and only for a `BUILDING` footprint (`:4086`): the
+/// builder and ordinary units stay where they are. The list is in map-hash order,
+/// which the port reproduces by walking the four cells in `(x, y)` order.
+fn units_to_displace(
+    state: &GameState,
+    site: Point,
+    unit_type: UnitType,
+) -> Vec<crate::unit::UnitId> {
+    if access::unit_type_flags(unit_type) & unit_flags::BUILDING == 0 {
+        return Vec::new();
+    }
+
+    let mut units = Vec::new();
+
+    for dy in 0..2 {
+        for dx in 0..2 {
+            let cell = Point::new(site.x.wrapping_add(dx), site.y.wrapping_add(dy));
+
+            for &id in state.units_at(cell) {
+                if units.contains(&id) {
+                    continue;
+                }
+
+                let hidden = state.unit(id).is_some_and(|unit| {
+                    matches!(
+                        unit.unit_type,
+                        UnitType::Infiltrator
+                            | UnitType::Submarine
+                            | UnitType::ArmouredPersonnelCarrier
+                    )
+                });
+
+                if hidden {
+                    units.push(id);
+                }
+            }
+        }
+    }
+
+    units
+}
+
+/// `UnitInfo::StepMoveUnit` (`unitinfo.cpp:4041-4082`): moves a unit off the
+/// construction site to the nearest cell passable **for that unit**.
+///
+/// The C++ spiral: start one cell below the site anchor, then grow a square spiral
+/// (`N, E, S, W` over `range_limit` = 3, 5, 7, … cells per side) and take the first
+/// cell accepted by `Access_IsAccessible(unit_type, team, …,
+/// IgnoreVisibility | SameClassBlocks)`. The unit is relocated with its cell and
+/// pixel (`Redraw` in C++ keeps `x/y` and shifts the draw zones; the port keeps the
+/// pixel in `x/y`, so the cell is written through `update_grid_position`). A unit
+/// with a movement order is stopped on the destination (`BlockedOnPathRequest`).
+pub(crate) fn step_move_unit(state: &mut GameState, id: crate::unit::UnitId, site: Point) {
+    let Some(unit) = state.unit(id).cloned() else {
+        return;
+    };
+
+    let mut position = (i32::from(site.x), i32::from(site.y) + 1);
+
+    for range_limit in (3..).step_by(2) {
+        position.0 -= 1;
+        position.1 += 1;
+
+        for direction in (0..8).step_by(2) {
+            for _ in 0..range_limit {
+                let step = crate::DIRECTION_OFFSETS[direction];
+                position.0 += i32::from(step.x);
+                position.1 += i32::from(step.y);
+
+                if position.0 < 0
+                    || position.1 < 0
+                    || position.0 >= i32::from(crate::MAP_WIDTH)
+                    || position.1 >= i32::from(crate::MAP_HEIGHT)
+                {
+                    continue;
+                }
+
+                let destination = Point::new(position.0 as i16, position.1 as i16);
+
+                if access::is_accessible(
+                    state,
+                    unit.unit_type,
+                    unit.team,
+                    destination,
+                    access::ACCESS_MODIFIER_IGNORE_VISIBILITY
+                        | access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
+                ) == 0
+                {
+                    continue;
+                }
+
+                let mut moved = unit.clone();
+                moved.grid = destination;
+                moved.target_grid = destination;
+                crate::unit_order::update_grid_position(&mut moved);
+
+                if moved.has_move_order() {
+                    crate::unit_order::blocked_on_path_request(
+                        &mut moved,
+                        true,
+                        state.disable_fire,
+                    );
+                    state.remove_path_request(id);
+                    state.add_to_delayed_reaction_list(id);
+                }
+
+                // The port's `target_grid` mirrors `OrderData::move_to` (V70); the unit
+                // has no goal after the displacement, so both point at its new cell.
+                let mut data = state.order_data(id);
+                data.move_to = destination;
+                state.set_order_data(id, data);
+
+                state.write_unit(id, moved);
+
+                return;
+            }
+        }
+    }
 }
 
 /// Place a construction site — a port of `DeployConstructionSiteUtilities` +
 /// `PrepareConstructionSite` at `site`.
 ///
 /// C++ layout (`unitinfo.cpp:3802/4122`):
+/// * hidden units (`COMMANDO`/`SUBMARNE`/`CLNTRANS`) standing on the footprint are
+///   moved off it by `UnitInfo_GetUnitsToDisplace`/`StepMoveUnit` (`:4085`/`:4041`) —
+///   the site stays where it was placed, the unit is displaced;
 /// * cones `LRGCONES`/`SMLCONES` — on the site cell, angle `0`; on
 ///   water/coast (`SURFACE_TYPE_WATER|COAST`) they are **not placed**;
 /// * tape `LRGTAPE`/`SMLTAPE` — there too, angle `0` on land and `1` on water,
@@ -110,6 +261,11 @@ pub(crate) fn construction_utility_for_builder(
 /// The function is idempotent per cell: `StartBuilding` is called once in C++,
 /// but the port also calls it from `ProductionManager::commit` (the order applies immediately,
 /// not on the next frame) and from the order machine — a second site is not needed.
+///
+/// Timing: the port prepares the site at order time (the slab must appear on the
+/// confirmation frame), so the displacement happens on that frame too. C++ runs
+/// `PrepareConstructionSite` when the constructor has slid into the tape center
+/// (`unitinfo.cpp:4448-4449`).
 pub(crate) fn deploy_construction_site(
     state: &mut GameState,
     builder: UnitId,
@@ -121,6 +277,15 @@ pub(crate) fn deploy_construction_site(
 
     if construction_utility(state, team, site).is_some() {
         return None;
+    }
+
+    // `PrepareConstructionSite` (`unitinfo.cpp:4122-4132`): before the tape and the
+    // slab are laid, the hidden units on the footprint are moved off it. The site
+    // itself does not move — only the unit standing on it.
+    let displaced = units_to_displace(state, site, unit_type);
+
+    for id in displaced {
+        step_move_unit(state, id, site);
     }
 
     let (tape_type, cones_type) = construction_utility_types(unit_type);
