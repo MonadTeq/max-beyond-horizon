@@ -162,13 +162,39 @@ cd game-client
 cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2
 cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 4
 cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --fractional
+cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --fractional --png-dir ../qa/out/gpu-sprites-ab
 cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --bench
 cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --soak 1000
 ```
 
+The `gpu_sprites` example requires `sdl-from-source`: it links the vendored
+SDL3 exactly like the `release-ui.bat` build (the bare `sdl` feature has no
+`SDL3.lib` search path on Windows). The fractional gate writes the
+owner-facing A/B frames into `qa/out/gpu-sprites-ab` (override with
+`--png-dir DIR`): `sdf.png` (GPU smooth SDF), `ordinary.png` (CPU nearest
+reference) and `diff.png` (per-channel absolute difference, ×8 gain).
+
 Results on the reference adapter: integer A/B 0 differing pixels at both
 scales; fractional gate 0 changed pixels outside the one-source-texel band
-(859 changed pixels inside a 2 256-pixel band at `S = 2`, area delta 97.055 of
-1 572 partial pixels); P7 bench ratios 0.526 (`S = 2`) and 0.378 (`S = 4`) in
-the recorded run (repeated runs 0.514–0.577 and 0.243–0.378); soak caches
-stable. `sdfgen golden` reports 50/50 frames matched, 0 px drift.
+(859 changed pixels of 1 228 800 inside a 2 256-pixel band at `S = 2`,
+0.0699 %, area delta 97.055 of 1 572 partial pixels); at `zoom = 96` the same
+gate reports 428 differing pixels of 1 228 800 (0.0348 %) and 0 outside the
+band; P7 bench ratios 0.526 (`S = 2`) and 0.378 (`S = 4`) in the recorded run
+(repeated runs 0.514–0.577 and 0.243–0.378); soak caches stable.
+`sdfgen golden` reports 50/50 frames matched, 0 px drift.
+
+## Run diagnostics (`--gpu-sprites`)
+
+The application reports the route state on the console and in
+`logs/maxgame.log`:
+
+* `engaged` — the GPU device exists and the sprite pass presented a frame; the
+  line carries the adapter name and the sprite-instance count of the frame
+  (logged once and again only when the count changes);
+* `fallback (CPU)` — the route did not run: `S = 1`, a missing GPU device, a
+  texture-preload error or a present error; the reason is printed and the CPU
+  frame is presented.
+
+The manual 2026-12-14 release session (`maxgame --hd --gpu-sprites` on the
+RTX 3080 Ti) logged `engaged` with 18 sprite instances in the frame; a
+`--gpu-sprites` run without `--hd` logged the `S = 1` fallback.
