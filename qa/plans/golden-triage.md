@@ -1743,4 +1743,28 @@ fields were already in the committed bank, so only the golden tag list
 and the sdfgen test suite pass byte-for-byte. No field, freeze list, oracle or
 simulation pin changed.
 
+## 2026-12-14 — GPU sprite pass P5–P7: SDF golden set unchanged (0 drift)
+
+The raw-GPU sprite pass phases P5–P7 are presentation-only GPU work
+(`docs/graphics/gpu-sprite-pass-design.md`, P5 integer A/B, P6 fractional
+smoothing, P7 perf/soak). They add no golden frame and change no existing SDF
+golden: the 50 committed frames in `qa/golden/sdf/` (five tags × ×1/×2/×3/×4
+hard A/B + ×2.5 smooth A/B) are still produced byte-for-byte from the committed
+sources and field bank.
+
+| Frame group | Old golden | Now | Delta |
+|---|---|---|---|
+| `*_ordinary_x1..x4.png` (20) | committed | unchanged | **0 px** |
+| `*_sdf_x1..x4.png` (20) | committed | unchanged | **0 px** vs ordinary (20/20 pairs identical) |
+| `*_ordinary_x2_5.png` (5) | committed | unchanged | **0 px** |
+| `*_sdf_x2_5.png` (5) | committed | unchanged | **0 px**; smooth partial band 2628 px |
+
+`sdfgen golden` reports 50 frames matched, hard pairs 20/20 identical, smooth
+pairs 5, partial-coverage pixels 2628. The P6 GPU fractional gate reuses the
+same one-source-texel contract (`sdf_sample`/`sdf_smooth_coverage`) and is
+exercised by the manual `gpu_sprites --fractional` example (not a committed
+golden, because GPU rasterization depends on the adapter; the golden remains
+the CPU contract). No field, freeze list, oracle, simulation snapshot or CRC pin
+changed.
+
 

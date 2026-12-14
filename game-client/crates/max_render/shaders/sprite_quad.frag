@@ -25,9 +25,14 @@ const float COLOR_SILHOUETTE = 0.0;
 const float COLOR_INDEX_LUT = 2.0;
 
 vec2 nearest_index_texel() {
-    vec2 rel = v_pixel - v_rect.xy;
-    float k = max(v_mode.w, 1.0 / 64.0);
-    return floor(rel * v_mode.z / k);
+    // The integer formula of hd_source_texel: src = dest * 64 * scale / zoom.
+    int zoom = max(int(max(v_mode.w, 1.0 / 64.0) * 64.0 + 0.5), 1);
+    int scale = int(v_mode.z + 0.5);
+    ivec2 local = ivec2(floor(v_pixel - v_rect.xy));
+    return vec2(
+        (local.x * 64 * scale) / zoom,
+        (local.y * 64 * scale) / zoom
+    );
 }
 
 void main() {

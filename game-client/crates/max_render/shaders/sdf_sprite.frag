@@ -42,25 +42,47 @@ float median(vec3 channels) {
     return max(min(channels.r, channels.g), min(max(channels.r, channels.g), channels.b));
 }
 
-float divisor() {
-    return max(v_mode.w, 1.0 / 64.0);
+float zoom() {
+    return max(v_mode.w, 1.0 / 64.0) * 64.0;
+}
+
+// Destination pixel inside the instance rect. The fragment centre carries the
+// +0.5 half-pixel; flooring it removes the half and yields the same integer
+// `x` the CPU renderer uses.
+ivec2 local_pixel() {
+    return ivec2(floor(v_pixel - v_rect.xy));
 }
 
 // D4: the nearest source texel of a fragment, bit-identical to
-// SpriteRenderer::source_coordinate at integer zoom: src = dest * 64 / zoom.
-// At integer HD zoom k = zoom / 64 is a power of two, so the quotient is exact
-// and `floor` reproduces the integer division. The +0.5 half-texel is absorbed
-// by the caller's texel-centre UV.
-vec2 nearest_sdf_texel() {
-    vec2 rel = v_pixel - v_rect.xy;
-    return floor(rel / divisor());
+// SpriteRenderer::source_coordinate: src = dest * 64 / zoom, in integer
+// arithmetic (also exact at fractional zoom, where a float divide can flip a
+// boundary texel).
+ivec2 nearest_sdf_texel() {
+    int zoom_value = int(zoom() + 0.5);
+    return ivec2(
+        (local_pixel().x * 64) / zoom_value,
+        (local_pixel().y * 64) / zoom_value
+    );
 }
 
 // Index maps are either the 1:1 source frame (scale 1) or the HD xS map
-// (scale S): src = dest * 64 * scale / zoom = dest * scale / k.
-vec2 nearest_index_texel() {
-    vec2 rel = v_pixel - v_rect.xy;
-    return floor(rel * v_mode.z / divisor());
+// (scale S): src = dest * 64 * scale / zoom, matching hd_source_texel.
+ivec2 nearest_index_texel() {
+    int zoom_value = int(zoom() + 0.5);
+    int scale = int(v_mode.z + 0.5);
+    return ivec2(
+        (local_pixel().x * 64 * scale) / zoom_value,
+        (local_pixel().y * 64 * scale) / zoom_value
+    );
+}
+
+// Smooth-path field UV at this fragment: the CPU contract maps the pixel centre
+// to source coordinate (pixel + 0.5) / (zoom / 64), then divides by the field
+// size. `v_mode.w` is k = zoom / 64 (the same divisor D4 uses). The
+// interpolated i_uv (texel-centred corners) is kept in the vertex contract but
+// this exact form is what the sdfgen golden uses.
+vec2 smooth_uv() {
+    return (v_pixel - v_rect.xy) / (max(v_mode.w, 1.0 / 64.0) * u_frame.field.xy);
 }
 
 float sd_at(vec2 uv) {
@@ -70,14 +92,14 @@ float sd_at(vec2 uv) {
 
 float coverage() {
     if (v_mode.y == EDGE_HARD) {
-        vec2 src = nearest_sdf_texel();
-        vec2 uv = (src + 0.5) / u_frame.field.xy;   // exact texel centre
+        ivec2 src = nearest_sdf_texel();
+        vec2 uv = (vec2(src) + 0.5) / u_frame.field.xy;   // exact texel centre
         return step(CONTOUR, sd_at(uv));
     }
 
     // Fractional zoom: a smoothstep band around the contour, at least one
     // field step wide and capped at one source texel (1 / (2 * spread)).
-    float sd = sd_at(v_uv);
+    float sd = sd_at(smooth_uv());
     float w = max(fwidth(sd), 1.0 / 255.0);
     w = min(w, 1.0 / (2.0 * SPREAD));
     return smoothstep(CONTOUR - 0.5 * w, CONTOUR + 0.5 * w, sd);
@@ -88,8 +110,8 @@ vec3 color() {
         return v_silhouette.rgb;
     }
 
-    vec2 src = nearest_index_texel();
-    vec2 uv = (src + 0.5) / u_frame.index.xy;   // nearest, never filtered
+    ivec2 src = nearest_index_texel();
+    vec2 uv = (vec2(src) + 0.5) / u_frame.index.xy;   // nearest, never filtered
 
     if (v_mode.x == COLOR_INDEX_LUT) {
         float idx = texture(u_index, uv).r;     // palette index

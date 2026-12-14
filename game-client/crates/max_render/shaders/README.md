@@ -23,8 +23,8 @@ into the instanced pass; see `docs/graphics/gpu-sprite-pass-implementation.md`).
 | `bloom_bright.frag` | bloom B1/B1f — the emissive masks (fire+turquoise+fuel / flashes) + regions (§2.5) + the downscale to ¼ (`BrightParams`) |
 | `bloom_blur.frag` | bloom B2/B3 — the separable Gaussian, the direction in the `BlurParams` uniform |
 | `bloom_composite.frag` | bloom B4 — the additive composite of the frame and the two blurred masks (`BloomCompositeParams`, `BLOOM_FUEL`) |
-| `sdf_sprite.vert` / `sdf_sprite.frag` | the instanced SDF sprite pass (`gpu-sprite-pass-design.md` §4): 64-byte `SpriteInstance`, D4 exact-nearest `floor(rel / k)` in hard mode, smoothstep + `fwidth` capped at one source texel in smooth mode, silhouette / pre-recolored RGB / index + 256×1 LUT colour sources, MSDF `median()` hook |
-| `sprite_shadow.frag` | the modulate shadow pass (mask `R` = darkening level, factor `1 - level * (1 - DARKEN)`) |
+| `sdf_sprite.vert` / `sdf_sprite.frag` | the instanced SDF sprite pass (`gpu-sprite-pass-design.md` §4): 64-byte `SpriteInstance`, integer-nearest source texels at every zoom, a smoothstep + `fwidth` band capped at one source texel in smooth mode (the CPU golden UV contract), silhouette / pre-recolored RGB / index + 256×1 LUT colour sources, MSDF `median()` hook |
+| `sprite_shadow.comp` | the exact shadow compute pass: the CPU `Rgba::darken(5)` + `Rgba::mix(level)` integer formula on the current map texel, bound as a read-write storage texture (replaces the modulate blend whose rounding could not be byte-identical) |
 | `sprite_quad.frag` | the plain class-B / no-field fallback: nearest index + LUT (or silhouette) with the map `A` coverage as alpha |
 | `sprite_over.frag` | the alpha-over composite of the `over` map layer, sharing `fxaa.vert` |
 
@@ -55,7 +55,7 @@ glslangValidator -V --target-env vulkan1.0 -o bloom_composite.frag.spv bloom_com
 # The raw-GPU sprite pass (`docs/graphics/gpu-sprite-pass-design.md` P0)
 glslangValidator -V --target-env vulkan1.0 -o sdf_sprite.vert.spv sdf_sprite.vert
 glslangValidator -V --target-env vulkan1.0 -o sdf_sprite.frag.spv sdf_sprite.frag
-glslangValidator -V --target-env vulkan1.0 -o sprite_shadow.frag.spv sprite_shadow.frag
+glslangValidator -V --target-env vulkan1.0 -o sprite_shadow.comp.spv sprite_shadow.comp
 glslangValidator -V --target-env vulkan1.0 -o sprite_quad.frag.spv sprite_quad.frag
 glslangValidator -V --target-env vulkan1.0 -o sprite_over.frag.spv sprite_over.frag
 ```
@@ -65,15 +65,17 @@ is mandatory (SPIR-V, not OpenGL SPIR-V).
 
 The resource order is the same for all passes (the SDL3 GPU convention): `set 2` —
 fragment samplers (FXAA/SMAA edge — 1, SMAA blend — 3, bloom B1/B1f/B2/B2f —
-1, bloom B4 — 3, SDF sprite — 3: `u_sdf` + `u_index` + `u_lut`, shadow — 1,
-quad — 2, map overlay — 1), `set 3` — the uniform block
+1, bloom B4 — 3, SDF sprite — 3: `u_sdf` + `u_index` + `u_lut`,
+shadow — compute `set 0` sampler, `set 1` read-write storage texture,
+`set 2` uniform; quad — 2, map overlay — 1), `set 3` — the uniform block
 (`BlurParams` 32 B std140, `BrightParams` **112 B** (4 int + `vec4 map[1]` + `vec4 fuel[5]`),
 `BloomCompositeParams` 16 B, `SpriteFrame` 48 B: `frame`, `field`, `index`).
-The instanced sprite vertex shader takes `set 1` (`SpriteFrame`: 48 B; set 0/1
-are the vertex sampler/uniform sets, set 2/3 the fragment ones; its `frame`
-lane is the map size). The old G2 `SdfSpriteParams` block
-(`silhouette`/`mode`/`width`) is replaced by the per-instance mode/silhouette
-lanes of the 64-byte `SpriteInstance`.
+The exact shadow compute pass uses its own 64 B `ShadowPass` block
+(`rect`, `map`, `mask`, `zoom` as `ivec4`). The instanced sprite vertex shader
+takes `set 1` (`SpriteFrame`: 48 B; set 0/1 are the vertex sampler/uniform
+sets, set 2/3 the fragment ones; its `frame` lane is the map size). The old G2
+`SdfSpriteParams` block (`silhouette`/`mode`/`width`) is replaced by the
+per-instance mode/silhouette lanes of the 64-byte `SpriteInstance`.
 The bloom emissive constants
 (fire `(180,100,0)`, turquoise `(20,96,132)`, flashes `(252,252,144)`,
 `(252,252,0)`, `(252,168,0)`, `(252,68,0)`, fuel `(108,168,12)`,
