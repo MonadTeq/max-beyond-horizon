@@ -616,6 +616,53 @@ The SDF silhouette is not slower than the ordinary HD silhouette: the ratio is
 a GPU pass; the raw-GPU fractional sprite pass remains a post-R7 phase
 (`docs/graphics/sdf-pipeline-design.md` §4.3).
 
+## GPU sprite pass bench (`gpu_sprites --bench`, measurement 2026-12-14)
+
+`gpu_sprites` (`crates/max_render/examples/gpu_sprites.rs`) is the P7 gate of
+`docs/graphics/gpu-sprite-pass-design.md`: 108 units of the committed `TANK`
+fixture (24 gate frames, 216 draws at the bench — shadows included) at the HD
+camera zoom, rendered at `S = 2` and `S = 4`. The `cpu` cell times the CPU frame
+composition (`under` copy + `HdSpriteRenderer` unit draws + opaque `over`); the
+`gpu` cell times the full `present_sprites` route with a fence wait in bench
+mode (upload of frame/under/over, the sprite pass with per-shadow compute
+passes, the map blit, AA/bloom off). Both cells use the same scene and the same
+palette LUT state. Release build, 10 warm-up frames, 30 measured frames,
+alternating the cell order, median (mean in parentheses):
+
+```sh
+cd game-client
+cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- \
+    --scale 2 --bench --samples 30
+cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- \
+    --scale 4 --bench --samples 30
+```
+
+Measured on an Intel Core i9-9900K (16 logical CPUs), Windows 10 x64, NVIDIA
+GeForce RTX 3080 Ti, release:
+
+| Scale | Units | CPU frame composition | GPU sprite pass | Ratio (GPU/CPU) |
+|---|---:|---:|---:|---:|
+| `S = 2` | 108 | 19.92 ms (19.96) | 10.47 ms (10.28) | 0.526 |
+| `S = 4` | 108 | 77.61 ms (77.74) | 29.33 ms (25.04) | 0.378 |
+
+The GPU path is not slower than the CPU path at either scale: the ratio is
+0.526 at `S = 2` and 0.378 at `S = 4`. Across repeated runs the GPU median
+varied from 10.22 to 11.50 ms at `S = 2` (ratio 0.514–0.577) and from 18.90 to
+29.33 ms at `S = 4` (ratio 0.243–0.378); every run stayed below the CPU
+composition. The CPU cell is the CPU draw work of the
+reference path, while the GPU cell includes the frame-layer uploads and the
+swapchain present; that makes the comparison conservative towards the GPU. The
+resident GPU sprite caches were 166 880 B at `S = 2` and 664 448 B at `S = 4`
+(index maps + LUTs; the decoded R8 fields are counted separately in the SDF
+bytes).
+
+The same example is the P5/P6 manual gate: at the integer zooms the CPU and GPU
+frames are byte-identical (1 228 800 pixels at `S = 2`, 4 915 200 at `S = 4`);
+at fractional zoom (`zoom = 160`, ×2.5) the GPU SDF frame differs from the
+ordinary nearest draw only inside the one-source-texel band (859 changed pixels
+at `S = 2`, all inside the 2 256-pixel band mask; the interior is identical and
+the area delta is 97.055 of 1 572 partial pixels).
+
 ## Checks
 
 ```sh

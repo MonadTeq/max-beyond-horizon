@@ -1,4 +1,4 @@
-# GPU sprite pass — implementation notes (P0–P4)
+# GPU sprite pass — implementation notes (P0–P7)
 
 Developer notes for `docs/graphics/gpu-sprite-pass-design.md`. The design stays
 the source of the decisions D1–D8; this page records what was implemented, the
@@ -14,6 +14,9 @@ deviations from the sketch.
 | P2 | `max_app` emitter (`render/sprite_emit.rs`) filled from `draw_units`: the same filtering, anchors, frame/connector/turret resolution and geometry as the CPU/HD path, written as `SpriteDraw` records instead of pixels. |
 | P3 | `GpuPresenter::present_sprites`: `under → sprites → over → map blit → AA/glow → swapchain`; `SdlWindow::present_sprites`; the `sprites` stage in `FRAME_STAGES`. |
 | P4 | `SpriteIndexCache` (body maps + shadow masks), `PaletteLutCache` (256×1 RGBA8, 1 KiB per recolor state), reuse of `SdfTextureCache`; every texture is uploaded once per key, a palette-cycle change writes only the new LUT. `HdStats.gpu_sprite_bytes`. |
+| P5 | The integer-zoom A/B gate (`max_render/examples/gpu_sprites.rs`, default mode): the same unit scene through `HdSpriteRenderer` and `present_sprites`, compared byte-for-byte, including the shadow formula and the `Quad` fallback. The modulate shadow blend is replaced by an exact integer compute pass (`sprite_shadow.comp`) so the CPU `darken`/`mix` truncation is reproduced for every mask level. The example is split into child modules (`examples/gpu_sprites/{args,scene,gate,bench}.rs`). |
+| P6 | The fractional smooth gate (`--fractional`): the GPU SDF frame is compared with the ordinary nearest draw and every changed pixel must lie in the one-source-texel band; the interior is identical and the smooth area stays within the partial-coverage band. The SDF UV now follows the CPU golden's `(pixel + 0.5) / (zoom / 64)` contract. |
+| P7 | The `--bench` mode (108 units at `S = 2/4`) and the `--soak N` mode; the release numbers and the run commands are recorded in `docs/development/profiling.md`. |
 
 ## Defaults
 
@@ -37,8 +40,9 @@ deviations from the sketch.
    module.
 5. **Activation scope of the opt-in route.** The application route is enabled
    for an HD, windowed (`chrome_active`) match frame without the hot-seat turn
-   notice. Full-screen frames, menus and dialogs keep the CPU frame; this is a
-   conservative first step while the P5 integer-zoom A/B gate is still ahead.
+   notice. Full-screen frames, menus and dialogs keep the CPU frame. The P5
+   integer-zoom A/B gate is green, but the default stays the CPU frame: flipping
+   it remains the owner's open item 1 of the design (D8).
 
 ## Implementation deviations from the design sketch
 
@@ -72,20 +76,68 @@ deviations from the sketch.
   every presented frame. The P5/P7 measurement phases can add the sprite-input
   key to that shortcut.
 
-## Known risk for the P5 gate (shadow rounding)
+## P5 shadow risk (resolved): the exact compute pass
 
-The modulate shadow pipeline (`ZERO, SRC_COLOR, Add`) multiplies the destination
-by a floating-point factor and round-to-nearest, while the CPU
+The former modulate shadow pipeline (`ZERO, SRC_COLOR, Add`) multiplied the
+destination by a floating-point factor and rounded to nearest, while the CPU
 `Rgba::darken(5)` + `Rgba::mix` path computes the level-5 darkening and the mix
 in truncating integer arithmetic. A manual smoke on the reference adapter
 measured a 1-level difference on some channels (for example an under colour
-`(50, 60, 70)` at mask level 64 becomes `(46, 56, 65)` on the GPU while the CPU
-path gives `(46, 55, 64)`). The D4 nearest-texel rule of the sprite body is
-exact; the shadow modulation is not byte-identical to the CPU `mix`. The P5
-integer-zoom A/B gate must either accept this one-level shadow difference, move
-the shadow pre-pass to the CPU (`under` pre-pass), or replace the blend with an
-integer-exact formulation. This is recorded before the gate rather than being
-discovered by it.
+`(50, 60, 70)` at mask level 64 became `(46, 56, 65)` on the GPU while the CPU
+path gives `(46, 55, 64)`). No single blend factor can reproduce the CPU
+formula for all channels and levels (the two floors depend on the channel and
+on its remainder modulo 7).
+
+P5 closes the risk by **replacing the blend with an integer-exact compute
+pass**. `sprite_shadow.comp` runs at the shadow's exact Z position between the
+sprite runs, loads the current map texel (`rgba8` read-write storage texture),
+applies
+`(c * (255 - level) + floor(c * 5 / 7) * level) / 255`
+per channel with an unchanged alpha, and stores the result. The map target
+gains `COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE` alongside `COLOR_TARGET` and
+`SAMPLER`. The C++-side mirror is `max_render::gpu_sprites::shadow_apply`,
+unit-tested against `Rgba::mix(Rgba::darken(SHADOW_BRIGHTNESS_LEVEL), level)` for
+every channel value and every mask level. The A/B gate's scene deliberately
+carries an intermediate-level shadow mask (0/64/128/192/255) as well as the
+shipped binary masks, so the test would fail if the formula regressed to a
+modulate approximation.
+
+## P6 fractional smoothing gate
+
+The SDF smooth path uses the CPU golden's UV contract
+`u = ((pixel + 0.5) / (zoom / 64)) / field_size`, not the texel-centred
+quad corners of the original shader sketch; the latter compresses the field by
+one source texel across the sprite and shifts the contour at fractional zoom.
+The hard/colour paths use integer source-texel division at every zoom, matching
+`source_coordinate`/`hd_source_texel` exactly.
+
+`--fractional` (default `zoom = 160`, ×2.5) compares the GPU smooth SDF frame
+with the CPU ordinary nearest draw. Every changed pixel must lie in the
+`±0.5 · SDF_MAX_WIDTH` (≤ one source texel) band of at least one SDF draw; the
+interior is byte-identical, the band is non-empty, and the smooth area stays
+within the partial-coverage band. The committed `qa/golden/sdf` set (50 frames,
+including the ×2.5 `ordinary`/`sdf` pairs) is unchanged and checked with
+`sdfgen golden`; the triage entry records 0 px drift.
+
+## P7 perf and soak
+
+The release bench (108 units, 30 samples, i9-9900K / RTX 3080 Ti) gives GPU/CPU
+ratios of 0.526 at `S = 2` and 0.378 at `S = 4` in the recorded run (repeated
+runs: 0.514–0.577 and 0.243–0.378) — the GPU sprite pass is not slower than the
+CPU draw. The CPU cell is the CPU frame composition while the GPU cell includes
+the layer uploads and the swapchain present, so the comparison is conservative.
+The full table and methodology are in `docs/development/profiling.md` § "GPU
+sprite pass bench".
+
+The `--soak N` example mode presents N frames of the pass with stable resident
+cache bytes (1 000 frames: 166 880 B before and after at `S = 2`). The
+application soak is the release `maxgame --hd --gpu-sprites` session
+(`--resolution 1280x960`) driven through the real in-game UI: the session
+started and ran for 10+ minutes (about 35 000 ticks, 27 threads and 681 handles
+throughout), the working set stayed in 473.5–479.6 MB and private bytes in
+564.2–570.1 MB over a 30-second sample, no panic occurred and no GPU-sprite
+fallback line was logged. The source-level presentation soak does not touch the
+simulation, CRC or snapshot.
 
 ## Texture caches
 
@@ -102,7 +154,21 @@ discovered by it.
 
 ## Gates
 
-P0–P4 keep the simulation, CRC/snapshot and the 1:1 golden untouched
-(presentation only). The integer-zoom A/B gate of P5
-(`max_render/examples/gpu_sprites.rs`) and the fractional smoothing/visual A/B of
-P6 are the next phases and are **not** part of this change.
+P0–P7 keep the simulation, CRC/snapshot and the 1:1 golden untouched
+(presentation only). The manual GPU gates (skip without a window/GPU):
+
+```sh
+cd game-client
+cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2
+cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 4
+cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --fractional
+cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --bench
+cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --soak 1000
+```
+
+Results on the reference adapter: integer A/B 0 differing pixels at both
+scales; fractional gate 0 changed pixels outside the one-source-texel band
+(859 changed pixels inside a 2 256-pixel band at `S = 2`, area delta 97.055 of
+1 572 partial pixels); P7 bench ratios 0.526 (`S = 2`) and 0.378 (`S = 4`) in
+the recorded run (repeated runs 0.514–0.577 and 0.243–0.378); soak caches
+stable. `sdfgen golden` reports 50/50 frames matched, 0 px drift.
