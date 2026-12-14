@@ -86,6 +86,7 @@ use crate::gpu_aa::{
     SMAA_AREA_TEX_WIDTH, SMAA_SEARCH_TEX_BYTES, SMAA_SEARCH_TEX_HEIGHT, SMAA_SEARCH_TEX_WIDTH,
 };
 use crate::gpu_adapter::{GpuAdapterClass, GpuAdapters};
+use crate::gpu_sprites::SpriteUpscale;
 use crate::presentation::ScreenGeometry;
 use crate::render_scale::{AaMode, RenderScale};
 
@@ -420,6 +421,10 @@ pub struct GpuPresenter {
     /// caches, map/over targets. `None` until the first [`Self::present_sprites`]
     /// or texture preload, so the CPU and Canvas paths carry none of it.
     sprite: Option<SpritePass>,
+    /// Presentation upscale mode of the SDF sprite colour pass
+    /// (`docs/graphics/pixelart-upscaling.md`): a frame-wide uniform, never a
+    /// per-instance flag. [`SpriteUpscale::None`] keeps the byte-exact frame.
+    sprite_upscale: SpriteUpscale,
     /// The last presented frame was the reference path: the texture to read back
     /// is `source`, not the (never written) AA target.
     last_reference: bool,
@@ -510,6 +515,7 @@ impl GpuPresenter {
             last_upload: None,
             sdf: SdfTextureCache::new(),
             sprite: None,
+            sprite_upscale: SpriteUpscale::None,
             last_reference: false,
             frames: 0,
             #[cfg(feature = "telemetry")]
@@ -536,6 +542,18 @@ impl GpuPresenter {
     /// The anti-aliasing chain this presenter runs.
     pub fn aa(&self) -> AaMode {
         self.aa
+    }
+
+    /// The presentation upscale mode of the SDF sprite colour pass.
+    pub fn sprite_upscale(&self) -> SpriteUpscale {
+        self.sprite_upscale
+    }
+
+    /// Requests the presentation upscale mode of the SDF sprite colour pass
+    /// (`docs/graphics/pixelart-upscaling.md`). A frame-wide uniform: the
+    /// instance layout is untouched, and the next presented frame uses it.
+    pub fn set_sprite_upscale(&mut self, upscale: SpriteUpscale) {
+        self.sprite_upscale = upscale;
     }
 
     /// The factory-light glow this presenter runs, as it is applied: `S = 1`

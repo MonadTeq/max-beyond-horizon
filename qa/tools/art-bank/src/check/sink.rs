@@ -474,6 +474,12 @@ impl<'a> CheckSink<'a> {
             ui_bytes: self.ui_bytes as usize,
             fonts_bytes: self.fonts_bytes as usize,
             cache_bytes: 0,
+            // The SDF layer and the GPU sprite-pass caches are runtime
+            // presentation additions of the client; the offline bank check
+            // measures the encoded/data layers only.
+            sdf_frames: 0,
+            sdf_bytes: 0,
+            gpu_sprite_bytes: 0,
         };
         let render_scale = RenderScale::from_scale(scale).unwrap_or(RenderScale::Hd2);
         // A match holds the three chrome images plus the bounded interface cache;

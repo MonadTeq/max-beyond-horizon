@@ -23,7 +23,7 @@ into the instanced pass; see `docs/graphics/gpu-sprite-pass-implementation.md`).
 | `bloom_bright.frag` | bloom B1/B1f — the emissive masks (fire+turquoise+fuel / flashes) + regions (§2.5) + the downscale to ¼ (`BrightParams`) |
 | `bloom_blur.frag` | bloom B2/B3 — the separable Gaussian, the direction in the `BlurParams` uniform |
 | `bloom_composite.frag` | bloom B4 — the additive composite of the frame and the two blurred masks (`BloomCompositeParams`, `BLOOM_FUEL`) |
-| `sdf_sprite.vert` / `sdf_sprite.frag` | the instanced SDF sprite pass (`gpu-sprite-pass-design.md` §4): 64-byte `SpriteInstance`, integer-nearest source texels at every zoom, a smoothstep + `fwidth` band capped at one source texel in smooth mode (the CPU golden UV contract), silhouette / pre-recolored RGB / index + 256×1 LUT colour sources, MSDF `median()` hook |
+| `sdf_sprite.vert` / `sdf_sprite.frag` | the instanced SDF sprite pass (`gpu-sprite-pass-design.md` §4): 64-byte `SpriteInstance`, integer-nearest source texels at every zoom, a smoothstep + `fwidth` band capped at one source texel in smooth mode (the CPU golden UV contract), silhouette / pre-recolored RGB / index + 256×1 LUT colour sources, MSDF `median()` hook; the optional ScaleFX branch (`pixelart-upscaling.md` §4) applies the index-domain corner chamfer in hard mode over a 1:1 source index map when `SpriteFrame.index.z` is `UPSCALE_SCALEFX`, with the LUT after the upscale |
 | `sprite_shadow.comp` | the exact shadow compute pass: the CPU `Rgba::darken(5)` + `Rgba::mix(level)` integer formula on the current map texel, bound as a read-write storage texture (replaces the modulate blend whose rounding could not be byte-identical) |
 | `sprite_quad.frag` | the plain class-B / no-field fallback: nearest index + LUT (or silhouette) with the map `A` coverage as alpha |
 | `sprite_over.frag` | the alpha-over composite of the `over` map layer, sharing `fxaa.vert` |
@@ -69,7 +69,7 @@ fragment samplers (FXAA/SMAA edge — 1, SMAA blend — 3, bloom B1/B1f/B2/B2f �
 shadow — compute `set 0` sampler, `set 1` read-write storage texture,
 `set 2` uniform; quad — 2, map overlay — 1), `set 3` — the uniform block
 (`BlurParams` 32 B std140, `BrightParams` **112 B** (4 int + `vec4 map[1]` + `vec4 fuel[5]`),
-`BloomCompositeParams` 16 B, `SpriteFrame` 48 B: `frame`, `field`, `index`).
+`BloomCompositeParams` 16 B, `SpriteFrame` 48 B: `frame`, `field`, `index`; `index.z` is the fragment-side sprite upscale mode: `0` none, `1` ScaleFX).
 The exact shadow compute pass uses its own 64 B `ShadowPass` block
 (`rect`, `map`, `mask`, `zoom` as `ivec4`). The instanced sprite vertex shader
 takes `set 1` (`SpriteFrame`: 48 B; set 0/1 are the vertex sampler/uniform

@@ -20,7 +20,8 @@ use crate::gpu_sprites::{
 };
 
 /// std140 uniform block of the sprite shaders (48 bytes: `frame`, `field`,
-/// `index` as `vec4`).
+/// `index` as `vec4`). `index.z` carries the presentation upscale mode
+/// (`UPSCALE_NONE` / `UPSCALE_SCALEFX`) of the SDF shader.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct SpriteFrameUniform {
@@ -474,7 +475,12 @@ impl GpuPresenter {
                     };
                     let (index_w, index_h) = pass.index.size(&index).unwrap_or((0, 0));
                     uniform.field = [sdf_tex.width() as f32, sdf_tex.height() as f32, 0.0, 0.0];
-                    uniform.index = [index_w as f32, index_h as f32, 0.0, 0.0];
+                    uniform.index = [
+                        index_w as f32,
+                        index_h as f32,
+                        self.sprite_upscale.shader_value(),
+                        0.0,
+                    ];
 
                     render_pass.bind_graphics_pipeline(&pass.pipelines.sdf);
                     render_pass.bind_fragment_samplers(

@@ -509,6 +509,137 @@ fn algorithmic_modes_keep_the_source_indices_and_the_exact_coverage() {
     }
 }
 
+/// P0 of `docs/graphics/pixelart-upscaling.md`: the runtime index-domain
+/// `scalefx_index` must agree with the art-bank RGBA `scalefx_upscale` on an
+/// opaque fixture (all five texels of the rule are covered there).
+fn source_index_map(frame: &SpriteFrame) -> max_render::hd_sprites::HdIndexMap {
+    let mut payload = Vec::new();
+    let mut coverage = Vec::new();
+
+    for pixel in &frame.pixels {
+        match pixel {
+            Some(index) => {
+                payload.push(*index);
+                coverage.push(255_u8);
+            }
+            None => {
+                payload.push(0);
+                coverage.push(0);
+            }
+        }
+    }
+
+    max_render::hd_sprites::HdIndexMap::from_indices(
+        u32::from(frame.width),
+        u32::from(frame.height),
+        payload,
+        coverage,
+    )
+    .expect("valid index map")
+}
+
+#[test]
+fn the_runtime_scalefx_index_matches_the_art_bank_rgba_rule_on_an_opaque_fixture() {
+    // The class-A corner fixture (`TANK`) frame 0 plus its preview palette.
+    let sheet = max_assets::sprite::decode_sprite(include_bytes!(
+        "../../../../game-client/crates/max_assets/tests/data/sprite_TANK.bin"
+    ))
+    .expect("decode the TANK fixture");
+    let source = sheet.frame(0).expect("TANK frame 0");
+    let palette = palette();
+    let index_map = source_index_map(source);
+    let preview = preview_rgba(source, &palette);
+
+    // A fully opaque 3x3 frame: the RGBA rule and the index rule must agree
+    // texel for texel, including the chamfer triangles.
+    let opaque = frame(
+        3,
+        3,
+        vec![
+            Some(7),
+            Some(4),
+            Some(8),
+            Some(4),
+            Some(9),
+            Some(5),
+            Some(8),
+            Some(6),
+            Some(7),
+        ],
+    );
+    let opaque_preview = preview_rgba(&opaque, &palette);
+
+    for factor in [2_u32, 4] {
+        let rgba = scalefx_upscale(&opaque_preview, 3, 3, factor).expect("x2/x4");
+        let index_scaled =
+            max_render::gpu_sprites::scalefx_index(&source_index_map(&opaque), factor)
+                .expect("x2/x4");
+        let width = 3 * factor;
+
+        for y in 0..3 * factor {
+            for x in 0..width {
+                let at = ((y * width + x) * 4) as usize;
+                let index = index_scaled
+                    .payload(x, y)
+                    .expect("scaled payload in bounds");
+
+                assert_eq!(
+                    &rgba[at..at + 4],
+                    palette.rgba(index),
+                    "x{factor} opaque frame at ({x}, {y})"
+                );
+            }
+        }
+
+        // The real class-A frame has a transparent background, so the RGBA
+        // reference may copy a transparent neighbour into an edge corner. The
+        // runtime rule is coverage-gated; it must still equal the reference
+        // wherever the centre and all four neighbours are painted.
+        let preview_width = usize::from(source.width);
+        let preview_height = usize::from(source.height);
+        let rgba = scalefx_upscale(
+            &preview,
+            preview_width as u32,
+            preview_height as u32,
+            factor,
+        )
+        .expect("x2/x4");
+        let index_scaled =
+            max_render::gpu_sprites::scalefx_index(&index_map, factor).expect("x2/x4");
+        let output_width = preview_width * factor as usize;
+
+        for y in 0..preview_height {
+            for x in 0..preview_width {
+                let opaque_interior = (y.saturating_sub(1)..=y + 1).all(|ny| {
+                    (x.saturating_sub(1)..=x + 1)
+                        .all(|nx| source.pixel(nx as u32, ny as u32).is_some())
+                });
+
+                if !opaque_interior {
+                    continue;
+                }
+
+                for sy in 0..factor as usize {
+                    for sx in 0..factor as usize {
+                        let ox = x * factor as usize + sx;
+                        let oy = y * factor as usize + sy;
+                        let at = (oy * output_width + ox) * 4;
+                        let index = index_scaled
+                            .payload(ox as u32, oy as u32)
+                            .expect("scaled payload in bounds");
+
+                        assert_eq!(
+                            &rgba[at..at + 4],
+                            palette.rgba(index),
+                            "x{factor} TANK interior at ({ox}, {oy})"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn each_scaler_declares_its_supported_factors() {
     let preview = vec![0_u8; 4 * 4 * 4];

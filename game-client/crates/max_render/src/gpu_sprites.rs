@@ -40,6 +40,12 @@ use max_assets::remaster::SdfField;
 use crate::buffer::Rgba;
 use crate::hd_sprites::{HdIndexMap, HdRecolorState, IndexPaletteLut, SdfEdgeMode};
 
+// The index-domain ScaleFX reference of the shader branch
+// (`docs/graphics/pixelart-upscaling.md` P0).
+pub mod scalefx;
+
+pub use self::scalefx::scalefx_index;
+
 /// Stable id of a sprite resource plus the frame inside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SdfTextureKey {
@@ -130,6 +136,60 @@ pub const COLOR_INDEX_LUT: f32 = 2.0;
 pub const EDGE_HARD: f32 = 0.0;
 /// Smooth SDF edge (fractional zoom).
 pub const EDGE_SMOOTH: f32 = 1.0;
+/// Presentation upscale mode of the SDF sprite colour pass: nearest index
+/// (`u_frame.index.z == UPSCALE_NONE`, the byte-exact default).
+pub const UPSCALE_NONE: f32 = 0.0;
+/// Presentation upscale mode of the SDF sprite colour pass: ScaleFX on the
+/// palette-index channel (`u_frame.index.z == UPSCALE_SCALEFX`), hard integer
+/// zoom and a 1:1 source index map only
+/// (`docs/graphics/pixelart-upscaling.md` §4.3).
+pub const UPSCALE_SCALEFX: f32 = 1.0;
+
+/// Presentation upscale mode of the SDF sprite colour pass.
+///
+/// This is a frame-wide uniform (`SpriteFrame.index.z`), not a per-instance
+/// flag: the 64-byte [`SpriteInstance`] layout stays unchanged. The default
+/// [`Self::None`] keeps the nearest/SDF frame byte-for-byte; [`Self::ScaleFx`]
+/// is the opt-in index-domain upscaler of
+/// `docs/graphics/pixelart-upscaling.md`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SpriteUpscale {
+    /// Nearest palette index, the byte-exact golden default.
+    #[default]
+    None,
+    /// ScaleFX corner chamfer over the palette-index map (hard mode, 1:1
+    /// source index map only).
+    ScaleFx,
+}
+
+impl SpriteUpscale {
+    /// Stable name of the mode (`none` / `scalefx`).
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::ScaleFx => "scalefx",
+        }
+    }
+
+    /// Parses `none` or `scalefx` (case-insensitive).
+    pub fn parse_flag(value: &str) -> Option<Self> {
+        if value.eq_ignore_ascii_case("none") {
+            Some(Self::None)
+        } else if value.eq_ignore_ascii_case("scalefx") {
+            Some(Self::ScaleFx)
+        } else {
+            None
+        }
+    }
+
+    /// The `SpriteFrame.index.z` shader value of the mode.
+    pub const fn shader_value(self) -> f32 {
+        match self {
+            Self::None => UPSCALE_NONE,
+            Self::ScaleFx => UPSCALE_SCALEFX,
+        }
+    }
+}
 
 /// One resolved unit-sprite draw the GPU pass will execute.
 #[derive(Debug, Clone, PartialEq)]
@@ -432,6 +492,26 @@ mod tests {
             mode: SdfEdgeMode::Hard,
             color,
         }
+    }
+
+    #[test]
+    fn the_upscale_mode_parses_and_maps_to_the_uniform_lane() {
+        assert_eq!(SpriteUpscale::default(), SpriteUpscale::None);
+
+        for (flag, expected) in [
+            ("none", SpriteUpscale::None),
+            ("NONE", SpriteUpscale::None),
+            ("scalefx", SpriteUpscale::ScaleFx),
+            ("ScaleFX", SpriteUpscale::ScaleFx),
+        ] {
+            assert_eq!(SpriteUpscale::parse_flag(flag), Some(expected), "{flag}");
+        }
+
+        assert_eq!(SpriteUpscale::parse_flag("xbrz"), None);
+        assert_eq!(SpriteUpscale::None.label(), "none");
+        assert_eq!(SpriteUpscale::ScaleFx.label(), "scalefx");
+        assert_eq!(SpriteUpscale::None.shader_value(), UPSCALE_NONE);
+        assert_eq!(SpriteUpscale::ScaleFx.shader_value(), UPSCALE_SCALEFX);
     }
 
     #[test]
