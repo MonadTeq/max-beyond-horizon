@@ -226,6 +226,7 @@ impl SdlWindow {
                 // 640×480 pixels, so it needs the running scale.
                 presenter.set_bloom(bloom, render_scale);
                 presenter.set_bloom_regions(self.bloom_regions);
+                presenter.set_sprite_upscale(self.sprite_upscale);
                 #[cfg(feature = "telemetry")]
                 presenter.set_frame_stats_hook(self.frame_stats_hook.clone());
 

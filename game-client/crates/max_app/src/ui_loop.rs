@@ -147,6 +147,7 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
         }),
         app.assets(),
         cli.gpu_sprites,
+        cli.gpu_sprites_upscale,
     )?;
     let mut ctx = UiContext::new(
         Box::new(HorizonMenuClient::new(

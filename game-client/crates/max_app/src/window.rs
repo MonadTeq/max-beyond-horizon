@@ -119,6 +119,7 @@ impl WindowPresentation {
         remaster_root: PathBuf,
         assets: Option<&max_app::Assets>,
         gpu_sprites: bool,
+        gpu_sprites_upscale: max_render::gpu_sprites::SpriteUpscale,
     ) -> Result<Self> {
         let frame_size = base_size;
         let mut render_scale = render_scale;
@@ -172,6 +173,7 @@ impl WindowPresentation {
 
         window.set_aa(aa);
         window.set_bloom(bloom);
+        window.set_sprite_upscale(gpu_sprites_upscale);
 
         // GPU adapter (`display.gpu_adapter`, `gpu-aa-design.md`): the AA device
         // is a Vulkan device, and SDL 3.5 lets the application choose only the

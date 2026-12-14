@@ -22,6 +22,19 @@ impl SdlWindow {
         }
     }
 
+    /// Requests the presentation upscale mode of the SDF sprite colour pass
+    /// (`docs/graphics/pixelart-upscaling.md`). Presentation only: the frame,
+    /// the simulation and the snapshot/CRC are untouched; the mode reaches the
+    /// shader as the `SpriteFrame.index.z` uniform. A GPU presenter already
+    /// created picks the mode up now, a later one when it is created.
+    pub fn set_sprite_upscale(&mut self, upscale: SpriteUpscale) {
+        self.sprite_upscale = upscale;
+
+        if let WindowOutput::Gpu { presenter, .. } = &mut self.output {
+            presenter.set_sprite_upscale(upscale);
+        }
+    }
+
     /// Anti-aliasing of the presentation, as actually applied.
     ///
     /// This is the requested mode until a GPU failure downgrades it: a missing

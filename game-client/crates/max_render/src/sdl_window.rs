@@ -61,6 +61,7 @@ use crate::gpu_adapter::{GpuAdapterClass, GpuAdapters};
 #[cfg(feature = "telemetry")]
 use crate::gpu_present::FrameStatsHook;
 use crate::gpu_present::{GpuPresentError, GpuPresenter};
+use crate::gpu_sprites::SpriteUpscale;
 use crate::presentation::{PresentationState, ScreenGeometry};
 use crate::render_scale::{AaMode, FilterMode, RenderScale};
 use crate::window_resolution::TargetResolution;
@@ -305,6 +306,9 @@ pub struct SdlWindow {
     /// and flashes only when the map is visible without a UI overlay, the fuel
     /// bars only while one of their dialogs is open.
     bloom_regions: BloomRegions,
+    /// Presentation upscale mode of the SDF sprite colour pass
+    /// (`docs/graphics/pixelart-upscaling.md`), forwarded to the GPU presenter.
+    sprite_upscale: SpriteUpscale,
     /// Adapter class the GPU device is created on (`display.gpu_adapter`, the
     /// `Setup` dialog). SDL 3.5 selects the adapter itself and exposes only this
     /// power class; see [`crate::gpu_adapter`].

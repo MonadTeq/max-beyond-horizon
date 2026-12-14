@@ -71,6 +71,7 @@ use max_core::tracy_zone;
 #[cfg(feature = "sdl")]
 use max_core::universe::Dispatcher;
 use max_net::{DEFAULT_HEARTBEAT_PERIOD, DEFAULT_HOST_PORT};
+use max_render::gpu_sprites::SpriteUpscale;
 use max_render::render_scale::AaMode;
 #[cfg(feature = "sdl")]
 use max_render::sdl_window::{WindowInput, WindowKey};
@@ -273,6 +274,11 @@ struct Cli {
     /// (`docs/graphics/gpu-sprite-pass-design.md`, D8). Off by default: the CPU
     /// `draw_units` frame stays the reference and the fallback.
     gpu_sprites: bool,
+    /// `--gpu-sprites-upscale none|scalefx`: presentation upscale mode of the
+    /// GPU sprite colour pass (`docs/graphics/pixelart-upscaling.md`). Default
+    /// `none` keeps the nearest/SDF frame byte-exact; `scalefx` is opt-in and
+    /// requires `--gpu-sprites`.
+    gpu_sprites_upscale: SpriteUpscale,
     /// `--remaster-dir DIR`: HD asset root (default `<catalog>/remaster` in the
     /// portable layout, `<workspace>/game-client/target/remaster` in a checkout).
     remaster_dir: Option<PathBuf>,

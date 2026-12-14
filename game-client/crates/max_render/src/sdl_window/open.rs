@@ -216,6 +216,7 @@ impl SdlWindow {
             aa: AaMode::Off,
             bloom: BloomSettings::off(),
             bloom_regions: BloomRegions::default(),
+            sprite_upscale: SpriteUpscale::None,
             gpu_adapter: GpuAdapterClass::default(),
             gpu_adapters: None,
             bench: false,

@@ -439,6 +439,36 @@ fn aa_flag_rejects_retired_multipliers_and_headless_modes() {
     assert!(parse(&["--connect", "127.0.0.1:8082", "--join", "g", "--aa", "fxaa"]).is_err());
 }
 
+/// GPU sprite upscaler switch (`pixelart-upscaling.md` P1):
+/// `--gpu-sprites-upscale none|scalefx`, opt-in, default `none`, and only
+/// meaningful with the GPU sprite pass in the GUI window.
+#[test]
+fn gpu_sprites_upscale_flag_is_opt_in_and_gui_only() {
+    use max_render::gpu_sprites::SpriteUpscale;
+
+    let cli = parse(&[]).expect("пустой список аргументов разбирается");
+    assert_eq!(cli.gpu_sprites_upscale, SpriteUpscale::None);
+
+    let cli = parse(&["--gpu-sprites", "--gpu-sprites-upscale", "scalefx"])
+        .expect("--gpu-sprites-upscale scalefx разбирается");
+    assert_eq!(cli.gpu_sprites_upscale, SpriteUpscale::ScaleFx);
+
+    let cli = parse(&["--gpu-sprites", "--gpu-sprites-upscale", "none"])
+        .expect("--gpu-sprites-upscale none разбирается");
+    assert_eq!(cli.gpu_sprites_upscale, SpriteUpscale::None);
+
+    assert!(
+        parse(&["--gpu-sprites", "--gpu-sprites-upscale", "xbrz"]).is_err(),
+        "an unsupported upscaler must be a launch error"
+    );
+    assert!(
+        parse(&["--gpu-sprites-upscale", "scalefx"]).is_err(),
+        "the upscaler is a switch of the GPU sprite pass"
+    );
+    assert!(parse(&["--demo", "save.cam", "--gpu-sprites-upscale", "scalefx"]).is_err());
+    assert!(parse(&["--new-game", "--gpu-sprites-upscale", "scalefx"]).is_err());
+}
+
 /// Factory-light glow switch (`bloom-design.md`): `--bloom off|on`,
 /// `--bloom-intensity N`, `--bloom-radius N`; presentation-only and GUI-only,
 /// like `--aa`.

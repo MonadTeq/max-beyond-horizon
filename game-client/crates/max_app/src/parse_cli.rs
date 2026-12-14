@@ -52,6 +52,7 @@ impl Cli {
             bloom_flash_radius: None,
             bloom_fuel_intensity: None,
             gpu_sprites: false,
+            gpu_sprites_upscale: SpriteUpscale::None,
             remaster_dir: None,
             settings: None,
             record: None,
@@ -220,6 +221,20 @@ impl Cli {
                 // of the CPU frame. Off by default.
                 "--gpu-sprites" => {
                     cli.gpu_sprites = true;
+                }
+                // Presentation upscale of the GPU sprite pass
+                // (`docs/graphics/pixelart-upscaling.md` P1): a frame-wide
+                // uniform of the SDF colour pass, off by default.
+                "--gpu-sprites-upscale" => {
+                    let value = args
+                        .next()
+                        .context("--gpu-sprites-upscale требует значение")?;
+                    cli.gpu_sprites_upscale =
+                        SpriteUpscale::parse_flag(&value).ok_or_else(|| {
+                            anyhow!(
+                            "--gpu-sprites-upscale: ожидалось none или scalefx, получено {value}"
+                        )
+                        })?;
                 }
                 "--hd-scale" => {
                     let value = parse_u32(&mut args, "--hd-scale")?;
@@ -567,6 +582,20 @@ impl Cli {
             bail!(
                 "--gpu-sprites работает только в GUI (без флагов или --ui): остальные режимы \
                  headless, а прямой --connect --sdl рисует 1:1-окно"
+            );
+        }
+        // The upscaler is a presentation switch of the GPU sprite pass: it is
+        // meaningless without that pass and in the headless modes.
+        if cli.gpu_sprites_upscale != SpriteUpscale::None && cli.mode != Mode::Ui {
+            bail!(
+                "--gpu-sprites-upscale работает только в GUI (без флагов или --ui): остальные \
+                 режимы headless, а прямой --connect --sdl рисует 1:1-окно"
+            );
+        }
+        if cli.gpu_sprites_upscale == SpriteUpscale::ScaleFx && !cli.gpu_sprites {
+            bail!(
+                "--gpu-sprites-upscale scalefx требует --gpu-sprites: апскейлер применяется \
+                 только в GPU-спрайт-пути"
             );
         }
         // `--resolution` is the same kind of GUI-window switch as `--hd`: a
