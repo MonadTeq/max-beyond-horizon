@@ -727,6 +727,39 @@ Soak with the upscaler selected, display-synced present, stable resident cache:
 The 60 fps figure is the display refresh limit of the soak path. The full
 implementation notes are in `docs/graphics/pixelart-upscaling-implementation.md`.
 
+## Widescreen W1 frame bench (`widescreen_bench`, measurement 2026-12-14)
+
+The HR-5.3 measurement of `docs/graphics/widescreen-and-filter-design.md` §F1
+(risk 4: a wider map window draws more tiles per frame). The example renders
+the real in-game frame (`App::render_frame_with_stats`) of a local match with
+the real game data — the same 1:1 frame the client presents — at the native
+640×480 frame and at the W1 wide frames, 30 warm-up frames and 200 timed frames
+per layout, release build:
+
+```sh
+cd game-client
+cargo run --release -p max_app --example widescreen_bench
+```
+
+Measured on the Intel Core i9-9900K (16 logical CPUs), Windows 10 x64, NVIDIA
+GeForce RTX 3080 Ti, release build (one run per layout; the per-frame spread is
+the min–max of the 200 samples):
+
+| Layout | Frame | Map window | Tiles drawn (avg) | Avg frame | Median | Min–max | Rate |
+|---|---|---:|---:|---:|---:|---:|---:|
+| native 4:3 | 640×480 | 448×448 | 49 | **4.224 ms** | 4.194 ms | 4.122–5.475 ms | 236.7 fps |
+| W1 16:9 | 854×480 | 662×448 | 77 | **4.546 ms** | 4.475 ms | 4.361–12.351 ms | 220.0 fps |
+| W1 21:9 | 1120×480 | 928×448 | 105 | **5.653 ms** | 5.645 ms | 5.511–6.071 ms | 176.9 fps |
+
+The wide frames cost +7.6 % (16:9) and +33.8 % (21:9) CPU frame time over the
+native 4:3 frame — more map tiles, not a larger render buffer (the frame keeps
+the 480 rows). The worst sample of the 16:9 cell (12.351 ms) is the first
+timed frame after the warm-up, not a steady-state value; the medians are the
+comparison. All three layouts stay well inside the 16.67 ms 60 fps budget
+(21:9 at 5.6 ms = 34 % of the budget). The swapchain blit and the presentation
+filter are outside this measurement; the filter only changes the final blit
+filter (`Filter::Linear` versus `Filter::Nearest`), not the frame bytes.
+
 ## Checks
 
 ```sh

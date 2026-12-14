@@ -112,6 +112,38 @@ impl ScrollZone {
         x >= ulx && x <= lrx && y >= uly && y <= lry
     }
 
+    /// Window rectangle in the resolved logical frame `width × height`
+    /// (`widescreen-and-filter-design.md` §F1.3): the right-anchored zones
+    /// move with the frame's right edge and the bottom ones with its bottom,
+    /// exactly as the `windows[]` table is derived from the frame in the
+    /// oracle. A 640×480 frame is the identity of [`Self::rect`].
+    pub const fn rect_in(self, width: i32, height: i32) -> (i32, i32, i32, i32) {
+        let dx = width - 640;
+        let dy = height - 480;
+
+        match self {
+            Self::Up => (50, 0, 590 + dx, 8),
+            Self::UpRight => (590 + dx, 0, 639 + dx, 8),
+            Self::RightUp => (632 + dx, 0, 639 + dx, 50),
+            Self::Right => (632 + dx, 50, 639 + dx, 430 + dy),
+            Self::RightDown => (632 + dx, 430 + dy, 639 + dx, 479 + dy),
+            Self::DownRight => (590 + dx, 472 + dy, 639 + dx, 479 + dy),
+            Self::Down => (50, 472 + dy, 590 + dx, 479 + dy),
+            Self::DownLeft => (0, 472 + dy, 50, 479 + dy),
+            Self::LeftDown => (0, 430 + dy, 8, 479 + dy),
+            Self::Left => (0, 50, 8, 430 + dy),
+            Self::LeftUp => (0, 0, 8, 50),
+            Self::UpLeft => (0, 0, 50, 8),
+        }
+    }
+
+    /// Point inside the window of the resolved `width × height` frame.
+    pub const fn contains_in(self, x: i32, y: i32, width: i32, height: i32) -> bool {
+        let (ulx, uly, lrx, lry) = self.rect_in(width, height);
+
+        x >= ulx && x <= lrx && y >= uly && y <= lry
+    }
+
     /// Scroll direction in cells: `GameManager_SetGridOffset(±1, ±1)`.
     pub const fn direction(self) -> (i32, i32) {
         match self {
@@ -133,7 +165,14 @@ impl ScrollZone {
 /// match wins, so the corner windows overlap the sides exactly
 /// as in C++ (`UpRight` before `RightUp`, etc.).
 pub fn zone_at(x: i32, y: i32) -> Option<ScrollZone> {
-    ScrollZone::ALL.into_iter().find(|zone| zone.contains(x, y))
+    zone_at_in(x, y, 640, 480)
+}
+
+/// Scroll zone under a window point of the resolved `width × height` frame.
+pub fn zone_at_in(x: i32, y: i32, width: i32, height: i32) -> Option<ScrollZone> {
+    ScrollZone::ALL
+        .into_iter()
+        .find(|zone| zone.contains_in(x, y, width, height))
 }
 
 /// Scroll state: pointer, "held" LMB and the step accumulator.
@@ -209,8 +248,22 @@ impl ScrollState {
     /// `GameManager_ScrollMainMapView`: the fractional part is carried over to the next
     /// frame, so the speed does not depend on the frame rate.
     pub fn step(&mut self, dt: f32, click_scroll: bool, quick_scroll: i32) -> Option<(i32, i32)> {
+        self.step_in(dt, click_scroll, quick_scroll, 640, 480)
+    }
+
+    /// [`Self::step`] in the resolved `width × height` logical frame: the edge
+    /// strips follow the frame edges and the right cluster keeps its click
+    /// priority in widescreen (`rect_in`).
+    pub fn step_in(
+        &mut self,
+        dt: f32,
+        click_scroll: bool,
+        quick_scroll: i32,
+        width: i32,
+        height: i32,
+    ) -> Option<(i32, i32)> {
         let (x, y) = self.pointer?;
-        let Some(zone) = active_zone_at(x, y) else {
+        let Some(zone) = active_zone_at_in(x, y, width, height) else {
             self.rate = 0.0;
             return None;
         };
@@ -265,11 +318,28 @@ pub fn panel_button_blocks(x: i32, y: i32) -> bool {
 
 /// Point in the scroll strip taking the panel button priority into account.
 pub fn active_zone_at(x: i32, y: i32) -> Option<ScrollZone> {
-    if panel_button_blocks(x, y) {
+    active_zone_at_in(x, y, 640, 480)
+}
+
+/// Point in the scroll strip of the resolved `width × height` frame taking the
+/// panel button priority into account (`WideLayout` anchors the right cluster).
+pub fn active_zone_at_in(x: i32, y: i32, width: i32, height: i32) -> Option<ScrollZone> {
+    let layout =
+        max_render::widescreen::WideLayout::for_frame(width.max(1) as u32, height.max(1) as u32);
+    let blocked_by_button = if layout.end_turn_button().contains(x, y) {
+        true
+    } else {
+        crate::panels::PanelButton::ALL
+            .into_iter()
+            .filter(|button| *button != crate::panels::PanelButton::EndTurn)
+            .any(|button| button.rect().contains(x, y))
+    };
+
+    if blocked_by_button {
         return None;
     }
 
-    zone_at(x, y)
+    zone_at_in(x, y, width, height)
 }
 
 #[cfg(test)]

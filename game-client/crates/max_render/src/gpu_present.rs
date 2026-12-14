@@ -88,7 +88,7 @@ use crate::gpu_aa::{
 use crate::gpu_adapter::{GpuAdapterClass, GpuAdapters};
 use crate::gpu_sprites::SpriteUpscale;
 use crate::presentation::ScreenGeometry;
-use crate::render_scale::{AaMode, RenderScale};
+use crate::render_scale::{AaMode, PresentationFilter, RenderScale};
 
 // Presentation zones (`docs/development/profiling.md`): one zone per
 // recorded stage of the frame. A no-op in a build without `profile-tracy`.
@@ -425,6 +425,11 @@ pub struct GpuPresenter {
     /// (`docs/graphics/pixelart-upscaling.md`): a frame-wide uniform, never a
     /// per-instance flag. [`SpriteUpscale::None`] keeps the byte-exact frame.
     sprite_upscale: SpriteUpscale,
+    /// User-selected filter of the final swapchain blit
+    /// (`docs/graphics/widescreen-and-filter-design.md` §F2): `Nearest` (the
+    /// default, historical crisp path) or `Linear` (the opt-in whole-frame
+    /// bilinear blit at `k >= 1`). A downscale stays linear regardless.
+    presentation_filter: PresentationFilter,
     /// The last presented frame was the reference path: the texture to read back
     /// is `source`, not the (never written) AA target.
     last_reference: bool,
@@ -516,6 +521,7 @@ impl GpuPresenter {
             sdf: SdfTextureCache::new(),
             sprite: None,
             sprite_upscale: SpriteUpscale::None,
+            presentation_filter: PresentationFilter::Nearest,
             last_reference: false,
             frames: 0,
             #[cfg(feature = "telemetry")]
@@ -554,6 +560,18 @@ impl GpuPresenter {
     /// instance layout is untouched, and the next presented frame uses it.
     pub fn set_sprite_upscale(&mut self, upscale: SpriteUpscale) {
         self.sprite_upscale = upscale;
+    }
+
+    /// The user-selected filter of the final swapchain blit.
+    pub fn presentation_filter(&self) -> PresentationFilter {
+        self.presentation_filter
+    }
+
+    /// Requests the filter of the final swapchain blit at `k >= 1`
+    /// (`--filter` / `display.filter`). Presentation only: the uploaded frame
+    /// and every pass stay unfiltered; only the swapchain blit changes.
+    pub fn set_presentation_filter(&mut self, filter: PresentationFilter) {
+        self.presentation_filter = filter;
     }
 
     /// The factory-light glow this presenter runs, as it is applied: `S = 1`

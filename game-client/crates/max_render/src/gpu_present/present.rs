@@ -626,8 +626,10 @@ impl GpuPresenter {
         tracy_zone!("gpu.blit");
         // Downscale is super-sampling: the render frame is larger than the
         // content rectangle, so a linear tap averages the extra pixels instead
-        // of aliasing them. At k >= 1 the blit stays nearest.
-        let blit_filter = if geometry.downscales() {
+        // of aliasing them. At k >= 1 the blit is nearest by default and
+        // becomes linear only when the user asked for the opt-in presentation
+        // filter (`widescreen-and-filter-design.md` §F2).
+        let blit_filter = if geometry.downscales() || self.presentation_filter.is_linear() {
             Filter::Linear
         } else {
             Filter::Nearest

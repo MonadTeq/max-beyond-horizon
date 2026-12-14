@@ -526,7 +526,7 @@ where
 /// frame is offset by [`panels::screen_to_map`] (`MAIN_MAP` at 180/18 px).
 pub(crate) fn popup_click_cell<D: Dispatcher>(app: &App<D>, x: i32, y: i32) -> Option<GridPoint> {
     let (x, y) = if app.chrome_active() {
-        crate::panels::screen_to_map(x, y)?
+        app.screen_to_map(x, y)?
     } else {
         (x, y)
     };
@@ -626,7 +626,7 @@ pub(crate) fn session_multi_select_track<D: Dispatcher>(
     }
 
     let Some((map_x, map_y)) = (if chrome {
-        panels::screen_to_map(x, y)
+        app.screen_to_map(x, y)
     } else {
         Some((x, y))
     }) else {
@@ -665,7 +665,7 @@ where
     app.hud().multi_select?;
 
     let pointer = if chrome {
-        panels::screen_to_map(x, y)
+        app.screen_to_map(x, y)
     } else {
         Some((x, y))
     };

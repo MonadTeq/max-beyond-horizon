@@ -131,6 +131,9 @@ pub struct ChatMenu {
     pub names: [String; 4],
     /// Team slot is `TEAM_TYPE_REMOTE` — the button is enabled.
     pub remote: [bool; 4],
+    /// Map window the window is centered in (`MAIN_MAP` natively, the wide map
+    /// rect in widescreen).
+    area: PixelRect,
 }
 
 impl ChatMenu {
@@ -143,21 +146,35 @@ impl ChatMenu {
             targets: [true; 4],
             names,
             remote,
+            area: max_render::layout::MAIN_MAP,
         }
     }
 
-    /// Window rectangle in the frame.
-    pub const fn window_rect(&self) -> PixelRect {
-        WINDOW_RECT
+    /// Centers the window in an explicit map window (widescreen W1).
+    pub fn with_area(mut self, area: PixelRect) -> Self {
+        self.area = area;
+        self
+    }
+
+    /// Window rectangle in the frame: centered in the resolved map window.
+    pub fn window_rect(&self) -> PixelRect {
+        PixelRect::new(
+            self.area.ulx + (self.area.width - WINDOW_SIZE.0) / 2,
+            self.area.uly + (self.area.height - WINDOW_SIZE.1) / 2,
+            WINDOW_SIZE.0,
+            WINDOW_SIZE.1,
+        )
     }
 
     /// Control under `(x, y)` (frame pixels) — the GNW press/release token.
     pub fn control_at(&self, x: i32, y: i32) -> Option<u8> {
-        if !WINDOW_RECT.contains(x, y) {
+        let window = self.window_rect();
+
+        if !window.contains(x, y) {
             return None;
         }
 
-        let local = (x - WINDOW_RECT.ulx, y - WINDOW_RECT.uly);
+        let local = (x - window.ulx, y - window.uly);
 
         if SEND_RECT.contains(local.0, local.1) {
             return Some(1);
@@ -250,14 +267,15 @@ impl ChatMenu {
         };
         let font = GnwFontId::Font5.font();
         let mut painted = 0;
+        let window = self.window_rect();
 
         if let Some(background) = background {
             painted += draw_big_image_at(
                 frame,
                 background,
                 &palette,
-                (WINDOW_RECT.ulx, WINDOW_RECT.uly),
-                WINDOW_RECT,
+                (window.ulx, window.uly),
+                window,
             );
         }
 
@@ -267,6 +285,7 @@ impl ChatMenu {
             &palette,
             assets.send.as_ref(),
             SEND_RECT,
+            window,
             SEND_LABEL,
             false,
         );
@@ -275,17 +294,26 @@ impl ChatMenu {
             &palette,
             assets.cancel.as_ref(),
             CANCEL_RECT,
+            window,
             CANCEL_LABEL,
             false,
         );
-        painted += draw_pair(frame, &palette, assets.help.as_ref(), HELP_RECT, "", false);
+        painted += draw_pair(
+            frame,
+            &palette,
+            assets.help.as_ref(),
+            HELP_RECT,
+            window,
+            "",
+            false,
+        );
 
         // The four team targets and their names (`DrawMessage`, `:211-246`). A
         // disabled (non-remote) button keeps its released picture and has no name.
         for (team, rect) in TEAM_RECTS.iter().enumerate() {
             let pair = assets.team(team);
             let pressed = self.remote[team] && self.targets[team];
-            painted += draw_pair(frame, &palette, pair, *rect, "", pressed);
+            painted += draw_pair(frame, &palette, pair, *rect, window, "", pressed);
 
             if self.remote[team] {
                 let text_rect = TEAM_TEXT_RECTS[team];
@@ -296,8 +324,8 @@ impl ChatMenu {
                 };
                 let name = self.names[team].as_str();
                 let width = font.text_width(name);
-                let x = WINDOW_RECT.ulx + text_rect.ulx + (text_rect.width - width) / 2;
-                let y = WINDOW_RECT.uly + text_rect.uly;
+                let x = window.ulx + text_rect.ulx + (text_rect.width - width) / 2;
+                let y = window.uly + text_rect.uly;
 
                 painted +=
                     draw_text_gnw(frame, x, y, font, name, palette.rgba(color)).max(0) as u32;
@@ -306,8 +334,8 @@ impl ChatMenu {
 
         // The `TextEdit` line: the accepted text (and the caret while the field is
         // open — `EnterTextEditField` in the constructor).
-        let text_x = WINDOW_RECT.ulx + TEXT_RECT.ulx + 2;
-        let text_y = WINDOW_RECT.uly + TEXT_RECT.uly + (TEXT_RECT.height - font.height()) / 2;
+        let text_x = window.ulx + TEXT_RECT.ulx + 2;
+        let text_y = window.uly + TEXT_RECT.uly + (TEXT_RECT.height - font.height()) / 2;
         let mut clipped = self.text.clone();
         while !clipped.is_empty() && font.text_width(&clipped) > TEXT_RECT.width - 6 {
             clipped.pop();
@@ -337,33 +365,28 @@ impl ChatMenu {
 }
 
 /// Draws one image button at a window-local rectangle.
+#[allow(clippy::too_many_arguments)]
 fn draw_pair(
     frame: &mut RgbaBuffer,
     palette: &UiPalette,
     pair: Option<&MenuButtonPair>,
     rect: PixelRect,
+    window: PixelRect,
     label: &str,
     pressed: bool,
 ) -> u32 {
-    let Some(pair) = pair else {
-        frame.fill_rect(
-            PixelRect::new(
-                WINDOW_RECT.ulx + rect.ulx,
-                WINDOW_RECT.uly + rect.uly,
-                rect.width,
-                rect.height,
-            ),
-            palette.rgba(0x17),
-        );
-
-        return 1;
-    };
     let frame_rect = PixelRect::new(
-        WINDOW_RECT.ulx + rect.ulx,
-        WINDOW_RECT.uly + rect.uly,
+        window.ulx + rect.ulx,
+        window.uly + rect.uly,
         rect.width,
         rect.height,
     );
+
+    let Some(pair) = pair else {
+        frame.fill_rect(frame_rect, palette.rgba(0x17));
+
+        return 1;
+    };
 
     draw_image_button(
         frame,
@@ -419,7 +442,8 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
                 .is_some_and(|info| info.team_type == max_core::team::TeamKind::Remote)
         });
 
-        self.chat_menu = Some(ChatMenu::new(self.player_team(), names, remote));
+        self.chat_menu =
+            Some(ChatMenu::new(self.player_team(), names, remote).with_area(self.map_rect()));
         true
     }
 

@@ -565,22 +565,27 @@ impl WindowPresentation {
 
         if matches!(screen, Screen::InSession { .. }) && view.app.is_some() {
             max_app::ui::render_session_hd(&mut self.hd_buffer, view, presenter);
-        } else if self.hd_buffer.width() == frame.width() * factor
-            && self.hd_buffer.height() == frame.height() * factor
-        {
+        } else {
+            // Every menu/dialog is a native 640×480 screen; in widescreen the
+            // nearest ×S upscale is centered in the wider HD buffer.
             let upscaled =
-                max_render::upscale_nearest(frame, self.hd_buffer.width(), self.hd_buffer.height());
+                max_render::upscale_nearest(frame, frame.width() * factor, frame.height() * factor);
 
-            self.hd_buffer
-                .pixels_mut()
-                .copy_from_slice(upscaled.pixels());
+            widescreen_ui::blit_centered(&mut self.hd_buffer, &upscaled);
         }
 
         // Non-session screens: replace the upscaled palette interface pictures of
         // the recorded 1:1 layer with their HD textures (per-asset fallback).
         if let Some(capture) = self.ui_capture.take() {
-            if let Some(hd) = self.hd.as_mut() {
-                hd.apply_ui_capture(&mut self.hd_buffer, frame, &capture, factor);
+            // The capture coordinates are the native 640×480 layer's: a wide HD
+            // frame (centered menu) keeps the nearest upscale, the per-asset
+            // substitution applies only when the buffer is the native frame.
+            if self.hd_buffer.width() == frame.width() * factor
+                && self.hd_buffer.height() == frame.height() * factor
+            {
+                if let Some(hd) = self.hd.as_mut() {
+                    hd.apply_ui_capture(&mut self.hd_buffer, frame, &capture, factor);
+                }
             }
         }
 

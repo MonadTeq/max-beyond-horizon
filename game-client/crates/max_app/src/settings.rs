@@ -93,7 +93,9 @@ use max_render::bloom::{
 };
 use max_render::frame_scale::MAX_SCALE;
 use max_render::gpu_adapter::AUTO_ADAPTER;
-use max_render::render_scale::{AaMode, PresentationMode, PresentationModeError, RenderScale};
+use max_render::render_scale::{
+    AaMode, PresentationFilter, PresentationMode, PresentationModeError, RenderScale,
+};
 use max_render::window_resolution::TargetResolution;
 
 // The `settings` body is split by concern into private child
@@ -113,6 +115,64 @@ pub use self::jsonc::with_gpu_adapter;
 pub use self::presentation::resolve;
 pub use self::presentation::CliPresentation;
 pub use self::presentation::PresentationSettings;
+
+/// The `display.widescreen` / `--widescreen` switch of the wide tactical map
+/// (`docs/graphics/widescreen-and-filter-design.md` §F1.4).
+///
+/// * [`Self::Off`] — the historical 640×480 frame (the default);
+/// * [`Self::On`] — the wide logical frame `(W, 480)` of model W1;
+/// * [`Self::Auto`] — on when the window target is wider than 4:3
+///   ([`TargetResolution::is_wide`]); without a named target the window fits
+///   the desktop, so the desktop is assumed wide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum WidescreenSetting {
+    /// The 640×480 logical frame (default).
+    #[default]
+    Off,
+    /// The wide logical frame W1.
+    On,
+    /// Enable when the window target aspect is wider than 4:3.
+    Auto,
+}
+
+impl WidescreenSetting {
+    /// Parses `off`, `on` or `auto` (case-insensitive).
+    pub fn parse_flag(value: &str) -> Option<Self> {
+        let value = value.trim();
+
+        if value.eq_ignore_ascii_case("off") || value.eq_ignore_ascii_case("false") {
+            Some(Self::Off)
+        } else if value.eq_ignore_ascii_case("on") || value.eq_ignore_ascii_case("true") {
+            Some(Self::On)
+        } else if value.eq_ignore_ascii_case("auto") {
+            Some(Self::Auto)
+        } else {
+            None
+        }
+    }
+
+    /// Name for logs/diagnostics.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::On => "on",
+            Self::Auto => "auto",
+        }
+    }
+
+    /// Whether the wide map is enabled for the resolved window target.
+    ///
+    /// `target` is the named standard resolution, if any. `Auto` with no
+    /// named target follows the desktop fit, which is assumed wider than 4:3;
+    /// an explicit 4:3 or 16:10 target decides by its real aspect.
+    pub fn enabled_for(self, target: Option<TargetResolution>) -> bool {
+        match self {
+            Self::Off => false,
+            Self::On => true,
+            Self::Auto => target.is_none_or(TargetResolution::is_wide),
+        }
+    }
+}
 
 /// Presentation scale of a launch that names no scale: pixel-perfect `S = 1`
 /// (owner decision 2026-12-10 — HD is opt-in).
@@ -258,6 +318,8 @@ impl VideoChoice {
             window_scale: None,
             fullscreen: false,
             auto_scale: false,
+            filter: PresentationFilter::Nearest,
+            widescreen: WidescreenSetting::Off,
         }
     }
 }
@@ -367,6 +429,12 @@ pub struct DisplaySettings {
     /// absent key for SDL's default. The `Setup` dialog writes the choice back
     /// to the file ([`save_gpu_adapter`]).
     pub gpu_adapter: Option<String>,
+    /// `display.filter` — the user filter of the final swapchain blit
+    /// (`nearest` default / `linear`; `widescreen-and-filter-design.md` §F2).
+    pub filter: Option<PresentationFilter>,
+    /// `display.widescreen` — the wide tactical map switch
+    /// (`false` default / `true` / `"auto"`).
+    pub widescreen: Option<WidescreenSetting>,
 }
 
 /// The `window` section: window scale and fullscreen.

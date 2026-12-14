@@ -41,7 +41,9 @@ impl<D: Dispatcher> App<D> {
             return false;
         };
 
-        self.help = Some(helpmenu::HelpScreen::for_entry(section, placement, index));
+        self.help = Some(
+            helpmenu::HelpScreen::for_entry(section, placement, index).with_area(self.map_rect()),
+        );
         true
     }
     /// Window for the first section entry (without the mode; a safeguard for tests).
@@ -50,7 +52,7 @@ impl<D: Dispatcher> App<D> {
         section: helpmenu::HelpSection,
         placement: helpmenu::HelpPlacement,
     ) -> bool {
-        self.help = Some(helpmenu::HelpScreen::new(section, placement));
+        self.help = Some(helpmenu::HelpScreen::new(section, placement).with_area(self.map_rect()));
         true
     }
     /// Active help mode.
@@ -69,7 +71,7 @@ impl<D: Dispatcher> App<D> {
             return false;
         };
 
-        self.help = Some(screen);
+        self.help = Some(screen.with_area(self.map_rect()));
         true
     }
     /// Exit from help mode (`Esc`/RMB/`Shift-/`).
@@ -105,7 +107,8 @@ impl<D: Dispatcher> App<D> {
         }
 
         self.unit_menu = None;
-        self.self_destruct = Some(selfdestruct::SelfDestructMenu::new(unit_id));
+        self.self_destruct =
+            Some(selfdestruct::SelfDestructMenu::new(unit_id).with_area(self.map_rect()));
         true
     }
     /// Input in the dialog (`SelfDestructMenu`).
@@ -268,7 +271,7 @@ impl<D: Dispatcher> App<D> {
             local.paused = true;
         }
 
-        self.pause_dialog = Some(dialog::DialogMenu::pause());
+        self.pause_dialog = Some(dialog::DialogMenu::pause().with_area(self.map_rect()));
         self.play_sfx(sfx::Sfx::Button);
         true
     }
@@ -314,7 +317,7 @@ impl<D: Dispatcher> App<D> {
             local.paused = true;
         }
 
-        self.exit_dialog = Some(crate::exit_dialog::ExitDialog::new());
+        self.exit_dialog = Some(crate::exit_dialog::ExitDialog::new().with_area(self.map_rect()));
         self.play_sfx(sfx::Sfx::Button);
         true
     }

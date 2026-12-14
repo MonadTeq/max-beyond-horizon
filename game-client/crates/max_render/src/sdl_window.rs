@@ -63,7 +63,7 @@ use crate::gpu_present::FrameStatsHook;
 use crate::gpu_present::{GpuPresentError, GpuPresenter};
 use crate::gpu_sprites::SpriteUpscale;
 use crate::presentation::{PresentationState, ScreenGeometry};
-use crate::render_scale::{AaMode, FilterMode, RenderScale};
+use crate::render_scale::{AaMode, FilterMode, PresentationFilter, RenderScale};
 use crate::window_resolution::TargetResolution;
 
 // Presentation zones (`docs/development/profiling.md`). The macro is a
@@ -309,6 +309,11 @@ pub struct SdlWindow {
     /// Presentation upscale mode of the SDF sprite colour pass
     /// (`docs/graphics/pixelart-upscaling.md`), forwarded to the GPU presenter.
     sprite_upscale: SpriteUpscale,
+    /// User-selected filter of the final swapchain blit
+    /// (`docs/graphics/widescreen-and-filter-design.md` §F2). It only governs
+    /// the `k >= 1` blit; a downscale (`k < 1`) stays linear because it is
+    /// super-sampling.
+    presentation_filter: PresentationFilter,
     /// Adapter class the GPU device is created on (`display.gpu_adapter`, the
     /// `Setup` dialog). SDL 3.5 selects the adapter itself and exposes only this
     /// power class; see [`crate::gpu_adapter`].

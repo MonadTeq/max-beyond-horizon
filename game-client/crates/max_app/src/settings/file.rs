@@ -49,6 +49,48 @@ pub(crate) struct DisplayFile {
     bloom_fuel_intensity: Option<i64>,
     #[serde(default)]
     gpu_adapter: Option<String>,
+    /// `display.filter`: `"nearest"` / `"linear"` (a number is a launch error).
+    #[serde(default)]
+    filter: Option<FilterFileValue>,
+    /// `display.widescreen`: `false` / `true` / `"auto"`.
+    #[serde(default)]
+    widescreen: Option<WidescreenFileValue>,
+}
+
+/// `display.filter` as written in the file: a name (a number is reported as an
+/// error, not accepted).
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(untagged)]
+pub(crate) enum FilterFileValue {
+    Name(String),
+    Number(i64),
+}
+
+impl std::fmt::Display for FilterFileValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Name(value) => write!(f, "{value}"),
+            Self::Number(value) => write!(f, "{value}"),
+        }
+    }
+}
+
+/// `display.widescreen` as written in the file: a boolean or the `"auto"` (or
+/// `"on"`/`"off"`) token.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(untagged)]
+pub(crate) enum WidescreenFileValue {
+    Bool(bool),
+    Name(String),
+}
+
+impl std::fmt::Display for WidescreenFileValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Bool(value) => write!(f, "{value}"),
+            Self::Name(value) => write!(f, "{value}"),
+        }
+    }
 }
 
 /// `display.bloom` as written in the file: a token, a boolean or a number (the
@@ -220,6 +262,28 @@ impl SettingsFile {
             .gpu_adapter
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty());
+        let filter = self
+            .display
+            .filter
+            .map(|value| {
+                PresentationFilter::parse_flag(&value.to_string()).map_err(|_| {
+                    SettingsError::UnsupportedFilter {
+                        value: value.to_string(),
+                    }
+                })
+            })
+            .transpose()?;
+        let widescreen = self
+            .display
+            .widescreen
+            .map(|value| {
+                WidescreenSetting::parse_flag(&value.to_string()).ok_or_else(|| {
+                    SettingsError::UnsupportedWidescreen {
+                        value: value.to_string(),
+                    }
+                })
+            })
+            .transpose()?;
 
         // The `llm` document is validated here rather than by the derived
         // `Deserialize`: a hand-edited endpoint/model must be a visible launch error,
@@ -240,6 +304,8 @@ impl SettingsFile {
                 bloom_flash_radius,
                 bloom_fuel_intensity,
                 gpu_adapter,
+                filter,
+                widescreen,
             },
             window: WindowSettings {
                 scale: window_scale,

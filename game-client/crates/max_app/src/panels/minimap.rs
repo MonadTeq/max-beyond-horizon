@@ -223,7 +223,6 @@ pub(crate) fn draw_minimap<D: max_core::universe::Dispatcher>(
 
     let state = app.state_ref();
     let panel = &app.hud().panels;
-    let viewport = app.viewport();
     let combined = minimap_palette(palette, world.palette());
     let dark = darkening_table(&combined);
 
@@ -297,7 +296,7 @@ pub(crate) fn draw_minimap<D: max_core::universe::Dispatcher>(
 
     // 4. Camera frame (`draw_box(..., COLOR_RED)`); in 2x mode C++ overwrites it
     //    by scaling, so we draw it before 2x.
-    let map_view = map_viewport(viewport);
+    let map_view = map_viewport_for(app.viewport(), app.map_rect());
 
     if let Some(range) = map_view.visible_tiles() {
         let scale = view.scale;

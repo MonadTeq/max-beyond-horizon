@@ -89,6 +89,9 @@ pub struct SelfDestructMenu {
     pub frame: usize,
     /// Accumulated frame time.
     elapsed: f32,
+    /// Map window the dialog is centered in (native `MAIN_MAP` by default, the
+    /// wide map rect in widescreen).
+    area: PixelRect,
 }
 
 impl SelfDestructMenu {
@@ -99,7 +102,24 @@ impl SelfDestructMenu {
             stage: Stage::Confirm,
             frame: 0,
             elapsed: 0.0,
+            area: max_render::layout::MAIN_MAP,
         }
+    }
+
+    /// Centers the dialog in an explicit map window (widescreen W1).
+    pub fn with_area(mut self, area: PixelRect) -> Self {
+        self.area = area;
+        self
+    }
+
+    /// The dialog rectangle in the frame: centered in the resolved map window.
+    pub fn dialog_rect(&self) -> PixelRect {
+        PixelRect::new(
+            self.area.ulx + (self.area.width - DIALOG_SIZE.0) / 2,
+            self.area.uly + (self.area.height - DIALOG_SIZE.1) / 2,
+            DIALOG_SIZE.0,
+            DIALOG_SIZE.1,
+        )
     }
 
     /// Image name of the animation frame (`SLFDOPN1..6`).
@@ -121,17 +141,17 @@ impl SelfDestructMenu {
 
     /// Button rectangles in the frame.
     pub fn arm_rect(&self) -> PixelRect {
-        rect_at(ARM_RECT)
+        rect_at(self.dialog_rect(), ARM_RECT)
     }
 
     /// `Cancel`.
     pub fn cancel_rect(&self) -> PixelRect {
-        rect_at(CANCEL_RECT)
+        rect_at(self.dialog_rect(), CANCEL_RECT)
     }
 
     /// `OK` of the second window.
     pub fn ok_rect(&self) -> PixelRect {
-        rect_at(OK_RECT)
+        rect_at(self.dialog_rect(), OK_RECT)
     }
 
     /// Visual clock (`TIMER_FPS_TO_MS(48)` per frame).
@@ -210,7 +230,7 @@ impl SelfDestructMenu {
         let Some(palette) = palette else {
             return 0;
         };
-        let window = DIALOG_RECT;
+        let window = self.dialog_rect();
         let mut painted = 0;
 
         if let Some(background) = assets.and_then(|assets| assets.background.as_ref()) {
@@ -286,11 +306,11 @@ impl SelfDestructMenu {
     }
 }
 
-/// Window rectangle in the frame.
-fn rect_at(rect: PixelRect) -> PixelRect {
+/// Window-local rectangle in the frame.
+fn rect_at(window: PixelRect, rect: PixelRect) -> PixelRect {
     PixelRect::new(
-        DIALOG_RECT.ulx + rect.ulx,
-        DIALOG_RECT.uly + rect.uly,
+        window.ulx + rect.ulx,
+        window.uly + rect.uly,
         rect.width,
         rect.height,
     )

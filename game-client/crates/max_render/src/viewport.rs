@@ -177,6 +177,20 @@ impl Viewport {
         (self.view_width, self.view_height)
     }
 
+    /// Sets the frame (screen) size without changing the map view size — the
+    /// widescreen logical frame `W×H` replaces the fixed 640×480 frame while
+    /// the map window stays the resolved `WideLayout` rectangle
+    /// (`docs/graphics/widescreen-and-filter-design.md` §F1.1).
+    ///
+    /// The camera clamps its centre against the view size (the map window), so
+    /// a screen-only change does not move the camera. The caller then sets the
+    /// wide map window with [`Self::set_view_size`].
+    pub fn set_screen(&mut self, width: u32, height: u32) {
+        self.screen_width = width.max(1);
+        self.screen_height = height.max(1);
+        self.clamp_center();
+    }
+
     /// Screen size `(width, height)`.
     #[inline]
     pub fn screen(&self) -> (u32, u32) {

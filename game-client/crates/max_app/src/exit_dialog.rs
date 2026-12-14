@@ -53,6 +53,8 @@ pub enum ExitChoice {
 pub struct ExitDialog {
     /// Caption lines (wrapped by the `HELPFRAM` caption area).
     lines: Vec<String>,
+    /// Map window the dialog is centered in (`None` — native placement).
+    area: Option<PixelRect>,
 }
 
 impl Default for ExitDialog {
@@ -66,7 +68,14 @@ impl ExitDialog {
     pub fn new() -> Self {
         Self {
             lines: wrap_gnw_text(EXIT_TEXT, CONFIRM_TEXT.width),
+            area: None,
         }
+    }
+
+    /// Centers the dialog in an explicit map window (widescreen W1).
+    pub fn with_area(mut self, area: PixelRect) -> Self {
+        self.area = Some(area);
+        self
     }
 
     /// Caption lines.
@@ -81,7 +90,10 @@ impl ExitDialog {
 
     /// Window rectangle — `Window(HELPFRAM, GameManager_GetDialogWindowCenterMode())`.
     pub fn window_rect(&self) -> PixelRect {
-        HelpPlacement::Game.rect()
+        match self.area {
+            Some(area) => crate::helpmenu::centered_help_rect(area),
+            None => HelpPlacement::Game.rect(),
+        }
     }
 
     /// `OK` in the frame (`HELPOK_U/D`, local (155, 193)).

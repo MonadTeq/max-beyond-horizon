@@ -90,10 +90,13 @@ impl<D: Dispatcher> App<D> {
     pub fn update_scroll(&mut self, dt: f32) -> Option<(i32, i32)> {
         self.scroll.tick(dt);
 
-        let (dx, dy) = self.scroll.step(
+        let (width, height) = self.wide_layout().frame_size();
+        let (dx, dy) = self.scroll.step_in(
             dt,
             self.preferences.click_scroll,
             self.preferences.quick_scroll,
+            width as i32,
+            height as i32,
         )?;
 
         if dx == 0 && dy == 0 {

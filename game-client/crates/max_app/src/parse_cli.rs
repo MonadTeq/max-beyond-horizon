@@ -45,6 +45,8 @@ impl Cli {
             hd_scale: None,
             resolution: None,
             aa: None,
+            filter: None,
+            widescreen: None,
             bloom: None,
             bloom_intensity: None,
             bloom_radius: None,
@@ -70,7 +72,7 @@ impl Cli {
         // `--data-dir`/`--max-res`/`--palette` name the data explicitly: the
         // portable catalog must not silently replace those paths.
         let mut data_paths_explicit = false;
-        let mut args = args.into_iter();
+        let mut args = args.into_iter().peekable();
 
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -269,6 +271,35 @@ impl Cli {
                              числа 2/4 из прежнего SSAA не поддерживаются), получено {value}"
                         )
                     })?);
+                }
+                // Presentation filter of the final swapchain blit
+                // (`widescreen-and-filter-design.md` §F2): nearest (default)
+                // or linear.
+                "--filter" => {
+                    let value = args.next().context("--filter требует значение")?;
+                    cli.filter = Some(PresentationFilter::parse_flag(&value).map_err(|_| {
+                        anyhow!(
+                            "--filter: ожидалось nearest или linear (фильтр финального блита в \
+                             swapchain), получено {value}"
+                        )
+                    })?);
+                }
+                // Widescreen tactical map (`widescreen-and-filter-design.md`
+                // §F1.4): the bare flag enables model W1; `auto` follows the
+                // window target aspect and `off` disables it.
+                "--widescreen" => {
+                    let value = args.next_if(|next| {
+                        matches!(
+                            next.to_ascii_lowercase().as_str(),
+                            "auto" | "on" | "off" | "true" | "false"
+                        )
+                    });
+                    cli.widescreen = Some(match value {
+                        Some(value) => {
+                            WidescreenSetting::parse_flag(&value).unwrap_or(WidescreenSetting::On)
+                        }
+                        None => WidescreenSetting::On,
+                    });
                 }
                 // Factory-light glow of the output layer (`bloom-design.md`):
                 // `off`/`on`, the strength in percent and the radius in logical

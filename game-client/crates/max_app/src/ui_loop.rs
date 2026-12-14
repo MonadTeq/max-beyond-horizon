@@ -97,26 +97,17 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
     let resolved = cli.presentation_settings(&settings)?;
     let render_scale = resolved.render_scale;
 
-    // Anti-aliasing is forced off at `S = 1` (`resolve`): a file/CLI value must
-    // not silently look applied, so the reason is printed.
-    if render_scale == max_render::RenderScale::PixelPerfect
-        && (cli.aa.is_some_and(|aa| aa.is_on()) || settings.display.aa.is_some_and(|aa| aa.is_on()))
-    {
-        println!(
-            "UI: сглаживание off — при разрешении 1:1 (S=1) GPU-сглаживание принудительно отключено"
-        );
-    }
+    // Widescreen (model W1, aspect-fit): the logical frame is `(W, 480)` with
+    // the aspect of the window target (or 16:9 when only the desktop fit is
+    // known); the map window and the chrome anchors follow
+    // (`docs/graphics/widescreen-and-filter-design.md` §F1).
+    let wide_frame = widescreen_ui::resolve_layout(&resolved, config);
+    wide_frame.apply(&mut app);
+    let frame_size = wide_frame.frame_size;
 
-    // The glow follows the same rule (`bloom-design.md` §4.3): it is off at
-    // `S = 1`, whatever the CLI or the file asked for.
-    if render_scale == max_render::RenderScale::PixelPerfect
-        && (cli.bloom == Some(true) || settings.display.bloom == Some(true))
-    {
-        println!(
-            "UI: свечение off — при разрешении 1:1 (S=1) свечение огней заводов принудительно \
-             отключено (golden 1:1 байт-в-байт)"
-        );
-    }
+    // Anti-aliasing and the glow are forced off at `S = 1` (`resolve`); the
+    // reason is printed so a configured value does not look silently applied.
+    widescreen_ui::log_forced_off(cli, &settings, render_scale);
 
     // Presentation switch (`remaster-hd.md` §R7). The window is sized on the
     // **render frame**: at HD the frame is `640·S × 480·S`, so the window opens
@@ -132,7 +123,7 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
             "M.A.X. — Rust client (M4.2 HUD) v{}",
             max_app::version::DISPLAY_VERSION
         ),
-        (config.screen_width, config.screen_height),
+        frame_size,
         resolved.resolution,
         render_scale,
         resolved.aa,
@@ -149,6 +140,8 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
         cli.gpu_sprites,
         cli.gpu_sprites_upscale,
     )?;
+    presentation.window.set_presentation_filter(resolved.filter);
+    wide_frame.log(resolved.filter);
     let mut ctx = UiContext::new(
         Box::new(HorizonMenuClient::new(
             &config.horizon_host,
@@ -350,8 +343,8 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
         "UI: кадр {}x{}, окно {}x{} точек / {}x{} пикселей (DPI×{:.2}, масштаб {}, \
          дисплей {:.0} Гц, fullscreen={}); меню — мышь/стрелки, Enter; \
          в игре — LMB выбор/движение/меню, RMB выбор/контекст, клик по врагу — атака, End Turn; Esc — выход",
-        render_scale.render_size().0,
-        render_scale.render_size().1,
+        frame_size.0 * render_scale.scale(),
+        frame_size.1 * render_scale.scale(),
         presentation.window.size().0,
         presentation.window.size().1,
         presentation.window.output_size().0,
@@ -374,7 +367,10 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
         );
     }
     if resolved.auto_scale {
-        let (frame_w, frame_h) = presentation.render_scale.render_size();
+        let (frame_w, frame_h) = (
+            frame_size.0 * presentation.render_scale.scale(),
+            frame_size.1 * presentation.render_scale.scale(),
+        );
 
         println!(
             "UI: S адаптивный ({} — кадр {frame_w}x{frame_h}) — по контент-области окна; \
@@ -725,6 +721,11 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
                 dialog.set_adapters(ctx.gpu_adapters.clone(), ctx.gpu_adapter.clone());
             }
         }
+
+        // The session frame is the resolved logical frame (wide in widescreen);
+        // every menu/dialog stays the native 640×480 screen and is presented
+        // through the same window fit.
+        widescreen_ui::fit_buffer(&mut buffer, &screen, &app, config);
 
         let hd_session = presentation.is_hd() && matches!(screen, Screen::InSession { .. });
         present_frame(

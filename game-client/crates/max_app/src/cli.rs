@@ -58,6 +58,8 @@ impl Cli {
                 bloom_fuel_intensity: self.bloom_fuel_intensity,
                 window_scale: self.window_scale,
                 fullscreen: self.fullscreen,
+                filter: self.filter,
+                widescreen: self.widescreen,
             },
             settings,
         )

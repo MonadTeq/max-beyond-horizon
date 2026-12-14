@@ -185,6 +185,7 @@ impl SdlWindow {
                 // the targets are rebuilt by the presenter when they are needed.
                 presenter.set_bloom(bloom, render_scale);
                 presenter.set_bloom_regions(self.bloom_regions);
+                presenter.set_presentation_filter(self.presentation_filter);
 
                 if reference {
                     presenter.present_reference(window, buffer, geometry)
@@ -227,6 +228,7 @@ impl SdlWindow {
                 presenter.set_bloom(bloom, render_scale);
                 presenter.set_bloom_regions(self.bloom_regions);
                 presenter.set_sprite_upscale(self.sprite_upscale);
+                presenter.set_presentation_filter(self.presentation_filter);
                 #[cfg(feature = "telemetry")]
                 presenter.set_frame_stats_hook(self.frame_stats_hook.clone());
 
@@ -456,7 +458,11 @@ impl SdlWindow {
         // Guardrail 5: one filter for the whole frame. A downscaled render
         // frame (`k < 1`, the adaptive presentation) is super-sampled
         // linearly; at `k >= 1` the mode policy (Nearest/PixelArt) applies.
-        let filter = FilterMode::for_presentation(self.render_scale, geometry.downscales());
+        let filter = FilterMode::for_presentation(
+            self.render_scale,
+            geometry.downscales(),
+            self.presentation_filter,
+        );
 
         // A frame of another size needs other textures. The cached ones belong to
         // the current renderer (SDL owns them), so the backend is rebuilt instead

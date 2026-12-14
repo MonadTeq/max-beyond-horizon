@@ -169,6 +169,9 @@ pub struct TransferMenu {
     pub take_max: i32,
     /// `total_materials_transferred` — the current bar value.
     pub amount: i32,
+    /// Map window the dialog is centered in (`MAIN_MAP` natively, the wide map
+    /// rect in widescreen).
+    area: PixelRect,
 }
 
 impl TransferMenu {
@@ -214,7 +217,14 @@ impl TransferMenu {
             give_max,
             take_max: -source_free,
             amount: give_max,
+            area: MAIN_MAP,
         })
+    }
+
+    /// Centers the dialog in an explicit map window (widescreen W1).
+    pub fn with_area(mut self, area: PixelRect) -> Self {
+        self.area = area;
+        self
     }
 
     /// Window position in the frame: center of `WINDOW_MAIN_MAP` by inclusive bounds
@@ -226,9 +236,9 @@ impl TransferMenu {
         PixelRect::new(ulx, uly, WINDOW_SIZE.0, WINDOW_SIZE.1)
     }
 
-    /// Window rectangle in the 640×480 frame.
+    /// Window rectangle in the resolved frame: centered in the map window.
     pub fn window_rect(&self) -> PixelRect {
-        Self::layout(MAIN_MAP)
+        Self::layout(self.area)
     }
 
     /// How much resource is shown for the source: `source_materials − amount`.

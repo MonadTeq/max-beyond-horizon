@@ -66,6 +66,8 @@ pub struct DialogMenu {
     center: bool,
     /// Window position.
     placement: HelpPlacement,
+    /// Map window the in-game dialog is centered in (`None` — native placement).
+    area: Option<PixelRect>,
 }
 
 impl DialogMenu {
@@ -76,7 +78,14 @@ impl DialogMenu {
             row_index: 0,
             center,
             placement,
+            area: None,
         }
+    }
+
+    /// Centers the in-game dialog in an explicit map window (widescreen W1).
+    pub fn with_area(mut self, area: PixelRect) -> Self {
+        self.area = Some(area);
+        self
     }
 
     /// Pause dialog (`PauseMenu_Menu`).
@@ -101,7 +110,10 @@ impl DialogMenu {
 
     /// The window in the frame — `Window(HELPFRAM, GameManager_GetDialogWindowCenterMode())`.
     pub fn window_rect(&self) -> PixelRect {
-        self.placement.rect()
+        match (self.placement, self.area) {
+            (HelpPlacement::Game, Some(area)) => crate::helpmenu::centered_help_rect(area),
+            _ => self.placement.rect(),
+        }
     }
 
     /// `OK` in the frame.

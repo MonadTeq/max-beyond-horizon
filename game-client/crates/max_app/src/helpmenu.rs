@@ -223,6 +223,18 @@ pub enum HelpPlacement {
     Game,
 }
 
+/// The `HELPFRAM` window centered in an explicit map area — the in-game
+/// placement of the dialogs (native `MAIN_MAP` gives the historical
+/// [`GAME_RECT`]; the wide map rect in widescreen W1).
+pub fn centered_help_rect(area: PixelRect) -> PixelRect {
+    PixelRect::new(
+        area.ulx + (area.width - 1 - HELPFRAM_SIZE.0) / 2,
+        area.uly + (area.height - 1 - HELPFRAM_SIZE.1) / 2,
+        HELPFRAM_SIZE.0,
+        HELPFRAM_SIZE.1,
+    )
+}
+
 impl HelpPlacement {
     /// Window rectangle in the 640×480 frame.
     pub const fn rect(self) -> PixelRect {
@@ -316,9 +328,18 @@ pub struct HelpScreen {
     row_index: usize,
     /// Index of the shown `help.json` entry.
     entry: usize,
+    /// Map window the in-game window is centered in (`None` — the native
+    /// placement of [`HelpPlacement::rect`]; the wide map rect in widescreen).
+    area: Option<PixelRect>,
 }
 
 impl HelpScreen {
+    /// Centers the in-game window in an explicit map window (widescreen W1).
+    pub fn with_area(mut self, area: PixelRect) -> Self {
+        self.area = Some(area);
+        self
+    }
+
     /// Window for the first section entry (a safeguard for calls without coordinates).
     pub fn new(section: HelpSection, placement: HelpPlacement) -> Self {
         Self::for_entry(section, placement, 0)
@@ -336,6 +357,7 @@ impl HelpScreen {
             lines: wrap_gnw_text(text, TEXT_RECT.width),
             row_index: 0,
             entry: index,
+            area: None,
         }
     }
 
@@ -398,7 +420,10 @@ impl HelpScreen {
 
     /// Window rectangle in the frame.
     pub fn window_rect(&self) -> PixelRect {
-        self.placement.rect()
+        match (self.placement, self.area) {
+            (HelpPlacement::Game, Some(area)) => centered_help_rect(area),
+            _ => self.placement.rect(),
+        }
     }
 
     /// Text area in the frame.

@@ -151,6 +151,7 @@ use max_core::universe::{
 };
 use max_core::{SurfaceMap, UnitType};
 use max_render::viewport::{Viewport, MAX_ZOOM, MIN_ZOOM};
+use max_render::widescreen::WideLayout;
 
 use crate::net::NetworkDispatcher;
 
@@ -216,7 +217,7 @@ pub use saveload::{
 pub use settings::{
     default_path as default_settings_path, resolve as resolve_presentation, save_gpu_adapter,
     with_gpu_adapter, CliPresentation, DisplaySettings, PresentationSettings, Settings,
-    SettingsError, WindowSettings, GPU_ADAPTER_AUTO, SETTINGS_FILE_NAME,
+    SettingsError, WidescreenSetting, WindowSettings, GPU_ADAPTER_AUTO, SETTINGS_FILE_NAME,
 };
 pub use soak::{run_soak, SoakOptions, SoakReport, SoakTurn};
 pub use subtitles::{SubtitleEntry, SubtitleError, SubtitleTrack};
@@ -293,6 +294,11 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     turn_report_events: max_core::universe::EventStream,
     assets: Option<Assets>,
     viewport: Viewport,
+    /// The resolved logical-frame layout of the presentation
+    /// (`docs/graphics/widescreen-and-filter-design.md` §F1). The default is
+    /// the 640×480 identity; widescreen (W1) switches it to a wide frame and
+    /// moves the map window and the right/bottom chrome with it.
+    wide: WideLayout,
     ticks: u64,
     applied_commands: u64,
     /// Session UI state (M4.2): the selected unit, log, route preview

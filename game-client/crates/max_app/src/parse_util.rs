@@ -297,6 +297,17 @@ maxgame — клиент M.A.X. (core + net + assets + render)
                          smaa — три прохода (края → веса → смешивание, LUT
                          AreaTex/SearchTex); только GUI и только при S>1;
                          snapshot/CRC и golden 1:1 не меняются
+    --filter nearest|linear
+                         фильтр финального блита кадра в swapchain
+                         (widescreen-and-filter-design.md §F2): nearest —
+                         дефолт (pixel-perfect 1:1 байт-в-байт), linear —
+                         опциональный билинейный блит при k>=1 (k<1 всегда
+                         linear); кадр, snapshot/CRC и golden не меняются
+    --widescreen [on|off|auto]
+                         широкоэкранная карта W1 (aspect-fit): логический кадр
+                         (W,480), окно карты (180,18)..(W-13,H-15), панели по
+                         краям 1:1 без растяжения; по умолчанию выкл (640x480).
+                         auto — вкл при цели шире 4:3
     --bloom off|on       мягкое свечение (bloom-design.md): маски эмиссива из
                          кадра до AA (огни+бирюза заводов, вспышки взрывов/
                          выстрелов, зелёная полоска топлива), сепарабельный

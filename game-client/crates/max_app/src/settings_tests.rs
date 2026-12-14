@@ -1546,3 +1546,98 @@ fn a_broken_llm_section_is_a_visible_launch_error() {
     Settings::parse(r#"{ "llm": {}, "lllm": {} }"#)
         .expect_err("an unknown section must be reported");
 }
+
+// ---------------------------------------------------------------------------
+// Presentation filter and widescreen (`widescreen-and-filter-design.md`)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_presentation_filter_defaults_to_nearest_and_resolves_cli_over_file() {
+    // Default: nearest, no switch named.
+    let resolved = resolve(CliPresentation::default(), &Settings::default()).expect("resolve");
+    assert_eq!(resolved.filter, PresentationFilter::Nearest);
+
+    // The file selects linear.
+    let file = parse(r#"{ "display": { "filter": "linear" } }"#);
+    assert_eq!(file.display.filter, Some(PresentationFilter::Linear));
+    let resolved = resolve(CliPresentation::default(), &file).expect("resolve");
+    assert_eq!(resolved.filter, PresentationFilter::Linear);
+
+    // The CLI wins over the file.
+    let resolved = resolve(
+        CliPresentation {
+            filter: Some(PresentationFilter::Nearest),
+            ..CliPresentation::default()
+        },
+        &file,
+    )
+    .expect("resolve");
+    assert_eq!(resolved.filter, PresentationFilter::Nearest);
+
+    // A bad value is a visible launch error, not a silent default.
+    let error = Settings::parse(r#"{ "display": { "filter": "bilinear" } }"#)
+        .expect_err("an unknown filter must be reported");
+    assert!(
+        matches!(error, SettingsError::UnsupportedFilter { .. }),
+        "{error}"
+    );
+}
+
+#[test]
+fn widescreen_defaults_off_and_accepts_false_true_and_auto() {
+    let resolved = resolve(CliPresentation::default(), &Settings::default()).expect("resolve");
+    assert_eq!(resolved.widescreen, WidescreenSetting::Off);
+
+    for (text, expected) in [
+        (
+            r#"{ "display": { "widescreen": false } }"#,
+            WidescreenSetting::Off,
+        ),
+        (
+            r#"{ "display": { "widescreen": true } }"#,
+            WidescreenSetting::On,
+        ),
+        (
+            r#"{ "display": { "widescreen": "auto" } }"#,
+            WidescreenSetting::Auto,
+        ),
+    ] {
+        let file = parse(text);
+
+        assert_eq!(file.display.widescreen, Some(expected), "{text}");
+        let resolved = resolve(CliPresentation::default(), &file).expect("resolve");
+        assert_eq!(resolved.widescreen, expected, "{text}");
+    }
+
+    // `--widescreen` wins over the file.
+    let file = parse(r#"{ "display": { "widescreen": false } }"#);
+    let resolved = resolve(
+        CliPresentation {
+            widescreen: Some(WidescreenSetting::On),
+            ..CliPresentation::default()
+        },
+        &file,
+    )
+    .expect("resolve");
+    assert_eq!(resolved.widescreen, WidescreenSetting::On);
+
+    let error = Settings::parse(r#"{ "display": { "widescreen": "sometimes" } }"#)
+        .expect_err("an unknown widescreen value must be reported");
+    assert!(
+        matches!(error, SettingsError::UnsupportedWidescreen { .. }),
+        "{error}"
+    );
+}
+
+#[test]
+fn widescreen_auto_follows_the_target_aspect() {
+    // 16:9 targets are wider than 4:3; the 4:3 targets are not.
+    assert!(!WidescreenSetting::Off.enabled_for(Some(TargetResolution::R1920x1080)));
+    assert!(WidescreenSetting::On.enabled_for(Some(TargetResolution::R640x480)));
+    assert!(WidescreenSetting::Auto.enabled_for(Some(TargetResolution::R1920x1080)));
+    assert!(WidescreenSetting::Auto.enabled_for(Some(TargetResolution::R1280x720)));
+    assert!(!WidescreenSetting::Auto.enabled_for(Some(TargetResolution::R640x480)));
+    assert!(!WidescreenSetting::Auto.enabled_for(Some(TargetResolution::R1280x960)));
+    // Without a named target the window fits the desktop, assumed wide.
+    assert!(WidescreenSetting::Auto.enabled_for(None));
+}

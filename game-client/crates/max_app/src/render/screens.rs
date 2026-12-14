@@ -92,7 +92,12 @@ impl<D: Dispatcher> App<D> {
             let seconds = self.turn_timer_seconds();
 
             if painted > 0 && seconds > 0 {
-                crate::panels::draw_modal_turn_timer(frame, &palette, seconds);
+                crate::panels::draw_modal_turn_timer_at(
+                    frame,
+                    &palette,
+                    seconds,
+                    self.wide_layout().modal_turn_timer(),
+                );
             }
         }
     }

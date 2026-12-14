@@ -73,10 +73,26 @@ impl<D: Dispatcher> App<D> {
             // The window background: the original palette `FRAMEPIC` as the
             // exact nearest `×S` upscale (§R5). The HD chrome/interface textures
             // are deliberately not applied in the in-game frame: see
-            // `App::composite_foreground`.
-            hd.draw_chrome_frame_identity_at(&mut frame, factor);
+            // `App::composite_foreground`. A wide frame composes the re-placed
+            // 1:1 chrome first and upscales it by the same nearest rule.
+            let wide = *self.wide_layout();
 
-            let area = max_render::layout::MAIN_MAP;
+            if wide.is_native() {
+                hd.draw_chrome_frame_identity_at(&mut frame, factor);
+            } else if let Some(chrome) = self
+                .assets()
+                .and_then(|assets| assets.chrome.as_ref())
+                .filter(|chrome| chrome.is_ready())
+            {
+                let (frame_width, frame_height) = wide.frame_size();
+                let mut base = RgbaBuffer::filled(frame_width, frame_height, style.unknown);
+                chrome.draw_wide(&mut base, &wide);
+                let upscaled =
+                    max_render::upscale_nearest(&base, frame_width * factor, frame_height * factor);
+                frame.pixels_mut().copy_from_slice(upscaled.pixels());
+            }
+
+            let area = wide.map_rect();
             let scaled_area = scaled_pixel_rect_by(area, factor);
             let mut map = RgbaBuffer::filled(
                 scaled_area.width.max(1) as u32,
@@ -296,9 +312,7 @@ impl<D: Dispatcher> App<D> {
 
         let (width, height) = self.viewport().screen();
 
-        if width == max_render::layout::WINDOW_WIDTH as u32
-            && height == max_render::layout::WINDOW_HEIGHT as u32
-        {
+        if self.chrome_active() {
             if let Some(chrome) = self.assets().and_then(|assets| assets.chrome.as_ref()) {
                 if chrome.is_ready() {
                     return self.render_with_chrome(chrome);
@@ -390,18 +404,21 @@ impl<D: Dispatcher> App<D> {
         chrome: &crate::chrome::Chrome,
     ) -> (RgbaBuffer, RenderStats) {
         let style = TileStyle::default();
-        let mut frame = RgbaBuffer::filled(
-            max_render::layout::WINDOW_WIDTH as u32,
-            max_render::layout::WINDOW_HEIGHT as u32,
-            style.unknown,
-        );
-        chrome.draw(&mut frame);
+        let wide = *self.wide_layout();
+        let (frame_width, frame_height) = wide.frame_size();
+        let mut frame = RgbaBuffer::filled(frame_width, frame_height, style.unknown);
+
+        if wide.is_native() {
+            chrome.draw(&mut frame);
+        } else {
+            chrome.draw_wide(&mut frame, &wide);
+        }
 
         // The map is drawn into its own buffer the size of the map area: this way it
-        // clips itself by the `MAIN_MAP` edges (as in the original), while the camera and zoom
-        // remain shared with the application. `map_viewport` — the same camera that
-        // mouse input uses (`App::map_viewport`), otherwise the clicks drift.
-        let area = max_render::layout::MAIN_MAP;
+        // clips itself by the resolved map edges (as in the original), while the camera
+        // and zoom remain shared with the application. `map_viewport` — the same camera
+        // that mouse input uses (`App::map_viewport`), otherwise the clicks drift.
+        let area = wide.map_rect();
         let viewport = self.map_viewport();
         let mut map = RgbaBuffer::filled(area.width as u32, area.height as u32, style.unknown);
         let mut stats = RenderStats::default();
@@ -442,7 +459,7 @@ impl<D: Dispatcher> App<D> {
         // `FRAMEPIC`), so without this the arrows were visible only in the
         // full-screen fallback.
         self.draw_selected_unit_path(&mut map, &viewport, &mut stats);
-        crate::chrome::blit_map(&mut frame, &map);
+        crate::chrome::blit_map_at(&mut frame, &map, area);
 
         // Panels over the map: buttons, portrait, statistics, grid, zoom,
         // coordinates — like `GameManager_Draw*` in the original.

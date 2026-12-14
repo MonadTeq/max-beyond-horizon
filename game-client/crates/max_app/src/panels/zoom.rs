@@ -69,9 +69,15 @@ pub fn screen_to_map(x: i32, y: i32) -> Option<(i32, i32)> {
 
 /// 448×448 map window camera: the same center/zoom as the application's.
 pub fn map_viewport(viewport: &Viewport) -> Viewport {
+    map_viewport_for(viewport, layout::MAIN_MAP)
+}
+
+/// Map-window camera for an explicit resolved map rectangle (the wide map
+/// window of widescreen W1; `MAIN_MAP` is the native case).
+pub fn map_viewport_for(viewport: &Viewport, area: PixelRect) -> Viewport {
     Viewport::with_center(
-        layout::MAIN_MAP.width as u32,
-        layout::MAIN_MAP.height as u32,
+        area.width as u32,
+        area.height as u32,
         viewport.center(),
         viewport.zoom(),
     )

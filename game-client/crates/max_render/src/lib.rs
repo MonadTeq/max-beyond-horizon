@@ -76,6 +76,7 @@ pub mod terrain;
 pub mod text;
 pub mod ui;
 pub mod viewport;
+pub mod widescreen;
 pub mod window_resolution;
 
 #[cfg(feature = "sdl")]
@@ -164,8 +165,8 @@ pub use palette::{
 };
 pub use presentation::{window_points_for, PresentationState, ScreenGeometry};
 pub use render_scale::{
-    AaMode, AaModeError, FilterMode, PresentationMode, PresentationModeError, RenderScale,
-    HD_SCALES, HD_SCALE_X2, HD_SCALE_X4, PIXEL_PERFECT_SCALE,
+    AaMode, AaModeError, FilterMode, PresentationFilter, PresentationFilterError, PresentationMode,
+    PresentationModeError, RenderScale, HD_SCALES, HD_SCALE_X2, HD_SCALE_X4, PIXEL_PERFECT_SCALE,
 };
 pub use sprite_atlas::{DrawStats, SpriteRenderer};
 pub use terrain::{palette_from_wrl, PaletteRgba, TerrainAtlas};
@@ -183,6 +184,7 @@ pub use viewport::{
     draw_order, draw_order_layered, DrawLayer, GridLines, TileRange, Viewport, DEFAULT_ZOOM,
     MAP_TILE_PIXELS, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP,
 };
+pub use widescreen::{WideLayout, NATIVE as NATIVE_WIDE_LAYOUT};
 pub use window_resolution::{TargetResolution, TargetResolutionError};
 
 #[cfg(feature = "sdl")]

@@ -81,19 +81,70 @@ fn a_downscale_always_uses_the_linear_filter() {
         RenderScale::Hd2,
         RenderScale::Hd4,
     ] {
-        assert_eq!(
-            FilterMode::for_presentation(scale, true),
-            FilterMode::Linear,
-            "S={} downscale must be super-sampled",
-            scale.scale()
-        );
-        assert_eq!(
-            FilterMode::for_presentation(scale, false),
-            scale.filter(),
-            "S={} at k >= 1 keeps the mode policy",
-            scale.scale()
-        );
+        for filter in PresentationFilter::ALL {
+            assert_eq!(
+                FilterMode::for_presentation(scale, true, filter),
+                FilterMode::Linear,
+                "S={} downscale must be super-sampled whatever the user filter is",
+                scale.scale()
+            );
+            let expected = if filter == PresentationFilter::Linear {
+                FilterMode::Linear
+            } else {
+                scale.filter()
+            };
+
+            assert_eq!(
+                FilterMode::for_presentation(scale, false, filter),
+                expected,
+                "S={} at k >= 1 maps the user filter {filter:?}",
+                scale.scale()
+            );
+        }
     }
+}
+
+#[test]
+fn the_presentation_filter_defaults_to_nearest_and_parses_both_names() {
+    assert_eq!(PresentationFilter::default(), PresentationFilter::Nearest);
+    assert!(PresentationFilter::parse_flag("nearest").is_ok());
+    assert!(PresentationFilter::parse_flag(" Linear ").is_ok());
+    assert_eq!(
+        PresentationFilter::parse_flag("linear").expect("linear"),
+        PresentationFilter::Linear
+    );
+    assert!(PresentationFilter::parse_flag("bilinear").is_err());
+    assert_eq!(PresentationFilter::Nearest.label(), "nearest");
+    assert_eq!(PresentationFilter::Linear.label(), "linear");
+    assert!(!PresentationFilter::Nearest.is_linear());
+    assert!(PresentationFilter::Linear.is_linear());
+}
+
+#[test]
+fn the_user_linear_filter_is_opt_in_only() {
+    // The pixel-perfect default and the HD pixel-art policy are unchanged at
+    // k >= 1; only an explicit linear request (or a downscale) turns the blit
+    // linear.
+    assert_eq!(
+        FilterMode::for_presentation(
+            RenderScale::PixelPerfect,
+            false,
+            PresentationFilter::Nearest
+        ),
+        FilterMode::Nearest
+    );
+    assert_eq!(
+        FilterMode::for_presentation(RenderScale::Hd2, false, PresentationFilter::Nearest),
+        FilterMode::PixelArt
+    );
+    assert_eq!(
+        FilterMode::for_presentation(RenderScale::PixelPerfect, false, PresentationFilter::Linear),
+        FilterMode::Linear
+    );
+    assert_eq!(
+        FilterMode::for_presentation(RenderScale::Hd2, false, PresentationFilter::Linear),
+        FilterMode::Linear
+    );
 }
 
 #[test]

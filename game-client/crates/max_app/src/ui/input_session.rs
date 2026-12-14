@@ -250,14 +250,15 @@ where
         // The topic sliders are `Button::SetPFunc` controls: `GNW` runs the press
         // function while the button is held (`button.c:508-531`), so the press acts at
         // once and the pointer drags the value (`ResearchMenu_OnClick_Slider`).
+        let map_area = app.map_rect();
         let press_on_slider = matches!(event, InputEvent::MouseClick(x, y)
-            if crate::researchmenu::ResearchMenu::slider_row_at(x, y));
+            if crate::researchmenu::ResearchMenu::slider_row_at_in(map_area, x, y));
 
         let forwarded = if press_on_slider {
             Some(event)
         } else {
             gnw_modal_event(event, |x, y| {
-                crate::researchmenu::ResearchMenu::control_at(x, y)
+                crate::researchmenu::ResearchMenu::control_at_in(map_area, x, y)
             })
         };
 
@@ -428,8 +429,8 @@ where
                 // Panels: label/highlight and the cell under the cursor for the bottom
                 // coordinates line.
                 app.hud_mut().hover_button = None;
-                app.hud_mut().hover_panel = panels::panel_button_at(x, y);
-                let grid = panels::screen_to_map(x, y).and_then(|(map_x, map_y)| {
+                app.hud_mut().hover_panel = app.panel_button_at(x, y);
+                let grid = app.screen_to_map(x, y).and_then(|(map_x, map_y)| {
                     let (grid_x, grid_y) = app.map_viewport().screen_to_grid(map_x, map_y);
 
                     (grid_x >= 0 && grid_y >= 0 && grid_x < MAP_WIDTH && grid_y < MAP_HEIGHT)
@@ -446,7 +447,7 @@ where
             // every frame with `MOUSE_PRESS_LEFT` (`game_manager.cpp:6651-6672`).
             if chrome && crate::press::held() {
                 let pressed_slider = crate::press::origin()
-                    .and_then(|(origin_x, origin_y)| panels::panel_button_at(origin_x, origin_y));
+                    .and_then(|(origin_x, origin_y)| app.panel_button_at(origin_x, origin_y));
 
                 if pressed_slider == Some(PanelButton::ZoomSlider) {
                     session_panel_zoom_drag(app, x);
@@ -467,13 +468,13 @@ where
             // button (`button.c:670-760`); the zoom pair is the same release path
             // through `GameManager_ProcessInput` (`game_manager.cpp:6645-6679`).
             if chrome {
-                if let Some(button) = panels::panel_button_at(x, y) {
+                if let Some(button) = app.panel_button_at(x, y) {
                     // The release belongs to the panel, not to an armed map drag:
                     // the oracle maps the point to another window, so `RenderState`
                     // never turns the release into a box (`:6705-6709`).
                     app.hud_mut().multi_select = None;
 
-                    if crate::press::started_in(button.rect()) {
+                    if crate::press::started_in(app.panel_button_rect(button)) {
                         return match button {
                             PanelButton::ZoomPlus | PanelButton::ZoomMinus => {
                                 session_panel_zoom_release(app, button)
@@ -531,7 +532,7 @@ where
         }
         InputEvent::MouseClick(x, y) => {
             if chrome {
-                if let Some(button) = panels::panel_button_at(x, y) {
+                if let Some(button) = app.panel_button_at(x, y) {
                     // The GNW press only arms the `*D` picture; the action runs on
                     // the release. The zoom slider is the oracle's press exception
                     // (`game_manager.cpp:6651`).
@@ -544,7 +545,7 @@ where
 
                 // A press on the map only arms the selection (`:6473-6493`); the
                 // map action runs on the release (`:6705-6964`).
-                if let Some((map_x, map_y)) = panels::screen_to_map(x, y) {
+                if let Some((map_x, map_y)) = app.screen_to_map(x, y) {
                     let viewport = app.map_viewport();
                     session_map_left_press(app, &viewport, map_x, map_y, double_click);
 

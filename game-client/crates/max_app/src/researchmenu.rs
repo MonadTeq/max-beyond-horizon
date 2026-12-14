@@ -169,6 +169,9 @@ pub struct ResearchMenu {
     pub selected: usize,
     /// Status line (errors/hints).
     pub status: String,
+    /// Map window the menu is centered in (`MAIN_MAP` natively, the wide map
+    /// rect in widescreen).
+    area: PixelRect,
 }
 
 impl ResearchMenu {
@@ -209,7 +212,24 @@ impl ResearchMenu {
             values,
             selected: 0,
             status: String::new(),
+            area: max_render::layout::MAIN_MAP,
         })
+    }
+
+    /// Centers the menu in an explicit map window (widescreen W1).
+    pub fn with_area(mut self, area: PixelRect) -> Self {
+        self.area = area;
+        self
+    }
+
+    /// Window rectangle in the frame: centered in the resolved map window.
+    pub fn window_rect(&self) -> PixelRect {
+        PixelRect::new(
+            self.area.ulx + (self.area.width - 1 - WINDOW_SIZE.0) / 2,
+            self.area.uly + (self.area.height - 1 - WINDOW_SIZE.1) / 2,
+            WINDOW_SIZE.0,
+            WINDOW_SIZE.1,
+        )
     }
 
     /// `ResearchControl::GetValue`.
@@ -259,7 +279,7 @@ impl ResearchMenu {
             return i32::from(self.value(index));
         }
         let width = SLIDER_BG.width;
-        let mouse_x = x - (WINDOW_RECT.ulx + SLIDER_BG.ulx);
+        let mouse_x = x - (self.window_rect().ulx + SLIDER_BG.ulx);
 
         (mouse_x * i32::from(self.active_centers) + width / 2) / width
     }
@@ -342,8 +362,19 @@ impl ResearchMenu {
     /// arrows and the sliders. Used by the input layer to act on the **release**
     /// over the pressed control (`button.c:670-760`).
     pub fn control_at(x: i32, y: i32) -> Option<usize> {
-        let window_x = x - WINDOW_RECT.ulx;
-        let window_y = y - WINDOW_RECT.uly;
+        Self::control_at_in(max_render::layout::MAIN_MAP, x, y)
+    }
+
+    /// [`Self::control_at`] for the resolved map window (widescreen W1).
+    pub fn control_at_in(area: PixelRect, x: i32, y: i32) -> Option<usize> {
+        let window = PixelRect::new(
+            area.ulx + (area.width - 1 - WINDOW_SIZE.0) / 2,
+            area.uly + (area.height - 1 - WINDOW_SIZE.1) / 2,
+            WINDOW_SIZE.0,
+            WINDOW_SIZE.1,
+        );
+        let window_x = x - window.ulx;
+        let window_y = y - window.uly;
 
         if CANCEL_RECT.contains(window_x, window_y) {
             return Some(1);
@@ -382,8 +413,9 @@ impl ResearchMenu {
 
     /// Handles a click in the frame; returns the action.
     pub fn click(&mut self, x: i32, y: i32) -> ResearchAction {
-        let window_x = x - WINDOW_RECT.ulx;
-        let window_y = y - WINDOW_RECT.uly;
+        let window = self.window_rect();
+        let window_x = x - window.ulx;
+        let window_y = y - window.uly;
 
         if CANCEL_RECT.contains(window_x, window_y) {
             return ResearchAction::Cancel;
@@ -507,6 +539,13 @@ impl ResearchMenu {
         Self::slider_index_at(x, y).is_some()
     }
 
+    /// [`Self::slider_row_at`] for the resolved map window (widescreen W1).
+    pub fn slider_row_at_in(area: PixelRect, x: i32, y: i32) -> bool {
+        Self::control_at_in(area, x, y).is_some_and(|control| {
+            control >= 12 && (control - 12) % 3 == 0 && ((control - 12) / 3) < RESEARCH_TOPIC_COUNT
+        })
+    }
+
     /// Topic index of the slider under the frame point.
     pub fn slider_index_at(x: i32, y: i32) -> Option<usize> {
         let control = Self::control_at(x, y)?;
@@ -523,10 +562,6 @@ impl ResearchMenu {
     /// Draws the screen over the 640×480 frame (`ResearchControl::Init/RefreshScreen`
     /// + `win_draw`).
     pub fn draw(&self, frame: &mut RgbaBuffer, assets: &Assets, state: StateRef<'_>) -> u32 {
-        if frame.width() != 640 || frame.height() != 480 {
-            return 0;
-        }
-
         let Some(menu_assets) = assets.research.as_ref() else {
             return 0;
         };
@@ -544,7 +579,7 @@ impl ResearchMenu {
         let (gold_base, gold_outline, gold_shadow) = GOLD;
         let mut painted = 0;
 
-        let window = WINDOW_RECT;
+        let window = self.window_rect();
         if let Some(background) = background {
             painted += draw_big_image_at(
                 frame,

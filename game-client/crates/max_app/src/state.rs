@@ -57,6 +57,7 @@ impl<D: Dispatcher> App<D> {
             turn_report_events,
             assets: None,
             viewport,
+            wide: WideLayout::native(),
             ticks: 0,
             applied_commands: 0,
             hud: hud::HudState::new(),
@@ -377,12 +378,12 @@ impl<D: Dispatcher> App<D> {
         // camera at least 96 px away from the map's left/top edge, so the first cell
         // (`001-001`) was never visible in the map window.
         if self.chrome_active() {
-            let area = max_render::layout::MAIN_MAP;
+            let area = self.wide.map_rect();
             self.viewport
                 .set_view_size(area.width as u32, area.height as u32);
         } else {
-            self.viewport
-                .set_view_size(self.config.screen_width, self.config.screen_height);
+            let (width, height) = self.viewport.screen();
+            self.viewport.set_view_size(width, height);
         }
 
         Ok(report)

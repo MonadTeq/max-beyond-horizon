@@ -17,6 +17,8 @@
 //                           individually;
 //   • --scale N             replaces window.scale;
 //   • --fullscreen          enables window.fullscreen;
+//   • --widescreen          replaces display.widescreen (W1 wide map);
+//   • --filter nearest|linear replaces display.filter (final swapchain blit);
 //   • --settings PATH       reads another file instead of this one.
 // Conflicts are visible at launch: display.scale must match the target S of
 // display.resolution, and window.scale cannot be combined with
@@ -127,6 +129,29 @@
     "bloom_flash_intensity": 80,
     "bloom_flash_radius": 3,
     "bloom_fuel_intensity": 30,
+
+    // Presentation filter of the final swapchain blit
+    // (widescreen-and-filter-design.md §F2), a string:
+    //   "nearest" — crisp nearest-neighbour blit (default; the historical path
+    //               and the pixel-perfect 1:1 golden);
+    //   "linear"  — opt-in whole-frame bilinear blit at k >= 1 (Klei
+    //               scale_quality = 1). The render frame, the snapshot/CRC and
+    //               the golden 1:1 frame are unchanged — only the swapchain
+    //               blit is filtered.
+    // A downscale (k < 1, the adaptive super-sampling path) stays linear
+    // whatever this value is. The --filter flag replaces this value.
+    "filter": "nearest",
+
+    // Widescreen tactical map (widescreen-and-filter-design.md §F1), model W1
+    // (aspect-fit): the logical frame is (W, 480) with the window-target aspect
+    // (4:3 -> 640 is the identity), the map window is (180, 18)..(W-13, H-15)
+    // and the chrome is re-placed at the edges without stretching. Off by
+    // default (pixel-perfect 640x480 stays the default). Values:
+    //   false    — the original 640x480 frame (default);
+    //   true     — the wide logical frame;
+    //   "auto"   — on when the window target is wider than 4:3.
+    // The --widescreen flag replaces this value. W2 (full-area) is a follow-up.
+    "widescreen": false,
 
     // GPU adapter (Vulkan) on which the AA path creates its device
     // (gpu-aa-design.md). SDL 3.5 picks the physical adapter itself and offers

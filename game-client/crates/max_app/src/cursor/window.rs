@@ -403,8 +403,8 @@ pub fn cursor_grid<D: max_core::universe::Dispatcher>(
     mouse: Option<(i32, i32)>,
 ) -> Option<Point> {
     let (x, y) = mouse?;
-    let (map_x, map_y) = crate::panels::screen_to_map(x, y)?;
-    let viewport = crate::panels::map_viewport(app.viewport());
+    let (map_x, map_y) = app.screen_to_map(x, y)?;
+    let viewport = app.map_viewport();
     let (grid_x, grid_y) = viewport.screen_to_grid(map_x, map_y);
 
     Some(Point::new(grid_x, grid_y))
@@ -440,8 +440,7 @@ pub fn session_cursor<D: max_core::universe::Dispatcher>(
         return (cursor, 0);
     }
 
-    if crate::panels::panel_button_at(x, y).is_some() || max_render::layout::MINIMAP.contains(x, y)
-    {
+    if app.panel_button_at(x, y).is_some() || max_render::layout::MINIMAP.contains(x, y) {
         return (CursorId::Hand, 0);
     }
 

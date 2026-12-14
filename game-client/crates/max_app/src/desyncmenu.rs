@@ -69,6 +69,8 @@ pub enum DesyncChoice {
 pub struct DesyncMenu {
     /// Caption lines, wrapped to the caption area width.
     lines: Vec<String>,
+    /// Map window the popup is centered in (`None` — native placement).
+    area: Option<PixelRect>,
 }
 
 impl Default for DesyncMenu {
@@ -82,7 +84,14 @@ impl DesyncMenu {
     pub fn new() -> Self {
         Self {
             lines: wrap_gnw_text(DESYNC_TEXT, CONFIRM_TEXT.width),
+            area: None,
         }
+    }
+
+    /// Centers the popup in an explicit map window (widescreen W1).
+    pub fn with_area(mut self, area: PixelRect) -> Self {
+        self.area = Some(area);
+        self
     }
 
     /// Caption lines.
@@ -97,7 +106,10 @@ impl DesyncMenu {
 
     /// The window rectangle — `Window(HELPFRAM, GameManager_GetDialogWindowCenterMode())`.
     pub fn window_rect(&self) -> PixelRect {
-        HelpPlacement::Game.rect()
+        match self.area {
+            Some(area) => crate::helpmenu::centered_help_rect(area),
+            None => HelpPlacement::Game.rect(),
+        }
     }
 
     /// `Restart` in the frame (`HELPOK_U/D`, local `(155, 193)`).
@@ -267,7 +279,7 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
             return false;
         }
 
-        self.desync_menu = Some(DesyncMenu::new());
+        self.desync_menu = Some(DesyncMenu::new().with_area(self.map_rect()));
         self.play_sfx(crate::sfx::Sfx::Button);
         true
     }
@@ -321,7 +333,7 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
     /// treats it as `Enter`, so the local client restarts together with the peer.
     pub fn desync_peer_restart(&mut self) {
         if self.desync_menu.is_none() {
-            self.desync_menu = Some(DesyncMenu::new());
+            self.desync_menu = Some(DesyncMenu::new().with_area(self.map_rect()));
         }
         self.desync_choice = Some(DesyncChoice::Restart);
         self.desync_restart_requested = true;

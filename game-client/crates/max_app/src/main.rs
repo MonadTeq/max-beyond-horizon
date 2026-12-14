@@ -52,6 +52,7 @@ use max_app::net::{
 use max_app::qa::{RecordContext, Recorder};
 #[cfg(feature = "sdl")]
 use max_app::settings::Settings;
+use max_app::settings::WidescreenSetting;
 #[cfg(feature = "sdl")]
 use max_app::story::{StoryContinuation, StoryKind, StoryScreen};
 #[cfg(feature = "sdl")]
@@ -72,7 +73,7 @@ use max_core::tracy_zone;
 use max_core::universe::Dispatcher;
 use max_net::{DEFAULT_HEARTBEAT_PERIOD, DEFAULT_HOST_PORT};
 use max_render::gpu_sprites::SpriteUpscale;
-use max_render::render_scale::AaMode;
+use max_render::render_scale::{AaMode, PresentationFilter};
 #[cfg(feature = "sdl")]
 use max_render::sdl_window::{WindowInput, WindowKey};
 use max_render::window_resolution::TargetResolution;
@@ -110,6 +111,8 @@ mod ui_loop;
 mod ui_loop_frame;
 #[cfg(feature = "sdl")]
 pub(crate) use self::ui_loop_frame::present_frame;
+#[cfg(feature = "sdl")]
+mod widescreen_ui;
 #[cfg(feature = "sdl")]
 mod window;
 
@@ -257,6 +260,11 @@ struct Cli {
     /// `--aa off|fxaa|smaa`: GPU anti-aliasing of the output layer
     /// (`gpu-aa-design.md`).
     aa: Option<AaMode>,
+    /// `--filter nearest|linear`: the filter of the final swapchain blit
+    /// (`widescreen-and-filter-design.md` §F2).
+    filter: Option<PresentationFilter>,
+    /// `--widescreen [off|on|auto]`: the wide tactical map switch (W1).
+    widescreen: Option<WidescreenSetting>,
     /// `--bloom off|on`: the presentation glow of the output layer
     /// (`bloom-design.md`).
     bloom: Option<bool>,

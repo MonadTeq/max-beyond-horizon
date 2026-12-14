@@ -499,7 +499,7 @@ impl<D: Dispatcher> crate::App<D> {
     pub(crate) fn cursor_map_cell(&self) -> Option<Point> {
         let (x, y) = self.scroll.pointer()?;
         let (map_x, map_y) = if self.chrome_active() {
-            crate::panels::screen_to_map(x, y)?
+            self.screen_to_map(x, y)?
         } else {
             (x, y)
         };

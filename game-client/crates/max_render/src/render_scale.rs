@@ -163,17 +163,92 @@ impl AaMode {
     }
 }
 
+/// The user-selected filter of the final swapchain blit
+/// (`docs/graphics/widescreen-and-filter-design.md` §F2).
+///
+/// This is the presentation-only knob of the whole-frame blit at `k >= 1`:
+/// [`Self::Nearest`] is the historical crisp path and the default,
+/// [`Self::Linear`] is the opt-in bilinear softness of the Klei port
+/// (`scale_quality = 1`). The render frame itself is never filtered — only the
+/// blit into the swapchain — so the golden 1:1 frame, the snapshot and the CRC
+/// do not depend on it.
+///
+/// A downscale (`k < 1`, the adaptive super-sampling path) stays linear
+/// regardless of this choice, so the user knob governs `k >= 1` only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum PresentationFilter {
+    /// Crisp nearest-neighbour blit (default; the historical path).
+    #[default]
+    Nearest,
+    /// Whole-frame bilinear blit at `k >= 1` (Klei `scale_quality = 1`).
+    Linear,
+}
+
+/// Why a `--filter` / `display.filter` value was rejected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PresentationFilterError {
+    /// The value is neither `nearest` nor `linear`.
+    InvalidFlag(String),
+}
+
+impl std::fmt::Display for PresentationFilterError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidFlag(value) => write!(
+                f,
+                "presentation filter: expected \"nearest\" or \"linear\", got \"{value}\""
+            ),
+        }
+    }
+}
+
+impl std::error::Error for PresentationFilterError {}
+
+impl PresentationFilter {
+    /// Every user-selectable filter, in menu order.
+    pub const ALL: [Self; 2] = [Self::Nearest, Self::Linear];
+
+    /// Filter from a CLI/jsonc value: `nearest` or `linear` (case-insensitive).
+    pub fn parse_flag(value: &str) -> Result<Self, PresentationFilterError> {
+        let value = value.trim();
+
+        if value.eq_ignore_ascii_case("nearest") {
+            return Ok(Self::Nearest);
+        }
+
+        if value.eq_ignore_ascii_case("linear") {
+            return Ok(Self::Linear);
+        }
+
+        Err(PresentationFilterError::InvalidFlag(value.to_string()))
+    }
+
+    /// Name of the filter for logs/diagnostics.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Nearest => "nearest",
+            Self::Linear => "linear",
+        }
+    }
+
+    /// Whether the user asked for the linear upscale blit.
+    pub const fn is_linear(self) -> bool {
+        matches!(self, Self::Linear)
+    }
+}
+
 /// Texture filtering of the final frame upload.
 ///
 /// A single global choice per presentation mode, never per asset: the remaster
 /// guardrails forbid mixing filters inside one frame.
 ///
-/// [`Self::Linear`] is **not** a user-selectable upscale filter: it is the
-/// downscale (`k < 1`) filter of the adaptive presentation, where a
-/// super-sampled render frame is reduced by a linear tap instead of an aliasing
-/// point sample (`scaling-quality.md`, owner decision of 2026-11-30). At
-/// `k >= 1` the policy stays [`Self::Nearest`] / [`Self::PixelArt`], exactly as
-/// before.
+/// [`Self::Linear`] is the downscale (`k < 1`) filter of the adaptive
+/// presentation, where a super-sampled render frame is reduced by a linear tap
+/// instead of an aliasing point sample (`scaling-quality.md`, owner decision of
+/// 2026-11-30). Since `widescreen-and-filter-design.md` §F2 it is also the
+/// opt-in upscale blit of a [`PresentationFilter::Linear`] request; the default
+/// [`PresentationFilter::Nearest`] keeps the `k >= 1` policy
+/// [`Self::Nearest`] / [`Self::PixelArt`] byte-for-byte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum FilterMode {
     /// Nearest neighbour — every logical pixel is an exact block; the
@@ -204,12 +279,19 @@ impl FilterMode {
     }
 
     /// Filter of the final frame upload: linear when the render frame is
-    /// **downscaled** (`k < 1`), otherwise the mode policy of `render_scale`.
+    /// **downscaled** (`k < 1`), linear when the user asked for the opt-in
+    /// linear upscale blit, otherwise the mode policy of `render_scale`.
     ///
-    /// The single place that turns the geometry into a filter, so the Canvas
-    /// path and the GPU blit cannot disagree.
-    pub const fn for_presentation(render_scale: RenderScale, downscales: bool) -> Self {
-        if downscales {
+    /// The single place that turns the geometry and the user knob into a
+    /// filter, so the Canvas path and the GPU blit cannot disagree. A downscale
+    /// stays linear regardless of the knob (`D7` of the design): shrinking a
+    /// super-sampled frame point-sampled aliases.
+    pub const fn for_presentation(
+        render_scale: RenderScale,
+        downscales: bool,
+        presentation_filter: PresentationFilter,
+    ) -> Self {
+        if downscales || presentation_filter.is_linear() {
             Self::Linear
         } else {
             render_scale.filter()

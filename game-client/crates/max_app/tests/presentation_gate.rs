@@ -38,7 +38,7 @@ use max_core::team::TeamKind;
 use max_core::universe::{Dispatcher, LocalDispatcher};
 use max_render::buffer::RgbaBuffer;
 use max_render::presentation::ScreenGeometry;
-use max_render::render_scale::{AaMode, RenderScale};
+use max_render::render_scale::{AaMode, PresentationFilter, RenderScale};
 use max_render::window_resolution::TargetResolution;
 use max_render::{FRAME_HEIGHT, FRAME_WIDTH};
 
@@ -1053,4 +1053,200 @@ fn fixed_step_plan_body() {
         before + 1,
         "the headless frame lost its one-step contract"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Widescreen and presentation filter: presentation only
+// ---------------------------------------------------------------------------
+
+/// The wide logical frame (W1) must not reach the simulation: the snapshot and
+/// the digest of the same match are byte-identical with and without it.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn widescreen_does_not_change_the_snapshot_or_digest() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(widescreen_determinism_body)
+        .expect("test thread")
+        .join()
+        .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
+}
+
+fn widescreen_determinism_body() {
+    let mut reference = started_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(started_app())
+    ));
+    let mut wide = started_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(started_app())
+    ));
+
+    wide.set_wide_layout(max_render::widescreen::WideLayout::for_aspect(1920, 1080));
+
+    assert_eq!(
+        wide.viewport().screen(),
+        (854, 480),
+        "the W1 frame was not applied"
+    );
+    assert_eq!(
+        wide.map_rect(),
+        max_render::buffer::PixelRect::new(180, 18, 662, 448)
+    );
+    assert_eq!(
+        wide.state_ref().snapshot_bytes(),
+        reference.state_ref().snapshot_bytes(),
+        "applying the wide layout changed the state"
+    );
+    assert_eq!(wide.digest(), reference.digest());
+
+    for _ in 0..STEP_BUDGET {
+        reference.local_update(SIMULATION_DT);
+        wide.local_update(SIMULATION_DT);
+    }
+
+    assert_eq!(
+        wide.state_ref().snapshot_bytes(),
+        reference.state_ref().snapshot_bytes(),
+        "the wide layout changed the simulation over {STEP_BUDGET} steps"
+    );
+    assert_eq!(wide.digest(), reference.digest());
+}
+
+/// The wide frame re-places the chrome at 1:1: the left panel and the right
+/// scroll strip are the same pixels as the native frame, the right cluster is
+/// the same block moved with the right edge, and the map window is the wider
+/// Klei leftover.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn widescreen_keeps_the_chrome_anchored_and_the_map_wide() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(widescreen_chrome_body)
+        .expect("test thread")
+        .join()
+        .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
+}
+
+fn widescreen_chrome_body() {
+    let mut app = started_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(started_app())
+    ));
+    let native = app.render_frame();
+    let wide_layout = max_render::widescreen::WideLayout::for_aspect(1920, 1080);
+
+    app.set_wide_layout(wide_layout);
+    let wide = app.render_frame();
+
+    assert_eq!((native.width(), native.height()), (640, 480));
+    assert_eq!((wide.width(), wide.height()), (854, 480), "W1 16:9 frame");
+    assert_eq!(
+        app.map_rect(),
+        max_render::buffer::PixelRect::new(180, 18, 662, 448)
+    );
+    assert_eq!(wide_layout.full_tiles(), (10, 7));
+
+    // The left panel stays at the top-left, pixel for pixel. The minimap is
+    // excluded: its red view rectangle tracks the wider visible area (a
+    // deliberate consequence of the wide camera).
+    let minimap = max_render::layout::MINIMAP;
+    for y in 0..480 {
+        for x in 0..178 {
+            if minimap.contains(x, y) {
+                continue;
+            }
+
+            assert_eq!(
+                wide.get(x, y),
+                native.get(x, y),
+                "left panel pixel ({x}, {y}) moved or changed"
+            );
+        }
+    }
+
+    // The right scroll strip moves with the right frame edge.
+    for y in 0..480 {
+        for x in 0..12 {
+            assert_eq!(
+                wide.get(854 - 12 + x, y),
+                native.get(628 + x, y),
+                "right strip pixel ({x}, {y}) is not the anchored original"
+            );
+        }
+    }
+
+    // The top instruments strip (End Turn, turn counter, timer and their
+    // background) is the same 256-px block anchored to the right edge; rows
+    // below 18 are the map and are compared only above the map top edge.
+    for y in 0..18 {
+        for x in 0..256 {
+            assert_eq!(
+                wide.get(854 - 256 + x, y),
+                native.get(384 + x, y),
+                "top strip pixel ({x}, {y}) is not the anchored original"
+            );
+        }
+    }
+}
+
+/// The user filter is a property of the final swapchain blit only: resolving
+/// `display.filter: "linear"` does not change the match state or its digest.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn filter_does_not_change_the_snapshot_or_digest() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(filter_determinism_body)
+        .expect("test thread")
+        .join()
+        .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
+}
+
+fn filter_determinism_body() {
+    let mut nearest = started_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(started_app())
+    ));
+    let mut linear = started_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(started_app())
+    ));
+
+    let settings = max_app::settings::Settings::parse(r#"{ "display": { "filter": "linear" } }"#)
+        .expect("settings");
+    let resolved =
+        max_app::settings::resolve(max_app::settings::CliPresentation::default(), &settings)
+            .expect("resolve");
+    assert_eq!(resolved.filter, PresentationFilter::Linear);
+
+    for _ in 0..STEP_BUDGET {
+        nearest.local_update(SIMULATION_DT);
+        linear.local_update(SIMULATION_DT);
+    }
+
+    assert_eq!(
+        linear.state_ref().snapshot_bytes(),
+        nearest.state_ref().snapshot_bytes(),
+        "the presentation filter changed the simulation"
+    );
+    assert_eq!(linear.digest(), nearest.digest());
 }

@@ -7,7 +7,10 @@ use super::*;
 impl PreferencesDialog {
     /// Draws the dialog over the 640×480 frame.
     pub fn draw(&self, frame: &mut RgbaBuffer, assets: &Assets) -> u32 {
-        if frame.width() != 640 || frame.height() != 480 {
+        // The full-screen modal is laid out on the native 640×480 area; a wide
+        // frame keeps it anchored at the top-left (the wide map is a session
+        // presentation, the modal still fits the original controls).
+        if frame.width() < 640 || frame.height() < 480 {
             return 0;
         }
 

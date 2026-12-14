@@ -30,6 +30,25 @@ fn map_and_panel_interior_are_not_scroll_zones() {
 }
 
 #[test]
+fn the_wide_frame_moves_the_right_scroll_strip_and_the_end_turn_block() {
+    let (width, height) = (854, 480);
+
+    // The right strip follows the right edge; the old native strip is now map.
+    assert_eq!(zone_at_in(850, 200, width, height), Some(ScrollZone::Right));
+    assert_eq!(zone_at_in(636, 200, width, height), None);
+    assert_eq!(zone_at_in(300, 4, width, height), Some(ScrollZone::Up));
+
+    // End Turn moved with the right cluster: its new position blocks the Up
+    // strip, its old position no longer does.
+    assert_eq!(active_zone_at_in(610, 4, width, height), None);
+    assert_eq!(
+        active_zone_at_in(400, 4, width, height),
+        Some(ScrollZone::Up),
+        "the old End Turn position is map in widescreen"
+    );
+}
+
+#[test]
 fn directions_match_set_grid_offset() {
     assert_eq!(ScrollZone::Up.direction(), (0, -1));
     assert_eq!(ScrollZone::UpRight.direction(), (1, -1));

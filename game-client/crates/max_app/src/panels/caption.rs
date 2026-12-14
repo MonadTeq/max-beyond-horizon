@@ -34,6 +34,35 @@ pub fn draw_panel_caption_colored(
     outline: u8,
     shadow: u8,
 ) {
+    draw_panel_caption_colored_shifted(frame, palette, button, base, outline, shadow, 0, 0);
+}
+
+/// [`draw_panel_caption`] at a shifted button position: the widescreen layout
+/// moves the right-anchored End Turn button with the frame edge.
+pub fn draw_panel_caption_shifted(
+    frame: &mut RgbaBuffer,
+    palette: &UiPalette,
+    button: PanelButton,
+    pressed: bool,
+    dx: i32,
+    dy: i32,
+) {
+    let (base, outline, shadow) = button.caption_colors(pressed);
+
+    draw_panel_caption_colored_shifted(frame, palette, button, base, outline, shadow, dx, dy);
+}
+
+/// [`draw_panel_caption_colored`] at a shifted button position.
+pub fn draw_panel_caption_colored_shifted(
+    frame: &mut RgbaBuffer,
+    palette: &UiPalette,
+    button: PanelButton,
+    base: u8,
+    outline: u8,
+    shadow: u8,
+    dx: i32,
+    dy: i32,
+) {
     let Some(caption) = button.caption() else {
         return;
     };
@@ -42,8 +71,8 @@ pub fn draw_panel_caption_colored(
 
     draw_text_gnw_shadowed(
         frame,
-        x,
-        y,
+        x + dx,
+        y + dy,
         font,
         caption,
         palette.rgba(base),

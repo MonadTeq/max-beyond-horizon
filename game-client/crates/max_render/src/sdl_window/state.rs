@@ -35,6 +35,29 @@ impl SdlWindow {
         }
     }
 
+    /// The user-selected filter of the final swapchain blit
+    /// (`docs/graphics/widescreen-and-filter-design.md` §F2).
+    pub fn presentation_filter(&self) -> PresentationFilter {
+        self.presentation_filter
+    }
+
+    /// Requests the filter of the final swapchain blit at `k >= 1`
+    /// (`--filter` / `display.filter`).
+    ///
+    /// Presentation only: the render frame is never filtered, so the frame
+    /// bytes, the snapshot/CRC and the 1:1 golden do not depend on the choice.
+    /// `nearest` is the historical crisp path; `linear` is the opt-in
+    /// whole-frame bilinear blit (Klei `scale_quality = 1`). A downscale
+    /// (`k < 1`) stays linear regardless. A running GPU presenter picks the
+    /// value up on its next frame; the Canvas path reads it on every present.
+    pub fn set_presentation_filter(&mut self, filter: PresentationFilter) {
+        self.presentation_filter = filter;
+
+        if let WindowOutput::Gpu { presenter, .. } = &mut self.output {
+            presenter.set_presentation_filter(filter);
+        }
+    }
+
     /// Anti-aliasing of the presentation, as actually applied.
     ///
     /// This is the requested mode until a GPU failure downgrades it: a missing

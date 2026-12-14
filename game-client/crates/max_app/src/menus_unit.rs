@@ -71,7 +71,7 @@ impl<D: Dispatcher> App<D> {
         }
 
         let area = if self.chrome_active() {
-            max_render::layout::MAIN_MAP
+            self.map_rect()
         } else {
             let (width, height) = self.viewport.screen();
             max_render::buffer::PixelRect::new(0, 0, width as i32, height as i32)

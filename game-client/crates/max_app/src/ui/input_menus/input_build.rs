@@ -72,7 +72,7 @@ where
     // (`session_map_left_click`: `screen_to_map` with chrome).
     let grid_at = |app: &App<D>, x: i32, y: i32| -> Option<max_core::geo::Point> {
         let (gx, gy) = if chrome {
-            let (map_x, map_y) = panels::screen_to_map(x, y)?;
+            let (map_x, map_y) = app.screen_to_map(x, y)?;
             app.map_viewport().screen_to_grid(map_x, map_y)
         } else {
             app.viewport().screen_to_grid(x, y)

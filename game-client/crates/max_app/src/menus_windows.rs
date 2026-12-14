@@ -481,7 +481,7 @@ impl<D: Dispatcher> App<D> {
         }
 
         self.unit_menu = None;
-        self.transfer_menu = Some(menu);
+        self.transfer_menu = Some(menu.with_area(self.map_rect()));
         true
     }
     /// Takes the open X-FER window out of the screen (every closing path) and

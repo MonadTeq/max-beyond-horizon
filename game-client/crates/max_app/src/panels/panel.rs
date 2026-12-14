@@ -143,28 +143,25 @@ impl Panels {
         // foreign turn sees its button pressed in the acting team's colour
         // (`:3977-3983`).
         let active_team = end_turn_shown_team(state);
-        let pressed = end_turn_shown_pressed(state)
-            || crate::press::pressed(max_render::layout::END_TURN_BUTTON);
+        // The right cluster follows the wide frame edge with the resolved
+        // layout (`widescreen-and-filter-design.md` §F1.3).
+        let wide = *app.wide_layout();
+        let end_turn = wide.end_turn_button();
+        let end_turn_dx = end_turn.ulx - layout::END_TURN_BUTTON.ulx;
+        let pressed = end_turn_shown_pressed(state) || crate::press::pressed(end_turn);
 
         if pressed {
             let slot = usize::from(active_team.0).min(self.end_turn_down.len() - 1);
             let image = &self.end_turn_down[slot];
 
-            painted += self.blit(
-                frame,
-                palette,
-                image,
-                layout::END_TURN_BUTTON.ulx,
-                layout::END_TURN_BUTTON.uly,
-                true,
-            );
+            painted += self.blit(frame, palette, image, end_turn.ulx, end_turn.uly, true);
         } else {
             painted += self.blit(
                 frame,
                 palette,
                 &self.end_turn,
-                layout::END_TURN_BUTTON.ulx,
-                layout::END_TURN_BUTTON.uly,
+                end_turn.ulx,
+                end_turn.uly,
                 true,
             );
         }
@@ -174,31 +171,42 @@ impl Panels {
         // released label (`ENDTRN_U`, `FontColor(0xA0, 0xA2, 0xE6)`) otherwise
         // (`end_turn_caption_color_index`).
         match end_turn_caption_color_index(state, pressed) {
-            Some(color) => draw_panel_caption_colored(
+            Some(color) => draw_panel_caption_colored_shifted(
                 frame,
                 palette,
                 PanelButton::EndTurn,
                 color,
                 color,
                 TEAM_TEXT_SHADOW,
+                end_turn_dx,
+                0,
             ),
             None => {
-                draw_panel_caption(frame, palette, PanelButton::EndTurn, false);
+                draw_panel_caption_shifted(
+                    frame,
+                    palette,
+                    PanelButton::EndTurn,
+                    false,
+                    end_turn_dx,
+                    0,
+                );
             }
         }
 
-        // Turn number and timer.
+        // Turn number and timer (right-anchored with the wide frame).
+        let turn_counter = wide.turn_counter();
+        let turn_timer = wide.turn_timer();
         painted += self.blit(
             frame,
             palette,
             &self.turns,
-            layout::TURN_COUNTER.ulx,
-            layout::TURN_COUNTER.uly,
+            turn_counter.ulx,
+            turn_counter.uly,
             true,
         );
         draw_centered(
             frame,
-            layout::TURN_COUNTER,
+            turn_counter,
             GnwFontId::Font5.font(),
             &format!("{}", state.turn_counter().max(0)),
             palette.rgba(TEXT),
@@ -207,8 +215,8 @@ impl Panels {
             frame,
             palette,
             &self.timer,
-            layout::TURN_TIMER.ulx,
-            layout::TURN_TIMER.uly,
+            turn_timer.ulx,
+            turn_timer.uly,
             true,
         );
         // `GameManager_DrawTurnTimer` (`game_manager.cpp:2193`):
@@ -221,7 +229,7 @@ impl Panels {
         let timer_color = palette.rgba(timer_color_index(timer_seconds));
         draw_centered(
             frame,
-            layout::TURN_TIMER,
+            turn_timer,
             GnwFontId::Font5.font(),
             &timer_text(timer_seconds),
             timer_color,
@@ -318,28 +326,31 @@ impl Panels {
             app.hud().selected.and_then(|id| app.displayed_speed(id)),
         );
 
-        // Bottom row: coordinates and the unit description.
+        // Bottom row: coordinates and the unit description (centered under the
+        // wide map in widescreen; the native layout is the identity).
+        let coordinates = wide.coordinates();
+        let unit_description = wide.unit_description();
         painted += self.blit(
             frame,
             palette,
             &self.coordinates,
-            layout::COORDINATES.ulx,
-            layout::COORDINATES.uly,
+            coordinates.ulx,
+            coordinates.uly,
             true,
         );
         let grid = panel
             .cursor_grid
             .or_else(|| app.selected_unit().map(|unit| (unit.grid.x, unit.grid.y)))
             .unwrap_or_else(|| {
-                let map = map_viewport(viewport);
+                let map = map_viewport_for(viewport, app.map_rect());
                 let (width, height) = map.screen();
                 map.screen_to_grid(width as i32 / 2, height as i32 / 2)
             });
         let coordinate_rect = PixelRect::new(
-            layout::COORDINATES.ulx + 21,
-            layout::COORDINATES.uly,
-            layout::COORDINATES.width - 21,
-            layout::COORDINATES.height,
+            coordinates.ulx + 21,
+            coordinates.uly,
+            coordinates.width - 21,
+            coordinates.height,
         );
         draw_centered(
             frame,
@@ -353,8 +364,8 @@ impl Panels {
             frame,
             palette,
             &self.unit_description,
-            layout::UNIT_DESCRIPTION.ulx,
-            layout::UNIT_DESCRIPTION.uly,
+            unit_description.ulx,
+            unit_description.uly,
             true,
         );
         // `GameManager_GetWindowCursor` (`game_manager.cpp:4229`): the description
@@ -377,7 +388,7 @@ impl Panels {
         if let Some(name) = described {
             draw_centered(
                 frame,
-                layout::UNIT_DESCRIPTION,
+                unit_description,
                 GnwFontId::Font5.font(),
                 &name,
                 palette.rgba(TEXT),
@@ -710,9 +721,19 @@ impl Panels {
 /// `GNW_TEXT_FONT_5`, only horizontally centered
 /// (`Text_TextBox(..., color, true)`), `COLOR_RED` at `≤ 20 s`.
 pub fn draw_modal_turn_timer(frame: &mut RgbaBuffer, palette: &UiPalette, seconds: u32) -> u32 {
+    draw_modal_turn_timer_at(frame, palette, seconds, layout::MODAL_TURN_TIMER)
+}
+
+/// [`draw_modal_turn_timer`] in the right-anchored modal timer box of the
+/// resolved wide layout.
+pub fn draw_modal_turn_timer_at(
+    frame: &mut RgbaBuffer,
+    palette: &UiPalette,
+    seconds: u32,
+    rect: PixelRect,
+) -> u32 {
     let font = GnwFontId::Font5.font();
     let text = timer_text(seconds);
-    let rect = layout::MODAL_TURN_TIMER;
     let width = font.text_width(&text) + 1;
     let x = rect.ulx + (rect.width - width).max(0) / 2;
     // `Text_TextBox(…, horizontal = true, vertical = true)` (`text.cpp:700-743`):

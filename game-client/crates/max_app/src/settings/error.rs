@@ -147,6 +147,24 @@ pub enum SettingsError {
         /// The rejected value.
         value: i64,
     },
+    /// `display.filter` names an unsupported presentation filter.
+    #[error(
+        "display.filter: unsupported presentation filter {value}; supported values are \
+         \"nearest\" (default) and \"linear\""
+    )]
+    UnsupportedFilter {
+        /// The rejected value.
+        value: String,
+    },
+    /// `display.widescreen` is neither a boolean nor `"auto"`.
+    #[error(
+        "display.widescreen: unsupported value {value}; supported values are false, true \
+         and \"auto\""
+    )]
+    UnsupportedWidescreen {
+        /// The rejected value.
+        value: String,
+    },
     /// `window.scale` is outside `0..=MAX_SCALE`.
     #[error("window.scale: expected 1..={max} (or 0 to fit the desktop), got {value}")]
     WindowScale {

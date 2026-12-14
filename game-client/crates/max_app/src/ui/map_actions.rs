@@ -163,7 +163,7 @@ pub(crate) fn session_chrome_right_click<D: Dispatcher>(
 where
     App<D>: SessionLocal,
 {
-    if panels::panel_button_at(x, y).is_some() {
+    if app.panel_button_at(x, y).is_some() {
         return Transition::None;
     }
 
@@ -178,7 +178,7 @@ where
         return session_minimap_right_click(app, x, y);
     }
 
-    let Some((map_x, map_y)) = panels::screen_to_map(x, y) else {
+    let Some((map_x, map_y)) = app.screen_to_map(x, y) else {
         return Transition::None;
     };
     let viewport = app.map_viewport();

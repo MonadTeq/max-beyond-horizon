@@ -34,7 +34,7 @@ impl<D: Dispatcher> App<D> {
             return false;
         };
 
-        self.research_menu = Some(menu);
+        self.research_menu = Some(menu.with_area(self.map_rect()));
         true
     }
     /// Closes the research screen without applying the allocation.

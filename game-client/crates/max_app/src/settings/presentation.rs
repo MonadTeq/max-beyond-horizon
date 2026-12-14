@@ -38,6 +38,11 @@ pub struct CliPresentation {
     pub window_scale: Option<u32>,
     /// `--fullscreen`.
     pub fullscreen: bool,
+    /// `--filter nearest|linear`: the filter of the final swapchain blit
+    /// (`widescreen-and-filter-design.md` §F2).
+    pub filter: Option<PresentationFilter>,
+    /// `--widescreen [off|on|auto]`: the wide tactical map switch.
+    pub widescreen: Option<WidescreenSetting>,
 }
 
 /// The effective presentation settings after applying the CLI over the file.
@@ -68,6 +73,11 @@ pub struct PresentationSettings {
     /// `display.resolution` or `window.scale`, and any `Setup` video choice,
     /// turns this off.
     pub auto_scale: bool,
+    /// The filter of the final swapchain blit at `k >= 1`: `nearest` (default)
+    /// or the opt-in `linear` (the `k < 1` downscale stays linear regardless).
+    pub filter: PresentationFilter,
+    /// The wide tactical map switch (model W1; the default is off).
+    pub widescreen: WidescreenSetting,
 }
 
 impl PresentationSettings {
@@ -238,6 +248,18 @@ pub fn resolve(
         && settings.display.resolution.is_none()
         && settings.window.scale.is_none();
 
+    // The presentation filter and the widescreen switch follow the same
+    // priority (`CLI > file > default`) and are presentation-only: they do not
+    // touch the simulation, the snapshot/CRC or the golden 1:1 frame.
+    let filter = cli
+        .filter
+        .or(settings.display.filter)
+        .unwrap_or(PresentationFilter::Nearest);
+    let widescreen = cli
+        .widescreen
+        .or(settings.display.widescreen)
+        .unwrap_or(WidescreenSetting::Off);
+
     Ok(PresentationSettings {
         mode,
         render_scale,
@@ -248,6 +270,8 @@ pub fn resolve(
         window_scale,
         fullscreen,
         auto_scale,
+        filter,
+        widescreen,
     })
 }
 

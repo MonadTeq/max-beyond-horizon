@@ -48,7 +48,7 @@ impl<D: Dispatcher> App<D> {
 
         let factor = hd.scale().scale().max(1);
         let (width, height) = self.viewport().screen();
-        let area = max_render::layout::MAIN_MAP;
+        let area = self.map_rect();
         let scaled_area = scaled_pixel_rect_by(area, factor);
         let map_w = scaled_area.width.max(1) as u32;
         let map_h = scaled_area.height.max(1) as u32;
