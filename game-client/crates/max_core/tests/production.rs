@@ -106,6 +106,16 @@ fn production_turn(state: &mut GameUniverse) -> Vec<max_core::ProductionEvent> {
     state.progress_build_state(TeamId::RED)
 }
 
+/// Put a mobile builder on its site cell — the position `PositionInTape` leaves
+/// it in before `SpawnNewUnit`'s cell-only `Access_GetConstructionUtility` lookup.
+fn stand_on_site(state: &mut GameUniverse, builder: max_core::UnitId, site: Point) {
+    if let Some(mut unit) = state.snapshot().unit(builder).cloned() {
+        unit.grid = site;
+        unit.target_grid = site;
+        state.write_unit(builder, unit);
+    }
+}
+
 fn count_type(state: &GameUniverse, unit_type: UnitType) -> usize {
     state
         .snapshot()
@@ -641,6 +651,145 @@ fn repeated_build_keeps_producing_after_the_unit_is_launched() {
     );
 }
 
+/// `UnitInfo` and `UnitsManager_DeployUnit` (`units_manager.cpp:2354`): the
+/// `complex` argument of `DeployUnit` is ignored, and a mobile unit never joins
+/// a complex. The port used to copy the factory's complex pointer onto the
+/// unit it produced — `x-fer` from a complex building to that unit then
+/// compared equal complexes and showed the building's local `storage` instead
+/// of the complex pool (`TransferMenu_GetUnitCargoInfo`, `transfermenu.cpp:37-73`).
+#[test]
+fn factory_produced_mobile_unit_has_no_complex_and_xfer_reads_the_pool() {
+    let mut state = state_with_gold(0);
+    let first_dump = add_materials(&mut state, 30);
+    let second_dump = state
+        .spawn_unit(
+            UnitType::MaterialStorage,
+            TeamId::RED,
+            Point::new(13, 10),
+            0,
+        )
+        .expect("second MaterialStorage");
+    state.unit_mut(second_dump).expect("dump").storage = 40;
+
+    let factory = state
+        .spawn_unit(UnitType::TrainingHall, TeamId::RED, Point::new(10, 10), 0)
+        .expect("training hall");
+    power_the_complex(&mut state, factory);
+
+    let complex = state
+        .snapshot()
+        .unit(factory)
+        .expect("factory")
+        .complex
+        .expect("factory complex");
+    for dump in [first_dump, second_dump] {
+        assert_eq!(
+            state.snapshot().unit(dump).expect("dump").complex,
+            Some(complex),
+            "both storages are complex members"
+        );
+    }
+
+    let mut manager = state.production_manager(TeamId::RED);
+    manager.enqueue(factory, UnitType::Infantry).expect("queue");
+    manager.commit(factory).expect("build");
+    drop(manager);
+
+    for _ in 0..4 {
+        production_turn(&mut state);
+    }
+
+    let infantry = state
+        .snapshot()
+        .unit_ids_in_order()
+        .into_iter()
+        .find(|id| {
+            state
+                .snapshot()
+                .unit(*id)
+                .is_some_and(|unit| unit.unit_type == UnitType::Infantry)
+        })
+        .expect("infantry produced");
+    assert_eq!(
+        state.snapshot().unit(infantry).expect("infantry").complex,
+        None,
+        "a factory-produced mobile unit has no complex (DeployUnit ignores the argument)"
+    );
+
+    let pool = state.snapshot().get_cargo_info(TeamId::RED, complex).0.raw;
+    let local = i32::from(
+        state
+            .snapshot()
+            .unit(first_dump)
+            .expect("first dump")
+            .storage,
+    );
+    let (shown, _) = state.snapshot().transfer_menu_cargo_info(
+        first_dump,
+        infantry,
+        max_core::victory::CargoType::Raw,
+    );
+    assert_eq!(
+        shown, pool,
+        "x-fer to the mobile unit reads the complex pool, not the local storage"
+    );
+    assert_ne!(
+        shown, local,
+        "the scenario needs the pool to differ from one building"
+    );
+}
+
+/// A save written by the old `spawn_new_unit` carries the factory's complex on a
+/// mobile unit. Loading repairs that port-only state: the unit is not a complex
+/// member, so its pointer is cleared and the complex's building count shrinks.
+#[test]
+fn load_clears_a_complex_from_a_non_member_unit() {
+    let mut state = state_with_gold(0);
+    let factory = state
+        .spawn_unit(
+            UnitType::LightVehiclePlant,
+            TeamId::RED,
+            Point::new(10, 10),
+            0,
+        )
+        .expect("factory");
+    let tank = state
+        .spawn_unit(UnitType::Tank, TeamId::RED, Point::new(13, 10), 0)
+        .expect("tank");
+    let complex = state
+        .snapshot()
+        .unit(factory)
+        .expect("factory")
+        .complex
+        .expect("factory complex");
+    state.unit_mut(tank).expect("tank").complex = Some(complex);
+    state.team_units_table_mut()[0]
+        .get_complex_mut(complex)
+        .expect("complex")
+        .grow();
+    let buildings_before = state.snapshot().team_units()[0]
+        .get_complex(complex)
+        .expect("complex")
+        .buildings;
+
+    let save = state.snapshot().to_save();
+    let loaded = GameUniverse::from_save(&save);
+
+    assert_eq!(
+        loaded.snapshot().unit(tank).expect("tank").complex,
+        None,
+        "a mobile unit is not a complex member"
+    );
+    assert_eq!(
+        loaded.snapshot().team_units()[0]
+            .get_complex(complex)
+            .expect("complex")
+            .buildings,
+        buildings_before - 1,
+        "the stale member is removed from the complex count"
+    );
+}
+
 #[test]
 fn factory_produces_with_zero_gold_and_pauses_until_materials_return() {
     // A real player scenario: credits spent during mobilization (0 gold),
@@ -721,6 +870,9 @@ fn constructor_builds_a_building_on_a_site() {
         Point::new(10, 10),
         "площадка не под строителем"
     );
+    // The constructor slides into the tape during `ORDER_BUILD`; the
+    // production-only harness stands it on the site before the countdown ends.
+    stand_on_site(&mut state, constructor, report.site);
 
     for _ in 0..10 {
         production_turn(&mut state);
@@ -1025,6 +1177,7 @@ fn mobile_two_speed_build_spends_storage_and_matches_the_menu_cost() {
     manager.set_build_rate(constructor, 2);
     let report = manager.commit(constructor).expect("site found");
     assert_eq!(report.build_rate, 2);
+    stand_on_site(&mut state, constructor, report.site);
 
     let mut turns = 0;
     while count_type(&state, UnitType::MiningStation) == 0 && turns < 20 {
@@ -1072,6 +1225,29 @@ fn find_at(
     units_at(state, site)
         .into_iter()
         .find(|unit| unit.unit_type == unit_type)
+}
+
+/// `UnitsManager_BuildingReady` removes the tape/cones of a completed site but
+/// keeps the slab as the foundation (`remove_slabs = false`). A builder standing
+/// on that foundation starts a later construction normally: the slab is not a
+/// live site decal and must not trip the one-site guard.
+#[test]
+fn a_foundation_slab_does_not_block_a_new_site() {
+    let mut state = state_with_gold(100);
+    let constructor = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
+        .expect("constructor");
+    state
+        .spawn_unit(UnitType::LargeSlab, TeamId::RED, Point::new(10, 10), 0)
+        .expect("old foundation slab");
+    let site = Point::new(20, 20);
+
+    assert!(
+        state
+            .deploy_construction_site(constructor, UnitType::GoldRefinery, site)
+            .is_some(),
+        "a foundation slab is not a live construction site"
+    );
 }
 
 /// C++ `DeployConstructionSiteUtilities` + `PrepareConstructionSite`: the constructor's
@@ -1353,11 +1529,12 @@ fn completion_places_the_building_on_the_tape_not_the_builder_target() {
 /// the completed mine stood one cell off its `LRGTAPE`, on the builder's
 /// `target_grid`, while the constructor stayed on the site — the reported
 /// "the mine moves instead of the constructor". C++ `SpawnNewUnit`
-/// (`unitinfo.cpp:3529-3534`) places the building on the tape of the builder's
-/// cell; the port's parent-first tape lookup must keep that anchor even when the
-/// builder ended the site slide on a cell outside the footprint.
+/// (`unitinfo.cpp:3529-3534`) anchors on `Access_GetConstructionUtility` **at
+/// the builder's cell**; a builder that ended outside the footprint has no
+/// utility, so the port drops the order instead of falling back to a parented
+/// tape on another cell.
 #[test]
-fn completion_anchors_on_the_tape_when_the_builder_stands_at_its_target() {
+fn completion_off_the_site_drops_the_order_instead_of_using_the_parent_tape() {
     let mut state = state_with_gold(100);
     for y in 0..MAP_HEIGHT {
         for x in 0..MAP_WIDTH {
@@ -1394,30 +1571,15 @@ fn completion_anchors_on_the_tape_when_the_builder_stands_at_its_target() {
         production_turn(&mut state);
     }
 
-    let building = count_type(&state, UnitType::TrainingHall);
-    assert_eq!(building, 1, "the mine/plant is built");
-    let building = state
-        .snapshot()
-        .unit_ids_in_order()
-        .into_iter()
-        .find(|id| {
-            state
-                .snapshot()
-                .unit(*id)
-                .is_some_and(|unit| unit.unit_type == UnitType::TrainingHall)
-        })
-        .and_then(|id| state.snapshot().unit(id).map(|unit| (id, unit.grid)))
-        .expect("built Training Hall");
-
     assert_eq!(
-        building.1, tape_grid,
-        "C++ SpawnNewUnit: the building stays on the site; only the builder moves"
+        count_type(&state, UnitType::TrainingHall),
+        0,
+        "no utility at the builder's cell: the building is not moved to the parented tape"
     );
-    assert_eq!(
-        state.snapshot().unit(constructor).map(|unit| unit.grid),
-        Some(target),
-        "the builder is not displaced by the completion"
-    );
+    let builder = state.snapshot().unit(constructor).expect("builder").clone();
+    assert!(builder.build_list.is_empty(), "the stale order is dropped");
+    assert_eq!(builder.orders, UnitOrder::Await);
+    assert_eq!(builder.grid, target, "the builder stays where it stood");
 }
 
 /// The builder can carry more than one tape: a site whose utilities were not
@@ -1495,6 +1657,70 @@ fn completion_ignores_a_stale_tape_of_the_same_builder() {
     );
 }
 
+/// A builder that drifted off the site footprint and still carries a stale tape
+/// of an earlier order: `Access_GetConstructionUtility(team, grid_x, grid_y)` is
+/// cell-only, so the completion has no anchor. The port must drop the stale
+/// order (`SpawnNewUnit`'s `SDL_assert` branch), not move the building to the
+/// abandoned tape — the "the building moves instead of the constructor" defect.
+#[test]
+fn completion_with_a_builder_off_site_drops_the_order() {
+    let mut state = state_with_gold(100);
+    for y in 0..MAP_HEIGHT {
+        for x in 0..MAP_WIDTH {
+            let _ = state.map_mut().surface.set(x, y, Surface::LAND);
+        }
+    }
+    let constructor = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
+        .expect("constructor");
+    state.unit_mut(constructor).expect("constructor").storage = 40;
+
+    let mut manager = state.production_manager(TeamId::RED);
+    manager
+        .enqueue(constructor, UnitType::TrainingHall)
+        .expect("queue");
+    let report = manager.commit(constructor).expect("site");
+    drop(manager);
+
+    let stale_grid = Point::new(report.site.x + 10, report.site.y + 10);
+    let stale = state
+        .spawn_unit(UnitType::LargeTape, TeamId::RED, stale_grid, 0)
+        .expect("stale tape");
+    state.unit_mut(stale).expect("stale tape").parent_unit = Some(constructor);
+
+    let drifted = Point::new(report.site.x + 6, report.site.y + 6);
+    {
+        let mut builder = state.snapshot().unit(constructor).expect("builder").clone();
+        builder.grid = drifted;
+        builder.target_grid = drifted;
+        state.write_unit(constructor, builder);
+    }
+
+    for _ in 0..12 {
+        production_turn(&mut state);
+    }
+
+    assert_eq!(
+        count_type(&state, UnitType::TrainingHall),
+        0,
+        "the building must not move to the stale tape"
+    );
+    let stale_has_building = state
+        .snapshot()
+        .units_at(stale_grid)
+        .iter()
+        .filter_map(|id| state.snapshot().unit(*id))
+        .any(|unit| unit.unit_type == UnitType::TrainingHall);
+    assert!(
+        !stale_has_building,
+        "no building stands on the abandoned site"
+    );
+
+    let builder = state.snapshot().unit(constructor).expect("builder").clone();
+    assert!(builder.build_list.is_empty(), "the stale queue is dropped");
+    assert_eq!(builder.orders, UnitOrder::Await);
+}
+
 /// Repro from the owner's `save4.dta` (GREEN gold refinery, 2026-12-14): the
 /// completed refinery stood one cell off its site, with two overlapping
 /// `LRGSLAB`s under it — `(51,62)` (the plan's site) and `(50,62)` (a second
@@ -1560,14 +1786,34 @@ fn gold_refinery_repro_from_save4_stays_on_its_site() {
         "no second slab is spawned"
     );
 
-    // The builder has walked off the plan's footprint (the save's drift): the
-    // only tape is the site's, so the completion falls back to the parented tape
-    // and the building stays on `site` instead of the drifted cell.
-    let drifted_cell = Point::new(site.x + 2, site.y);
+    // A second deployment on a cell that does not overlap the site is refused
+    // as well: the builder already has a live site (tape, slab or cones), so a
+    // second deployment anywhere is a second site of the same order.
+    let far = Point::new(site.x + 6, site.y + 6);
+    let second = state.deploy_construction_site(constructor, UnitType::GoldRefinery, far);
+    assert!(
+        second.is_none(),
+        "a builder carries one live construction site: even a non-overlapping \
+         second deployment is refused"
+    );
+    assert_eq!(
+        count_type(&state, UnitType::LargeTape),
+        1,
+        "still no second tape"
+    );
+    assert_eq!(
+        count_type(&state, UnitType::LargeSlab),
+        1,
+        "still no second slab"
+    );
+
+    // The builder stands inside the plan's footprint (C++ `PositionInTape`
+    // drives it there), so `SpawnNewUnit`'s cell lookup finds the site decal and
+    // the building stays on `site`.
     {
         let mut builder = state.snapshot().unit(constructor).expect("builder").clone();
-        builder.grid = drifted_cell;
-        builder.target_grid = drifted_cell;
+        builder.grid = site;
+        builder.target_grid = site;
         state.write_unit(constructor, builder);
     }
 
@@ -2114,6 +2360,7 @@ fn connector_is_finished_without_an_exit_task() {
     let report = manager.commit(engineer).expect("site");
     drop(manager);
     let site = report.site;
+    stand_on_site(&mut state, engineer, site);
 
     for _ in 0..4 {
         production_turn(&mut state);

@@ -447,10 +447,11 @@ pub(crate) fn build_clearing(
             && unfinished
             && rubble_type == Some(UnitType::SmallRubble)
         {
-            if let Some(utility) =
-                crate::production::construction_utility_for_builder(state, team, unit_id, grid)
-                    .and_then(|utility_id| state.unit(utility_id))
-                    .cloned()
+            if let Some(utility) = crate::production::construction_utility_for_builder_clearing(
+                state, team, unit_id, grid,
+            )
+            .and_then(|utility_id| state.unit(utility_id))
+            .cloned()
             {
                 rubble_grid = utility.grid;
                 rubble_type = if is_fully_land_covered(state, rubble_grid, utility.flags) {

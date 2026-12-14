@@ -125,22 +125,45 @@ fn layered_draw_order_puts_air_over_every_ground_unit() {
     // The air unit here is in the row **above** the ground unit, so a plain
     // `draw_order` would draw it first.
     let units = [(10, 5), (10, 6)];
-    let layers = [1, 0];
+    let layers = [DrawLayer::new(1, 0), DrawLayer::new(0, 0)];
 
     assert_eq!(draw_order(&units), vec![0, 1]);
     assert_eq!(draw_order_layered(&units, &layers), vec![1, 0]);
 
     // Inside one layer the ground/x order and the stable source order apply.
     let units = [(10, 5), (3, 9), (7, 5), (10, 5)];
-    let layers = [1, 0, 1, 0];
+    let layers = [
+        DrawLayer::new(1, 0),
+        DrawLayer::new(0, 0),
+        DrawLayer::new(1, 0),
+        DrawLayer::new(0, 0),
+    ];
     assert_eq!(
         draw_order_layered(&units, &layers),
         vec![3, 1, 2, 0],
         "layer 0 first (y, x, original order), then layer 1"
     );
 
-    // A missing layer entry is layer 0.
-    assert_eq!(draw_order_layered(&units, &[2]), vec![2, 3, 1, 0]);
+    // A missing layer entry is layer 0 with sub-layer 0.
+    assert_eq!(
+        draw_order_layered(&units, &[DrawLayer::new(2, 0)]),
+        vec![2, 3, 1, 0]
+    );
+
+    // A sub-layer re-orders only inside its coarse layer: the platform
+    // (sub-layer 1) stays below the constructor (sub-layer 6) even when its
+    // row is greater; the coarse layer still wins over the sub-layer.
+    let units = [(10, 11), (10, 10), (10, 12)];
+    let layers = [
+        DrawLayer::new(0, 1),
+        DrawLayer::new(0, 6),
+        DrawLayer::new(1, 0),
+    ];
+    assert_eq!(
+        draw_order_layered(&units, &layers),
+        vec![0, 1, 2],
+        "sub-layer first, then the coarse layer"
+    );
 }
 
 #[test]

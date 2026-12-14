@@ -59,6 +59,16 @@ fn constructor(state: &mut GameUniverse, storage: i16) -> max_core::UnitId {
     id
 }
 
+/// Stand a mobile builder on its site cell — the position `PositionInTape`
+/// leaves it in before `SpawnNewUnit`'s cell-only construction-utility lookup.
+fn stand_on_site(state: &mut GameUniverse, builder: max_core::UnitId, site: Point) {
+    if let Some(mut unit) = state.snapshot().unit(builder).cloned() {
+        unit.grid = site;
+        unit.target_grid = site;
+        state.write_unit(builder, unit);
+    }
+}
+
 /// Power/workers for the factory complex: `POWGEN` (+1), `FDUMP` (fuel) and
 /// `HABITAT` (+3 workers) right next to the factory. Without them `Cargo_ApplyUnitConsumption`
 /// gives negative `power`/`life`, and C++ `ValidateIndustry` does not let the factory
@@ -112,9 +122,11 @@ fn constructor_pays_raw_material_and_never_goes_negative() {
     manager
         .enqueue(builder, UnitType::TrainingHall)
         .expect("queue");
-    manager
+    let report = manager
         .commit(builder)
         .expect("10 ходов × 2 сырья = 20 ≤ 40");
+    drop(manager);
+    stand_on_site(&mut state, builder, report.site);
 
     // C++ `AbstractBuildMenu::Draw`: the `Turns`/`Cost` columns — 10 turns and 20
     // raw units at 1×.
@@ -213,6 +225,7 @@ fn build_completes_exactly_after_the_paid_turns() {
     let report = manager.commit(builder).expect("20 = 2 × 10");
     assert_eq!(report.turns, 10);
     drop(manager);
+    stand_on_site(&mut state, builder, report.site);
 
     // After 9 turns the construction is still running (`build_time` = 2), completion is on the 10th:
     // C++ `GameManager_SpawnNewUnits`: `build_time <= build_rate`.
@@ -439,8 +452,9 @@ fn paused_build_resumes_when_materials_arrive() {
     manager
         .enqueue(builder, UnitType::TrainingHall)
         .expect("queue");
-    manager.commit(builder).expect("site");
+    let report = manager.commit(builder).expect("site");
     drop(manager);
+    stand_on_site(&mut state, builder, report.site);
 
     // Spend the storage artificially to catch a pause in the middle of construction.
     state.unit_mut(builder).expect("builder").storage = 1;

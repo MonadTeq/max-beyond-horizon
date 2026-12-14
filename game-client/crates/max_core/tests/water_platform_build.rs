@@ -123,6 +123,16 @@ fn run_production(state: &mut GameUniverse, until: impl Fn(&GameUniverse) -> boo
     panic!("the construction did not finish in 40 production turns");
 }
 
+/// Stand a mobile builder on its site cell — the position `PositionInTape`
+/// leaves it in before `SpawnNewUnit`'s cell-only construction-utility lookup.
+fn stand_on_site(state: &mut GameUniverse, builder: max_core::unit::UnitId, site: Point) {
+    if let Some(mut unit) = state.snapshot().unit(builder).cloned() {
+        unit.grid = site;
+        unit.target_grid = site;
+        state.write_unit(builder, unit);
+    }
+}
+
 /// The constructor finds the platform block as a build site and completes a land
 /// building on it: `ClearPlannedBuildings` makes the own platform a build surface
 /// (`taskmanagebuildings.cpp:435-453`), so `find_build_site` must not treat it as an
@@ -150,6 +160,7 @@ fn a_constructor_completes_a_building_on_a_platform_block() {
         report.site, anchor,
         "the only land-like footprint is the 2x2 platform block"
     );
+    stand_on_site(&mut state, builder, report.site);
 
     run_production(&mut state, |state| {
         units_of(state, UnitType::TrainingHall)
@@ -198,6 +209,7 @@ fn a_constructor_builds_a_dock_on_open_water() {
         units_of(&state, UnitType::WaterPlatform).is_empty(),
         "no platform is required for a dock"
     );
+    stand_on_site(&mut state, builder, report.site);
 
     run_production(&mut state, |state| {
         !units_of(state, UnitType::Dock).is_empty()
@@ -240,6 +252,8 @@ fn an_engineer_lays_a_water_platform_on_open_water() {
         "the platform is laid on a water cell, got {:?}",
         report.site
     );
+
+    stand_on_site(&mut state, engineer, report.site);
 
     run_production(&mut state, |state| {
         units_of(state, UnitType::WaterPlatform)

@@ -201,6 +201,14 @@ fn leaving_a_finished_site_keeps_the_foundation() {
     let mut state = state_with_gold(100);
     let (builder, site) = start_training_hall_build(&mut state);
 
+    // `PositionInTape` drives the builder onto the site; the production-only
+    // harness stands it on the site cell before the completion lookup.
+    if let Some(mut unit) = state.snapshot().unit(builder).cloned() {
+        unit.grid = site;
+        unit.target_grid = site;
+        state.write_unit(builder, unit);
+    }
+
     for _ in 0..10 {
         state.manage_economy(TeamId::RED);
         state.progress_build_state(TeamId::RED);

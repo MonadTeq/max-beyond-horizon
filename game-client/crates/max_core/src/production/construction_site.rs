@@ -54,7 +54,8 @@ pub struct ConstructionSite {
 }
 
 /// The team's site tape on a cell (`Access_GetConstructionUtility`,
-/// `access.cpp:1773`).
+/// `access.cpp:1773`) — the tape only, for the positioning and clearing code
+/// that needs the `LRGTAPE`/`SMLTAPE` itself.
 pub(crate) fn construction_utility(state: &GameState, team: TeamId, site: Point) -> Option<UnitId> {
     state.units_at(site).iter().copied().find(|id| {
         state.unit(*id).is_some_and(|unit| {
@@ -63,31 +64,80 @@ pub(crate) fn construction_utility(state: &GameState, team: TeamId, site: Point)
     })
 }
 
-/// The team's site tape for `builder` — the build-clearing lookup, parent-first
-/// with the cell search of [`construction_utility`] as the fallback.
+/// The construction-site decals of `LRGTAPE..SMLCONES` (`resourcetable.hpp:44-49`).
+fn is_construction_site_decal(unit_type: UnitType) -> bool {
+    matches!(
+        unit_type,
+        UnitType::LargeTape
+            | UnitType::SmallTape
+            | UnitType::LargeSlab
+            | UnitType::SmallSlab
+            | UnitType::LargeCones
+            | UnitType::SmallCones
+    )
+}
+
+/// The temporary site decals — tape and cones — that mark a **live** site.
 ///
-/// The tape is the builder's `parent_unit` child (`deploy_construction_site`), so the
-/// parent link stays valid even when the builder's cell has drifted off the site
-/// footprint. `UnitsManager_BuildClearing` (`units_manager.cpp:3761-3774`) and the
-/// cancel cleanup (`unit_order/tape.rs`, introduced by `8e0450ba`) both rely on the
-/// same anchor; a cell-only lookup could miss it and leave the site behind while the
-/// cancel path removed it.
+/// The slab is deliberately excluded: `UnitsManager_BuildingReady`
+/// (`units_manager.cpp:4183`) removes the tape/cones but leaves the slab as the
+/// building's foundation (`remove_slabs = false`). A builder standing on such a
+/// foundation may start a later construction; a slab must not be mistaken for a
+/// second live site of that order.
+fn is_live_site_decal(unit_type: UnitType) -> bool {
+    matches!(
+        unit_type,
+        UnitType::LargeTape | UnitType::SmallTape | UnitType::LargeCones | UnitType::SmallCones
+    )
+}
+
+/// The first live site decal (tape/cones) of the team at `site`.
+fn live_site_decal_at(state: &GameState, team: TeamId, site: Point) -> Option<UnitId> {
+    state.units_at(site).iter().copied().find(|id| {
+        state
+            .unit(*id)
+            .is_some_and(|unit| unit.team == team && is_live_site_decal(unit.unit_type))
+    })
+}
+
+/// `Access_GetConstructionUtility` (`access.cpp:1773`): the first team site
+/// decal — tape, slab or cones — at the builder's cell.
 ///
-/// A builder can carry **more than one** tape: a site whose utilities were not cleaned
-/// (a completed building whose `BuildingReady` never ran, an interrupted exit) leaves its
-/// tape parented to the builder. The current site is the one that covers the builder's
-/// cell — the oracle's own lookup, `Access_GetConstructionUtility(team, grid_x, grid_y)`
-/// (`unitinfo.cpp:3529-3534`) — so that tape wins. The old first-parent choice could
-/// anchor the next completed building on the abandoned site: the "the building moves
-/// instead of the constructor" defect (a stale `LRGTAPE` on another cell).
+/// The oracle lookup is **cell-only** and ignores `parent`: the builder stands
+/// on the tape because `PositionInTape` drives it there, and every decal of the
+/// site has the site anchor as its `grid`. There is no fallback to a parented
+/// tape on another cell — a builder that drifted off the footprint has no
+/// construction utility, and `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3531`)
+/// only asserts in that impossible state. The port drops the stale order
+/// instead of moving the building to an abandoned site.
 pub(crate) fn construction_utility_for_builder(
+    state: &GameState,
+    team: TeamId,
+    site: Point,
+) -> Option<UnitId> {
+    state.units_at(site).iter().copied().find(|id| {
+        state
+            .unit(*id)
+            .is_some_and(|unit| unit.team == team && is_construction_site_decal(unit.unit_type))
+    })
+}
+
+/// The site decal that belongs to a **dying** builder — `UnitsManager_BuildClearing`
+/// (`units_manager.cpp:3759-3778`).
+///
+/// Unlike the completion anchor, the clearing path accepts a site whose builder
+/// cell has already drifted off the footprint: a parented site decal is found
+/// through `parent_unit` (covering the builder first, then the first parented
+/// one), and only then the cell lookup. This is the documented port extension of
+/// `docs/analysis/owner-bugs-2026-12-07c.md` §1 (the cancel cleanup follows the
+/// same parent link), not the oracle's completion lookup.
+pub(crate) fn construction_utility_for_builder_clearing(
     state: &GameState,
     team: TeamId,
     builder: UnitId,
     site: Point,
 ) -> Option<UnitId> {
     let mut parented: Option<UnitId> = None;
-    let mut covering: Option<UnitId> = None;
 
     for id in state.unit_ids_in_order() {
         let Some(candidate) = state.unit(id) else {
@@ -96,10 +146,7 @@ pub(crate) fn construction_utility_for_builder(
 
         if candidate.team != team
             || candidate.parent_unit != Some(builder)
-            || !matches!(
-                candidate.unit_type,
-                UnitType::LargeTape | UnitType::SmallTape
-            )
+            || !is_construction_site_decal(candidate.unit_type)
         {
             continue;
         }
@@ -109,14 +156,11 @@ pub(crate) fn construction_utility_for_builder(
         }
 
         if site_covers(candidate.unit_type, candidate.grid, site) {
-            covering = Some(candidate.id);
-            break;
+            return Some(candidate.id);
         }
     }
 
-    covering
-        .or(parented)
-        .or_else(|| construction_utility(state, team, site))
+    parented.or_else(|| construction_utility_for_builder(state, team, site))
 }
 
 /// Units standing on a new building's footprint that the site start must move off it —
@@ -243,39 +287,36 @@ pub(crate) fn step_move_unit(state: &mut GameState, id: crate::unit::UnitId, sit
     }
 }
 
-/// Whether the builder already carries a live construction site whose footprint
-/// overlaps `site`.
+/// Whether the builder already carries a live construction site: a tape or
+/// cone decal of the team parented to it or standing on its cell.
 ///
 /// C++ deploys the site utilities once per build order (`UnitInfo::StartBuilding`,
 /// `unitinfo.cpp:2776-2793`); the site search guarantees that a new plan never
 /// overlaps an existing one (`TaskCreateBuilding::FindBuildSite`,
 /// `taskcreatebuilding.cpp:822-845` — the occupied cells and the other plans'
-/// footprints are excluded). A second, overlapping deployment can only come from
-/// the port's extra deploy points (`ProductionManager::commit`, the P4 packet
-/// application and the path-build hook in `UnitMove`), which all re-read the plan
-/// cell after the builder has already walked onto it. `save4.dta` shows the result:
-/// the GREEN gold refinery's site was laid twice, `LRGSLAB`s at `(51,62)` and
+/// footprints are excluded). A second deployment can only come from the port's
+/// extra deploy points (`ProductionManager::commit`, the P4 packet application
+/// and the path-build hook in `UnitMove`), which all re-read the plan cell after
+/// the builder has already walked onto it. `save4.dta` shows the result: the
+/// GREEN gold refinery's site was laid twice, `LRGSLAB`s at `(51,62)` and
 /// `(50,62)`, and the refinery completed on the second one — one cell off the site
-/// the plan had chosen. Refusing the overlapping second site keeps the building on
-/// its site (the builder is the unit that moves, `unitinfo.cpp:3533-3534`).
-fn builder_site_overlaps(
+/// the plan had chosen. Any live tape/cone of the builder — at any cell, its
+/// parent link intact or not — means the order already has one; refusing the
+/// second site keeps the building on that first site (the builder is the unit
+/// that moves, `unitinfo.cpp:3533-3534`). The permanent slab foundation is not a
+/// live site (see [`is_live_site_decal`]).
+fn builder_has_live_site(
     state: &GameState,
     team: TeamId,
     builder: UnitId,
-    unit_type: UnitType,
-    site: Point,
+    builder_grid: Point,
 ) -> bool {
-    let size = footprint(unit_type);
-
     state.unit_ids_in_order().into_iter().any(|id| {
         state.unit(id).is_some_and(|candidate| {
             candidate.team == team
-                && candidate.parent_unit == Some(builder)
-                && matches!(
-                    candidate.unit_type,
-                    UnitType::LargeTape | UnitType::SmallTape
-                )
-                && footprints_overlap(site, size, candidate.grid, footprint(candidate.unit_type))
+                && is_live_site_decal(candidate.unit_type)
+                && (candidate.parent_unit == Some(builder)
+                    || site_covers(candidate.unit_type, candidate.grid, builder_grid))
         })
     })
 }
@@ -311,12 +352,13 @@ pub(crate) fn deploy_construction_site(
 ) -> Option<ConstructionSite> {
     let builder_unit = state.unit(builder)?;
     let team = builder_unit.team;
+    let builder_grid = builder_unit.grid;
 
-    if construction_utility(state, team, site).is_some() {
+    if live_site_decal_at(state, team, site).is_some() {
         return None;
     }
 
-    if builder_site_overlaps(state, team, builder, unit_type, site) {
+    if builder_has_live_site(state, team, builder, builder_grid) {
         return None;
     }
 

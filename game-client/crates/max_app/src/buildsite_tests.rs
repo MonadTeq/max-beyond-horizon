@@ -436,12 +436,16 @@ fn tape_center_offset_skips_a_stale_tape_of_the_same_builder() {
     state.unit_mut(builder).unwrap().orders = UnitOrder::Build;
     state.unit_mut(builder).unwrap().state = UnitOrderState::BuildInProgress;
 
-    // The real site first, then a stale tape of the same builder (a completed
-    // site whose utilities survived): a parent-only search returns the newest
-    // tape — the stale one — and used to zero the offset.
+    // The real site, then a stale tape of the same builder (a completed site
+    // whose utilities survived): a parent-only search returns the stale tape and
+    // used to zero the offset. The stale tape is spawned directly — a second
+    // deployment for the same builder is refused by the one-site guard.
     let stale = Point::new(anchor.x + 4, anchor.y + 4);
     let _ = state.deploy_construction_site(builder, UnitType::TrainingHall, anchor);
-    let _ = state.deploy_construction_site(builder, UnitType::TrainingHall, stale);
+    let stale_tape = state
+        .spawn_unit(UnitType::LargeTape, TeamId::RED, stale, 0)
+        .expect("stale tape");
+    state.unit_mut(stale_tape).expect("stale tape").parent_unit = Some(builder);
 
     let unit = state.snapshot().unit(builder).unwrap();
     assert_eq!(

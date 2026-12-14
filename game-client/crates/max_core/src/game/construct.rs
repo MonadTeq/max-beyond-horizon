@@ -271,6 +271,27 @@ impl GameState {
             ) {
                 unit.state = UnitOrderState::ExecutingOrder;
             }
+            // A save written before the `DeployUnit` complex fix can carry a complex
+            // pointer on a mobile unit: the port used to copy the factory's complex
+            // onto every produced unit, while the oracle's `UnitInfo::UnitInfo` attaches
+            // one only to a complex member (`unitinfo.cpp:316-318`) and
+            // `UnitsManager_DeployUnit` ignores its complex argument
+            // (`units_manager.cpp:2354`). Repair that port-only state on load so the
+            // x-fer menu again compares a mobile receiver as complex-less.
+            if unit.complex.is_some() && !unit.is_complex_member() {
+                if let Some(complex) = unit.complex {
+                    if let Some(team_units) = self.team_units.get_mut(unit.team.0 as usize) {
+                        let empty = team_units
+                            .get_complex_mut(complex)
+                            .is_some_and(|target| target.shrink());
+                        if empty {
+                            team_units.remove_complex(complex);
+                        }
+                    }
+                }
+                unit.complex = None;
+            }
+
             // References are resolved in a second pass by object number.
             unit.parent_unit = None;
             unit.enemy_unit = None;

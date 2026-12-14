@@ -598,29 +598,50 @@ pub fn draw_order(units: &[(i16, i16)]) -> Vec<usize> {
     order
 }
 
+/// Z-order of one sprite: the coarse group layer and the fixed group sub-order
+/// inside it.
+///
+/// `UnitInfoGroup::RenderGroups` (`origins/max-cpp-port/src/unitinfogroup.cpp:181-237`)
+/// draws whole groups in a fixed order; `layer` keeps the coarse groups
+/// (ground covers/mobiles, buildings, air, rockets, explosions), and `sub_layer`
+/// restores the fixed group order **inside** the ground-level layer: the water
+/// platform is below the site tape and the constructor regardless of `grid_y`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DrawLayer {
+    /// Coarse group layer: a higher layer is drawn after every lower one.
+    pub layer: u8,
+    /// Within-layer sub-order: a higher sub-layer is drawn after every lower one.
+    pub sub_layer: u8,
+}
+
+impl DrawLayer {
+    /// A z-order with the given coarse layer and within-layer sub-order.
+    pub const fn new(layer: u8, sub_layer: u8) -> Self {
+        Self { layer, sub_layer }
+    }
+}
+
 /// Drawing order of a set of positions with explicit z-layers.
 ///
-/// The key is `(layer, y, x)`: a unit of a higher layer is drawn after **all**
-/// units of the lower ones, then the "ground" (`y`) and `x` order of
-/// [`draw_order`] applies inside a layer. This mirrors
-/// `UnitInfoGroup::RenderGroups` (`origins/max-cpp-port/src/unitinfogroup.cpp:181-237`),
-/// which draws whole groups in a fixed order instead of sorting every sprite by
-/// its cell alone — in particular the aircraft groups are drawn after the
-/// ground/sea/stationary ones, so an aircraft is always over the sprite of its
-/// cell (and the sprite next to it while it crosses a cell border).
+/// The key is `(layer, sub_layer, y, x)`: a unit of a higher coarse layer is
+/// drawn after **all** units of the lower ones; inside a layer the fixed group
+/// `sub_layer` wins, and only then the "ground" (`y`) and `x` order of
+/// [`draw_order`] applies. This mirrors `UnitInfoGroup::RenderGroups`
+/// (`origins/max-cpp-port/src/unitinfogroup.cpp:181-237`), which draws whole
+/// groups in a fixed order instead of sorting every sprite by its cell alone —
+/// the aircraft groups are drawn after the ground/sea/stationary ones, and the
+/// water platform before the site tape and the constructor.
 ///
-/// `layers[index]` is the layer of unit `index`; a missing entry means layer `0`.
-/// Returns indices of the source slice; the sort is stable, so units of the same
-/// layer and position keep the source order.
-pub fn draw_order_layered(units: &[(i16, i16)], layers: &[u8]) -> Vec<usize> {
+/// `layers[index]` is the layer of unit `index`; a missing entry is layer `0`
+/// with sub-layer `0`. Returns indices of the source slice; the sort is stable,
+/// so units of the same layer, sub-layer and position keep the source order.
+pub fn draw_order_layered(units: &[(i16, i16)], layers: &[DrawLayer]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..units.len()).collect();
 
     order.sort_by_key(|&index| {
-        (
-            layers.get(index).copied().unwrap_or(0),
-            units[index].1,
-            units[index].0,
-        )
+        let layer = layers.get(index).copied().unwrap_or_default();
+
+        (layer.layer, layer.sub_layer, units[index].1, units[index].0)
     });
 
     order

@@ -382,15 +382,14 @@ impl<'a> ProductionManager<'a> {
             builder.grid
         } else {
             // C++ `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3529-3534`): the mobile
-            // builder places the building on the **construction tape** of the site it
-            // built (`Access_GetConstructionUtility(team, this->grid_x,
-            // this->grid_y)` → `utility_unit->grid_x/grid_y`); the tape carries the
-            // builder as its parent, so the anchor survives the builder walking off the
-            // footprint (a later move or a builder transfer). Never `target_grid`:
-            // that is the builder's movement goal and can point at another plan's
-            // site — the "two plans on one site" regression
-            // (`construction_utility_for_builder` is the parent-first lookup).
-            let tape = construction_utility_for_builder(self.state, team, id, builder.grid)
+            // builder places the building on the **construction site decal at its
+            // own cell** (`Access_GetConstructionUtility(team, this->grid_x,
+            // this->grid_y)` → `utility_unit->grid_x/grid_y`). The lookup is
+            // cell-only and parentless: a builder that drifted off the footprint
+            // has no utility (C++ asserts), so there is no stale-tape fallback.
+            // Never `target_grid`: that is the builder's movement goal and can
+            // point at another plan's site — the "two plans on one site" regression.
+            let tape = construction_utility_for_builder(self.state, team, builder.grid)
                 .and_then(|tape| self.state.unit(tape))
                 .map(|tape| tape.grid);
 
@@ -428,15 +427,13 @@ impl<'a> ProductionManager<'a> {
                 kind: ProductionEventKind::NoSpawnCell,
             };
         };
-
-        // The new unit belongs to the builder's complex (`SpawnNewUnit`:
-        // `UnitsManager_DeployUnit(..., GetComplex(), ...)`).
-        if builder.complex.is_some() {
-            if let Some(mut unit) = self.state.unit(spawned).cloned() {
-                unit.complex = builder.complex;
-                self.state.write_unit(spawned, unit);
-            }
-        }
+        // `UnitsManager_DeployUnit` (`units_manager.cpp:2354`) ignores its `complex`
+        // argument: only a complex-member type gets a complex, from its constructor
+        // (`UnitInfo::UnitInfo`, `unitinfo.cpp:316-318`), and the connectors merge it
+        // with the neighbours. A mobile unit — even the one a factory just produced —
+        // has no complex; the port must not copy the builder's pointer onto it (that
+        // made the x-fer menu treat a mobile receiver as a complex member and read
+        // the local `storage` instead of the complex pool).
 
         if let Some(info) = self.state.teams.get_mut(team.0 as usize) {
             info.stats_units_built = info.stats_units_built.saturating_add(1);

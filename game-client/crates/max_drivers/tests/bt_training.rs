@@ -297,6 +297,15 @@ fn walk_to_the_site_and_build_with(
     profile: StrategyProfile,
 ) -> Point {
     let size = heuristics::unit_footprint(unit_type);
+    // These tests exercise the walk and the build order, not the material fetch:
+    // provision the builder like a landed constructor (the tree otherwise issues the
+    // oracle's `TaskGetMaterials` transfer first when its cargo is short).
+    let builder_info = universe.snapshot().unit(builder).expect("builder");
+    let demand = heuristics::turns(unit_type)
+        * max_core::victory::cargo_raw_consumption_rate(builder_info.unit_type, 1);
+    if i32::from(builder_info.storage) < demand {
+        universe.unit_mut(builder).expect("builder").storage = demand as i16;
+    }
     let mut grid = universe.snapshot().unit(builder).expect("builder").grid;
     // One driver and one blackboard for the whole walk: the construction intent (the
     // committed site) lives in the blackboard across turns.

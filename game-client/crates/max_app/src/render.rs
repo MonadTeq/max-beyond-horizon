@@ -28,7 +28,7 @@ use max_render::palette::{ColorLut, TeamColors, FULL_BRIGHTNESS_LEVEL};
 
 use max_render::sprite_atlas::SpriteRenderer;
 use max_render::terrain::PaletteRgba;
-use max_render::viewport::{draw_order_layered, Viewport};
+use max_render::viewport::{draw_order_layered, DrawLayer, Viewport};
 
 use max_core::enums::{unit_flags, TeamClan, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
@@ -45,6 +45,7 @@ use crate::App;
 // `crate::render::*` paths are unchanged.
 mod firing;
 mod frames;
+mod layers;
 mod markers;
 mod path;
 mod screen;
@@ -71,7 +72,6 @@ pub use self::frames::sentry_animation_active;
 pub use self::frames::spinning_turret_animation_active;
 pub use self::frames::spinning_turret_frame_index;
 pub use self::frames::unit_anchor_world;
-pub use self::frames::unit_draw_layer;
 pub use self::frames::unit_frame_index;
 pub use self::frames::unit_frame_index_for_angle;
 pub use self::frames::unit_frame_index_for_animation;
@@ -81,6 +81,7 @@ pub use self::frames::FrameAnimation;
 pub use self::frames::BUSTED_COMMANDO_IMAGE_BASE;
 pub use self::frames::INFANTRY_WALK_BLOCKS;
 pub use self::frames::INFANTRY_WALK_IMAGE_INDEX_MAX;
+pub use self::layers::unit_draw_layer;
 pub use self::markers::build_marker_cells;
 pub(crate) use self::markers::draw_marker;
 pub(crate) use self::markers::render_resources;
@@ -231,3 +232,7 @@ impl<D: Dispatcher> App<D> {}
 #[cfg(test)]
 #[path = "render_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "render_draw_tests.rs"]
+mod draw_tests;

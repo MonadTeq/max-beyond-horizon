@@ -101,6 +101,7 @@ mod types;
 mod units;
 
 pub(crate) use self::digest::state_complex_pull;
+pub use self::groups::ground_draw_layer;
 pub use self::types::CombatNotice;
 pub use self::types::CombatNoticeKind;
 pub use self::types::LiveAttack;

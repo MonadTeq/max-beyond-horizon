@@ -3,6 +3,22 @@
 
 use super::*;
 
+/// `UnitInfo::GetDrawLayer` (`unitinfo.cpp:1191-1228`) — the fixed ground-cover
+/// draw layer of a unit type: torpedoes 1, water platform 2, road/bridge/waldo/
+/// slab 3, rubble 4, mines 5, and everything else 6.
+pub fn ground_draw_layer(unit_type: UnitType) -> i32 {
+    use UnitType::*;
+
+    match unit_type {
+        Torpedo | TorpedoBubble => 1,
+        WaterPlatform => 2,
+        Road | Bridge | DeadWaldo | LargeSlab | SmallSlab => 3,
+        SmallRubble | LargeRubble => 4,
+        LandMine | SeaMine => 5,
+        _ => 6,
+    }
+}
+
 impl GameState {
     // -----------------------------------------------------------------------
     // Group lists (`UnitInfoGroup`)
@@ -265,15 +281,7 @@ impl GameState {
 
     /// `UnitInfo::GetDrawLayer` — the ground cover draw layer (`unitinfo.cpp:1191`).
     pub fn draw_layer(unit_type: UnitType) -> i32 {
-        use UnitType::*;
-        match unit_type {
-            Torpedo | TorpedoBubble => 1,
-            WaterPlatform => 2,
-            Road | Bridge | DeadWaldo | LargeSlab | SmallSlab => 3,
-            SmallRubble | LargeRubble => 4,
-            LandMine | SeaMine => 5,
-            _ => 6,
-        }
+        ground_draw_layer(unit_type)
     }
     /// `UnitInfo::AddToDrawList` (`unitinfo.cpp:1230`) — insertion into one of the five
     /// lists while preserving draw order.

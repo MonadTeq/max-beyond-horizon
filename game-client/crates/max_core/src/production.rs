@@ -157,6 +157,7 @@ pub(crate) use self::construction_site::complex_raw_materials;
 pub use self::construction_site::construction_slab_type;
 pub(crate) use self::construction_site::construction_utility;
 pub(crate) use self::construction_site::construction_utility_for_builder;
+pub(crate) use self::construction_site::construction_utility_for_builder_clearing;
 pub use self::construction_site::construction_utility_types;
 pub(crate) use self::construction_site::deploy_construction_site;
 pub(crate) use self::construction_site::factory_exit_cell;

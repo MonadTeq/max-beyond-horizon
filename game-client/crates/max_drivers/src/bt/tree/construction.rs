@@ -138,10 +138,6 @@ pub(super) fn release_finished_work(blackboard: &mut AiBlackboard, surface_exit:
 /// mining station (the `E_mine` score) and [`heuristics::best_build_site`] for the other
 /// buildings (the `E_build` score).
 pub(super) fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType) -> BtStatus {
-    let Some(view) = blackboard.view() else {
-        return BtStatus::Failure;
-    };
-
     // A builder places only the types its own build menu offers (`BUILDABLE`): a
     // constructor cannot raise a power generator, an engineer cannot raise a mine. The
     // filter runs before the pick, so a slot whose only constructor is a lower id still
@@ -159,6 +155,23 @@ pub(super) fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType)
     };
 
     let builder_id = UnitId(builder.id);
+
+    // `TaskCreateBuilding::CheckMaterials` (`taskcreatebuilding.cpp:1013-1055`): a
+    // mobile builder pays from its own cargo, so a freshly produced Engineer starts
+    // empty and the order would pause. The oracle appends `TaskGetMaterials`; this
+    // driver has no task layer, so it issues the same `TaskGetMaterials::DoTransfer`
+    // (`taskgetmaterials.cpp:158`) itself: a raw source transfers the missing
+    // amount to the builder. The source's stationary complex pool is read when the
+    // receiver has no complex of its own (`TransferMenu_GetUnitCargoInfo`).
+    if builder.flags & (unit_flags::MOBILE_LAND_UNIT | unit_flags::MOBILE_SEA_UNIT) != 0
+        && supply_builder(blackboard, &builder, unit_type)
+    {
+        return BtStatus::Success;
+    }
+
+    let Some(view) = blackboard.view() else {
+        return BtStatus::Failure;
+    };
     let threat = blackboard.threat_map();
     let mines: Vec<ViewUnit> = blackboard.own_mines().into_iter().cloned().collect();
     let keep_cell = |cell: &Point| {
@@ -278,4 +291,89 @@ pub(super) fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType)
     blackboard.mark_issued(builder_id, UnitOrder::Build, site);
 
     BtStatus::Success
+}
+
+/// Bring the mobile builder's `storage` up to the planned construction cost.
+///
+/// `TaskCreateBuilding::CheckMaterials` (`taskcreatebuilding.cpp:1013-1055`) checks
+/// the builder's own cargo against `turns × Cargo_GetRawConsumptionRate(builder, 1)`
+/// and appends `TaskGetMaterials` when it is short. The tree has no task layer, so
+/// it issues the `TaskGetMaterials::DoTransfer` (`taskgetmaterials.cpp:158`) order
+/// itself: a raw source (stationary buildings first — their transfer reads the
+/// complex pool, `TransferMenu_GetUnitCargoInfo`) sends the missing amount to the
+/// builder with `ORDER_TRANSFER`/P3. Returns `true` when the build must wait for
+/// that transfer.
+fn supply_builder(blackboard: &mut AiBlackboard, builder: &ViewUnit, unit_type: UnitType) -> bool {
+    let demand = heuristics::turns(unit_type)
+        * max_core::victory::cargo_raw_consumption_rate(builder.unit_type, 1);
+    let missing = demand - i32::from(builder.storage);
+
+    if missing <= 0 {
+        return false;
+    }
+
+    let (source, available) = {
+        let Some(view) = blackboard.view() else {
+            return false;
+        };
+        let raw = max_core::victory::CargoType::Raw;
+        let source = blackboard
+            .own_units()
+            .iter()
+            .filter(|unit| unit.id != builder.id)
+            .filter(|unit| unit.orders != UnitOrder::Transfer)
+            .filter(|unit| max_core::victory::cargo_type_of(unit.unit_type) == raw)
+            .filter(|unit| match unit.complex {
+                Some(complex_id) => view
+                    .economy
+                    .complexes
+                    .iter()
+                    .any(|complex| complex.id == complex_id && complex.raw > 0),
+                None => unit.storage > 0,
+            })
+            .min_by_key(|unit| (unit.flags & unit_flags::STATIONARY == 0, unit.id))
+            .cloned();
+        let Some(source) = source else {
+            return false;
+        };
+        let available = match source.complex {
+            Some(complex_id) => view
+                .economy
+                .complexes
+                .iter()
+                .find(|complex| complex.id == complex_id)
+                .map_or(0, |complex| i32::from(complex.raw)),
+            None => i32::from(source.storage.max(0)),
+        };
+        (source, available)
+    };
+    let amount = missing.min(available);
+
+    if amount <= 0 {
+        return false;
+    }
+
+    if already_issued(blackboard, &source, UnitOrder::Transfer, builder.grid) {
+        return true;
+    }
+
+    let mut order_source = OrderSource::from_view(&source);
+    order_source.parent_unit = Some(UnitId(builder.id));
+    order_source.transfer_cargo = amount as i16;
+    order_source.move_to = source.grid;
+
+    let Some(command) = order_from_source(
+        &order_source,
+        UnitId(source.id),
+        UnitOrder::Transfer,
+        UnitOrderState::Init,
+        order_source.disabled_reaction_fire,
+    ) else {
+        return false;
+    };
+
+    blackboard.push_command(command);
+    blackboard.mark_issued(UnitId(source.id), UnitOrder::Transfer, builder.grid);
+
+    true
 }

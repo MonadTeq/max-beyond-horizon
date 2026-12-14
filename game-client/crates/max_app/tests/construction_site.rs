@@ -181,6 +181,12 @@ fn construction_site_is_drawn_on_the_map_until_the_building_is_ready() {
     // Completion (`UnitInfo::SpawnNewUnit`): the building stands on the site in
     // `ORDER_IDLE`/`ORDER_STATE_BUILDING_READY`, so it is **not visible**
     // (`IsRelevant`), while the tape/cones and the builder are in place.
+    // The production-only loop skips `PositionInTape`; stand the builder on the
+    // site, where the cell-only construction-utility lookup finds the decals.
+    app.universe_mut()
+        .unit_mut(constructor)
+        .expect("constructor")
+        .grid = report.site;
     for _ in 0..report.turns {
         app.universe_mut().progress_build_state(TeamId::RED);
     }
@@ -223,6 +229,12 @@ fn construction_site_is_drawn_on_the_map_until_the_building_is_ready() {
 
     // The builder leaves + `UnitsManager_BuildingReady`: the building opens, and
     // only now the tape/cones are removed, while the slab remains as the foundation.
+    // The production-only path skips `PositionInTape`/`Activate`; place the completed
+    // builder outside the footprint, where the exit order leaves it.
+    if let Some(unit) = app.universe_mut().unit_mut(constructor) {
+        unit.grid = Point::new(site.x - 1, site.y);
+        unit.target_grid = unit.grid;
+    }
     for _ in 0..40 {
         app.tick();
     }
