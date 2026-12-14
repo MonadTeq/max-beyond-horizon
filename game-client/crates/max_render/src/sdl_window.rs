@@ -283,8 +283,15 @@ pub struct SdlWindow {
     uploaded_frame: Option<Vec<u8>>,
     events: EventPump,
     title: String,
-    /// Logical frame size (640×480 in UI mode).
+    /// Resolved logical frame size (640×480 in UI mode; the wide `(W, 480)`
+    /// frame in widescreen). Stable: a smaller presented buffer (a native
+    /// menu inside the wide frame) must not redefine the window for later
+    /// re-layouts and reopens.
     base_size: (u32, u32),
+    /// Logical frame of the buffer presented in pixel-perfect mode: native
+    /// 640×480 for menus, the wide frame for a session. The geometry is laid
+    /// out for it; `base_size` stays the resolved content frame.
+    present_size: (u32, u32),
     /// Presentation scale of the render frame (`PixelPerfect` = 640×480).
     render_scale: RenderScale,
     /// Standard window target the window was opened at (`--resolution`); `None`
@@ -294,6 +301,11 @@ pub struct SdlWindow {
     resolution: Option<TargetResolution>,
     /// Window points / drawable pixels / frame layout in pixels.
     geometry: ScreenGeometry,
+    /// The logical sub-frame that receives mouse coordinates, when the screen
+    /// is a native 640×480 menu centered inside a wide HD render frame
+    /// ([`ScreenGeometry::window_to_centered_frame`]); `None` maps to the
+    /// window's own logical frame.
+    input_frame: Option<(u32, u32)>,
     /// Focus/minimize/occlusion — drawing decisions only.
     presentation: PresentationState,
     /// Anti-aliasing of the presentation (effective: `Off` after a GPU fallback).

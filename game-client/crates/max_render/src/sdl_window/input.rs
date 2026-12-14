@@ -240,6 +240,25 @@ pub fn is_toggle_fullscreen_shortcut(code: Keycode, modifiers: Mod) -> bool {
     alt && matches!(code, Keycode::Return | Keycode::Return2 | Keycode::KpEnter)
 }
 
+/// Maps a window point to the logical coordinates the current screen expects.
+///
+/// A native 640×480 menu centered in a wide HD frame receives its own
+/// coordinates ([`ScreenGeometry::window_to_centered_frame`]); every other
+/// screen maps to the window's logical frame ([`ScreenGeometry::window_to_frame`]).
+/// Keeping both mappings here means the polled events and
+/// [`SdlWindow::window_to_frame`] can never disagree.
+pub(crate) fn map_window_point(
+    geometry: ScreenGeometry,
+    input_frame: Option<(u32, u32)>,
+    x: i32,
+    y: i32,
+) -> Option<(i32, i32)> {
+    match input_frame {
+        Some((width, height)) => geometry.window_to_centered_frame(x, y, width, height),
+        None => geometry.window_to_frame(x, y),
+    }
+}
+
 impl SdlWindow {
     /// Polls the event queue and returns the events to the UI layer.
     ///
@@ -264,6 +283,7 @@ impl SdlWindow {
         // recomputing the mouse coordinates.
         self.refresh_layout();
         let mut geometry = self.geometry;
+        let input_frame = self.input_frame;
         // Drain the queue first: the iterator borrows `self.events`, while the
         // handlers below need `&mut self` (fullscreen toggle, layout refresh).
         let events: Vec<sdl3::event::Event> = self.events.poll_iter().collect();
@@ -289,9 +309,9 @@ impl SdlWindow {
                     ..
                 } => inputs.push(WindowInput::Key(window_key_mod(code, keymod))),
                 sdl3::event::Event::MouseMotion { x, y, .. } => {
-                    let (x, y) = geometry
-                        .window_to_frame(x.round() as i32, y.round() as i32)
-                        .unwrap_or((-1, -1));
+                    let (x, y) =
+                        map_window_point(geometry, input_frame, x.round() as i32, y.round() as i32)
+                            .unwrap_or((-1, -1));
                     inputs.push(WindowInput::MouseMove { x, y });
                 }
                 sdl3::event::Event::MouseButtonDown {
@@ -302,9 +322,9 @@ impl SdlWindow {
                     y,
                     ..
                 } => {
-                    let (x, y) = geometry
-                        .window_to_frame(x.round() as i32, y.round() as i32)
-                        .unwrap_or((-1, -1));
+                    let (x, y) =
+                        map_window_point(geometry, input_frame, x.round() as i32, y.round() as i32)
+                            .unwrap_or((-1, -1));
 
                     // The QoL marker precedes the press it belongs to, so the UI sees
                     // the flag before it arms the click (`WindowInput::MouseDoubleClick`).
@@ -332,9 +352,9 @@ impl SdlWindow {
                     y,
                     ..
                 } => {
-                    let (x, y) = geometry
-                        .window_to_frame(x.round() as i32, y.round() as i32)
-                        .unwrap_or((-1, -1));
+                    let (x, y) =
+                        map_window_point(geometry, input_frame, x.round() as i32, y.round() as i32)
+                            .unwrap_or((-1, -1));
                     inputs.push(WindowInput::MouseRightClick { x, y });
                 }
                 sdl3::event::Event::MouseButtonUp {
@@ -343,9 +363,9 @@ impl SdlWindow {
                     y,
                     ..
                 } => {
-                    let (x, y) = geometry
-                        .window_to_frame(x.round() as i32, y.round() as i32)
-                        .unwrap_or((-1, -1));
+                    let (x, y) =
+                        map_window_point(geometry, input_frame, x.round() as i32, y.round() as i32)
+                            .unwrap_or((-1, -1));
                     inputs.push(WindowInput::MouseRelease { x, y });
                 }
                 // Mouse wheel — `mouse_add_wheel_event` (`origins/max-cpp-port/src/mouse.c:312`):

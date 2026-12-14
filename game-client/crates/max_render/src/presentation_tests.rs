@@ -5,6 +5,67 @@
 use super::*;
 use crate::window_resolution::TargetResolution;
 
+/// Widescreen W1: the window's logical frame is the wide `(W, 480)` frame, so
+/// a click at the right edge is still inside it, and a native 640×480 screen
+/// centered in that frame maps to its own coordinates (`--widescreen` + HD).
+#[test]
+fn widescreen_geometry_maps_clicks_to_the_wide_frame_and_its_centered_native_screen() {
+    let wide = ScreenGeometry::fit((854, 480), (854, 480), 854, 480);
+    assert_eq!(wide.frame_size(), (854, 480));
+    assert_eq!(wide.window_to_frame(853, 479), Some((853, 479)));
+    assert_eq!(
+        wide.window_to_frame(854, 0),
+        None,
+        "right of the wide frame"
+    );
+    // The native frame's right edge is no longer the edge of the logical frame.
+    assert_eq!(wide.window_to_frame(639, 479), Some((639, 479)));
+
+    // The 2× legacy window of the wide frame: window points are logical × 2.
+    let twice = ScreenGeometry::fit((1708, 960), (1708, 960), 854, 480);
+    assert_eq!(twice.window_to_frame(1150, 356), Some((575, 178)));
+    assert_eq!(twice.window_to_frame(1707, 959), Some((853, 479)));
+    assert_eq!(twice.window_to_frame(1708, 0), None);
+
+    // HD: the render frame is wide·S even for a native screen, which is
+    // centered inside it at logical x = (854 − 640) / 2 = 107. The mouse must
+    // reach the native screen's pixels, not the wide frame's.
+    let hd =
+        ScreenGeometry::fit_with_render_scale((1708, 960), (1708, 960), 854, 480, RenderScale::Hd2);
+    assert_eq!(hd.frame_size(), (854, 480));
+    assert_eq!(hd.render_frame_size(), (1708, 960));
+    assert_eq!(
+        hd.window_to_centered_frame(2 * (107 + 485), 2 * 189, 640, 480),
+        Some((485, 189)),
+        "the centered native menu click"
+    );
+    assert_eq!(
+        hd.window_to_frame(2 * (107 + 485), 2 * 189),
+        Some((592, 189)),
+        "the session's wide mapping is unchanged"
+    );
+    assert_eq!(
+        hd.window_to_centered_frame(2 * 106, 2 * 240, 640, 480),
+        None,
+        "the background left of the native screen rejects the click"
+    );
+    assert_eq!(
+        hd.window_to_centered_frame(2 * (107 + 640), 2 * 240, 640, 480),
+        None,
+        "the background right of the native screen rejects the click"
+    );
+
+    // Native 640×480 (no widescreen): the centered sub-frame is the whole
+    // logical frame, so every mapping is the historical one.
+    let native =
+        ScreenGeometry::fit_with_render_scale((1280, 960), (1280, 960), 640, 480, RenderScale::Hd2);
+    assert_eq!(
+        native.window_to_centered_frame(970, 378, 640, 480),
+        Some((485, 189))
+    );
+    assert_eq!(native.window_to_frame(970, 378), Some((485, 189)));
+}
+
 #[test]
 fn hundred_percent_dpi_is_the_identity_geometry() {
     let geometry = ScreenGeometry::native((1280, 960), (1280, 960));

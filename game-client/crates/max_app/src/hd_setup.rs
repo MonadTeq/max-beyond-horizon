@@ -12,6 +12,29 @@ pub(crate) fn build_ui_runtime() -> Result<tokio::runtime::Runtime> {
         .context("tokio runtime (UI)")
 }
 
+/// Reports a GPU sprite route fallback to the CPU frame on the console and in
+/// the persistent `logs/maxgame.log` sink.
+#[cfg(feature = "sdl")]
+pub(crate) fn log_gpu_sprites_fallback(reason: &str) {
+    let message = format!("SDL: GPU-спрайт-путь fallback (CPU): {reason}");
+
+    eprintln!("{message}");
+    tracing::warn!("{message}");
+}
+
+/// Reports the engaged GPU sprite route with its adapter and instance count on
+/// the console and in the persistent `logs/maxgame.log` sink.
+#[cfg(feature = "sdl")]
+pub(crate) fn log_gpu_sprites_engaged(adapter: &str, instances: usize) {
+    let message = format!(
+        "SDL: GPU-спрайт-путь engaged: GPU-устройство создано на адаптере {adapter}, \
+         спрайт-пасс активен, спрайт-инстансов в кадре: {instances}"
+    );
+
+    println!("{message}");
+    tracing::info!("{message}");
+}
+
 /// Which glow classes may seed the frame of `screen` (`bloom-design.md` §2.6).
 ///
 /// The map classes (factory lights and flashes) are only trusted while the map

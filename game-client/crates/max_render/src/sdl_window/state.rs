@@ -6,6 +6,22 @@
 use super::*;
 
 impl SdlWindow {
+    /// Selects the centered logical sub-frame that receives mouse coordinates
+    /// (`Some((640, 480))` for a native menu centered in a wide HD frame,
+    /// `None` for the window's own logical frame).
+    ///
+    /// Presentation only: the presented frame, the simulation and the
+    /// snapshot/CRC are untouched. In pixel-perfect the presented buffer
+    /// already re-lays out the window, so the caller passes `None`.
+    pub fn set_input_frame(&mut self, frame: Option<(u32, u32)>) {
+        self.input_frame = frame;
+    }
+
+    /// The centered input sub-frame currently selected, if any.
+    pub fn input_frame(&self) -> Option<(u32, u32)> {
+        self.input_frame
+    }
+
     /// Registers (or clears) the GPU frame-stats observation hook (Ar10/R8).
     ///
     /// The hook is kept on the window and forwarded to the GPU presenter when

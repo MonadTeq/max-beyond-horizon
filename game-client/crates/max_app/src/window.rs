@@ -3,29 +3,8 @@
 //! Split from `main` under HR-2.2; behaviour-neutral.
 
 use super::*;
-
-/// Reports a GPU sprite route fallback to the CPU frame on the console and in
-/// the persistent `logs/maxgame.log` sink.
-#[cfg(feature = "sdl")]
-fn log_gpu_sprites_fallback(reason: &str) {
-    let message = format!("SDL: GPU-спрайт-путь fallback (CPU): {reason}");
-
-    eprintln!("{message}");
-    tracing::warn!("{message}");
-}
-
-/// Reports the engaged GPU sprite route with its adapter and instance count on
-/// the console and in the persistent `logs/maxgame.log` sink.
-#[cfg(feature = "sdl")]
-fn log_gpu_sprites_engaged(adapter: &str, instances: usize) {
-    let message = format!(
-        "SDL: GPU-спрайт-путь engaged: GPU-устройство создано на адаптере {adapter}, \
-         спрайт-пасс активен, спрайт-инстансов в кадре: {instances}"
-    );
-
-    println!("{message}");
-    tracing::info!("{message}");
-}
+use crate::hd_setup::{log_gpu_sprites_engaged, log_gpu_sprites_fallback};
+use max_render::frame_scale::{FRAME_HEIGHT, FRAME_WIDTH};
 
 /// Presentation resources of the interactive window.
 ///
@@ -269,6 +248,11 @@ impl WindowPresentation {
             vram: max_app::telemetry::is_active().then(max_app::resource_metrics::VramMetrics::new),
         };
 
+        // The window starts on a native menu; in HD it is centered in the wide
+        // frame, so the mouse starts on that native sub-frame.
+        presentation
+            .window
+            .set_input_frame(render_scale.is_hd().then_some((FRAME_WIDTH, FRAME_HEIGHT)));
         presentation.resize_buffers();
 
         Ok(presentation)
@@ -559,6 +543,13 @@ impl WindowPresentation {
     {
         let factor = self.render_scale.scale();
         self.sprite_layers = None;
+        // A menu/dialog is a native 640×480 screen; in HD it is centered in the
+        // wide render frame, so the mouse maps to that native sub-frame.
+        let native_screen =
+            self.render_scale.is_hd() && !matches!(screen, Screen::InSession { .. });
+        self.window
+            .set_input_frame(native_screen.then_some((FRAME_WIDTH, FRAME_HEIGHT)));
+
         let Some(presenter) = self.hd.as_mut() else {
             return;
         };

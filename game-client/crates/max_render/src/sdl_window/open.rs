@@ -203,6 +203,7 @@ impl SdlWindow {
             events,
             title: title.to_owned(),
             base_size: (width, height),
+            present_size: (width, height),
             render_scale,
             resolution,
             geometry: ScreenGeometry::fit_with_render_scale(
@@ -212,6 +213,7 @@ impl SdlWindow {
                 height,
                 render_scale,
             ),
+            input_frame: None,
             presentation: PresentationState::new(),
             aa: AaMode::Off,
             bloom: BloomSettings::off(),
@@ -430,6 +432,7 @@ impl SdlWindow {
         let _ = self.take_window();
         self.output = WindowOutput::Idle(window);
         self.render_scale = render_scale;
+        self.present_size = self.base_size;
         self.resolution = resolution;
         // The rebuilt window starts windowed at the requested size; when it was
         // fullscreen, that size is the one to restore on the next leave.
@@ -500,6 +503,9 @@ impl SdlWindow {
         }
 
         self.render_scale = render_scale;
+        // The content frame is the resolved logical frame again: a pixel-perfect
+        // menu may have presented a native buffer in the wide window.
+        self.present_size = self.base_size;
         // The window is no longer the exact point size of a standard target:
         // the layout is re-fitted in place.
         self.resolution = None;
@@ -526,25 +532,36 @@ impl SdlWindow {
         self.display_refresh_rate
     }
 
-    /// Recomputes the layout for the current window size and **logical** frame size.
+    /// Recomputes the layout for the current window size and presented
+    /// **logical** frame size.
     ///
-    /// The render frame follows from [`Self::render_scale`]; in HD mode the
-    /// renderer must hand [`Self::present`] a buffer of
-    /// [`Self::render_frame_size`].
+    /// In pixel-perfect mode the presented buffer defines this frame (a native
+    /// 640×480 menu or the wide session frame); the resolved [`Self::base_size`]
+    /// is kept so a later HD layout or reopen still uses the wide frame. In HD
+    /// the render frame is always the resolved content frame; the renderer must
+    /// hand [`Self::present`] a buffer of [`Self::render_frame_size`].
     pub fn update_frame_scale(&mut self, frame_width: u32, frame_height: u32) -> FrameScale {
         let (window_width, window_height) = self.size();
         let output = self.output_size();
+        let frame = if self.render_scale.is_hd() {
+            self.base_size
+        } else {
+            (frame_width, frame_height)
+        };
 
-        if (frame_width, frame_height) != self.geometry.frame_size()
+        if frame != self.present_size {
+            self.present_size = frame;
+        }
+
+        if frame != self.geometry.frame_size()
             || (window_width, window_height) != self.geometry.window_points()
             || output != self.geometry.output_pixels()
         {
-            self.base_size = (frame_width, frame_height);
             self.geometry = ScreenGeometry::fit_with_render_scale(
                 (window_width, window_height),
                 output,
-                frame_width,
-                frame_height,
+                frame.0,
+                frame.1,
                 self.render_scale,
             );
         }
@@ -554,7 +571,11 @@ impl SdlWindow {
 
     /// Refreshes geometry from the current window/drawable sizes and display scale.
     pub(crate) fn refresh_layout(&mut self) {
-        let (width, height) = self.base_size;
+        let (width, height) = if self.render_scale.is_hd() {
+            self.base_size
+        } else {
+            self.present_size
+        };
 
         self.display_scale = self.window().display_scale();
         self.geometry = ScreenGeometry::fit_with_render_scale(
@@ -567,8 +588,12 @@ impl SdlWindow {
     }
 
     /// Window point (points) → frame coordinates (for clicks at scale ≠ 1).
+    ///
+    /// When a native 640×480 screen is centered in a wide HD frame, the
+    /// result is in that native screen's coordinates (see
+    /// [`Self::set_input_frame`]); otherwise it is the window's logical frame.
     pub fn window_to_frame(&self, x: i32, y: i32) -> Option<(i32, i32)> {
-        self.geometry.window_to_frame(x, y)
+        input::map_window_point(self.geometry, self.input_frame, x, y)
     }
 
     /// Window title.

@@ -108,7 +108,15 @@ call site and test sees the original `layout::MAIN_MAP`. The concrete seam:
   the frame size;
 - the in-game dialogs — an optional centering area, defaulting to `MAIN_MAP`;
 - `max_app::ui_loop` / `window` — W1 frame selection, the wide HD buffer and
-  the centered nearest upscale of native menu frames.
+  the centered nearest upscale of native menu frames;
+- `max_render::presentation` / `sdl_window` — the window's resolved logical
+  frame (`base_size`) is never replaced by a native menu buffer. Pixel-perfect
+  menus re-lay the window out for their native 640×480 buffer (`present_size`);
+  in HD the wide render frame stays (wide·S), and a native 640×480 menu/dialog
+  centered inside it maps the mouse into its own coordinates
+  (`ScreenGeometry::window_to_centered_frame`, `input_frame`).
+  Map and panel hit testing therefore keep the wide coordinates; the native
+  640×480 path is the identity mapping.
 
 ---
 
@@ -168,6 +176,12 @@ the HD + W2 rule remain follow-up work.
   (App map rect, panel hit tests, `visible_tiles` growth); the integration frame
   test in `tests/presentation_gate.rs` compares the left panel, right strip and
   top strip of the wide frame with the native frame byte for byte.
+- **Mouse mapping.** `max_render` `presentation::tests`
+  (`widescreen_geometry_maps_clicks_to_the_wide_frame_and_its_centered_native_screen`)
+  keeps the wide-frame click mapping and the centered native sub-frame of HD
+  menus; `max_app` `world::tests` (`a_wide_window_click_hits_the_cell_and_the_panel`)
+  clicks a cell and the right-anchored End Turn button through the wide window
+  geometry, and checks the native 640×480 mapping is unchanged.
 - **Determinism.** `presentation_gate::widescreen_does_not_change_the_snapshot_or_digest`
   and `presentation_gate::filter_does_not_change_the_snapshot_or_digest`.
 - **Filter.** `render_scale_tests` (default nearest, parse/label, user-linear

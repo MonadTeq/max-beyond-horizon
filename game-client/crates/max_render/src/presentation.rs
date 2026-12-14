@@ -263,6 +263,39 @@ impl ScreenGeometry {
         Some((render_x / scale, render_y / scale))
     }
 
+    /// Window point (points) → logical point of a `frame_width × frame_height`
+    /// sub-frame centered in this geometry's logical frame; `None` for a bar,
+    /// outside the window, or outside the sub-frame.
+    ///
+    /// Widescreen keeps a wide logical frame while menus and dialogs stay
+    /// native 640×480 screens: in HD they are centered inside the wide render
+    /// frame, so their hit tests must receive the coordinates they were drawn
+    /// with. This subtracts the centering offset after the normal window →
+    /// wide-frame mapping and rejects the side areas. In pixel-perfect the
+    /// window is already laid out for the native buffer, so the same call
+    /// returns the historical mapping; without a sub-frame the result is the
+    /// plain [`Self::window_to_frame`].
+    pub fn window_to_centered_frame(
+        &self,
+        x: i32,
+        y: i32,
+        sub_frame_width: u32,
+        sub_frame_height: u32,
+    ) -> Option<(i32, i32)> {
+        let (frame_x, frame_y) = self.window_to_frame(x, y)?;
+        let (outer_width, outer_height) = self.frame_size();
+        let offset_x = outer_width.saturating_sub(sub_frame_width) / 2;
+        let offset_y = outer_height.saturating_sub(sub_frame_height) / 2;
+        let inner_x = frame_x - offset_x as i32;
+        let inner_y = frame_y - offset_y as i32;
+        let inside = inner_x >= 0
+            && inner_y >= 0
+            && inner_x < sub_frame_width as i32
+            && inner_y < sub_frame_height as i32;
+
+        inside.then_some((inner_x, inner_y))
+    }
+
     /// Whether the frame fills the drawable exactly (no letterbox bars).
     pub fn fills_output(&self) -> bool {
         self.content_rect()
