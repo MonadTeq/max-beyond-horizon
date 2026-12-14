@@ -6,18 +6,10 @@ use super::*;
 
 impl GameSetupForm {
     pub(crate) fn click_options(&mut self, x: i32, y: i32) -> SetupTransition {
-        // Name: a click on the free field — editing.
-        if Self::inside(NAME_FIELD, x, y) {
-            self.editing_name = true;
-            self.editing_victory = None;
-            return SetupTransition::None;
-        }
-        if self.editing_name || self.editing_victory.is_some() {
-            if self.editing_victory.is_some() {
-                self.apply_victory_text();
-            }
-            self.editing_name = false;
-            self.editing_victory = None;
+        // A click away from the active limit field accepts the typed value, exactly
+        // like `GameConfigMenu::UpdateTextEdit` on the next input.
+        if self.editing_victory.is_some() {
+            self.apply_victory_text();
         }
 
         // Difficulty (`game_config_menu_controls[0..6]`).

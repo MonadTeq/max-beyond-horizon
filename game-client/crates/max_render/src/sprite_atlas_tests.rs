@@ -307,3 +307,57 @@ fn silhouette_mode_ignores_palette() {
     assert_eq!(target.get(3, 4), Some(color));
     assert_eq!(target.get(3, 3), Some(Rgba::TRANSPARENT));
 }
+
+/// Adjacent frames with **negative** hot spots must touch at the shared source
+/// boundary at every camera scale.
+///
+/// This is the `D_SMLBLD` pipeline geometry: the east pipe `26×10` sits at
+/// `hotx = -6`, the west pipe of the next connector `28×10` at `hotx = 32`, and
+/// both anchors are one cell (`zoom` destination pixels) apart. `scale_pixels`
+/// floors the negative hot spot and `scale_length` ceilings the frame length, so
+/// the two destination rectangles meet (they may overlap by one pixel, never
+/// leave a gap) — the owner's "torn pipeline" was exactly the one-pixel column
+/// the old truncating/flooring pair left at the half-cell zooms.
+#[test]
+fn adjacent_frames_with_a_negative_hot_spot_never_leave_a_seam() {
+    let palette = ramp_palette();
+    let brightness = BrightnessLut::build(&palette);
+    let renderer = renderer(&palette, &brightness);
+    let east = full_row_sprite(26, -6);
+    let west = full_row_sprite(28, 32);
+    let body = full_row_sprite(10, 4);
+    let east = decode_sprite(&east).unwrap();
+    let west = decode_sprite(&west).unwrap();
+    let body = decode_sprite(&body).unwrap();
+    let east = east.frame(0).unwrap();
+    let west = west.frame(0).unwrap();
+    let body = body.frame(0).unwrap();
+
+    for zoom in 8u32..=64 {
+        let mut target = RgbaBuffer::filled(160, 16, Rgba::TRANSPARENT);
+        let anchor = (20, 8);
+
+        renderer.draw_frame_scaled(&mut target, body, anchor, zoom);
+        renderer.draw_frame_scaled(&mut target, east, anchor, zoom);
+        renderer.draw_frame_scaled(&mut target, west, (anchor.0 + zoom as i32, anchor.1), zoom);
+        renderer.draw_frame_scaled(&mut target, body, (anchor.0 + zoom as i32, anchor.1), zoom);
+
+        for x in anchor.0..=anchor.0 + zoom as i32 {
+            assert!(
+                target
+                    .get(x, anchor.1)
+                    .is_some_and(|pixel| pixel.is_opaque()),
+                "zoom {zoom}: a transparent seam at column {x}"
+            );
+        }
+    }
+}
+
+/// One fully opaque row of `width` pixels with the given horizontal hot spot.
+fn full_row_sprite(width: u16, hotx: i16) -> Vec<u8> {
+    let mut row = vec![0u8, width as u8];
+    row.extend(std::iter::repeat_n(1u8, width as usize));
+    row.push(0xFF);
+
+    build_sprite(width, 1, hotx, 0, vec![row])
+}

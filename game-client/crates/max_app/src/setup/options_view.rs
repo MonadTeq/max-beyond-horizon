@@ -38,10 +38,6 @@ pub(crate) struct OptionsView<'a> {
     pub victory_limit: i32,
     /// The limit being edited (shown instead of `victory_limit`), if any.
     pub victory_text: Option<&'a str>,
-    /// The player name field of the single-player screen (`None` — no field).
-    pub name: Option<&'a str>,
-    /// The name field is being edited (the editor cursor is drawn).
-    pub name_editing: bool,
     /// Draw the `Computer Opponent` panel (`GAME_CONFIG_MENU_GAME_MODE_1/2`).
     pub show_opponent: bool,
     /// Draw the starting credit, resource levels and victory panels
@@ -70,8 +66,6 @@ impl GameSetupForm {
                 .editing_victory
                 .is_some()
                 .then_some(self.victory_text.as_str()),
-            name: Some(self.setup.player_name.as_str()),
-            name_editing: self.editing_name,
             show_opponent: true,
             show_economy: true,
         }

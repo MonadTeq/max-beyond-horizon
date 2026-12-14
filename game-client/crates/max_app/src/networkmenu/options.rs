@@ -187,8 +187,6 @@ impl NetworkOptionsForm {
                 .editing_victory
                 .is_some()
                 .then_some(self.victory_text.as_str()),
-            name: None,
-            name_editing: false,
             show_opponent: false,
             show_economy: self.mode == NetworkOptionsMode::Custom,
         }

@@ -19,7 +19,6 @@ fn the_custom_party_offers_the_economy_panels() {
     assert_eq!(form.mode, NetworkOptionsMode::Custom);
     assert!(!view.show_opponent, "the network screen has no AI panel");
     assert!(view.show_economy, "mode 3 keeps credit/resources/victory");
-    assert_eq!(view.name, None, "no single-player name field");
     assert_eq!(view.timer_index, 3, "the default 180 s selects the 180 row");
     assert_eq!(view.play_mode, PlayMode::TurnBased);
     assert_eq!(view.victory_type, VictoryType::Duration);

@@ -402,7 +402,11 @@ fn scaled_offset_follows_the_renderer_rule() {
     assert_eq!(scaled_offset((-12, -8), 32), (-6, -4));
     assert_eq!(scaled_offset((5, 7), 64), (5, 7));
     assert_eq!(scaled_offset((0, 0), 8), (0, 0));
-    assert_eq!(scaled_offset((-3, -2), 0), (0, 0), "zoom 0 is clamped to 1");
+    assert_eq!(
+        scaled_offset((-3, -2), 0),
+        (-1, -1),
+        "zoom 0 is clamped to 1; a negative source offset floors"
+    );
 }
 
 #[test]

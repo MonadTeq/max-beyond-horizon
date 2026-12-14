@@ -1,0 +1,50 @@
+# pipeline.qa — the CNCT_4W chain render at a half-cell zoom (owner bug 2026-12-14).
+#
+# The pipeline is the complex connector (`CNCT_4W`): `UnitInfo::RenderWithConnectors`
+# (`unitinfo.cpp:3151-3206`) draws the body plus one `D_SMLBLD` pipe frame per
+# neighbour, each with its own hot spot. Adjacent pipes must meet at the cell
+# boundary. At the 1:1 zoom they did; at the half-cell zooms a truncating/
+# flooring scale pair left a transparent one-pixel column between them, so the
+# pipeline looked torn. The frame here is shot at zoom 16 (the slider position is
+# `zoom_from_slider_x`, `panels/zoom.rs`), where the old code tore it.
+#
+#   cargo run -q -p max_app --no-default-features --example qa_run -- \
+#       ../qa/scripts/pipeline.qa ../qa/out/pipeline
+#
+# QA-only `spawn at`: a connector gets the `AWAIT` order a completed one keeps,
+# so its mask and frames are drawn (see `qa/runner/spawn.rs`).
+
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110       # Turn Timers: No Limit
+click 500 100       # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+landing grid 30 22
+landing done
+assert screen=InGame
+assert turn=1
+tick 2
+
+# Three connectors in a row on free cells south of the landing site.
+spawn at 30 30 Connector
+spawn at 31 30 Connector
+spawn at 32 30 Connector
+center grid 31 30
+
+# Zoom slider: x = 20 (window) + 14 (knob) + 80 -> zoom 16.
+click 114 284
+tick 1
+assert screen=InGame
+shot pipeline

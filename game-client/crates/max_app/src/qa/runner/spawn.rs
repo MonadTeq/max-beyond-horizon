@@ -255,10 +255,14 @@ impl QaRunner {
             unit.set_visible_to_team(player, true);
         }
 
-        if enemy {
+        if enemy || unit_type == max_core::UnitType::Connector {
             // See `spawn`: `AWAIT` makes the QA-spawned target valid for the
             // oracle's pursue check (`units_manager.cpp:3516-3603`) without
-            // letting it react or take AI tasks during the scenario.
+            // letting it react or take AI tasks during the scenario. A QA-spawned
+            // connector needs the order a completed one keeps
+            // (`UnitInfo::SpawnNewUnit`, `unitinfo.cpp:3552-3582`): otherwise it
+            // stays `ORDER_IDLE` and neither the pipeline mask nor its frames are
+            // drawn, so the `pipeline.qa` golden cannot see the chain.
             self.app.universe.set_order(
                 id,
                 max_core::enums::UnitOrder::Await,

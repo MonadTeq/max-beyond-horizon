@@ -446,15 +446,31 @@ impl<'a> SpriteRenderer<'a> {
 
 /// Scale of a coordinate/hot spot: `value * zoom / 64` (64 — 1:1).
 ///
+/// The division is Euclidean (floor), not truncating toward zero. A negative hot
+/// spot is an offset to the left of or above the anchor, so it must round like a
+/// source coordinate; only then do two adjacent connector frames meet: the
+/// destination rectangles of neighbouring frames overlap by at most one pixel
+/// instead of leaving a transparent seam.
+///
 /// `pub(crate)` so that the HD sprite adapter (`crate::hd_sprites`) reuses the
 /// exact geometry of the original renderer instead of re-deriving it.
 pub(crate) fn scale_pixels(value: i32, zoom: u32) -> i32 {
-    ((i64::from(value) * i64::from(zoom.max(1))) / 64) as i32
+    let scaled = i64::from(value) * i64::from(zoom.max(1));
+    scaled.div_euclid(64) as i32
 }
 
 /// Scale of a length (minimum 1 pixel so that the sprite does not disappear).
+///
+/// The length rounds **up** (ceiling), not down: a source rectangle covers
+/// `width` pixels, and its scaled destination must reach the last pixel of the
+/// last source pixel. With a flooring division the `D_SMLBLD` pipe frames left a
+/// one-pixel transparent seam between two adjacent `CNCT_4W` connectors at the
+/// half-cell zooms (`26 * 16 / 64 = 6.5` floored to 6 instead of 7), so the
+/// pipeline looked torn. Ceiling keeps the neighbouring connector frames
+/// adjacent; the 1:1 `zoom = 64` is unchanged.
 pub(crate) fn scale_length(value: u16, zoom: u32) -> i32 {
-    (((i64::from(value) * i64::from(zoom.max(1))) / 64) as i32).max(1)
+    let scaled = i64::from(value) * i64::from(zoom.max(1));
+    (((scaled + 63) / 64) as i32).max(1)
 }
 
 /// Source coordinate for a destination pixel under nearest-neighbour.

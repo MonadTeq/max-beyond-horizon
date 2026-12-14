@@ -422,6 +422,34 @@ fn player_name_edit_accepts_typing_and_enter() {
     assert!(dialog.editing().is_none());
 }
 
+/// Non-ASCII input in the `Preferences` name field is rejected without a panic:
+/// the name lives here now (the setup `OPTNFRM` screen has no field), and the
+/// TGN font has no glyphs for it. TC-1111's name half.
+#[test]
+fn player_name_edit_rejects_non_ascii_without_panicking() {
+    let mut dialog = dialog(PreferencesVariant::Setup);
+    let rect = dialog.screen_rect(PrefKey::PlayerName).expect("name");
+    let (x, y) = (rect.ulx + 4, rect.uly + rect.height / 2);
+
+    dialog.input(InputEvent::MouseClick(x, y));
+    assert!(dialog.editing().is_some());
+
+    let before = dialog.draft.player_name.clone();
+
+    for character in "Командир 汉字".chars() {
+        dialog.input(InputEvent::Key(Key::Char(character)));
+    }
+
+    assert_eq!(
+        dialog.draft.player_name, before,
+        "non-ASCII characters are rejected by the text edit"
+    );
+
+    dialog.input(InputEvent::Key(Key::Enter));
+    assert_eq!(dialog.draft.player_name, before);
+    assert!(dialog.editing().is_none());
+}
+
 /// `IniPreferences` — exactly 7 V70 fields.
 #[test]
 fn ini_preferences_roundtrip() {

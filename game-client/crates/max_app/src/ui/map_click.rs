@@ -276,12 +276,13 @@ where
         // (`game_manager.cpp:4436-4465/5937-5962`): with a mobile own unit
         // selected, an own unit standing on the clicked cell does **not** win
         // the click when the cell itself is enterable. `Access_IsAccessible`
-        // ignores ground cover (road/bridge/water platform), so C++ reports
+        // comes first in the oracle: ground cover (road/bridge/water platform), a
+        // connector (pipe), rubble and a slab stay passable, so C++ reports
         // `CURSOR_UNIT_GO` and LMB is a move onto that cell; for aircraft the
         // landing pad is the one own unit the cursor treats as a move target
         // (`team_unit->GetUnitType() != LANDPAD`). Without this the click
-        // selected the bridge/road/pad and the unit could neither cross a
-        // bridge nor land on a pad.
+        // selected the bridge/road/pad/pipe and the unit could neither cross a
+        // bridge, land on a pad nor walk over a pipeline.
         if let Some(selected) = selected.filter(|selected| *selected != id) {
             if clicks_through_unit_to_move(app.state_ref(), selected, id, team) {
                 return session_map_order_click(app, viewport, x, y);

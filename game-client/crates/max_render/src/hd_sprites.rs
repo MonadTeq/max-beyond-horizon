@@ -351,18 +351,24 @@ impl<'a> HdSpriteRenderer<'a> {
 // ---------------------------------------------------------------------------
 
 /// Render pixels covered by `length` HD texels at `zoom` in a frame of scale
-/// `scale`: `length · zoom / (64 · S)`.
+/// `scale`: `length · zoom / (64 · S)`, rounded **up** like
+/// [`crate::sprite_atlas::scale_length`] — a frame must reach its last
+/// destination pixel.
 fn hd_length(length: u32, zoom: u32, scale: u32) -> i32 {
     let divisor = TILE_PIXELS * i64::from(scale.max(1));
+    let scaled = i64::from(length) * i64::from(zoom.max(1));
 
-    (((i64::from(length) * i64::from(zoom.max(1))) / divisor) as i32).max(1)
+    (((scaled + divisor - 1) / divisor) as i32).max(1)
 }
 
-/// Render pixels of an HD offset (hot spot): `value · zoom / (64 · S)`.
+/// Render pixels of an HD offset (hot spot): `value · zoom / (64 · S)`, floored
+/// like [`crate::sprite_atlas::scale_pixels`] — a negative hot spot is a source
+/// coordinate offset and must round the same way at every path, otherwise the
+/// HD connector frames tear away from the original geometry.
 fn hd_pixels(value: i32, zoom: u32, scale: u32) -> i32 {
     let divisor = TILE_PIXELS * i64::from(scale.max(1));
 
-    ((i64::from(value) * i64::from(zoom.max(1))) / divisor) as i32
+    (i64::from(value) * i64::from(zoom.max(1))).div_euclid(divisor) as i32
 }
 
 /// HD source texel for a destination pixel (nearest neighbour):

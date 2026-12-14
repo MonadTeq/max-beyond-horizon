@@ -13,14 +13,13 @@
 //! `planet_select_menu_controls` and `choose_player_menu_controls`; the English
 //! strings — from `assets/language.json` (`_(hash)` → `en-US`).
 //!
-//! # Difference from the original
+//! # Oracle
 //!
-//! The **Name** field (player name) in C++ is set in Preferences (`PREFSPIC`), not in
-//! the match setup. In the Rust client it is placed in the free space of the bottom
-//! row of the `Options` screen (to the left of the `Cancel`/`?`/`Done` buttons): playing
-//! locally without a name is impossible, and the Preferences screen is not ported yet. This
-//! is the only addition to the original layout; the panels and buttons themselves are
-//! 1:1.
+//! The screen is a 1:1 port of `OPTNFRM`: the panels and buttons are drawn from the
+//! `game_config_menu_items` / `game_config_menu_controls` tables. The player name is
+//! **not** part of this screen — the oracle sets it in `Preferences`
+//! (`OptionsMenu`, `PREFSPIC`, `player_name`), and the port keeps it there
+//! (`crate::preferences`).
 
 use std::path::{Path, PathBuf};
 
@@ -238,13 +237,6 @@ pub const VICTORY_SCORE_VALUES: [(VictoryType, i32); 3] = [
     (VictoryType::Score, 400),
     (VictoryType::Score, 800),
 ];
-
-/// Player name field — the free space of the `OPTNFRM` bottom row.
-///
-/// A Rust-client extension (the oracle sets the name in `Preferences`), so the
-/// Multiplayer Setup Menu's `Options` sub-screen does not draw it
-/// ([`OptionsView::name`] is `None` there).
-pub const NAME_FIELD: PixelRect = PixelRect::new(16, 444, 320, 22);
 
 /// `Cancel` button of `GameConfigMenu` (`game_config_menu_controls[48]`, `MNUBTN4U`).
 pub const OPTIONS_CANCEL: PixelRect = PixelRect::new(354, 438, 109, 40);
@@ -556,8 +548,6 @@ pub struct GameSetupForm {
     pub setup: LocalSetup,
     /// M-HS: the form is opened by the `Hot Seat Game` item (`is_single_player = false`).
     pub hot_seat: bool,
-    /// Name editing is in progress.
-    pub editing_name: bool,
     /// The victory condition field is being edited (which type: `Duration`/`Score`).
     pub editing_victory: Option<VictoryType>,
     /// Victory condition edit buffer.
@@ -589,7 +579,6 @@ impl Default for GameSetupForm {
             screen: SetupScreen::Options,
             setup: LocalSetup::default(),
             hot_seat: false,
-            editing_name: false,
             editing_victory: None,
             victory_text: String::new(),
             status: String::new(),

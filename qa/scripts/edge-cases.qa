@@ -6,9 +6,11 @@
 # Проверяется (слой 2, тот же путь ввода, что у мыши/клавиатуры):
 # * TC-1106: 50 кликов подряд в главном меню (пустые области, кнопки не
 #   задеваются) и 50 кликов по карте в партии — без паник, экран/партия живы;
-# * TC-1111: не-ASCII ввод (`type "Привет… 汉字 🚀"`) в чате и в поле имени —
-#   символы отклоняются без паники, кадр рисуется (fallback-глиф проверен
-#   unit-тестом `max_render::text::glyph('Ж') == '?'`);
+# * TC-1111: не-ASCII ввод (`type "Привет… 汉字 🚀"`) в чате — символы
+#   отклоняются без паники, кадр рисуется (fallback-глиф проверен unit-тестом
+#   `max_render::text::glyph('Ж') == '?'`). Поле имени живёт в `Preferences`
+#   (`OptionsMenu`, `PREFSPIC`); его не-ASCII ввод проверяет unit-тест
+#   `preferences_tests::player_name_edit_rejects_non_ascii_without_panicking`.
 # * TC-1112 (UI-часть): выход из партии в главное меню и повторный старт New
 #   Game → Cancel; повторное создание `App` проверяется тестом
 #   `tests/app.rs::app_can_be_created_twice_and_start_exit_twice`.
@@ -180,10 +182,8 @@ shot edge-back-to-menu
 
 menu new_game
 assert screen=Options
-click 100 452       # поле Name
-type "Командир 汉字"
-key ENTER
-shot edge-unicode-name
+# The Options screen has no player-name field (the oracle's `OPTNFRM`): the name
+# is edited only in `Preferences` (`OptionsMenu`, `PREFSPIC`).
 setup cancel
 # `Custom Game` открывается из подменю New Game (menu_new_game_menu_loop):
 # Cancel из настройки возвращает в подменю, Esc — в главное меню.

@@ -50,10 +50,7 @@ impl GameSetupForm {
 
         match key {
             Key::Escape => {
-                if self.editing_name {
-                    self.editing_name = false;
-                    SetupTransition::None
-                } else if self.editing_victory.is_some() {
+                if self.editing_victory.is_some() {
                     self.apply_victory_text();
                     SetupTransition::None
                 } else {
@@ -61,10 +58,7 @@ impl GameSetupForm {
                 }
             }
             Key::Enter => {
-                if self.editing_name {
-                    self.editing_name = false;
-                    SetupTransition::None
-                } else if self.editing_victory.is_some() {
+                if self.editing_victory.is_some() {
                     self.apply_victory_text();
                     SetupTransition::None
                 } else {
@@ -72,19 +66,13 @@ impl GameSetupForm {
                 }
             }
             Key::Backspace => {
-                if self.editing_name {
-                    self.setup.player_name.pop();
-                } else if self.editing_victory.is_some() {
+                if self.editing_victory.is_some() {
                     self.victory_text.pop();
                 }
                 SetupTransition::None
             }
             Key::Char(character) => {
-                if self.editing_name && (character.is_ascii_graphic() || character == ' ') {
-                    if self.setup.player_name.chars().count() < 24 {
-                        self.setup.player_name.push(character);
-                    }
-                } else if self.editing_victory.is_some()
+                if self.editing_victory.is_some()
                     && character.is_ascii_digit()
                     && self.victory_text.len() < 5
                 {

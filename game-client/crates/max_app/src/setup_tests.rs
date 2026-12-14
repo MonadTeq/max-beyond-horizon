@@ -112,6 +112,36 @@ fn the_ai_driver_follows_the_team_type() {
     assert_eq!(driver_of(&form, 2), Some(max_drivers::BT_DRIVER_ID));
 }
 
+/// The oracle's `GameConfigMenu` (`OPTNFRM`) has no player-name field: the name is
+/// entered in `Preferences` (`OptionsMenu`, `PREFSPIC`, `player_name`). A click on
+/// the free bottom row and typing therefore must not edit `setup.player_name`, and
+/// Enter keeps its navigation meaning (`GameConfigMenu::EventDone`/next screen).
+#[test]
+fn the_options_screen_has_no_player_name_field() {
+    use crate::ui::{InputEvent, Key};
+
+    let mut form = GameSetupForm::default();
+    let name = form.setup.player_name.clone();
+
+    // The former client-only field occupied (16, 444)-(336, 466).
+    form.handle_input(InputEvent::MouseClick(100, 452), 640, 480);
+    form.handle_input(InputEvent::Key(Key::Char('X')), 640, 480);
+    form.handle_input(InputEvent::Key(Key::Backspace), 640, 480);
+
+    assert_eq!(
+        form.setup.player_name, name,
+        "the Options screen must not edit the player name"
+    );
+
+    // Enter is navigation, not "stop editing the name field".
+    assert_eq!(form.key(Key::Enter), SetupTransition::None);
+    assert_eq!(
+        form.screen,
+        SetupScreen::Planet,
+        "Enter moves to the Planet screen"
+    );
+}
+
 #[test]
 fn radio_indices_map_settings_to_cpp_rows() {
     let mut form = GameSetupForm::default();

@@ -200,25 +200,6 @@ pub(crate) fn draw_options(
         );
     }
 
-    // Player name field: a Rust client extension of the single-player screen, so
-    // the network `Options` sub-screen (no `name`) leaves the area untouched.
-    if let Some(name) = view.name {
-        frame.fill_rect(NAME_FIELD, Rgba::BLACK);
-        let name = if view.name_editing {
-            format!("Name: {name}_")
-        } else {
-            format!("Name: {name}")
-        };
-        draw_text_gnw(
-            frame,
-            NAME_FIELD.ulx + 4,
-            NAME_FIELD.uly + 5,
-            GnwFontId::Font5.font(),
-            &name,
-            palette.rgba(GREEN),
-        );
-    }
-
     // Bottom row of buttons: Cancel (MNUBTN4U), ? (MNUBTN5U), Done (MNUBTN6U).
     for (rect, label, resource) in [
         (OPTIONS_CANCEL, "Cancel", 4usize),

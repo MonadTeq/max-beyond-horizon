@@ -339,13 +339,20 @@ pub(crate) fn debug_input() -> bool {
 /// selecting that unit (`GameManager_GetUnitActionCursor`/`GetAirUnitCursor`,
 /// `game_manager.cpp:5972-6005/5937-5962`).
 ///
-/// Ground cover (`ROAD`/`BRIDGE`/`WTRPLTFM`) never blocks
-/// `Access_IsAccessible`: C++ reports `CURSOR_UNIT_GO` and the click moves the
-/// selected unit onto the bridge/platform/road. An aircraft treats a `LANDPAD`
-/// the same way, which is how a plane gets a landing order. The other own cells
-/// an aircraft may enter — a ground/water unit or a building — are routed by
-/// [`hud::air_move_over_own_unit`] after the cursor modes, because those modes
-/// have priority over the air class branch (`game_manager.cpp:4442-4454`).
+/// The accessibility check comes first, exactly as in the oracle: a cell is a move
+/// target when `Access_IsAccessible(…SameClassBlocks…)` admits the selected unit,
+/// whatever own unit stands there. A building, an own same-class unit and a landed
+/// aircraft block; ground cover (`ROAD`/`BRIDGE`/`WTRPLTFM`), a connector (pipe),
+/// rubble and a slab stay passable, so C++ reports `CURSOR_UNIT_GO` and the click
+/// moves the selected unit onto that cell. An aircraft treats a `LANDPAD` the same
+/// way, which is how a plane gets a landing order; the other own cells an aircraft
+/// may enter — a ground/water unit or a building — are routed by
+/// [`hud::air_move_over_own_unit`] after the cursor modes, because those modes have
+/// priority over the air class branch (`game_manager.cpp:4442-4454`).
+///
+/// An own **air** unit in the clicked cell still selects (`CURSOR_FRIEND`,
+/// `game_manager.cpp:5983-5984`): a hovering aircraft does not block the cell, but
+/// the click targets the aircraft itself.
 pub(crate) fn clicks_through_unit_to_move(
     state: max_core::universe::StateRef<'_>,
     selected: max_core::unit::UnitId,
@@ -368,9 +375,13 @@ pub(crate) fn clicks_through_unit_to_move(
         return ground_cover || is_landing_pad;
     }
 
-    if !ground_cover
-        || !(selected_unit.is_ground() || selected_unit.is_sea() || selected_unit.is_amphibious())
-    {
+    if !(selected_unit.is_ground() || selected_unit.is_sea() || selected_unit.is_amphibious()) {
+        return false;
+    }
+
+    // An own aircraft over the cell does not block a ground/sea unit, but the
+    // oracle selects it (`CURSOR_FRIEND`, `game_manager.cpp:5983-5984`).
+    if clicked_unit.is_air() {
         return false;
     }
 
