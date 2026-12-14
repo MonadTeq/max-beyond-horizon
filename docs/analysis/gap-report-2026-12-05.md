@@ -130,7 +130,7 @@ G1/G3/G4/G5.1/G5.2). Sources: [distro-installers](../development/distro-installe
 **Remaining before the 0.1.28a release** (checklist [release-checklist](../development/release-checklist.md) §0.1.28a):
 
 - the versions are synchronized and `CHANGELOG [0.1.28a]` is ready — the rest is
-  per the procedure: a green regression (`ci.yml` + `ci.sh` stages 1–4) on the tag
+  per the procedure: a green regression (`ci.yml` + `ci.sh` stages 1–5) on the tag
   commit, the oracles untouched, a clean tree (G5.2), the annotated tag `v0.1.28a`,
   all jobs green, the release published (`prerelease`) with the G1/G3/G4/G5.1
   evidence;

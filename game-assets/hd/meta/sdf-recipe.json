@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "generator": "sdfgen 0.1.28-alpha",
+  "algorithm": "two-pass 8SSEDT (Felzenszwalb-Huttenlocher), single-threaded, f64",
+  "spread": 8.0,
+  "resolution": "1:1",
+  "emission": "x1-only (D5: one field per frame, no x2/x4 duplication)",
+  "format": "r8_unorm",
+  "channels": 1,
+  "transport": "ktx2+zstd (lossless)",
+  "zstd_level": 19,
+  "thread_count": 1,
+  "quantization": "round_ties_even((sd + spread) / (2 * spread) * 255), clamp 0..255; inside > 0",
+  "source_mask": "8-bit grayscale PNG, 255 = covered, 0 = transparent; threshold 128 on read",
+  "dependencies": {
+    "ktx_rs": "4.4.4",
+    "image": "0.25",
+    "ruzstd": "0.7",
+    "sha2": "0.10"
+  },
+  "class_a": {
+    "types": 81,
+    "body_resources": 80,
+    "frames": 1354
+  },
+  "sources": "game-assets/hd/sdf-sources",
+  "bank": "game-assets/hd/sdf",
+  "note": "Class A is the 81 UnitTypes of sdf-sprite-classification.md; MASTER has no body resource, so 80 resources are sampled. Each resource's hull/turret/firing/connector ranges from the client's SC_UNITS/D_* table are emitted (1354 frames); unreferenced frames are excluded. Shadows and class-B/C assets are excluded."
+}

@@ -191,6 +191,11 @@ installer/scripts/staging-report.json
 # art-bank tool (separate Cargo project, owns its own target/).
 qa/tools/art-bank/target/
 
+# SDF generator (separate Cargo project, owns its own target/). The coverage
+# sources, the field bank and the metadata under game-assets/hd/ are committed
+# (docs/graphics/sdf-pipeline-design.md); only the tool's build output is local.
+qa/tools/sdfgen/target/
+
 # HD art bank: commit sources_x2 + meta/; sources_x4 is an artifact, reproducible
 # with `art-bank extract --scales 4` (owner decision 2026-11-29).
 game-assets/hd/sources_x4/

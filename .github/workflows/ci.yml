@@ -47,7 +47,7 @@ jobs:
       - name: Repo gates (fmt, comments, UTF-8/BOM/mojibake, test placement, property ids, insta policy, file sizes, unsafe, saves manifest)
         # "CI is the only judge" (conventions §0.3): the locks that need no
         # build. `cargo fmt --check` is Rust rule 7; the comment lock is the
-        # same script as ci.sh stage 0/4 (AGENTS.md item 6, decision 3); the
+        # same script as ci.sh stage 0/5 (AGENTS.md item 6, decision 3); the
         # encoding lock rejects non-UTF-8/BOM text and the typical CP1251/UTF-8
         # mojibake sequences in `*.rs`/`*.md` (HR-1.2/HR-1.3, decision 2); the
         # placement lock keeps new integration tests out of `src/` against the

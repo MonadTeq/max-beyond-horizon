@@ -57,7 +57,7 @@ the Linux job builds it: `qa/tools/remaster-encode` (`sample` + `encode
       `CHANGELOG.md` — the `## [0.1.28a]` section with the date and contents.
       `Cargo.lock` is updated (`cargo check`) and committed.
 - [ ] The client regression is green on the tagged commit (the link to G5.2):
-      `bash cicd/ci.sh` (Docker, stages 1–4) and
+      `bash cicd/ci.sh` (Docker, stages 1–5) and
       `.github/workflows/ci.yml` —
       `gh run list --commit <sha> --workflow ci.yml`.
 - [ ] The oracles are untouched:

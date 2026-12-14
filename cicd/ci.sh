@@ -83,7 +83,7 @@ started=$(date +%s)
 # The QA save-fixture lock (`qa/saves/README.md`): the committed V70 bank is
 # declared in the schema-v1 manifest and every bound test exists; the self-test
 # guards the lock itself.
-step "0/4 locks: max_net boundary + English code comments + read-only render layer + presentation boundary + UTF-8/BOM/mojibake + test placement + insta policy + file sizes + unsafe justification + saves manifest"
+step "0/5 locks: max_net boundary + English code comments + read-only render layer + presentation boundary + UTF-8/BOM/mojibake + test placement + insta policy + file sizes + unsafe justification + saves manifest"
 bash "$ROOT/cicd/scripts/check_maxnet_boundary.sh"
 PYTHON=""
 if command -v python3 >/dev/null 2>&1; then
@@ -107,7 +107,7 @@ else
     echo "WARN: python not found — the Python locks (comments, render, presentation boundary, UTF-8/BOM/mojibake, test placement, insta policy, file sizes, unsafe justification, saves manifest) skipped"
 fi
 
-step "1/4 game-client: cargo check + nextest (PR-fast lane; sound/headless feature lanes)"
+step "1/5 game-client: cargo check + nextest (PR-fast lane; sound/headless feature lanes)"
 # Tests run through `cargo nextest` (docs/development/test-organization.md,
 # Ar3/Q4/D3): `cargo test` stays only for the doctest pass, which nextest does not
 # run. Retries, the timing-sensitive P2P gate overrides and the PR-fast
@@ -160,7 +160,7 @@ docker run --rm \
 # Ar5/D8: the JUnit XML of stage 1 becomes the self-contained HTML report. The
 # report directory is the artifact (index.html + the copied raw XML), so a local
 # run and the CI `test-report` artifact have the same layout.
-step "2/4 report: JUnit XML -> HTML test report (build/ci-artifacts/report)"
+step "2/5 report: JUnit XML -> HTML test report (build/ci-artifacts/report)"
 if [ -n "$PYTHON" ]; then
     bash "$ROOT/cicd/scripts/test-report.sh" \
         "$ROOT/build/ci-artifacts/report" \
@@ -177,7 +177,7 @@ fi
 # The examples are built with --no-default-features: the QA driver is in-process, it does not
 # need a window, while the default GUI would pull in the CMake SDL3 build and X11 headers.
 # Scenarios and references live in ../qa/ (working directory — /src/game-client).
-step "3/4 QA: qa_run (sp-full, hs-2, visual-screens, screens-inventory, victory, production, save-load, upgrade, research, edge-cases, cargo-full, move-input, research-help, unit-menu, allocate, preferences, xfer, ai-turn, sp-tb, combat-tb, missile-line, build-cancel, panels, network-menu, pipeline, load-scenarios) + golden"
+step "3/5 QA: qa_run (sp-full, hs-2, visual-screens, screens-inventory, victory, production, save-load, upgrade, research, edge-cases, cargo-full, move-input, research-help, unit-menu, allocate, preferences, xfer, ai-turn, sp-tb, combat-tb, missile-line, build-cancel, panels, network-menu, pipeline, load-scenarios) + golden"
 docker run --rm \
     -v "$ROOT:/src" \
     -v "$ROOT/build/cargo-home:/cargo-home" \
@@ -236,8 +236,8 @@ docker run --rm \
 
 # P4: soak — a separate stage (not fast QA): 100 turns of a UI match with AI turns
 # + 120 turns of headless AI×AI with the tick profile (MAX_TICK_PROFILE=1) and RSS.
-# The ../qa/out/ directory is already created by stage 3/4; soak logs are appended next to it.
-step "4/4 SOAK: soak-100.qa (100 ходов, память+профиль) + soak_headless (120 ходов)"
+# The ../qa/out/ directory is already created by stage 3/5; soak logs are appended next to it.
+step "4/5 SOAK: soak-100.qa (100 ходов, память+профиль) + soak_headless (120 ходов)"
 docker run --rm \
     -v "$ROOT:/src" \
     -v "$ROOT/build/cargo-home:/cargo-home" \
@@ -250,6 +250,18 @@ docker run --rm \
      mkdir -p ../qa/out/soak-100 ../qa/out/soak-headless
      cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/soak-100.qa ../qa/out/soak-100
      cargo run -q -p max_app --no-default-features --example soak_headless -- --turns 120 --mode tb --out ../qa/out/soak-headless'
+
+# SDF field bank: deterministic re-derive + freeze verification. The coverage
+# PNGs are committed, so this stage needs no licensed MAX.RES
+# (docs/graphics/sdf-pipeline-design.md §1.5).
+step "5/5 SDF field bank: sdfgen check + reproduce"
+docker run --rm \
+    -v "$ROOT:/src" \
+    -v "$ROOT/build/cargo-home:/cargo-home" \
+    -e "CARGO_HOME=/cargo-home" \
+    -w /src/qa/tools/sdfgen \
+    "$RUST_IMAGE" bash -c \
+    'cargo run -q --release -- check && cargo run -q --release -- reproduce'
 
 step "CI OK за $(( $(date +%s) - started )) с"
 

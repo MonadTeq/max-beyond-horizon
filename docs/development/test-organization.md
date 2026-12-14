@@ -138,7 +138,7 @@ Rules:
   cores instead of speeding the run up;
 - the `max_app::soak` soak repro tests are quarantined under
   `QA-SOAK-CLOSE-HANG` (`qa/plans/qa-backlog.md`) and do not enter
-  nightly until the fix; the release soak gate — stage 4/4 of
+  nightly until the fix; the release soak gate — stage 4/5 of
   `cicd/ci.sh`.
 
 When adding a heavy test: `#[ignore]` with a reason + the name in the

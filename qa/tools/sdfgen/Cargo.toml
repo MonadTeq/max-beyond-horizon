@@ -1,0 +1,38 @@
+[package]
+name = "sdfgen"
+version = "0.1.28-alpha"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Build-time signed-distance-field generator for class-A sprites (docs/graphics/sdf-pipeline-design.md)"
+
+# A separate Cargo project (its own Cargo.lock), not part of the game-client
+# workspace, exactly like art-bank and remaster-encode.
+[workspace]
+
+[dependencies]
+anyhow = "1"
+# The coverage mask is decoded with the client's own sprite decoder, so the SDF
+# contour is the drawn silhouette by construction; `max_types` provides the
+# class-A inventory (`UnitType`, the SC_UNITS tokens).
+max_assets = { path = "../../../game-client/crates/max_assets" }
+max_types = { path = "../../../game-client/crates/max_types" }
+# The client's own SC_UNITS table (`cargo_unit_data`): the sprite token and the
+# `D_*` frame-info resource that names the hull/turret/firing/connector frames
+# the game actually draws (a resource may contain extra, unreferenced frames).
+max_app = { path = "../../../game-client/crates/max_app", default-features = false }
+
+# Pinned exactly; `Cargo.lock` is committed. The field is an R8 UNORM KTX2 with
+# Zstandard-supercompressed texels, the same lossless transport as the RGBA8
+# index maps (`remaster-encode`).
+ktx-rs = { version = "=4.4.4", default-features = false }
+# Lossless PNG input/output only (no JPEG/WebP/GIF codecs in the build).
+image = { version = "0.25", default-features = false, features = ["png"] }
+# The reader side of the check gate: inflate the committed R8 level directly,
+# without the Basis transcoder (mirror of `max_assets::remaster`).
+ruzstd = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[profile.release]
+debug = false

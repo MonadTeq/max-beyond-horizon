@@ -138,7 +138,7 @@ gh release view v0.1.28a --json assets
 
 **Gate G5.1** (in `publish`): the pipeline starts only on successful `inventory`/`windows`/`linux`; `SHA256SUMS` is assembled over the four distributions (`setup.exe`, the Windows zip, Linux tar.xz, AppImage) and verified with `sha256sum -c`; after the GitHub Release is created, it is verified that all the assets and `SHA256SUMS` are actually published (comparing the downloaded `SHA256SUMS` with the local one). The release is marked `prerelease` — the project is in pre-alpha.
 
-**Gate G5.2**: the tag is created only on a clean tree. `release.yml` checks in `inventory` the tag (`git cat-file -t` = `tag`), `git status --porcelain`, `v<DISPLAY_VERSION>` and the version in `build-installer.ps1`; in `publish` the same checks of the tag/tree/version are repeated before publication. The link with the regression: before the tag, green `.github/workflows/ci.yml` (GitHub) and `cicd/ci.sh` (local/Docker, stages 1–4) are mandatory on the tag commit — see `release-checklist.md` §0.1.28a (G5.2).
+**Gate G5.2**: the tag is created only on a clean tree. `release.yml` checks in `inventory` the tag (`git cat-file -t` = `tag`), `git status --porcelain`, `v<DISPLAY_VERSION>` and the version in `build-installer.ps1`; in `publish` the same checks of the tag/tree/version are repeated before publication. The link with the regression: before the tag, green `.github/workflows/ci.yml` (GitHub) and `cicd/ci.sh` (local/Docker, stages 1–5) are mandatory on the tag commit — see `release-checklist.md` §0.1.28a (G5.2).
 
 Signing and secrets are **not included**: in `publish` there is a stub with a TODO (owner decision D4, §E). Until decision D4 the release is published unsigned, and `SHA256SUMS` provides integrity.
 

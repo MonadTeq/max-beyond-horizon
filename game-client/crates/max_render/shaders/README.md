@@ -1,9 +1,11 @@
-# Presentation shaders (FXAA/SMAA/bloom)
+# Presentation shaders (FXAA/SMAA/bloom/SDF)
 
 The sources and **precompiled** `.spv` that are compiled into
 `max_render::gpu_present` through `include_bytes!`. The client build needs no GLSL compiler;
 `build.rs` watches these files, so a rebuilt `.spv`
-really gets into the binary.
+really gets into the binary. The `sdf_sprite` pair is the G2 shader contract of
+`docs/graphics/sdf-pipeline-design.md`; its `include_bytes!` wiring lands with the G3
+integration, so the pair is committed as source + `.spv` ahead of the pipeline.
 
 | File | What it is |
 |---|---|
@@ -20,6 +22,7 @@ really gets into the binary.
 | `bloom_bright.frag` | bloom B1/B1f — the emissive masks (fire+turquoise+fuel / flashes) + regions (§2.5) + the downscale to ¼ (`BrightParams`) |
 | `bloom_blur.frag` | bloom B2/B3 — the separable Gaussian, the direction in the `BlurParams` uniform |
 | `bloom_composite.frag` | bloom B4 — the additive composite of the frame and the two blurred masks (`BloomCompositeParams`, `BLOOM_FUEL`) |
+| `sdf_sprite.vert` / `sdf_sprite.frag` | the class-A SDF sprite contract (G2): hard threshold (integer) / smoothstep + `fwidth` capped at one source texel (fractional), silhouette uniform or recolored colour texture, MSDF `median()` hook |
 
 ## Regenerating SPIR-V
 
@@ -44,6 +47,10 @@ glslangValidator -V --target-env vulkan1.0 -o bloom.vert.spv bloom.vert
 glslangValidator -V --target-env vulkan1.0 -o bloom_bright.frag.spv bloom_bright.frag
 glslangValidator -V --target-env vulkan1.0 -o bloom_blur.frag.spv bloom_blur.frag
 glslangValidator -V --target-env vulkan1.0 -o bloom_composite.frag.spv bloom_composite.frag
+
+# The class-A SDF sprite contract (`docs/graphics/sdf-pipeline-design.md` G2)
+glslangValidator -V --target-env vulkan1.0 -o sdf_sprite.vert.spv sdf_sprite.vert
+glslangValidator -V --target-env vulkan1.0 -o sdf_sprite.frag.spv sdf_sprite.frag
 ```
 
 SPIR-V 1.0 (`--target-env vulkan1.0`) — the minimum for Vulkan 1.0; the `-V` flag
@@ -51,9 +58,11 @@ is mandatory (SPIR-V, not OpenGL SPIR-V).
 
 The resource order is the same for all passes (the SDL3 GPU convention): `set 2` —
 fragment samplers (FXAA/SMAA edge — 1, SMAA blend — 3, bloom B1/B1f/B2/B2f —
-1, bloom B4 — 3), `set 3` — the uniform block (`BlurParams` 32 B std140,
-`BrightParams` **112 B** (4 int + `vec4 map[1]` + `vec4 fuel[5]`), `BloomCompositeParams`
-16 B). The bloom emissive constants
+1, bloom B4 — 3, SDF sprite — 2: `u_sdf` + `u_color`), `set 3` — the uniform block
+(`BlurParams` 32 B std140, `BrightParams` **112 B** (4 int + `vec4 map[1]` + `vec4 fuel[5]`),
+`BloomCompositeParams` 16 B, `SdfSpriteParams` 48 B: `silhouette`, `mode`, `width`).
+The SDF vertex shader also takes `set 0` (`SpriteRect`: 48 B, `frame`, `pos`, `uv`).
+The bloom emissive constants
 (fire `(180,100,0)`, turquoise `(20,96,132)`, flashes `(252,252,144)`,
 `(252,252,0)`, `(252,168,0)`, `(252,68,0)`, fuel `(108,168,12)`,
 `(92,156,8)`, `(128,184,24)`, `BLOOM_EPS` = 3/255) are duplicated in

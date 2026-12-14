@@ -10,7 +10,7 @@
 #      reproducers stay excluded until BLOCKER QA-SOAK-CLOSE-HANG is fixed;
 #   2. game-client doctests (nextest does not run them);
 #   3. max-brh-server (workspace);
-#   4. the QA art-bank and remaster-encode test workspaces.
+#   4. the QA art-bank, remaster-encode and sdfgen test workspaces.
 #
 # Requirements: Rust 1.94+, cargo-nextest, and the licensed `origins/max-original/`
 # data plus the `origins/max-cpp-port` submodule for the data gates. Without them those
@@ -36,11 +36,12 @@ step "2/4 game-client: doctests (nextest does not run them)"
 # The dedicated server workspace (max-brh-server) is suspended by the owner
 # (2026-12-05); its stage is removed from the nightly lane.
 
-step "3/4 QA tools: art-bank + remaster-encode (release)"
+step "3/4 QA tools: art-bank + remaster-encode + sdfgen (release)"
 (cd "$ROOT/qa/tools/art-bank" && cargo test --release)
 (cd "$ROOT/qa/tools/remaster-encode" && cargo test --release)
+(cd "$ROOT/qa/tools/sdfgen" && cargo test --release)
 
 # The soak defect is tracked as QA-SOAK-CLOSE-HANG (qa/plans/qa-backlog.md).
-# Until it is fixed the release soak gate is `bash ci.sh` stage 4/4
+# Until it is fixed the release soak gate is `bash ci.sh` stage 4/5
 # (soak-100.qa + soak_headless --turns 120), not this lane.
 step "NIGHTLY OK"
