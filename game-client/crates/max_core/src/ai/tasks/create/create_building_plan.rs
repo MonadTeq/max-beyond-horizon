@@ -277,7 +277,7 @@ pub(crate) fn find_build_site_for_task(
     allowed: &[UnitId],
 ) -> Option<Point> {
     let site_is_free = |site: Point| {
-        crate::production::site_is_free_except(world, unit_type, site, allowed)
+        crate::production::site_is_free_except(world, team, unit_type, site, allowed)
             && !planned.iter().any(|(planned_site, planned_size)| {
                 crate::production::footprints_overlap(
                     site,

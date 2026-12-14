@@ -109,7 +109,8 @@ pub(crate) fn create_building_begin(
         unit,
     ));
 
-    if !crate::production::site_is_free_except(ctx.world, *unit_type, *site, &allowed) {
+    if !crate::production::site_is_free_except(ctx.world, header.team, *unit_type, *site, &allowed)
+    {
         // A connector is ordered for one exact cell (`MakeConnectors`); the
         // oracle's `FindBuildSite` aborts it instead of relocating
         // (`taskcreatebuilding.cpp:971-975`).

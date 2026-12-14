@@ -690,6 +690,20 @@ impl BuildMenu {
             }
         };
 
+        // `UnitsManager_IssueBuildOrder` (`units_manager.cpp:4998-5025`): the
+        // placement check runs before the order. For a mobile builder of a
+        // non-building (the engineer's 1x1 types) C++ probes the builder's own
+        // cell with `Access_IsAccessible(..., SameClassBlocks)` after removing the
+        // builder from the hash; a building probes the 2x2 footprint. An
+        // inaccessible cell (a land building over raw water, a water platform over
+        // land) is refused with the `Invalid square` status (`buildmenu.cpp:960-968`)
+        // and no order is issued.
+        if !self.factory && !state.is_site_accessible_ignoring(self.team, head, site, &[self.unit])
+        {
+            self.status = BuildError::NoSite.message().to_string();
+            return None;
+        }
+
         let build_rate = self.build_rate.max(1).min(self.max_rate(state).max(1));
         let build_list = if self.factory {
             self.queue.clone()

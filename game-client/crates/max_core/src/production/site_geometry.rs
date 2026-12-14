@@ -7,6 +7,31 @@ use super::*;
 // Site and spawn cell
 // ---------------------------------------------------------------------------
 
+/// Whether a unit standing on a candidate site cell is not an obstacle for
+/// `unit_type` — the `WTRPLTFM` case of `TaskManageBuildings::ClearPlannedBuildings`
+/// (`taskmanagebuildings.cpp:435-453`).
+///
+/// A finished **own** water platform turns its water cell into land for placement
+/// (`Access_GetModifiedSurfaceType`, `access.cpp:950-984`), so it does not block the
+/// footprint of a building that can stand on land: C++ first marks the platform cell
+/// `AREA_BUILT_IN` (an obstacle would be `> AREA_FREE`) but then un-blocks it to
+/// `AREA_BLOCKED`/`AREA_RESERVED`, which `IsSafeSite` accepts as a site.
+///
+/// A **water-only** type (`DOCK`/`SHIPYARD`/`SEAMINE`, `land_type ==
+/// SURFACE_TYPE_WATER`) keeps the platform as an obstacle — C++ leaves the cell
+/// `AREA_BUILT_IN` for `is_water` (`:436-439`) — otherwise the site search could put
+/// a dock on top of a platform. A foreign platform is not in the team's unit list in
+/// C++, so it blocks as any other stationary object does.
+pub(crate) fn platform_is_build_surface(
+    team: TeamId,
+    unit_type: UnitType,
+    other: &UnitInfo,
+) -> bool {
+    other.unit_type == UnitType::WaterPlatform
+        && other.team == team
+        && crate::access::unit_type_land_type(unit_type) != crate::access::SURFACE_TYPE_WATER
+}
+
 /// Site for a building/unit: all cells are inside the map, free and passable.
 pub(crate) fn site_is_free(
     state: &GameState,
@@ -23,7 +48,11 @@ pub(crate) fn site_is_free(
                 return false;
             }
 
-            if !state.units_at(cell).is_empty() {
+            if state.units_at(cell).iter().any(|id| {
+                state
+                    .unit(*id)
+                    .is_some_and(|unit| !platform_is_build_surface(team, unit_type, unit))
+            }) {
                 return false;
             }
 
@@ -297,8 +326,13 @@ pub(crate) fn find_build_site_excluding(
 /// unit walked in). C++ re-runs `FindBuildSite` whenever a builder has to commit
 /// (`TaskCreateBuilding::Execute`, `taskcreatebuilding.cpp:822-845`); the port
 /// keeps that invariant at the moment of the build order as well.
+///
+/// An own water platform on the footprint does not block a land building
+/// ([`platform_is_build_surface`]): the cell is a building surface in the oracle
+/// (`taskmanagebuildings.cpp:435-453`).
 pub(crate) fn site_is_free_except(
     state: &GameState,
+    team: TeamId,
     unit_type: UnitType,
     site: Point,
     allowed: &[UnitId],
@@ -309,11 +343,12 @@ pub(crate) fn site_is_free_except(
         for dx in 0..size {
             let cell = Point::new(site.x + dx, site.y + dy);
 
-            if state
-                .units_at(cell)
-                .iter()
-                .any(|id| !allowed.contains(id) && state.unit(*id).is_some())
-            {
+            if state.units_at(cell).iter().any(|id| {
+                !allowed.contains(id)
+                    && state
+                        .unit(*id)
+                        .is_some_and(|unit| !platform_is_build_surface(team, unit_type, unit))
+            }) {
                 return false;
             }
         }
@@ -445,8 +480,78 @@ mod tests {
         let mut allowed = vec![builder];
         allowed.extend(utilities);
         assert!(
-            site_is_free_except(&state, UnitType::GoldRefinery, site, &allowed),
+            site_is_free_except(&state, TeamId::RED, UnitType::GoldRefinery, site, &allowed),
             "the builder's own site utilities are allowed on its footprint"
         );
+    }
+
+    /// A finished own water platform is a building surface, not an obstacle:
+    /// `TaskManageBuildings::ClearPlannedBuildings` un-blocks the platform cell for
+    /// a non-water building (`taskmanagebuildings.cpp:435-453`). A water-only type
+    /// (`DOCK`, `land_type == SURFACE_TYPE_WATER`) keeps it blocked, and a foreign
+    /// platform stays an obstacle.
+    #[test]
+    fn an_own_platform_is_a_building_surface() {
+        let mut state = crate::game::GameState::new();
+        let platform = state
+            .spawn_unit(UnitType::WaterPlatform, TeamId::RED, Point::new(10, 10), 0)
+            .expect("platform");
+        let enemy_platform = state
+            .spawn_unit(
+                UnitType::WaterPlatform,
+                TeamId::GREEN,
+                Point::new(20, 20),
+                0,
+            )
+            .expect("enemy platform");
+
+        assert!(
+            platform_is_build_surface(
+                TeamId::RED,
+                UnitType::TrainingHall,
+                state.unit(platform).expect("platform")
+            ),
+            "an own platform does not block a land building site"
+        );
+        assert!(
+            !platform_is_build_surface(
+                TeamId::RED,
+                UnitType::Dock,
+                state.unit(platform).expect("platform")
+            ),
+            "a dock is water-only and must not be placed on a platform"
+        );
+        assert!(
+            !platform_is_build_surface(
+                TeamId::RED,
+                UnitType::TrainingHall,
+                state.unit(enemy_platform).expect("enemy platform")
+            ),
+            "a foreign platform is not in the team's unit list (C++)"
+        );
+
+        // A 1x1 footprint on the platform: a land building is free, a water-only one
+        // is blocked.
+        assert!(site_is_free_except(
+            &state,
+            TeamId::RED,
+            UnitType::TrainingHall,
+            Point::new(10, 10),
+            &[]
+        ));
+        assert!(!site_is_free_except(
+            &state,
+            TeamId::RED,
+            UnitType::Dock,
+            Point::new(10, 10),
+            &[]
+        ));
+        assert!(!site_is_free_except(
+            &state,
+            TeamId::RED,
+            UnitType::TrainingHall,
+            Point::new(20, 20),
+            &[]
+        ));
     }
 }
