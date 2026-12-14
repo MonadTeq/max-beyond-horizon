@@ -4,6 +4,29 @@
 
 use super::*;
 
+/// Reports a GPU sprite route fallback to the CPU frame on the console and in
+/// the persistent `logs/maxgame.log` sink.
+#[cfg(feature = "sdl")]
+fn log_gpu_sprites_fallback(reason: &str) {
+    let message = format!("SDL: GPU-спрайт-путь fallback (CPU): {reason}");
+
+    eprintln!("{message}");
+    tracing::warn!("{message}");
+}
+
+/// Reports the engaged GPU sprite route with its adapter and instance count on
+/// the console and in the persistent `logs/maxgame.log` sink.
+#[cfg(feature = "sdl")]
+fn log_gpu_sprites_engaged(adapter: &str, instances: usize) {
+    let message = format!(
+        "SDL: GPU-спрайт-путь engaged: GPU-устройство создано на адаптере {adapter}, \
+         спрайт-пасс активен, спрайт-инстансов в кадре: {instances}"
+    );
+
+    println!("{message}");
+    tracing::info!("{message}");
+}
+
 /// Presentation resources of the interactive window.
 ///
 /// One owner for the SDL window, the HD layers and the buffers they draw into,
@@ -41,6 +64,10 @@ pub(crate) struct WindowPresentation {
     /// `--gpu-sprites` opt-in: compose the map area `under → sprites → over` on
     /// the GPU instead of drawing the unit layer on the CPU frame.
     gpu_sprites: bool,
+    /// Instance count logged for the engaged GPU sprite route (`None` until the
+    /// first successful GPU sprite frame); a changed count logs again, so the
+    /// diagnostic shows what the pass really draws.
+    gpu_sprites_logged: Option<usize>,
     /// The map layers of the next GPU-sprite frame (built by `render_hd`,
     /// consumed by `present`).
     sprite_layers: Option<max_app::render::SpriteLayers>,
@@ -208,6 +235,13 @@ impl WindowPresentation {
             ),
         }
 
+        // `--gpu-sprites` is an HD presentation option; a requested route that
+        // cannot run must say so instead of silently presenting the CPU frame.
+        if gpu_sprites && !render_scale.is_hd() {
+            log_gpu_sprites_fallback("--gpu-sprites требует HD-режим (S > 1)");
+        }
+        let gpu_sprites = gpu_sprites && render_scale.is_hd();
+
         let hd = load_hd_presenter(assets, render_scale, &remaster_root);
         log_hd_mode(render_scale, &window, &remaster_root, hd.as_ref());
         log_aa_mode(render_scale, aa);
@@ -220,7 +254,8 @@ impl WindowPresentation {
             aa,
             bloom,
             hd,
-            gpu_sprites: gpu_sprites && render_scale.is_hd(),
+            gpu_sprites,
+            gpu_sprites_logged: None,
             sprite_layers: None,
             hd_buffer: max_render::buffer::RgbaBuffer::new(1, 1),
             base_size,
@@ -572,10 +607,9 @@ impl WindowPresentation {
                                 {
                                     Ok(()) => self.sprite_layers = Some(layers),
                                     Err(error) => {
-                                        eprintln!(
-                                            "SDL: GPU-спрайт-путь недоступен ({error}) — \
-                                             кадр выводится CPU-путём"
-                                        );
+                                        log_gpu_sprites_fallback(&format!(
+                                            "недоступен ({error}) — кадр выводится CPU-путём"
+                                        ));
                                         self.gpu_sprites = false;
                                     }
                                 }
@@ -627,6 +661,20 @@ impl WindowPresentation {
                 layers.map_rect,
             ) {
                 Ok(()) => {
+                    // Engaged diagnostic: the frame really went through the GPU
+                    // sprite pass. Log once and again only when the instance
+                    // count changes, so a steady scene does not flood the log.
+                    let instances = layers.sprites.len();
+                    if self.gpu_sprites_logged != Some(instances) {
+                        self.gpu_sprites_logged = Some(instances);
+                        log_gpu_sprites_engaged(
+                            self.window
+                                .gpu_adapter_name()
+                                .unwrap_or("адаптер по умолчанию SDL"),
+                            instances,
+                        );
+                    }
+
                     if let Some(hd) = self.hd.as_mut() {
                         hd.set_gpu_sprite_bytes(self.window.gpu_sprite_bytes());
                     }
@@ -641,9 +689,9 @@ impl WindowPresentation {
                     return Ok(());
                 }
                 Err(error) => {
-                    eprintln!(
-                        "SDL: GPU-спрайт-путь недоступен ({error}) — кадр выводится CPU-путём"
-                    );
+                    log_gpu_sprites_fallback(&format!(
+                        "недоступен ({error}) — кадр выводится CPU-путём"
+                    ));
                     self.gpu_sprites = false;
                 }
             }
