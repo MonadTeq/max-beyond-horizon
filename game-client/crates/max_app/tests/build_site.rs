@@ -119,6 +119,13 @@ fn spawn_builder(app: &mut App) -> (UnitId, Point) {
         .universe_mut()
         .spawn_unit(UnitType::Constructor, TeamId::RED, grid, flags)
         .expect("конструктор появился");
+    // A real landing gives the constructor raw material (`DEFAULT_MISSION_LOADOUT`,
+    // 40): at 1× `MobileBuildMenu::Build` refuses the site without the whole cost on
+    // hand (`buildmenu.cpp:903-906`), and the site selection would not open.
+    app.universe_mut()
+        .unit_mut(id)
+        .expect("конструктор")
+        .storage = 40;
 
     app.viewport_mut().center_on_grid(grid.x, grid.y);
 
@@ -372,6 +379,68 @@ fn ghost_is_drawn_in_the_frame_and_esc_cancels_without_an_order() {
             .construction_utility(TeamId::RED, anchor)
             .is_none(),
         "площадки в мире нет"
+    );
+}
+
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn no_ghost_is_drawn_on_an_unbuildable_cell() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
+    let (builder, builder_grid) = spawn_builder(&mut app);
+
+    // Water north-west of the builder — outside the initial 2×2 anchor at its cell.
+    let water = Point::new(builder_grid.x - 1, builder_grid.y - 1);
+    *app.universe_mut()
+        .map_mut()
+        .surface
+        .tiles_mut()
+        .get_mut(
+            i32::from(water.y) as usize * usize::try_from(max_core::geo::MAP_WIDTH).unwrap()
+                + i32::from(water.x) as usize,
+        )
+        .expect("клетка в пределах карты") = max_core::enums::Surface::WATER;
+
+    // Selection first, so the comparison isolates the ghost from the selection
+    // markers/portrait.
+    app.hud_mut().select(Some(builder));
+    let before = app.render_frame();
+    assert_eq!(order_site_selection(&mut app, builder), builder_grid);
+    let with_ghost = app.render_frame();
+
+    let (cx, cy) = screen_point(&app, builder_grid);
+    assert!(
+        count_changed_in_rect(&before, &with_ghost, cx - 64, cy - 64, 128, 128) > 100,
+        "призрак площадки нарисован на валидной клетке"
+    );
+
+    // The mouse over the unbuildable cell: `GameManager_GetBuilderUnitCursor` does not
+    // move the tape, so no preview appears there. The pointer itself is an SDL cursor,
+    // not frame pixels; only the panel hover/description strip follows it.
+    move_cursor(&mut app, water);
+    let site = app.build_site().expect("режим выбора");
+    assert_eq!(
+        site.anchor, builder_grid,
+        "призрак остался на последней валидной клетке"
+    );
+    assert!(
+        !site.valid(app.state_ref()),
+        "клетка под курсором невалидна"
+    );
+
+    let hovered = app.render_frame();
+    // The panel hover/description strip follows the pointer outside the map area, so
+    // the check is scoped to the invalid 2×2: a ghost there would repaint it.
+    let (wx, wy) = screen_point(&app, water);
+    assert_eq!(
+        count_changed_in_rect(&with_ghost, &hovered, wx - 64, wy - 64, 128, 128),
+        0,
+        "призрак не должен рисоваться над невалидной клеткой"
     );
 }
 

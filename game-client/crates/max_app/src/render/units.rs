@@ -473,10 +473,11 @@ impl<D: Dispatcher> App<D> {
             return;
         };
 
-        // The anchor is one of the four 2×2 corners around the builder's cell
-        // (`buildsite::BuildSiteSelect::anchor_at`); the builder is frozen by the
-        // `SELECT_SITE` order for the whole selection, so the ghost cannot drift.
-        let anchor = site.anchor_at(self.state_ref(), site.cursor);
+        // `GameManager_TempTape` is moved only onto a placeable anchor
+        // (`UnitsManager_MoveUnitAndParent`/`game_manager.cpp:5904-5912`): the
+        // committed anchor is the last valid cell, so the ghost never appears over an
+        // occupied/water/out-of-reach cell even while the cursor is there.
+        let anchor = site.anchor;
 
         if site.draw_ghost(frame, assets, viewport, anchor).is_some() {
             stats.units_drawn += 1;

@@ -56,6 +56,13 @@
 //! * The ghost is **the same decal** `LRGTAPE`/`SMLTAPE` that C++ spawns (drawn by
 //!   the common sprite loop), the cursor `CURSOR_MAP2`/`CURSOR_UNIT_NO_GO`
 //!   (SDL layer, like `Cursor_SetCursor`).
+//! * The ghost is **sticky** like the C++ `GameManager_TempTape`: it moves only onto
+//!   an anchor that passes `UnitsManager_MoveUnitAndParent` (`game_manager.cpp:5904`),
+//!   so it stays on the last valid cell instead of appearing over an
+//!   occupied/water/out-of-reach one.
+//! * At 1× the site selection opens only when the builder holds the whole
+//!   construction cost (`buildmenu.cpp:903-906`, the `_(c529)` warning): a shortage
+//!   spawns no tape, so neither the ghost nor the site is shown.
 //! * LMB — order 08/P4 with `move_to` = the ghost anchor; the site
 //!   (`LRGTAPE`+`LRGCONES`+`LRGSLAB`) is placed by `events::apply_command` at the moment
 //!   the packet is applied — the slab is visible already on the confirmation frame. C++ places it
@@ -99,6 +106,7 @@ use max_core::enums::{UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::{Point, DIRECTION_OFFSETS};
 use max_core::input::{Command, OrderPayload, Packet08Order};
 use max_core::production;
+use max_core::production::BuildError;
 use max_core::team::TeamId;
 use max_core::unit::{UnitId, UnitInfo};
 use max_core::universe::StateRef;
@@ -107,6 +115,12 @@ use max_render::viewport::Viewport;
 
 use crate::cursor::CursorId;
 use crate::local::SessionChannel;
+
+// The `PositionInTape` sprite shift is split into a child module under HR-2.2;
+// the item is re-exported, so the `crate::buildsite::tape_center_offset` path is
+// unchanged.
+mod tape;
+pub use self::tape::tape_center_offset;
 
 /// Builder sprite shift per one `PositionInTape` tick
 /// (`OffsetDrawZones(DIRECTION_OFFSETS[angle] * 8)`, `unitinfo.cpp:4478`).
@@ -174,21 +188,62 @@ impl BuildSiteSelect {
 
     /// Moves the ghost after the cursor — `GameManager_GetBuilderUnitCursor`.
     ///
-    /// The anchor is recomputed per axis separately and kept when the
-    /// cursor is exactly on the builder's line (as in C++). For the engineer the 1×1 tape stands
-    /// right in the cursor cell (`target_grid_x = grid_x` in C++).
+    /// The temporary tape is moved **only** onto a placeable anchor
+    /// (`UnitsManager_MoveUnitAndParent`, `game_manager.cpp:5904-5912`): on an
+    /// occupied/water/out-of-reach cell it stays on the last placeable cell, so the
+    /// ghost is never drawn over an unbuildable cell. The anchor is recomputed per
+    /// axis separately and kept when the cursor is exactly on the builder's line (as
+    /// in C++). For the engineer the 1×1 tape stands in the cursor cell, but only in
+    /// the builder's row/column (`game_manager.cpp:5900-5909`).
     pub fn update_cursor(&mut self, state: StateRef<'_>, cursor: Point) {
         self.cursor = cursor;
 
-        if let Some(unit) = state.unit(self.builder) {
-            self.anchor = production::site_anchor_for_cursor(unit.grid, cursor, self.anchor);
-        }
+        let Some(unit) = state.unit(self.builder) else {
+            self.status.clear();
+            return;
+        };
 
-        if self.is_engineer() {
-            self.anchor = cursor;
+        let proposed = if self.is_engineer() {
+            cursor
+        } else {
+            production::site_anchor_for_cursor(unit.grid, cursor, self.anchor)
+        };
+        // The engineer's tape moves only while the cursor is in its row/column
+        // (`game_manager.cpp:5900-5909`); the constructor always gets one of the
+        // four anchors covering its cell (`site_anchor_for_cursor`).
+        let aimed = !self.is_engineer() || production::engineer_site_covers(unit.grid, cursor);
+
+        if aimed && self.anchor_is_placeable(state, proposed) {
+            self.anchor = proposed;
         }
 
         self.status.clear();
+    }
+
+    /// Whether the whole footprint at `anchor` passes
+    /// `UnitsManager_MoveUnitAndParent` (`units_manager.cpp:1447-1482`) — the gate
+    /// that moves the C++ temporary tape.
+    ///
+    /// The builder itself is ignored: C++ removes it (and the tape) from the unit
+    /// hash before the check. For a 2×2 building the anchor must also cover the
+    /// frozen builder (`GameManager_GetBuilderUnitCursor`), so the site can never be
+    /// chosen away from it.
+    fn anchor_is_placeable(&self, state: StateRef<'_>, anchor: Point) -> bool {
+        let Some(unit) = state.unit(self.builder) else {
+            return false;
+        };
+
+        if unit.team != self.team {
+            return false;
+        }
+
+        if production::footprint(self.unit_type) > 1
+            && !production::site_covers(self.unit_type, anchor, unit.grid)
+        {
+            return false;
+        }
+
+        state.is_site_accessible_ignoring(self.team, self.unit_type, anchor, &[self.builder])
     }
 
     /// Anchor for an arbitrary cursor cell (C++
@@ -283,7 +338,9 @@ impl BuildSiteSelect {
     /// Draws the tape ghost into the frame (`GameManager_TempTape`).
     ///
     /// The sprite is the same as the real site: `LRGTAPE`/`SMLTAPE` with the team
-    /// colors; frame `0` (the tape is not animated).
+    /// colors; frame `0` (the tape is not animated). `anchor` — the committed
+    /// [`BuildSiteSelect::anchor`], the last cell that passed the placement check, so
+    /// the ghost never appears on an unbuildable cell.
     pub fn draw_ghost(
         &self,
         frame: &mut RgbaBuffer,
@@ -314,151 +371,6 @@ impl BuildSiteSelect {
         )?;
 
         Some(drawn.unit + drawn.turret)
-    }
-}
-
-/// Builder sprite shift relative to the center of its cell — a port of
-/// `UnitInfo::PositionInTape` (`unitinfo.cpp:4414`) + `OffsetDrawZones`.
-///
-/// * `AWAIT_TAPE_POSITIONING`/`TAPE_POSITIONING_{INIT,ENTER}` — `8 px` per tick
-///   (`moved` 0..4, like the C++ counter), **by the current hull angle**
-///   (`DIRECTION_OFFSETS[angle]`): C++ first turns the builder toward the tape
-///   (`Paths_UpdateAngle`), so the sprite slides where it faces;
-/// * `ORDER_BUILD`/`BUILD_IN_PROGRESS` after the orders are restored —
-///   the full `32 px` to the tape center (the working pose is already in the center);
-/// * `ORDER_BUILD`/`UNIT_READY` (the building is finished, the builder **waits for a player
-///   order**) — the same `32 px`: C++ does not move `x`/`y` when the order changes, so
-///   the constructor stays in the site center until it is sent (`TAPE_
-///   POSITIONING_DEINIT` — the first shift);
-/// * `AWAIT_TAPE_POSITIONING`/`TAPE_POSITIONING_DEINIT` — the builder is still in
-///   the tape center (`32 px` of entry), `TAPE_POSITIONING_LEAVE` — the same `32 px`
-///   plus `8 px × moved` toward `move_to` (`move_to_grid_*`): this is how C++
-///   moves off the site before `ActivateEngineer`;
-/// * the other states (completion, `CancelBuilding`, after leaving) — `0`:
-///   the sprite in the center of its cell, like `UnitInfo::Redraw`.
-///
-/// The entry direction is the angle to the tape center (for 2×2 it is one of the four
-/// diagonals), so the shift is computed from the site geometry rather than from
-/// the current hull angle: the angle could have been turned to the working pose
-/// (`Paths_UpdateAngle(this, (angle + 1) & 0x07)`). The builder's grid does not
-/// change on entry.
-pub fn tape_center_offset(state: StateRef<'_>, unit: &UnitInfo) -> (i32, i32) {
-    if unit.unit_type != UnitType::Constructor || !unit.is_mobile() {
-        return (0, 0);
-    }
-
-    // The site tape is the one whose parent is this builder
-    // (`DeployConstructionSiteUtilities`: `tape->SetParent(this)`).
-    let tape = state
-        .unit_ids_in_order()
-        .into_iter()
-        .filter_map(|id| state.unit(id))
-        .find(|candidate| {
-            candidate.parent_unit == Some(unit.id)
-                && matches!(
-                    candidate.unit_type,
-                    UnitType::LargeTape | UnitType::SmallTape
-                )
-                // `Access_GetConstructionUtility(team, grid_x, grid_y)`: the tape is
-                // looked up on the **builder's** cell. A stale tape of the same
-                // builder (a completed site whose utilities were not cleaned) may
-                // belong to another footprint; taking it would bind the builder's
-                // sprite to the wrong site.
-                && production::site_covers(candidate.unit_type, candidate.grid, unit.grid)
-        });
-
-    let Some(tape) = tape else {
-        return (0, 0);
-    };
-
-    // The tape center — only if the builder stands inside its 2×2. Otherwise the shift
-    // would take the sprite away from the site center (a stale/damaged anchor).
-    if !production::site_covers(tape.unit_type, tape.grid, unit.grid) {
-        return (0, 0);
-    }
-
-    // Entry: the builder is in one of the four cells of the 2×2, the tape center is 32 px
-    // toward its center on each axis.
-    let (enter_x, enter_y) = if tape.unit_type == UnitType::LargeTape {
-        (
-            if unit.grid.x == tape.grid.x { 1 } else { -1 },
-            if unit.grid.y == tape.grid.y { 1 } else { -1 },
-        )
-    } else {
-        (0, 0)
-    };
-    let (enter_px_x, enter_px_y) = (enter_x * TAPE_CENTER_PIXELS, enter_y * TAPE_CENTER_PIXELS);
-
-    match (unit.orders, unit.state) {
-        (
-            UnitOrder::AwaitTapePositioning,
-            UnitOrderState::TapePositioningInit | UnitOrderState::TapePositioningEnter,
-        ) => {
-            let steps = i32::from(unit.moved.min(TAPE_STEPS));
-            let direction = DIRECTION_OFFSETS[usize::from(unit.angle & 0x07)];
-
-            (
-                i32::from(direction.x) * TAPE_STEP_PIXELS * steps,
-                i32::from(direction.y) * TAPE_STEP_PIXELS * steps,
-            )
-        }
-        (UnitOrder::AwaitTapePositioning, UnitOrderState::TapePositioningDeinit) => {
-            (enter_px_x, enter_px_y)
-        }
-        (UnitOrder::AwaitTapePositioning, UnitOrderState::TapePositioningLeave) => {
-            let move_to = state.order_data(unit.id).move_to;
-            // A cancelled build (`CancelBuilding`, `unitinfo.cpp:4280-4286`): C++
-            // sets `move_to_grid` to the builder's own cell while its pixel is in
-            // the tape center, so the drive-back is the diagonal **opposite** of
-            // the entry. The port keeps no pixel; the entry gives the direction.
-            let (direction_x, direction_y) =
-                if move_to == unit.grid && (enter_x != 0 || enter_y != 0) {
-                    (-enter_x, -enter_y)
-                } else {
-                    let angle = leave_angle(unit.grid, move_to);
-                    let direction = DIRECTION_OFFSETS[usize::from(angle & 0x07)];
-
-                    (i32::from(direction.x), i32::from(direction.y))
-                };
-            let steps = i32::from(unit.moved.min(TAPE_STEPS));
-
-            (
-                enter_px_x + direction_x * TAPE_STEP_PIXELS * steps,
-                enter_px_y + direction_y * TAPE_STEP_PIXELS * steps,
-            )
-        }
-        (UnitOrder::Build, UnitOrderState::BuildInProgress) => (enter_px_x, enter_px_y),
-        // Completion: C++ `SpawnNewUnit` (`unitinfo.cpp:3440-3592`) switches
-        // the builder to `ORDER_BUILD`/`ORDER_STATE_UNIT_READY`, but its pixel
-        // (`x`/`y`) stays where `PositionInTape` brought it — in the center of
-        // the tape. The shift is not removed until the player's order: the first reset happens
-        // only in `TAPE_POSITIONING_DEINIT`/`LEAVE`. Previously there was `0` here, and
-        // the sprite was "pushed" into the site corner right after completion.
-        (UnitOrder::Build, UnitOrderState::UnitReady) => (enter_px_x, enter_px_y),
-        // The player's click on the cell: C++ sets `ORDER_ACTIVATE`/
-        // `ORDER_STATE_IN_TRANSITION`, but the builder pixel is still in the tape center.
-        (UnitOrder::Activate, UnitOrderState::InTransition) => (enter_px_x, enter_px_y),
-        _ => (0, 0),
-    }
-}
-
-/// `GetTargetUnitAngle` for leaving (`state != TAPE_POSITIONING_ENTER`) —
-/// the sign of the difference to `move_to` on each axis; the diagonals are encoded by the angles
-/// `NE/SE/SW/NW` exactly as in C++.
-fn leave_angle(grid: Point, move_to: Point) -> u8 {
-    let target_x = i32::from(move_to.x);
-    let target_y = i32::from(move_to.y);
-
-    if target_x > i32::from(grid.x) {
-        if target_y > i32::from(grid.y) {
-            3
-        } else {
-            1
-        }
-    } else if target_y > i32::from(grid.y) {
-        5
-    } else {
-        7
     }
 }
 
@@ -548,9 +460,17 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
 
     /// Starts the site selection (`MobileBuildMenu::Build` → `SELECT_SITE`).
     ///
-    /// `false` — there is no passable 2×2 anchor next to the builder
-    /// (`UnitsManager_IssueBuildOrder` returned `false`, `BuildMenu` stays
-    /// open with an error message).
+    /// `Err` — the C++ `Build` refused, so **no temporary tape is spawned**: neither
+    /// the ghost nor the site is shown, and the builder keeps its orders.
+    ///
+    /// * [`BuildError::NoSite`] — there is no passable 2×2 anchor next to the builder
+    ///   (`UnitsManager_IssueBuildOrder` returned `false`, `BuildMenu` stays open with
+    ///   the invalid-square message);
+    /// * [`BuildError::NotEnoughMaterials`] — at 1× the builder does not hold the
+    ///   whole construction cost in its own storage (`buildmenu.cpp:903-906`, the
+    ///   `_(c529)` warning). The complex pool is **not** checked here: the oracle's
+    ///   site deploy (`unitinfo.cpp:2751-2794`) has no complex gate — a shortage stops
+    ///   the work later, after the site is laid.
     ///
     /// On success the builder is frozen by [`select_site_order`] (C++
     /// `UnitsManager_SetNewOrderInt` + `unit->path = nullptr`) **before** the ghost
@@ -560,13 +480,13 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
         unit_type: UnitType,
         build_rate: u16,
         channel: SessionChannel,
-    ) -> bool {
+    ) -> Result<(), BuildError> {
         let Some(menu) = self.build_menu.as_ref() else {
-            return false;
+            return Err(BuildError::NoSite);
         };
         let (builder, team, builder_type) = (menu.unit, menu.team, menu.builder_type);
         let Some(unit) = self.state_ref().unit(builder) else {
-            return false;
+            return Err(BuildError::NoSite);
         };
         let builder_grid = unit.grid;
 
@@ -574,21 +494,31 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
             self.state_ref()
                 .initial_build_site(team, unit_type, builder_grid, &[builder])
         else {
-            return false;
+            return Err(BuildError::NoSite);
         };
+
+        // `MobileBuildMenu::Build` (`buildmenu.cpp:897-906`): the placement check runs
+        // first, then the on-hand raw gate of the clamped 1× rate refuses **before**
+        // `UnitsManager_SetNewOrderInt` and the tape spawn.
+        let Some(menu) = self.build_menu.as_ref() else {
+            return Err(BuildError::NoSite);
+        };
+        if let Some(error) = menu.site_materials_error(self.state_ref(), unit_type, build_rate) {
+            return Err(error);
+        }
 
         // `UnitsManager_IssueBuildOrder` (`units_manager.cpp:4998`) returned the tape
         // cell; C++ then issues `ORDER_BUILD`/`SELECT_SITE` and drops the route
         // (`buildmenu.cpp:915-922`). The freeze is a command, so lockstep peers keep
         // the same builder state while the place is chosen.
         let Some(order) = select_site_order(self.state_ref(), builder, build_rate) else {
-            return false;
+            return Err(BuildError::NoSite);
         };
 
         if channel.is_lockstep() {
             self.hud.pending.push(order);
         } else if self.apply_immediate(order) != max_core::ApplyOutcome::Applied {
-            return false;
+            return Err(BuildError::NoSite);
         }
 
         // The order left the screen: the camera returns to the builder while the
@@ -605,7 +535,7 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
             anchor,
         ));
 
-        true
+        Ok(())
     }
 
     /// Cancels the site selection (`GameManager_SelectBuildSite`,

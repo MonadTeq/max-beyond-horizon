@@ -707,6 +707,34 @@ impl BuildMenu {
         )
     }
 
+    /// `MobileBuildMenu::Build` (`buildmenu.cpp:903-906`): at 1× speed a mobile
+    /// builder must hold the **whole** construction cost in its own storage —
+    /// `storage >= Cargo_GetRawConsumptionRate(builder, 1) * BuildMenu_GetTurnsToBuild`.
+    ///
+    /// C++ shows the `_(c529)` warning and issues no order, so `GameManager_TempTape`
+    /// is never spawned: neither the ghost nor the site appears. The complex pool is
+    /// not part of this gate (the oracle's site deploy has none; a shortage stops the
+    /// work later).
+    ///
+    /// `build_rate` — the effective speed after
+    /// `BuildMenu_GetMaxPossibleBuildRate` (see [`Self::site_selection_target`]).
+    pub fn site_materials_error(
+        &self,
+        state: StateRef<'_>,
+        unit_type: UnitType,
+        build_rate: u16,
+    ) -> Option<BuildError> {
+        if self.factory || build_rate != 1 {
+            return None;
+        }
+
+        let unit = state.unit(self.unit)?;
+        let turns = state.turns_to_build(unit.team, unit_type).max(0);
+        let cost = cost_per_turn(unit.unit_type, 1) * turns;
+
+        (i32::from(unit.storage) < cost).then_some(BuildError::NotEnoughMaterials)
+    }
+
     /// Whether the site selection mode is needed (`MobileBuildMenu::Build`, C++
     /// `(base_unit.GetFlags() & BUILDING) || event_click_path_build`).
     ///

@@ -37,6 +37,13 @@ fn spawn_with_free_2x2(app: &mut App, unit_type: UnitType) -> UnitId {
         .universe_mut()
         .spawn_unit(unit_type, TeamId::RED, spot, flags)
         .expect("юнит появился");
+    // A real landing gives the builder raw material (`DEFAULT_MISSION_LOADOUT`, 40):
+    // at 1× the site selection opens only when the whole cost is on hand
+    // (`buildmenu.cpp:903-906`).
+    app.universe_mut()
+        .unit_mut(id)
+        .expect("юнит появился")
+        .storage = 40;
 
     app.viewport_mut().center_on_grid(spot.x, spot.y);
     id

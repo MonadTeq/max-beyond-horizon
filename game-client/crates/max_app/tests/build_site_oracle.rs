@@ -50,6 +50,11 @@ fn app_with_constructor() -> (App, max_core::unit::UnitId) {
         )
         .expect("constructor");
 
+    // A real landing gives the constructor raw material (`DEFAULT_MISSION_LOADOUT`,
+    // 40): at 1× `MobileBuildMenu::Build` refuses the site without the whole cost on
+    // hand (`buildmenu.cpp:903-906`).
+    universe.unit_mut(builder).expect("constructor").storage = 40;
+
     // The match is running and it is the human's turn: `GameState::tick` processes
     // orders only outside `GAME_STATE_11_TURN_ACTIVE` (`game_manager.cpp:5181`).
     universe.set_play_mode(max_core::enums::PlayMode::TurnBased);
@@ -351,7 +356,10 @@ fn an_invalid_cell_is_refused_and_the_orders_are_restored() {
     move_cursor(&mut app, chosen);
 
     let site = app.build_site().expect("selection");
-    assert_eq!(site.anchor, chosen);
+    assert_eq!(
+        site.anchor, grid,
+        "the ghost keeps the last valid anchor instead of moving onto water"
+    );
     assert!(
         !site.valid(app.state_ref()),
         "a site on water is not a valid cell"
@@ -375,4 +383,128 @@ fn an_invalid_cell_is_refused_and_the_orders_are_restored() {
     assert_eq!(unit.state, UnitOrderState::ExecutingOrder);
     assert_eq!(unit.grid, grid, "no order moved the constructor");
     assert!(site_tape(&app).is_none(), "no construction site is placed");
+}
+
+/// `GameManager_GetBuilderUnitCursor` (`game_manager.cpp:5904-5912`): the temporary
+/// tape is moved only when `UnitsManager_MoveUnitAndParent` accepts the anchor, so
+/// over an unbuildable cell it stays on the **last valid** one and the ghost is never
+/// shown there. The click still cancels the selection (no site is placed).
+#[test]
+fn the_ghost_stays_on_the_last_valid_anchor_over_an_unbuildable_cell() {
+    let (mut app, builder) = app_with_constructor();
+    app.universe_mut().set_player_team(TeamId::RED);
+
+    choose_training_hall(&mut app, builder);
+    let grid = builder_grid(&app, builder);
+
+    // The free bottom-right quadrant moves the ghost onto the builder's own cell.
+    move_cursor(&mut app, Point::new(grid.x + 1, grid.y + 1));
+    let site = app.build_site().expect("selection");
+    assert_eq!(
+        site.anchor, grid,
+        "the ghost follows the cursor to a free 2×2"
+    );
+    assert!(site.valid(app.state_ref()));
+
+    // Water under the top-left quadrant only (the builder's cell stays land).
+    let target = Point::new(grid.x - 1, grid.y - 1);
+    *app.universe_mut()
+        .map_mut()
+        .surface
+        .tiles_mut()
+        .get_mut(i32::from(target.y) as usize * MAP_WIDTH as usize + i32::from(target.x) as usize)
+        .expect("cell inside the map") = Surface::WATER;
+
+    move_cursor(&mut app, target);
+
+    let site = app.build_site().expect("selection");
+    assert_eq!(
+        site.anchor, grid,
+        "the tape must not move onto the water cell — it keeps the last valid anchor"
+    );
+    assert!(
+        !site.valid(app.state_ref()),
+        "the hovered cell is not a valid site (CURSOR_UNIT_NO_GO)"
+    );
+    assert_eq!(
+        site.cursor_id(app.state_ref()),
+        max_app::cursor::CursorId::UnitNoGo
+    );
+
+    click_cell(&mut app, target);
+
+    assert!(
+        app.build_site().is_none(),
+        "a click on an invalid cell cancels the selection"
+    );
+    assert!(site_tape(&app).is_none(), "no construction site is placed");
+}
+
+/// `MobileBuildMenu::Build` (`buildmenu.cpp:903-906`): at 1× a mobile builder that
+/// cannot pay for the whole construction issues no order and spawns no temporary
+/// tape, so neither the ghost nor the site appears. With the cost on hand the very
+/// same order opens the selection.
+#[test]
+fn a_short_on_hand_raw_refuses_the_site_and_spawns_no_tape() {
+    let (mut app, builder) = app_with_constructor();
+    app.universe_mut().set_player_team(TeamId::RED);
+
+    let cost = {
+        let state = app.state_ref();
+        let turns = state.turns_to_build(TeamId::RED, UnitType::TrainingHall);
+        max_core::production::cost_per_turn(UnitType::Constructor, 1) * turns
+    };
+    assert!(cost > 0, "the Training Hall costs raw material");
+
+    app.universe_mut()
+        .unit_mut(builder)
+        .expect("constructor")
+        .storage = (cost - 1) as i16;
+
+    app.hud_mut().select(Some(builder));
+    assert!(app.open_build_menu(), "BuildMenu opens for the constructor");
+    let index = app
+        .build_menu()
+        .expect("menu")
+        .unit_types
+        .iter()
+        .position(|unit_type| *unit_type == UnitType::TrainingHall)
+        .expect("TRAINHAL is in the constructor's list");
+    app.build_menu_mut().expect("menu").select(index);
+
+    let line = app
+        .commit_build_menu(SessionChannel::Local)
+        .expect("Done is reported");
+    assert!(
+        app.build_site().is_none(),
+        "no site selection (and no ghost) without the whole cost: {line}"
+    );
+    let menu = app
+        .build_menu()
+        .expect("the screen stays open with the refusal");
+    assert!(
+        menu.status.contains("not enough raw materials on hand"),
+        "the `_(c529)` refusal is shown: {:?}",
+        menu.status
+    );
+    let unit = app.state_ref().unit(builder).expect("builder").clone();
+    assert_eq!(
+        unit.orders,
+        UnitOrder::Await,
+        "no ORDER_BUILD/SELECT_SITE is issued"
+    );
+    assert!(site_tape(&app).is_none(), "no temporary tape is spawned");
+
+    // The same order with the whole cost on hand opens the ghost.
+    app.universe_mut()
+        .unit_mut(builder)
+        .expect("constructor")
+        .storage = cost as i16;
+    let line = app
+        .commit_build_menu(SessionChannel::Local)
+        .expect("Done is reported");
+    assert!(
+        app.build_site().is_some(),
+        "the selection opens with enough raw material: {line}"
+    );
 }

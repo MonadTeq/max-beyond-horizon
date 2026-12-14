@@ -138,6 +138,86 @@ fn cursor_selects_the_cell_the_player_points_at() {
     assert_eq!(select.cursor_id(StateRef::from(&state)), CursorId::UnitNoGo);
 }
 
+/// `GameManager_GetBuilderUnitCursor` (`game_manager.cpp:5904-5912`): the temporary
+/// tape is moved only when `UnitsManager_MoveUnitAndParent` accepts the anchor. On
+/// water the ghost stays on the last placeable cell, so no preview can appear there.
+#[test]
+fn the_ghost_stays_on_the_last_placeable_anchor_over_water() {
+    let (mut state, builder) = land_state();
+    let grid = state.snapshot().unit(builder).unwrap().grid;
+    let anchor = StateRef::from(&state)
+        .initial_build_site(TeamId::RED, UnitType::TrainingHall, grid, &[builder])
+        .expect("a site next to the constructor");
+    let mut select = BuildSiteSelect::new(
+        builder,
+        TeamId::RED,
+        UnitType::Constructor,
+        UnitType::TrainingHall,
+        1,
+        grid,
+        anchor,
+    );
+
+    // A free land anchor left of the builder: the ghost follows the cursor there.
+    let free = Point::new(grid.x - 1, grid.y);
+    select.update_cursor(StateRef::from(&state), free);
+    assert_eq!(select.anchor, free, "a placeable anchor moves the ghost");
+
+    // Water on another quadrant's north-west cell (the builder's own cell stays
+    // land): that 2×2 is not placeable, so the ghost must keep the last valid cell.
+    let water = Point::new(free.x, free.y - 1);
+    *state
+        .map_mut()
+        .surface
+        .tiles_mut()
+        .get_mut(i32::from(water.y) as usize * MAP_WIDTH as usize + i32::from(water.x) as usize)
+        .unwrap() = Surface::WATER;
+
+    select.update_cursor(StateRef::from(&state), water);
+    assert_eq!(
+        select.anchor, free,
+        "the ghost must not move onto the water cell"
+    );
+    assert!(
+        !select.valid(StateRef::from(&state)),
+        "the hovered cell is not a valid site"
+    );
+}
+
+/// The same gate for an occupied cell: a stationary building on the anchor blocks
+/// the site (`Access_IsAccessible`, `SAME_CLASS_BLOCKS`), so the ghost stays away.
+#[test]
+fn the_ghost_stays_off_a_cell_occupied_by_a_building() {
+    let (mut state, builder) = land_state();
+    let grid = state.snapshot().unit(builder).unwrap().grid;
+    let anchor = StateRef::from(&state)
+        .initial_build_site(TeamId::RED, UnitType::TrainingHall, grid, &[builder])
+        .expect("a site next to the constructor");
+    let mut select = BuildSiteSelect::new(
+        builder,
+        TeamId::RED,
+        UnitType::Constructor,
+        UnitType::TrainingHall,
+        1,
+        grid,
+        anchor,
+    );
+
+    // A building on the cell left of the builder blocks that 2×2 anchor; the ghost
+    // keeps the builder's own cell (the last valid anchor).
+    let occupied = Point::new(grid.x - 1, grid.y);
+    state
+        .spawn_unit(UnitType::PowerGenerator, TeamId::RED, occupied, 0)
+        .expect("the blocking building");
+
+    select.update_cursor(StateRef::from(&state), occupied);
+    assert_eq!(
+        select.anchor, anchor,
+        "the ghost must not move onto an occupied cell"
+    );
+    assert!(!select.valid(StateRef::from(&state)));
+}
+
 #[test]
 fn select_site_order_freezes_the_builder_and_drops_its_route() {
     let (mut state, builder) = land_state();

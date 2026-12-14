@@ -72,26 +72,27 @@ impl<D: max_core::universe::Dispatcher> crate::App<D> {
         {
             self.build_menu = Some(menu);
 
-            if self.open_build_site(unit_type, build_rate, channel) {
-                let site = self.build_site.as_ref().map(|site| site.anchor);
-                let (x, y) = site.map_or((0, 0), |site| (site.x, site.y));
+            match self.open_build_site(unit_type, build_rate, channel) {
+                Ok(()) => {
+                    let site = self.build_site.as_ref().map(|site| site.anchor);
+                    let (x, y) = site.map_or((0, 0), |site| (site.x, site.y));
 
-                return Some(format!(
-                    "Build: {} — choose a site (ghost at {x},{y}; LMB places, Esc/RMB cancels)",
-                    unit_name(unit_type)
-                ));
+                    return Some(format!(
+                        "Build: {} — choose a site (ghost at {x},{y}; LMB places, Esc/RMB cancels)",
+                        unit_name(unit_type)
+                    ));
+                }
+                Err(error) => {
+                    let Some(menu) = self.build_menu.as_mut() else {
+                        return Some(error.message().to_string());
+                    };
+                    // `MobileBuildMenu::Build` (`buildmenu.cpp:903-906`): a refusal keeps
+                    // the screen open and spawns no tape, so no ghost/site appears.
+                    menu.status = format!("{} ({})", error.message(), unit_name(unit_type));
+
+                    return Some(menu.status.clone());
+                }
             }
-
-            let Some(menu) = self.build_menu.as_mut() else {
-                return Some(BuildError::NoSite.message().to_string());
-            };
-            menu.status = format!(
-                "{} ({} — no free 2x2 site)",
-                BuildError::NoSite.message(),
-                unit_name(unit_type)
-            );
-
-            return Some(menu.status.clone());
         }
 
         let command = menu.command(self.state_ref());
