@@ -663,6 +663,70 @@ ordinary nearest draw only inside the one-source-texel band (859 changed pixels
 at `S = 2`, all inside the 2 256-pixel band mask; the interior is identical and
 the area delta is 97.055 of 1 572 partial pixels).
 
+## ScaleFX sprite upscaler bench (`gpu_sprites --bench --upscale scalefx`, measurement 2026-12-14)
+
+The P4 measurement of `docs/graphics/pixelart-upscaling.md`: the same 108-unit
+`TANK` scene, bench mode and 30 samples as the GPU sprite pass bench above,
+with the presentation upscaler `none` (the byte-exact default) against
+`scalefx` (the index-domain corner chamfer). The scene renders the SDF body
+frame through the 1:1 source index map when `scalefx` is selected, so the GPU
+`scalefx` cell includes the corner test and the extra index taps while the
+`none` cell keeps the nearest sample of the HD `×S` map. The CPU cell is the
+same `HdSpriteRenderer` composition of the corresponding scene.
+
+```sh
+cd game-client
+cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- \
+    --scale 2 --bench --samples 30
+cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- \
+    --scale 2 --bench --samples 30 --upscale scalefx
+cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- \
+    --scale 4 --bench --samples 30
+cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- \
+    --scale 4 --bench --samples 30 --upscale scalefx
+```
+
+Measured on the same Intel Core i9-9900K (16 logical CPUs), Windows 10 x64,
+NVIDIA GeForce RTX 3080 Ti, release build. The GPU median is the middle of
+three release runs (the range is in parentheses); the CPU value is the recorded
+single run of the same scene.
+
+| Scale | Upscale | GPU median (3 runs) | CPU frame composition | Ratio (GPU/CPU) | Cache bytes |
+|---|---|---:|---:|---:|---:|
+| `S = 2` | `none` | 10.38 ms (10.23–10.86) | 19.86 ms | 0.52 | 166 880 |
+| `S = 2` | `scalefx` | 10.39 ms (10.25–12.29) | 19.94 ms | 0.52 | 143 120 |
+| `S = 4` | `none` | 19.64 ms (19.29–20.84) | 77.60 ms | 0.25 | 664 448 |
+| `S = 4` | `scalefx` | 19.00 ms (18.89–19.90) | 77.78 ms | 0.24 | 545 648 |
+
+The run-to-run spread is larger than the difference between the two modes, so
+the upscaler adds no measurable frame-time penalty; the GPU cell stays faster
+than the CPU frame composition at both scales. The cache is smaller with
+`scalefx` because the GPU binds the 1:1 source index map instead of the `×S`
+map (the CPU reference bank still holds the upscaled map, not the GPU cache).
+The CPU reference cells remain far above the 60 fps budget at `S = 4`; the
+bench compares the paths, it is not a live-frame timing.
+
+The same example is the P2/P3 gate. With `scalefx` the GPU frame equals the CPU
+`scalefx_index` reference byte-for-byte at both integer scales (0 differing
+pixels; 1 897 and 5 653 pixels differ from the ordinary nearest frame at
+`S = 2` and `S = 4`), the frame alpha equals the ordinary nearest reference
+(0 mismatches, silhouette unchanged), and at fractional zoom the
+upscaler-selected frame equals the upscaler-off frame byte-for-byte (0 differing
+pixels at `S = 2`, `zoom = 160` and `zoom = 96`, and `S = 4`, `zoom = 160`;
+the P6 band gate still reports 0 pixels outside the one-source-texel band).
+The A/B PNGs are in `qa/out/gpu-sprites-ab/scalefx-s2` and `scalefx-s4`
+(`ordinary.png`, `scalefx.png`, `diff.png`).
+
+Soak with the upscaler selected, display-synced present, stable resident cache:
+
+| Scale | Frames | Wall | Rate | Cache before | Cache after | Stable |
+|---|---:|---:|---:|---:|---:|---|
+| `S = 2` | 1 000 | 16.657 s | 60.0 fps | 143 120 B | 143 120 B | yes |
+| `S = 4` | 500 | 8.330 s | 60.0 fps | 545 648 B | 545 648 B | yes |
+
+The 60 fps figure is the display refresh limit of the soak path. The full
+implementation notes are in `docs/graphics/pixelart-upscaling-implementation.md`.
+
 ## Checks
 
 ```sh

@@ -31,7 +31,9 @@
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --fractional --dump sdf.ppm
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --fractional
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --bench --samples 30
+//! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --bench --samples 30 --upscale scalefx
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --soak 2000
+//! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --soak 2000 --upscale scalefx
 //! ```
 
 #[path = "gpu_sprites/args.rs"]

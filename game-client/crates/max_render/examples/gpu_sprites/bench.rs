@@ -62,12 +62,13 @@ pub(crate) fn run_bench(
     let budget = 1000.0 / 60.0;
 
     println!(
-        "GPU-SPRITES P7 bench: scale={} zoom={} units={} samples={} draws={}",
+        "GPU-SPRITES P7 bench: scale={} zoom={} units={} samples={} draws={} upscale={}",
         scene.scale.label(),
         scene.zoom,
         scene.units.len(),
         options.samples,
         scene.sprites.len(),
+        options.upscale.label(),
     );
     println!(
         "GPU-SPRITES P7 mode=cpu median_ms={cpu_median:.3} mean_ms={cpu_mean:.3} \
@@ -117,9 +118,10 @@ pub(crate) fn run_soak(
     let elapsed = started.elapsed().as_secs_f64();
     let cache_after = window.gpu_sprite_bytes();
     println!(
-        "GPU-SPRITES P7 soak: frames={frames} wall_s={elapsed:.3} fps={:.1} \
+        "GPU-SPRITES P7 soak: frames={frames} upscale={} wall_s={elapsed:.3} fps={:.1} \
          cache_bytes_after_preload={cache_after_preload} cache_bytes_after={cache_after} \
          cache_stable={}",
+        options.upscale.label(),
         if elapsed > 0.0 {
             frames as f64 / elapsed
         } else {
