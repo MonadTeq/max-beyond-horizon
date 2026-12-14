@@ -110,6 +110,7 @@ fn stats_sum_every_layer_class() {
         cache_bytes: 500,
         sdf_frames: 1,
         sdf_bytes: 25,
+        gpu_sprite_bytes: 0,
     };
 
     assert_eq!(stats.total_bytes(), 1575);

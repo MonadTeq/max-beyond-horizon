@@ -596,3 +596,78 @@ fn frame_info_table_matches_game_data() {
         );
     }
 }
+
+/// The GPU sprite emitter resolves every unit type: the same frames/anchors as
+/// the CPU/HD path, but as draw records instead of pixels
+/// (`docs/graphics/gpu-sprite-pass-design.md` §6, P2).
+///
+/// The remaster root is intentionally absent: every type then falls back to
+/// the 1:1 source frame (`Quad` draws and source shadow masks), which is the
+/// per-asset fallback inside the GPU path.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn the_gpu_emitter_resolves_every_unit_type() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    use max_app::render::{emit_unit_sprite_draws, image_base_for, FrameAnimation};
+    use max_render::gpu_sprites::{SpriteDrawList, SpritePrim};
+    use max_render::palette::ColorCycles;
+    use max_render::render_scale::RenderScale;
+
+    let assets = game_assets().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(game_assets())
+    ));
+    let hd = max_app::hd::HdPresenter::load(
+        &assets,
+        RenderScale::Hd2,
+        PathBuf::from("max-app-gpu-sprites-missing-remaster-root"),
+    );
+    let cycles = ColorCycles::default();
+    let mut drawn = 0usize;
+
+    for index in 0..UNIT_END {
+        let unit_type = UnitType::try_from(index).expect("UnitType 0..92");
+
+        if UNIT_TYPES_WITHOUT_SPRITE_DATA.contains(&unit_type) {
+            continue;
+        }
+
+        let unit = unit_of(unit_type, usize::from(index));
+        let mut draws = SpriteDrawList::new();
+        let stats = emit_unit_sprite_draws(
+            &assets,
+            &unit,
+            &presentation(),
+            image_base_for(&unit, None),
+            unit.angle,
+            FrameAnimation::default(),
+            true,
+            unit.connectors,
+            (256, 256),
+            128,
+            &hd,
+            &cycles,
+            &mut draws,
+        )
+        .unwrap_or_else(|| panic!("{unit_type:?}: no emitter result"));
+        assert!(
+            stats.unit + stats.connectors + stats.turret > 0,
+            "{unit_type:?}: no draw emitted"
+        );
+        assert!(
+            draws
+                .draws
+                .iter()
+                .any(|draw| matches!(draw.prim, SpritePrim::Sdf | SpritePrim::Quad)),
+            "{unit_type:?}: no body draw"
+        );
+        drawn += 1;
+    }
+
+    assert!(drawn > 0, "the fixture must have at least one unit type");
+}

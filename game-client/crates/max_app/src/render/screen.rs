@@ -120,6 +120,28 @@ impl<D: Dispatcher> App<D> {
         hd: &mut HdPresenter,
         selected_path: bool,
     ) {
+        self.draw_map_under_hd(frame, viewport, stats, hd);
+        self.draw_units(frame, viewport, stats, Some(hd), None);
+        self.draw_toggle_overlays(frame, viewport, stats);
+        self.draw_resource_icons(frame, viewport, stats);
+        self.draw_build_markers(frame, viewport, stats);
+        self.draw_build_site_ghost(frame, viewport, stats);
+
+        if selected_path {
+            self.draw_selected_unit_path(frame, viewport, stats);
+        }
+    }
+    /// The `under` layer of the GPU sprite pass (D7): terrain tiles + cell grid.
+    ///
+    /// Shared with [`Self::draw_map_hd`], so the CPU HD frame and the GPU map
+    /// bottom layer cannot diverge.
+    pub(crate) fn draw_map_under_hd(
+        &self,
+        frame: &mut RgbaBuffer,
+        viewport: &Viewport,
+        stats: &mut RenderStats,
+        hd: &HdPresenter,
+    ) {
         let style = TileStyle::default();
         let has_hd_terrain = hd
             .terrain()
@@ -146,15 +168,6 @@ impl<D: Dispatcher> App<D> {
         }
 
         self.draw_grid_overlay(frame, viewport, stats);
-        self.draw_units(frame, viewport, stats, Some(hd));
-        self.draw_toggle_overlays(frame, viewport, stats);
-        self.draw_resource_icons(frame, viewport, stats);
-        self.draw_build_markers(frame, viewport, stats);
-        self.draw_build_site_ghost(frame, viewport, stats);
-
-        if selected_path {
-            self.draw_selected_unit_path(frame, viewport, stats);
-        }
     }
     /// Draws the cover halves of the left panel while the `MenuLandingSequence`
     /// animation runs (`App::panel_cover_offset`).
@@ -317,7 +330,7 @@ impl<D: Dispatcher> App<D> {
         }
 
         self.draw_grid_overlay(&mut frame, self.viewport(), &mut stats);
-        self.draw_units(&mut frame, self.viewport(), &mut stats, None);
+        self.draw_units(&mut frame, self.viewport(), &mut stats, None, None);
         // 3×3 buttons of the left panel (`game_manager.cpp`): COLORS/STATUS/HITS/
         // AMMO/NAMES — over the sprites, RANGE/SCAN — circles over everything.
         self.draw_toggle_overlays(&mut frame, self.viewport(), &mut stats);
@@ -409,7 +422,7 @@ impl<D: Dispatcher> App<D> {
         }
 
         self.draw_grid_overlay(&mut map, &viewport, &mut stats);
-        self.draw_units(&mut map, &viewport, &mut stats, None);
+        self.draw_units(&mut map, &viewport, &mut stats, None, None);
         // 3×3 buttons of the left panel: overlays over the sprites, like
         // `DrawMap_RenderUnitDisplays`/`GameManager_RenderScanRangeIndicators`.
         self.draw_toggle_overlays(&mut map, &viewport, &mut stats);

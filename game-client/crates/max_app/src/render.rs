@@ -51,6 +51,8 @@ mod path;
 mod screen;
 mod screens;
 mod selector;
+mod sprite_emit;
+mod sprite_layers;
 mod sprites;
 mod units;
 
@@ -95,6 +97,8 @@ pub(crate) use self::selector::composite_upscaled;
 pub use self::selector::draw_unit_selector;
 pub(crate) use self::selector::fallback_selector_palette;
 pub(crate) use self::selector::Foreground;
+pub use self::sprite_emit::emit_unit_sprite_draws;
+pub use self::sprite_layers::SpriteLayers;
 pub use self::sprites::air_pixel_anchor;
 pub use self::sprites::bobbed_shadow_offset;
 pub use self::sprites::draw_unit_sprites;

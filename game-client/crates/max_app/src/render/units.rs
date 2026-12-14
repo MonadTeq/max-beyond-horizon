@@ -63,6 +63,7 @@ impl<D: Dispatcher> App<D> {
         viewport: &max_render::viewport::Viewport,
         stats: &mut RenderStats,
         mut hd: Option<&mut HdPresenter>,
+        mut sprites: Option<&mut max_render::gpu_sprites::SpriteDrawList>,
     ) {
         let mut positions = Vec::new();
         let mut layers = Vec::new();
@@ -259,6 +260,29 @@ impl<D: Dispatcher> App<D> {
                     water_bobbed_shadow_offset(&presentation, (sea_x, sea_y));
             }
             let drawn = self.assets().and_then(|assets| {
+                // GPU sprite pass: the same resolved frames/geometry go into the
+                // Z-ordered draw list instead of pixels. No pixel is written; the
+                // presenter draws the list below the overlay layer.
+                if let Some(list) = sprites.as_deref_mut() {
+                    let presenter = hd.as_deref()?;
+
+                    return super::sprite_emit::emit_unit_sprite_draws(
+                        assets,
+                        unit,
+                        &presentation,
+                        image_base,
+                        body_angle,
+                        animation,
+                        effects,
+                        connectors,
+                        anchor,
+                        zoom,
+                        presenter,
+                        self.color_cycles(),
+                        list,
+                    );
+                }
+
                 // Frame palette: a snapshot with palette cycles or the original
                 // system palette (`dt = 0` — no changes).
                 let palette = self.animated_palette().unwrap_or(&assets.system_palette);

@@ -53,6 +53,12 @@ use max_render::render_scale::RenderScale;
 
 use crate::assets::Assets;
 
+// The GPU sprite-pass source seam (`HdSpriteSource`) resolves textures from
+// this presenter and the loaded assets; split under HR-2.2.
+mod sprite_source;
+
+pub use self::sprite_source::HdSpriteSource;
+
 /// Directory name of the remaster root inside `target/` (R1/R2 convention).
 pub const REMASTER_DIR: &str = "remaster";
 
@@ -147,8 +153,18 @@ pub struct HdPresenter {
     banks: Vec<UnitBank>,
     /// `UnitType` → index in `banks`.
     bank_index: HashMap<UnitType, usize>,
+    /// `UnitType` → stable sprite id used in the GPU sprite-pass texture keys.
+    ///
+    /// The id is the index of the sprite resource in the asset order, so it is
+    /// assigned to every loaded sprite (including one without any HD asset):
+    /// the GPU pass falls back to the 1:1 source frame for those keys.
+    sprite_ids: HashMap<UnitType, u16>,
+    /// Unit type of every id in [`Self::sprite_ids`].
+    sprite_types: Vec<UnitType>,
     /// Recolored sprite textures, bounded and shared by every bank.
     cache: HdSpriteCache,
+    /// Resident bytes of the GPU sprite-pass caches (diagnostics / `HdStats`).
+    gpu_sprite_bytes: usize,
 }
 
 impl std::fmt::Debug for HdPresenter {
@@ -176,7 +192,10 @@ impl HdPresenter {
             fonts: HdFonts::empty(scale),
             banks: Vec::new(),
             bank_index: HashMap::new(),
+            sprite_ids: HashMap::new(),
+            sprite_types: Vec::new(),
             cache: HdSpriteCache::new(),
+            gpu_sprite_bytes: 0,
         }
     }
 
@@ -207,8 +226,14 @@ impl HdPresenter {
         let fonts = HdFonts::load(&cache, scale);
         let mut banks = Vec::new();
         let mut bank_index = HashMap::new();
+        let mut sprite_ids = HashMap::new();
+        let mut sprite_types = Vec::new();
 
         for sprite in assets.sprites() {
+            let id = u16::try_from(sprite_types.len()).unwrap_or(u16::MAX);
+            sprite_ids.insert(sprite.unit_type, id);
+            sprite_types.push(sprite.unit_type);
+
             let bank = HdSpriteBank::load(
                 &cache,
                 &sprite.sprite_name,
@@ -216,7 +241,7 @@ impl HdPresenter {
                 sprite.shadow.clone(),
                 scale,
             )
-            .with_id(banks.len() as u16);
+            .with_id(id);
 
             if bank.is_hd() {
                 bank_index.insert(sprite.unit_type, banks.len());
@@ -237,7 +262,10 @@ impl HdPresenter {
             fonts,
             banks,
             bank_index,
+            sprite_ids,
+            sprite_types,
             cache: HdSpriteCache::new(),
+            gpu_sprite_bytes: 0,
         }
     }
 
@@ -260,13 +288,20 @@ impl HdPresenter {
             fonts,
             banks: Vec::new(),
             bank_index: HashMap::new(),
+            sprite_ids: HashMap::new(),
+            sprite_types: Vec::new(),
             cache: HdSpriteCache::new(),
+            gpu_sprite_bytes: 0,
         }
     }
 
     /// Adds an HD sprite bank to a presenter built with [`Self::with_layers`].
     pub fn with_bank(mut self, unit_type: UnitType, bank: HdSpriteBank) -> Self {
-        let bank = bank.with_id(self.banks.len() as u16);
+        let id = u16::try_from(self.sprite_types.len()).unwrap_or(u16::MAX);
+        self.sprite_ids.insert(unit_type, id);
+        self.sprite_types.push(unit_type);
+
+        let bank = bank.with_id(id);
         self.bank_index.insert(unit_type, self.banks.len());
         self.banks.push(UnitBank { bank });
 
@@ -422,6 +457,37 @@ impl HdPresenter {
         self.bank_index.contains_key(&unit_type)
     }
 
+    /// Stable GPU sprite id of `unit_type` (assigned to every loaded sprite,
+    /// HD or not); `None` when the type has no loaded sprite resource.
+    pub fn sprite_id(&self, unit_type: UnitType) -> Option<u16> {
+        self.sprite_ids.get(&unit_type).copied()
+    }
+
+    /// Unit type of a stable GPU sprite id.
+    pub fn sprite_type_by_id(&self, id: u16) -> Option<UnitType> {
+        self.sprite_types.get(usize::from(id)).copied()
+    }
+
+    /// The HD bank whose stable id is `id` (`None` for a source-fallback sprite).
+    pub fn bank_by_id(&self, id: u16) -> Option<&HdSpriteBank> {
+        self.banks
+            .iter()
+            .map(|bank| &bank.bank)
+            .find(|bank| bank.id() == id)
+    }
+
+    /// The HD bank of `unit_type`, if the type has an HD asset.
+    pub fn sprite_bank(&self, unit_type: UnitType) -> Option<&HdSpriteBank> {
+        let index = *self.bank_index.get(&unit_type)?;
+
+        self.banks.get(index).map(|bank| &bank.bank)
+    }
+
+    /// Records the resident GPU sprite-cache bytes for [`Self::stats`].
+    pub fn set_gpu_sprite_bytes(&mut self, bytes: usize) {
+        self.gpu_sprite_bytes = bytes;
+    }
+
     /// `true` when the map can be drawn from HD layers at all (tiles or
     /// sprites). Without it the HD frame keeps the `×S` upscale of the 1:1 map.
     pub fn has_map_content(&self) -> bool {
@@ -568,6 +634,7 @@ impl HdPresenter {
             cache_bytes: self.cache.bytes(),
             sdf_frames,
             sdf_bytes,
+            gpu_sprite_bytes: self.gpu_sprite_bytes,
         }
     }
 
@@ -683,6 +750,10 @@ pub struct HdStats {
     pub sdf_frames: usize,
     /// Bytes of the decoded R8 SDF fields (`width * height` each).
     pub sdf_bytes: usize,
+    /// Resident bytes of the GPU sprite-pass caches (index maps, shadow masks,
+    /// palette LUTs), recorded from the presenter; the R8 SDF fields are in
+    /// [`Self::sdf_bytes`].
+    pub gpu_sprite_bytes: usize,
 }
 
 impl HdStats {
@@ -695,6 +766,7 @@ impl HdStats {
             + self.fonts_bytes
             + self.cache_bytes
             + self.sdf_bytes
+            + self.gpu_sprite_bytes
     }
 
     /// Resident bytes in MiB (`f64`, for logs and the quota check).
