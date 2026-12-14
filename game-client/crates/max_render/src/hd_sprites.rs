@@ -59,7 +59,9 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use max_assets::remaster::{sprite_frame_tag, sprite_shadow_tag, RemasterCache, RemasterTexture};
+use max_assets::remaster::{
+    sdf_sprite_tag, sprite_frame_tag, sprite_shadow_tag, RemasterCache, RemasterTexture, SdfField,
+};
 use max_assets::sprite::{ShadowSheet, SpriteFrame, SpriteSheet};
 
 use crate::buffer::{Rgba, RgbaBuffer};
@@ -90,11 +92,16 @@ pub const DEFAULT_CACHE_LIMIT: usize = 64;
 // (HR-2.2); their items are re-exported below, so the
 // `crate::hd_sprites::*` paths are unchanged.
 mod bank;
+mod field;
 mod index;
 mod recolor;
 
 // Re-exports of the moved items keep the crate paths unchanged.
 pub use self::bank::HdSpriteBank;
+pub use self::field::{
+    sdf_coverage, sdf_hard_coverage, sdf_sample, sdf_smooth_coverage, HdSdfFrame, SdfEdgeMode,
+    SDF_CONTOUR, SDF_MAX_WIDTH, SDF_MIN_WIDTH, SDF_SPREAD,
+};
 pub use self::index::{HdIndexFrame, HdIndexMap, HdShadowFrame};
 pub use self::recolor::{
     HdRecolorState, HdSpriteCache, HdSpriteKey, HdSpriteTexture, IndexPaletteLut,

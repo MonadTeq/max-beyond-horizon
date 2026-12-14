@@ -10,7 +10,7 @@ qa/
   plans/                  QA plans and the strategy (qa-plan.md and the like)
   suite/                  the test-case catalog (one file per area, TC-IDs)
   scripts/                .qa driver scenarios (sp-full.qa, hs-2.qa, upgrade.qa, research.qa, …)
-  golden/                 benchmark screen frames (for drift comparison; production/, upgrade/, research/, cargo/, research-help/)
+  golden/                 benchmark screen frames (for drift comparison; production/, upgrade/, research/, cargo/, research-help/) plus the SDF coverage set (sdf/)
   drivers/                test drivers and instructions (qa_run, qa_golden_check, ui-tests)
   tools/                  utilities (vector generators, comparators)
   out/                    working run results (gitignored)

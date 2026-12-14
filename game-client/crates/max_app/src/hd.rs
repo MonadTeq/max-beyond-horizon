@@ -29,9 +29,11 @@
 //! # VRAM accounting
 //!
 //! [`HdStats`] sums the resident bytes of every decoded texture — HD tiles, HD
-//! sprite index maps, HD chrome, font atlases and the bounded recolor cache.
-//! The R0 quota (`r0-measurements.md` §2.1: ≈105 MiB at `S = 2`, ≈420 MiB at
-//! `S = 4` for a match working set) is checked against it by the R7 gates.
+//! sprite index maps, HD chrome, font atlases, the SDF fields and the bounded
+//! recolor cache. The R0 quota (`r0-measurements.md` §2.1: ≈105 MiB at
+//! `S = 2`, ≈420 MiB at `S = 4` for a match working set) is checked against it
+//! by the R7 gates. The SDF fields are additive and are loaded only in the HD
+//! modes (the PixelPerfect early return never constructs a bank).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -544,6 +546,12 @@ impl HdPresenter {
             .map(|bank| bank.bank.hd_shadow_count())
             .sum();
         let sprites_bytes: usize = self.banks.iter().map(|bank| bank_bytes(&bank.bank)).sum();
+        let sdf_frames: usize = self
+            .banks
+            .iter()
+            .map(|bank| bank.bank.sdf_frame_count())
+            .sum();
+        let sdf_bytes: usize = self.banks.iter().map(|bank| bank.bank.sdf_bytes()).sum();
 
         HdStats {
             hd_tiles,
@@ -558,6 +566,8 @@ impl HdPresenter {
             ui_bytes: self.ui_bytes(),
             fonts_bytes: fonts_bytes(&self.fonts),
             cache_bytes: self.cache.bytes(),
+            sdf_frames,
+            sdf_bytes,
         }
     }
 
@@ -669,6 +679,10 @@ pub struct HdStats {
     pub fonts_bytes: usize,
     /// Bytes of the recolored sprite cache.
     pub cache_bytes: usize,
+    /// SDF fields substituted (additive presentation layer).
+    pub sdf_frames: usize,
+    /// Bytes of the decoded R8 SDF fields (`width * height` each).
+    pub sdf_bytes: usize,
 }
 
 impl HdStats {
@@ -680,6 +694,7 @@ impl HdStats {
             + self.ui_bytes
             + self.fonts_bytes
             + self.cache_bytes
+            + self.sdf_bytes
     }
 
     /// Resident bytes in MiB (`f64`, for logs and the quota check).

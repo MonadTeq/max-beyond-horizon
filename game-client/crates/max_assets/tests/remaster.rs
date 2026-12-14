@@ -151,3 +151,47 @@ fn corrupt_ktx2_resolves_to_none() {
 
     assert_eq!(cache.resolve("corrupt"), None);
 }
+
+#[test]
+fn sdf_field_fixture_decodes_losslessly() {
+    // The fixture is the committed `sdf_sprite_TANK_000_x1.ktx2` field: an
+    // R8 UNORM KTX2 with a Zstandard-supercompressed level. `resolve_field`
+    // must inflate the R8 payload directly (no Basis transcoder) and preserve
+    // every distance byte.
+    let cache = RemasterCache::open(remaster_root());
+    let field = cache
+        .resolve_field("sdf_sprite_TANK_000_x1")
+        .expect("the R8 SDF fixture must resolve");
+
+    assert_eq!((field.width(), field.height()), (44, 45));
+    assert_eq!(field.distance().len(), 44 * 45);
+    assert_eq!(field.sample(0, 0), Some(field.distance()[0]));
+    assert_eq!(field.sample(44, 0), None);
+    assert_eq!(
+        fnv1a64(field.distance()),
+        0x12b2_6c63_8211_574d,
+        "decoded R8 distances must match the committed field byte-for-byte"
+    );
+}
+
+#[test]
+fn resolve_field_only_accepts_r8_fields() {
+    let cache = RemasterCache::open(remaster_root());
+
+    assert_eq!(cache.resolve_field("NO_SUCH_TAG"), None);
+    assert_eq!(
+        cache.resolve_field("terrain_tile_etc1s"),
+        None,
+        "an RGBA8 index map is not an SDF field"
+    );
+    assert_eq!(
+        cache.resolve_field("unit_sprite_rgba_zstd"),
+        None,
+        "the RGBA8 lossless transport is not an SDF field"
+    );
+    assert_eq!(
+        cache.resolve_field("missing_file"),
+        None,
+        "a missing field file falls back per asset"
+    );
+}

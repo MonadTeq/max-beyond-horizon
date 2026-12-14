@@ -13,7 +13,11 @@
 //! * [`check`] — freeze verification, deterministic re-derivation and the
 //!   committed-field comparison, with a markdown gate report;
 //! * [`reproduce`] — re-derive the whole bank into a scratch directory and
-//!   compare every file hash with the committed bank.
+//!   compare every file hash with the committed bank;
+//! * [`stage`] — copy the field bank into the runtime remaster root and merge
+//!   its tags into the single `remaster-manifest.json`;
+//! * [`golden`] — the committed coverage A/B frames (SDF versus the ordinary
+//!   draw at ×1/×2/×3/×4 and fractional ×2.5) and their scale-invariance gate.
 //!
 //! Defaults fixed by the design and documented for overrides:
 //!
@@ -35,9 +39,11 @@ pub mod encode;
 pub mod field;
 pub mod freeze;
 pub mod generate;
+pub mod golden;
 pub mod manifest;
 pub mod reproduce;
 pub mod sample;
+pub mod stage;
 
 /// Coverage-mask source directory, relative to the repository root.
 pub const SOURCES_DIR: &str = "game-assets/hd/sdf-sources";
@@ -59,6 +65,10 @@ pub const MANIFEST_FILE: &str = "sdf-manifest.json";
 pub const SCALE: u32 = 1;
 /// Scratch directory of `reproduce` under the repository root.
 pub const REPRODUCE_DIR: &str = "target/sdfgen-reproduce";
+/// Committed SDF golden frames, relative to the repository root.
+pub const GOLDEN_DIR: &str = "qa/golden/sdf";
+/// Default runtime remaster root the field bank is staged into.
+pub const REMASTER_DIR: &str = "target/remaster";
 
 /// Manifest tag of a class-A SDF field: `sdf_sprite_<RES>_<FRAME:03>_x1`.
 ///
@@ -190,6 +200,16 @@ impl Layout {
     /// Default `reproduce` scratch directory (outside the committed bank).
     pub fn reproduce_scratch(&self) -> PathBuf {
         self.root.join(REPRODUCE_DIR)
+    }
+
+    /// Default runtime remaster root (`target/remaster`).
+    pub fn remaster(&self) -> PathBuf {
+        self.root.join(REMASTER_DIR)
+    }
+
+    /// Committed SDF golden frames (`qa/golden/sdf`).
+    pub fn golden(&self) -> PathBuf {
+        self.root.join(GOLDEN_DIR)
     }
 }
 

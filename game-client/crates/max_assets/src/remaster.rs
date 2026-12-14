@@ -19,6 +19,11 @@ use std::path::{Path, PathBuf};
 use basisu::{DecodeFlags, TargetFormat, Transcoder};
 use serde::{Deserialize, Serialize};
 
+// The SDF field bank (R8 UNORM KTX2) is a child module so the RGBA8 index-map
+// transport and the field transport each stay within the file-size lock.
+mod sdf;
+pub use self::sdf::{sdf_sprite_tag, SdfField};
+
 /// Name of the remaster manifest file in the remaster root.
 pub const MANIFEST_FILE: &str = "remaster-manifest.json";
 /// Current manifest schema version.

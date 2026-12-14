@@ -20,6 +20,10 @@ max_types = { path = "../../../game-client/crates/max_types" }
 # `D_*` frame-info resource that names the hull/turret/firing/connector frames
 # the game actually draws (a resource may contain extra, unreferenced frames).
 max_app = { path = "../../../game-client/crates/max_app", default-features = false }
+# The CPU reference of the `sdf_sprite` shader contract (`max_render::hd_sprites`):
+# the golden frames sample the field through the same bilinear/threshold code the
+# runtime contract documents.
+max_render = { path = "../../../game-client/crates/max_render" }
 
 # Pinned exactly; `Cargo.lock` is committed. The field is an R8 UNORM KTX2 with
 # Zstandard-supercompressed texels, the same lossless transport as the RGBA8

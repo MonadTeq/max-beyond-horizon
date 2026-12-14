@@ -13,6 +13,8 @@ Cargo project with its own `Cargo.lock`, outside `game-client`, like
 | Frozen coverage sources | `game-assets/hd/sdf-sources/*.png` (255 = covered, 0 = transparent) | `sample --out DIR`, `generate --sources DIR` |
 | Field bank | `game-assets/hd/sdf/*.ktx2` + `sdf-manifest.json` | `generate --out DIR`, `reproduce --out DIR` |
 | Metadata | `game-assets/hd/meta/sdf-sources.sha256`, `sdf-recipe.json` | `--root DIR` selects the checkout |
+| Runtime staging | `target/remaster/*.ktx2` + the `sdf_sprite_*` entries merged into its `remaster-manifest.json` | `stage --bank DIR --remaster DIR` |
+| SDF golden frames | `qa/golden/sdf/*.png` (×1/×2/×3/×4 hard A/B + fractional ×2.5 smooth A/B) | `golden --update` |
 | Algorithm | two-pass 8SSEDT (Felzenszwalb–Huttenlocher), single-threaded, `f64`, spread 8 px, `inside > 0`, `round_ties_even` | constants in `src/field.rs` |
 | Transport | R8 UNORM KTX2, Zstandard level 19, lossless | constants in `src/encode.rs` |
 | Class-A inventory | the 80 body-resource `UnitType`s of `sdf-sprite-classification.md` §3 and the hull/turret/firing/connector frame ranges of the client's own `SC_UNITS`/`D_*` table (1354 frames: 805 hull + 118 turret + 224 firing + 188 connector + 19 ground-cover; extra unreferenced frames are excluded) | `is_class_a` in `src/lib.rs`, `frame_range` in `src/sample.rs` |
@@ -38,13 +40,23 @@ cargo run --release -- check
 # 5. Re-derive into target/sdfgen-reproduce and compare every file byte-for-byte.
 cargo run --release -- reproduce
 
-# 6. Unit and golden tests.
+# 6. Check the committed SDF golden frames (integer zoom A/B, fractional smooth).
+#    `--update` rewrites qa/golden/sdf from the committed sources and bank.
+cargo run --release -- golden
+cargo run --release -- golden --update
+
+# 7. Stage the field bank into the runtime remaster root and merge the
+#    sdf_sprite_* tags into its single remaster-manifest.json.
+cargo run --release -- stage
+
+# 8. Unit and golden tests (field, encode, stage merge, golden, reproduce).
 cargo test --release
 ```
 
-`sample` is the only command that needs `origins/max-original/MAX.RES`. `check`
-and `reproduce` read only the committed coverage PNGs, so CI runs them without
-the licensed data.
+`sample` is the only command that needs `origins/max-original/MAX.RES`. `check`,
+`reproduce` and `golden` read only the committed coverage PNGs and fields, so CI
+runs them without the licensed data. The runtime companion is
+[`docs/graphics/sdf-pipeline.md`](../../../docs/graphics/sdf-pipeline.md).
 
 ## Determinism contract
 
@@ -67,6 +79,8 @@ game-assets/hd/sdf/             # generated R8 UNORM KTX2 fields + sdf-manifest.
 game-assets/hd/meta/
   sdf-recipe.json               # spread, resolution, algorithm, tool versions
   sdf-sources.sha256            # freeze list of every coverage PNG
+qa/golden/sdf/                  # committed golden frames (SDF vs ordinary, ×1..×4 + ×2.5)
+target/remaster/                # runtime root (generated, gitignored): fields + merged manifest
 ```
 
 The shadow/darkening masks, class-B effects and class-C UI are out of scope

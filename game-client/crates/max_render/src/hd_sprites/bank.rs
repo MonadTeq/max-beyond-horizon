@@ -25,6 +25,8 @@ pub struct HdSpriteBank {
     frames: Vec<Option<HdIndexFrame>>,
     /// `source.len()` entries: `Some` — an HD shadow mask for that index.
     shadows: Vec<Option<HdShadowFrame>>,
+    /// `source.len()` entries: `Some` — an SDF field for that index.
+    sdfs: Vec<Option<HdSdfFrame>>,
 }
 
 impl HdSpriteBank {
@@ -36,6 +38,7 @@ impl HdSpriteBank {
     ) -> Self {
         let frames = vec![None; source.len()];
         let shadows = vec![None; source.len()];
+        let sdfs = vec![None; source.len()];
 
         Self {
             id: 0,
@@ -44,6 +47,7 @@ impl HdSpriteBank {
             scale,
             frames,
             shadows,
+            sdfs,
         }
     }
 
@@ -57,10 +61,11 @@ impl HdSpriteBank {
         mut frames: Vec<Option<HdIndexFrame>>,
         mut shadows: Vec<Option<HdShadowFrame>>,
     ) -> Self {
-        frames.resize(source.len(), None);
-        frames.truncate(source.len());
-        shadows.resize(source.len(), None);
-        shadows.truncate(source.len());
+        let frame_count = source.len();
+        frames.resize(frame_count, None);
+        frames.truncate(frame_count);
+        shadows.resize(frame_count, None);
+        shadows.truncate(frame_count);
 
         Self {
             id: 0,
@@ -69,10 +74,23 @@ impl HdSpriteBank {
             scale,
             frames,
             shadows,
+            sdfs: vec![None; frame_count],
         }
     }
 
-    /// Loads every HD frame and shadow of `source` from the remaster root.
+    /// Replaces the SDF frames of the bank (`tests`, or callers that resolve
+    /// the fields themselves). The vector is aligned to `source.len()`:
+    /// missing entries become `None` (per-asset fallback), extra entries are
+    /// dropped.
+    pub fn with_sdf_frames(mut self, mut sdfs: Vec<Option<HdSdfFrame>>) -> Self {
+        sdfs.resize(self.source.len(), None);
+        sdfs.truncate(self.source.len());
+        self.sdfs = sdfs;
+
+        self
+    }
+
+    /// Loads every HD frame, shadow and SDF field of `source` from the remaster root.
     ///
     /// For frame `i` the R1 cache is asked for
     /// [`sprite_frame_tag(resource, i, scale)`](sprite_frame_tag) and
@@ -85,6 +103,12 @@ impl HdSpriteBank {
     /// by the resolution ratio of the asset, so an asset authored exactly `×S`
     /// keeps its anchor. A shadow whose original frame is absent is not loaded:
     /// its hot spot would be unknown.
+    ///
+    /// Frame `i` also resolves the additive SDF field
+    /// [`sdf_sprite_tag(resource, i)`](sdf_sprite_tag). The field is authored at
+    /// 1:1, so it keeps the **original** hot spot verbatim and is decoded once
+    /// here (it has no recolor dependency); a missing tag or an undecodable
+    /// field leaves that frame without an SDF frame — the per-asset fallback.
     pub fn load(
         cache: &RemasterCache,
         resource: &str,
@@ -95,6 +119,7 @@ impl HdSpriteBank {
         let multiplier = scale.scale();
         let mut frames = Vec::with_capacity(source.len());
         let mut shadows = Vec::with_capacity(source.len());
+        let mut sdfs = Vec::with_capacity(source.len());
 
         for index in 0..source.len() {
             let frame_index = u16::try_from(index).unwrap_or(u16::MAX);
@@ -129,9 +154,20 @@ impl HdSpriteBank {
             };
 
             shadows.push(hd_shadow);
+
+            let sdf_tag = sdf_sprite_tag(resource, frame_index);
+            let sdf = cache.resolve_field(&sdf_tag).map(|field| {
+                let hot = frame
+                    .map(|frame| (frame.hotx, frame.hoty))
+                    .unwrap_or((0, 0));
+
+                HdSdfFrame::new(field, hot.0, hot.1)
+            });
+
+            sdfs.push(sdf);
         }
 
-        Self::with_frames(source, source_shadow, scale, frames, shadows)
+        Self::with_frames(source, source_shadow, scale, frames, shadows).with_sdf_frames(sdfs)
     }
     /// Assigns the stable sprite id used in [`HdSpriteKey`] when one
     /// [`HdSpriteCache`] serves several banks.
@@ -188,8 +224,27 @@ impl HdSpriteBank {
             .count()
     }
 
-    /// At least one frame has an HD asset.
+    /// The SDF frame of `index`, if the field bank has one for that frame.
+    pub fn sdf_frame(&self, index: usize) -> Option<&HdSdfFrame> {
+        self.sdfs.get(index)?.as_ref()
+    }
+
+    /// How many frames have an SDF field (`0..=frame_count()`).
+    pub fn sdf_frame_count(&self) -> usize {
+        self.sdfs.iter().filter(|frame| frame.is_some()).count()
+    }
+
+    /// Resident bytes of the SDF fields of the bank (`width * height` each).
+    pub fn sdf_bytes(&self) -> usize {
+        self.sdfs
+            .iter()
+            .flatten()
+            .map(|frame| frame.field().distance().len())
+            .sum()
+    }
+
+    /// At least one frame has an HD asset (index frame, shadow or SDF field).
     pub fn is_hd(&self) -> bool {
-        self.hd_frame_count() > 0 || self.hd_shadow_count() > 0
+        self.hd_frame_count() > 0 || self.hd_shadow_count() > 0 || self.sdf_frame_count() > 0
     }
 }

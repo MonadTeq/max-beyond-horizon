@@ -553,6 +553,7 @@ so the GPU pass and the blit are not visible in it (this is recorded in
 | Tool | Answers the question |
 |---|---|
 | `hd_frame_bench` | what the CPU frame `S` costs (median/average/fps/budget) and whether the VRAM fits the quota |
+| `hd_sdf_bench` | what 100+ unit silhouettes cost through the SDF coverage path versus the ordinary HD silhouette path at the same scale |
 | `gpu_aa --bench` | what the GPU AA chain (`Off`/FXAA/SMAA) costs at `S=2/4` and what fps the output path gives |
 | Tracy | what the frame consists of: the shares of `render_frame_hd`/`render_frame_1_1`, `update_visual_units`, `App::tick`, `GameState::tick` |
 | RenderDoc | what the GPU does in `present`: passes, formats, draw calls, letterbox |
@@ -580,6 +581,40 @@ frame fits the budget), then Tracy (which zone eats the time), then RenderDoc (i
 the GPU pass of `present` is to blame, not the CPU frame). A debug build of the
 bench is an order of magnitude slower — the R0 numbers (`~21 ms` at `S=2`,
 `~83 ms` at `S=4` in the CPU path) were obtained with a release build.
+
+## SDF silhouette bench (`hd_sdf_bench`, measurement 2026-12-14)
+
+`hd_sdf_bench` (`crates/max_app/examples/hd_sdf_bench.rs`) is the R7-style
+measurement of the SDF seam (`docs/graphics/sdf-pipeline.md` §6): the field of
+`sdf_sprite_TANK_000_x1` is resolved from the staged runtime root, the ×S index
+map is built from the same hard coverage, and 108 unit sprites are drawn into a
+1152×882 (`S=2`) or 2208×1692 (`S=4`) frame through (a) the existing HD
+index-map silhouette draw and (b) the SDF hard-threshold silhouette reference.
+The two buffers are asserted pixel-identical before timing; the SDF path only
+uploads/samples the 1-byte field instead of the ×S RGBA8 recolored texture.
+
+```sh
+(cd qa/tools/sdfgen && cargo run --release -- stage)
+cd game-client
+cargo run -p max_app --no-default-features --release --example hd_sdf_bench -- \
+    --scale 2 --units 108 --frames 30
+cargo run -p max_app --no-default-features --release --example hd_sdf_bench -- \
+    --scale 4 --units 108 --frames 30
+```
+
+Measured on an Intel Core i9-9900K (16 logical CPUs), Windows 10 x64, release,
+30 frames, median (mean in parentheses):
+
+| Scale | Units | Ordinary silhouette | SDF silhouette | Ratio (SDF/ordinary) |
+|---|---:|---:|---:|---:|
+| `S = 2` | 108 | 7.39 ms (7.59) | 4.95 ms (5.02) | 0.670 |
+| `S = 4` | 108 | 28.73 ms (28.71) | 19.32 ms (19.28) | 0.672 |
+
+The SDF silhouette is not slower than the ordinary HD silhouette: the ratio is
+0.67 at both scales with `pixels_equal=true` (802 656 drawn pixels at `S = 2`,
+3 210 624 at `S = 4`). The benchmark measures the CPU reference of the seam, not
+a GPU pass; the raw-GPU fractional sprite pass remains a post-R7 phase
+(`docs/graphics/sdf-pipeline-design.md` §4.3).
 
 ## Checks
 

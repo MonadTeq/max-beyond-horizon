@@ -103,6 +103,7 @@ use max_core::tracy_zone;
 mod device;
 mod glow;
 mod present;
+mod sdf;
 mod smaa;
 
 // Re-exports of the moved items keep the crate paths unchanged.
@@ -111,6 +112,7 @@ pub(crate) use self::device::{
     bloom_pipeline, create_device, device_name, fxaa_pipeline, probe_class,
 };
 pub(crate) use self::glow::BloomChain;
+pub use self::sdf::{SdfTextureCache, SdfTextureKey};
 pub(crate) use self::smaa::SmaaChain;
 
 /// Vertex shader of the fullscreen FXAA triangle (compiled from `fxaa.vert`).
@@ -401,6 +403,9 @@ pub struct GpuPresenter {
     /// The bytes currently in `source` (and in the AA target): an identical
     /// frame is not uploaded or smoothed again.
     last_upload: Option<Vec<u8>>,
+    /// Bounded cache of uploaded R8 SDF field textures (load-once in VRAM for
+    /// the future raw-GPU sprite pass; the shipped paths never sample it).
+    sdf: SdfTextureCache,
     /// The last presented frame was the reference path: the texture to read back
     /// is `source`, not the (never written) AA target.
     last_reference: bool,
@@ -489,6 +494,7 @@ impl GpuPresenter {
             bloom_composite: None,
             wait_for_gpu: false,
             last_upload: None,
+            sdf: SdfTextureCache::new(),
             last_reference: false,
             frames: 0,
             #[cfg(feature = "telemetry")]

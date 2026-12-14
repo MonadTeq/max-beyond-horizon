@@ -121,9 +121,11 @@ pub use hd_chrome::{
     CHROME_PANEL_BOTTOM, CHROME_PANEL_TOP, PANEL_BOTTOM_RECT, PANEL_TOP_RECT,
 };
 pub use hd_sprites::{
-    is_silhouette_zoom, scaled_offset, HdIndexFrame, HdIndexMap, HdRecolorState, HdShadowFrame,
+    is_silhouette_zoom, scaled_offset, sdf_coverage, sdf_hard_coverage, sdf_sample,
+    sdf_smooth_coverage, HdIndexFrame, HdIndexMap, HdRecolorState, HdSdfFrame, HdShadowFrame,
     HdSpriteBank, HdSpriteCache, HdSpriteKey, HdSpriteRenderer, HdSpriteTexture, IndexPaletteLut,
-    COVERAGE_CHANNEL, DEFAULT_CACHE_LIMIT, PAYLOAD_CHANNEL, SILHOUETTE_ZOOM,
+    SdfEdgeMode, COVERAGE_CHANNEL, DEFAULT_CACHE_LIMIT, PAYLOAD_CHANNEL, SDF_CONTOUR,
+    SDF_MAX_WIDTH, SDF_MIN_WIDTH, SDF_SPREAD, SILHOUETTE_ZOOM,
 };
 pub use hd_terrain::{HdTerrainAtlas, HdTile};
 pub use hd_text::{
@@ -177,7 +179,7 @@ pub use viewport::{
 pub use window_resolution::{TargetResolution, TargetResolutionError};
 
 #[cfg(feature = "sdl")]
-pub use gpu_present::{GpuPresentError, GpuPresenter};
+pub use gpu_present::{GpuPresentError, GpuPresenter, SdfTextureCache, SdfTextureKey};
 #[cfg(feature = "sdl")]
 pub use sdl_window::{SdlWindow, WindowError, WindowInput, WindowKey};
 

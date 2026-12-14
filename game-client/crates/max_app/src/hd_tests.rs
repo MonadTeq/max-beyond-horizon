@@ -12,6 +12,8 @@ fn pixel_perfect_presenter_owns_no_hd_layer() {
     assert!(!presenter.has_map_content());
     assert_eq!(presenter.bank_count(), 0);
     assert_eq!(presenter.vram_bytes(), 0);
+    assert_eq!(presenter.stats().sdf_bytes, 0);
+    assert_eq!(presenter.stats().sdf_frames, 0);
 }
 
 #[test]
@@ -106,11 +108,52 @@ fn stats_sum_every_layer_class() {
         ui_bytes: 50,
         fonts_bytes: 400,
         cache_bytes: 500,
+        sdf_frames: 1,
+        sdf_bytes: 25,
     };
 
-    assert_eq!(stats.total_bytes(), 1550);
+    assert_eq!(stats.total_bytes(), 1575);
     assert_eq!(stats.substituted(), 10);
-    assert!((stats.total_mib() - 1550.0 / (1024.0 * 1024.0)).abs() < f64::EPSILON);
+    assert!((stats.total_mib() - 1575.0 / (1024.0 * 1024.0)).abs() < f64::EPSILON);
+}
+
+/// One-frame, one-pixel `MAX.RES` sprite body (the format of `sprite.rs`) —
+/// enough for a bank that only carries an SDF field.
+fn one_pixel_sheet() -> max_assets::sprite::SpriteSheet {
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(&1_u16.to_le_bytes());
+    bytes.extend_from_slice(&6_u32.to_le_bytes());
+    bytes.extend_from_slice(&1_i16.to_le_bytes());
+    bytes.extend_from_slice(&1_i16.to_le_bytes());
+    bytes.extend_from_slice(&0_i16.to_le_bytes());
+    bytes.extend_from_slice(&0_i16.to_le_bytes());
+    bytes.extend_from_slice(&18_u32.to_le_bytes());
+    bytes.extend_from_slice(&[0_u8, 1, 1, 0xFF]);
+
+    max_assets::sprite::decode_sprite(&bytes).expect("one-pixel sprite")
+}
+
+#[test]
+fn the_presenter_counts_sdf_fields_in_the_vram_accounting() {
+    let field = max_assets::remaster::SdfField::from_distance(2, 2, vec![112, 112, 112, 143])
+        .expect("2x2 field");
+    let bank = max_render::hd_sprites::HdSpriteBank::new(one_pixel_sheet(), None, RenderScale::Hd2)
+        .with_sdf_frames(vec![Some(max_render::hd_sprites::HdSdfFrame::new(
+            field, 0, 0,
+        ))]);
+    let presenter = HdPresenter::with_layers(
+        RenderScale::Hd2,
+        None,
+        max_render::hd_chrome::HdChrome::empty(RenderScale::Hd2),
+        max_render::hd_text::HdFonts::empty(RenderScale::Hd2),
+    )
+    .with_bank(UnitType::Tank, bank);
+    let stats = presenter.stats();
+
+    assert_eq!(stats.sdf_frames, 1);
+    assert_eq!(stats.sdf_bytes, 4);
+    assert_eq!(stats.total_bytes(), 4);
+    assert!(presenter.has_map_content());
 }
 
 /// Unique temporary directory of the test.

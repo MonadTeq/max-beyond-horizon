@@ -4,6 +4,7 @@
 #   bash ci.sh                 # cargo check + nextest game-client (PR-fast lane)
 #                              # + QA: qa_run (sp-full/…/soak-100/edge-cases) and golden
 #                              # + SOAK: soak_headless 120 turns
+#                              # + SDF: sdfgen check/reproduce/golden
 #
 # The live-smoke modes (`--smoke`, `--smoke3`, `--smoke-mixed`) and their
 # scripts were removed with the suspended server (owner decision 2026-12-05).
@@ -251,17 +252,17 @@ docker run --rm \
      cargo run -q -p max_app --no-default-features --example qa_run -- ../qa/scripts/soak-100.qa ../qa/out/soak-100
      cargo run -q -p max_app --no-default-features --example soak_headless -- --turns 120 --mode tb --out ../qa/out/soak-headless'
 
-# SDF field bank: deterministic re-derive + freeze verification. The coverage
-# PNGs are committed, so this stage needs no licensed MAX.RES
-# (docs/graphics/sdf-pipeline-design.md §1.5).
-step "5/5 SDF field bank: sdfgen check + reproduce"
+# SDF field bank: deterministic re-derive + freeze verification + golden
+# coverage contract. The coverage PNGs are committed, so this stage needs no
+# licensed MAX.RES (docs/graphics/sdf-pipeline-design.md §1.5/§4.2).
+step "5/5 SDF field bank: sdfgen check + reproduce + golden"
 docker run --rm \
     -v "$ROOT:/src" \
     -v "$ROOT/build/cargo-home:/cargo-home" \
     -e "CARGO_HOME=/cargo-home" \
     -w /src/qa/tools/sdfgen \
     "$RUST_IMAGE" bash -c \
-    'cargo run -q --release -- check && cargo run -q --release -- reproduce'
+    'cargo run -q --release -- check && cargo run -q --release -- reproduce && cargo run -q --release -- golden'
 
 step "CI OK за $(( $(date +%s) - started )) с"
 

@@ -26,6 +26,11 @@
       "path": "does_not_exist.ktx2",
       "scale": 2,
       "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "sdf_sprite_TANK_000_x1": {
+      "path": "sdf_sprite_TANK_000_x1.ktx2",
+      "scale": 1,
+      "hash": "sha256:39ea69bf0236cc9e217536d82fadba936fe69be6e04eeafd319c5d4ab1b2ab5d"
     }
   }
 }

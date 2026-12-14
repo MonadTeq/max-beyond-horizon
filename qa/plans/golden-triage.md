@@ -1699,4 +1699,26 @@ and the full clippy gate green; the repository locks (comments, UTF-8/BOM/mojiba
 test placement, insta, file sizes, unsafe, saves manifest, render boundary/read-only,
 max_net) green; `qa_golden_check` on `golden/upgrade` — 9 frames at 0 px.
 
+## 2026-12-14 — SDF golden frames (new set)
+
+The SDF initiative adds a dedicated golden set, `qa/golden/sdf/` (40 frames):
+the fixed class-A tags `TANK_000`, `COMMTWR_000`, `CONSTRCT_000` and `CNCT_4W_000`
+at `×1/×2/×3/×4` plus fractional `×2.5`, each rendered through the ordinary
+binary-coverage draw (`ordinary`) and the SDF contract (`sdf`). The frames are a
+flat foreground over a flat background: a coverage A/B, not a color asset.
+
+| Frame group | Old golden | Now | Delta |
+|---|---|---|---|
+| `*_ordinary_x1..x4.png` | — | new: nearest binary coverage | new |
+| `*_sdf_x1..x4.png` | — | new: SDF hard threshold | **0 px** vs the matching ordinary frame (16/16 pairs pixel-identical) |
+| `*_ordinary_x2_5.png` | — | new: nearest fractional coverage (staircase) | new |
+| `*_sdf_x2_5.png` | — | new: SDF smooth band (1965 partial-coverage pixels over the four tags; the solid `CNCT_4W_000` rectangle has no contour) | new; differs from `ordinary` only in the one-source-texel edge band |
+
+The set is the runtime contract of `docs/graphics/sdf-pipeline.md` §5 and is
+produced by `sdfgen golden --update` from the committed `sdf-sources` PNGs and
+the committed field bank; `sdfgen golden` (CI stage 5/5) and
+`qa/tools/sdfgen/tests/sdf_golden.rs` check it byte-for-byte. No existing golden
+frame, simulation snapshot or CRC pin changed: the field is an additive
+presentation layer and the shipped 1:1/HD draw paths do not sample it.
+
 
