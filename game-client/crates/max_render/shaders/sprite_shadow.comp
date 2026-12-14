@@ -1,0 +1,79 @@
+#version 450
+// Exact shadow pass of the raw-GPU sprite pass
+// (docs/graphics/gpu-sprite-pass-design.md §4.3, D5). The CPU
+// `draw_shadow_scaled` applies `color.mix(color.darken(SHADOW_BRIGHTNESS_LEVEL),
+// level)` in truncating 8-bit integer arithmetic; a modulate blend quantizes
+// to nearest and cannot reproduce it (see gpu-sprite-pass-implementation.md,
+// "Known risk for the P5 gate"). This compute shader performs the same
+// integer formula on the current map texel, in the exact Z position of the
+// shadow draw, so the result is byte-identical to the CPU path for every
+// colour and every mask level (not only the binary 0/255 masks).
+
+// SDL3 compute binding convention: set 0 = sampler, set 1 = read-write
+// storage texture, set 2 = uniform data.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler2D u_mask;
+layout(set = 1, binding = 0, rgba8) uniform image2D u_map;
+
+layout(set = 2, binding = 0) uniform ShadowPass {
+    ivec4 rect;   // x0, y0, width, height of the shadow draw in map pixels
+    ivec4 map;    // xy = map size in pixels
+    ivec4 mask;   // xy = mask size in texels
+    ivec4 zoom;   // x = zoom, y = index-map texel scale
+} u_shadow;
+
+const uint SHADOW_BRIGHTNESS_LEVEL = 5u;
+
+uint to_byte(float value) {
+    return uint(clamp(value, 0.0, 1.0) * 255.0 + 0.5);
+}
+
+// Rgba::darken(5) then Rgba::mix(darkened, level): both the darken divide
+// and the mix divide truncate in the CPU oracle.
+uint shadow_channel(uint channel, uint level) {
+    uint darkened = (channel * SHADOW_BRIGHTNESS_LEVEL * 32u) / 224u;
+    return (channel * (255u - level) + darkened * level) / 255u;
+}
+
+void main() {
+    ivec2 local = ivec2(gl_GlobalInvocationID.xy);
+
+    if (local.x >= u_shadow.rect.z || local.y >= u_shadow.rect.w) {
+        return;
+    }
+
+    ivec2 destination = u_shadow.rect.xy + local;
+
+    if (destination.x < 0 || destination.y < 0
+        || destination.x >= u_shadow.map.x || destination.y >= u_shadow.map.y) {
+        return;
+    }
+
+    int zoom = max(u_shadow.zoom.x, 1);
+    int scale = max(u_shadow.zoom.y, 1);
+    // SpriteRenderer::source_coordinate / hd_source_texel in integer form.
+    ivec2 source = ivec2(
+        (local.x * 64 * scale) / zoom,
+        (local.y * 64 * scale) / zoom
+    );
+    source.x = clamp(source.x, 0, u_shadow.mask.x - 1);
+    source.y = clamp(source.y, 0, u_shadow.mask.y - 1);
+
+    uint level = to_byte(texelFetch(u_mask, source, 0).r);
+
+    if (level == 0u) {
+        return;
+    }
+
+    vec4 current = imageLoad(u_map, destination);
+    uint alpha = to_byte(current.a);
+    vec4 shaded = vec4(
+        float(shadow_channel(to_byte(current.r), level)) / 255.0,
+        float(shadow_channel(to_byte(current.g), level)) / 255.0,
+        float(shadow_channel(to_byte(current.b), level)) / 255.0,
+        float(alpha) / 255.0
+    );
+
+    imageStore(u_map, destination, shaded);
+}

@@ -67,12 +67,13 @@ use std::time::Instant;
 
 use sdl3::gpu::{
     BlendFactor, BlendOp, BlitInfo, Buffer, BufferBinding, BufferRegion, BufferUsageFlags,
-    ColorTargetBlendState, ColorTargetDescription, ColorTargetInfo, CommandBuffer, CullMode,
-    Device, Fence, FillMode, Filter, GraphicsPipeline, GraphicsPipelineTargetInfo, LoadOp,
-    PresentMode, PrimitiveType, RasterizerState, Sampler, SamplerAddressMode, SamplerCreateInfo,
-    SamplerMipmapMode, ShaderFormat, ShaderStage, StoreOp, SwapchainComposition, Texture,
-    TextureCreateInfo, TextureFormat, TextureRegion, TextureSamplerBinding, TextureTransferInfo,
-    TextureType, TextureUsage, TransferBufferLocation, TransferBufferUsage, VertexAttribute,
+    ColorTargetBlendState, ColorTargetDescription, ColorTargetInfo, CommandBuffer, ComputePipeline,
+    CullMode, Device, Fence, FillMode, Filter, GraphicsPipeline, GraphicsPipelineTargetInfo,
+    LoadOp, PresentMode, PrimitiveType, RasterizerState, Sampler, SamplerAddressMode,
+    SamplerCreateInfo, SamplerMipmapMode, ShaderFormat, ShaderStage,
+    StorageTextureReadWriteBinding, StoreOp, SwapchainComposition, Texture, TextureCreateInfo,
+    TextureFormat, TextureRegion, TextureSamplerBinding, TextureTransferInfo, TextureType,
+    TextureUsage, TransferBufferLocation, TransferBufferUsage, VertexAttribute,
     VertexBufferDescription, VertexElementFormat, VertexInputRate, VertexInputState,
 };
 use sdl3::pixels::Color;

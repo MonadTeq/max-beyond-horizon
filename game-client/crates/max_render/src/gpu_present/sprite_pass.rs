@@ -1,22 +1,25 @@
 //! Pipelines and persistent GPU resources of the raw-GPU sprite pass
 //! (`docs/graphics/gpu-sprite-pass-design.md` §3.2/§4.1).
 //!
-//! Three instanced pipelines share `sdf_sprite.vert` and the static 6-vertex
-//! unit quad: `sprite_shadow.frag` (modulate), `sdf_sprite.frag` (SDF) and
-//! `sprite_quad.frag` (plain). The map overlay composite uses the shared
-//! fullscreen vertex shader (`fxaa.vert`) and `sprite_over.frag`.
+//! Two instanced pipelines share `sdf_sprite.vert` and the static 6-vertex
+//! unit quad: `sdf_sprite.frag` (SDF) and `sprite_quad.frag` (plain). The
+//! shadow is an exact integer compute pass (`sprite_shadow.comp`) that applies
+//! the CPU `darken`/`mix` formula in place — a modulate blend rounds to nearest
+//! and cannot reproduce the CPU truncation (D5's rounding risk). The map
+//! overlay composite uses the shared fullscreen vertex shader (`fxaa.vert`)
+//! and `sprite_over.frag`.
 //!
 //! All pipelines are built lazily on the first GPU sprite frame; the CPU and
 //! Canvas paths never construct them.
 
 use super::*;
 
-/// Vertex shader shared by the three instanced pipelines.
+/// Vertex shader shared by the two instanced pipelines.
 const SPRITE_VERTEX_SPIRV: &[u8] = include_bytes!("../../shaders/sdf_sprite.vert.spv");
 /// SDF fragment shader (index + LUT, silhouette, hard/smooth).
 const SDF_SPRITE_FRAGMENT_SPIRV: &[u8] = include_bytes!("../../shaders/sdf_sprite.frag.spv");
-/// Modulate shadow fragment shader.
-const SPRITE_SHADOW_FRAGMENT_SPIRV: &[u8] = include_bytes!("../../shaders/sprite_shadow.frag.spv");
+/// Exact shadow compute shader (the CPU darken/mix formula in integer math).
+const SPRITE_SHADOW_COMPUTE_SPIRV: &[u8] = include_bytes!("../../shaders/sprite_shadow.comp.spv");
 /// Plain textured quad fragment shader (class B / no-field fallback).
 const SPRITE_QUAD_FRAGMENT_SPIRV: &[u8] = include_bytes!("../../shaders/sprite_quad.frag.spv");
 /// Map overlay alpha-over fragment shader.
@@ -27,7 +30,7 @@ const SPRITE_OVER_FRAGMENT_SPIRV: &[u8] = include_bytes!("../../shaders/sprite_o
 const _: () = assert!(
     !SPRITE_VERTEX_SPIRV.is_empty()
         && !SDF_SPRITE_FRAGMENT_SPIRV.is_empty()
-        && !SPRITE_SHADOW_FRAGMENT_SPIRV.is_empty()
+        && !SPRITE_SHADOW_COMPUTE_SPIRV.is_empty()
         && !SPRITE_QUAD_FRAGMENT_SPIRV.is_empty()
         && !SPRITE_OVER_FRAGMENT_SPIRV.is_empty()
 );
@@ -44,8 +47,8 @@ const QUAD_VERTICES: [[f32; 2]; 6] = [
 
 /// Pipelines of the pass, one per blend/primitive family.
 pub(crate) struct SpritePipelines {
-    /// Modulate shadow mask (`ZERO, SRC_COLOR`).
-    pub(crate) shadow: GraphicsPipeline,
+    /// Exact shadow compute pass.
+    pub(crate) shadow: ComputePipeline,
     /// SDF coverage + colour (`SRC_ALPHA, ONE_MINUS_SRC_ALPHA`).
     pub(crate) sdf: GraphicsPipeline,
     /// Plain textured quad (`SRC_ALPHA, ONE_MINUS_SRC_ALPHA`).
@@ -186,16 +189,19 @@ pub(crate) fn over_blend() -> ColorTargetBlendState {
         .with_alpha_blend_op(BlendOp::Add)
 }
 
-/// Modulate blend state of the shadow pass: `dst *= src.rgb` (D5).
-pub(crate) fn shadow_blend() -> ColorTargetBlendState {
-    ColorTargetBlendState::new()
-        .with_enable_blend(true)
-        .with_src_color_blendfactor(BlendFactor::Zero)
-        .with_dst_color_blendfactor(BlendFactor::SrcColor)
-        .with_color_blend_op(BlendOp::Add)
-        .with_src_alpha_blendfactor(BlendFactor::Zero)
-        .with_dst_alpha_blendfactor(BlendFactor::One)
-        .with_alpha_blend_op(BlendOp::Add)
+/// The exact shadow compute pipeline: 8x8 threads, one mask sampler, one
+/// read-write map storage texture, one uniform block.
+fn shadow_pipeline(device: &Device) -> Result<ComputePipeline, GpuPresentError> {
+    device
+        .create_compute_pipeline()
+        .with_code(ShaderFormat::SPIRV, SPRITE_SHADOW_COMPUTE_SPIRV)
+        .with_entrypoint(c"main")
+        .with_samplers(1)
+        .with_readwrite_storage_textures(1)
+        .with_uniform_buffers(1)
+        .with_thread_count(8, 8, 1)
+        .build()
+        .map_err(|error| GpuPresentError::new("shadow_compute_pipeline", error))
 }
 
 /// Builds the four pipelines of the pass.
@@ -212,18 +218,16 @@ fn sprite_pipelines(device: &Device) -> Result<SpritePipelines, GpuPresentError>
         .build()
         .map_err(|error| GpuPresentError::new("vertex_shader", error))?;
 
-    let shadow_fragment = fragment_shader(device, SPRITE_SHADOW_FRAGMENT_SPIRV, 1, 1)?;
+    let shadow = shadow_pipeline(device)?;
     let sdf_fragment = fragment_shader(device, SDF_SPRITE_FRAGMENT_SPIRV, 3, 1)?;
     let quad_fragment = fragment_shader(device, SPRITE_QUAD_FRAGMENT_SPIRV, 2, 1)?;
     let over_fragment = fragment_shader(device, SPRITE_OVER_FRAGMENT_SPIRV, 1, 0)?;
 
-    let shadow = instanced_pipeline(device, &vertex, &shadow_fragment, shadow_blend())?;
     let sdf = instanced_pipeline(device, &vertex, &sdf_fragment, over_blend())?;
     let quad = instanced_pipeline(device, &vertex, &quad_fragment, over_blend())?;
     let over = fullscreen_over_pipeline(device, &over_fragment)?;
 
     drop(vertex);
-    drop(shadow_fragment);
     drop(sdf_fragment);
     drop(quad_fragment);
     drop(over_fragment);

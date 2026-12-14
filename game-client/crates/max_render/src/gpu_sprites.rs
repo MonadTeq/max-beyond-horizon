@@ -138,7 +138,9 @@ pub struct SpriteDraw {
     pub prim: SpritePrim,
     /// Destination rect in map-buffer pixels: `(ulx, uly, x1, y1)`.
     pub rect: (i32, i32, i32, i32),
-    /// Field UV rect (texel-centred corners) of the smooth SDF path.
+    /// Field UV rect (texel-centred corners). The smooth SDF shader derives its
+    /// UV from the pixel position and `zoom / 64` (the CPU golden contract);
+    /// the rect stays part of the shared vertex contract.
     pub uv: [f32; 4],
     /// `(sprite, frame)` of the SDF field when `prim == Sdf`.
     pub sdf: Option<(u16, u16)>,
@@ -371,6 +373,31 @@ pub fn instance_bytes(instances: &[SpriteInstance]) -> Vec<u8> {
     bytes
 }
 
+/// The exact CPU shadow formula the compute pass reproduces:
+/// `color.mix(color.darken(SHADOW_BRIGHTNESS_LEVEL), level)` with truncating
+/// integer arithmetic. The alpha channel is unchanged by the mix of a colour
+/// with itself.
+///
+/// This is the mirror of `sprite_shadow.comp`'s `shadow_channel`; the unit
+/// tests lock it against `Rgba::mix`/`Rgba::darken` for every channel value
+/// and every mask level, including the intermediate levels where a modulate
+/// blend rounds differently.
+pub fn shadow_apply(color: Rgba, level: u8) -> Rgba {
+    let level = u32::from(level);
+    let channel = |value: u8| {
+        let value = u32::from(value);
+        let darkened = (value * 5 * 32) / 224;
+        ((value * (255 - level) + darkened * level) / 255) as u8
+    };
+
+    Rgba {
+        r: channel(color.r),
+        g: channel(color.g),
+        b: channel(color.b),
+        a: color.a,
+    }
+}
+
 /// Per-frame source of the CPU-side textures and palette LUTs the pass uploads.
 ///
 /// Implemented by the application (`max_app`) over the HD presenter and the
@@ -485,6 +512,45 @@ mod tests {
         assert_ne!(body.index_key(), shadow.index_key());
         assert_eq!(body.index_key().kind, IndexTextureKind::Frame);
         assert_eq!(shadow.index_key().kind, IndexTextureKind::Shadow);
+    }
+
+    #[test]
+    fn the_shadow_formula_matches_rgba_darken_then_mix_for_every_level() {
+        use crate::palette::SHADOW_BRIGHTNESS_LEVEL;
+
+        for level in 0..=u8::MAX {
+            for channel in 0..=u8::MAX {
+                let color = Rgba::rgb(channel, channel, channel);
+                let expected = color.mix(color.darken(SHADOW_BRIGHTNESS_LEVEL), level);
+
+                assert_eq!(
+                    shadow_apply(color, level),
+                    expected,
+                    "shadow level {level}, channel {channel}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_shadow_formula_leaves_alpha_unchanged_and_reproduces_the_documented_risk() {
+        use crate::palette::SHADOW_BRIGHTNESS_LEVEL;
+
+        let color = Rgba::from_rgba([50, 60, 70, 255]);
+        let level = 64;
+
+        assert_eq!(
+            shadow_apply(color, level),
+            Rgba::from_rgba([46, 55, 64, 255]),
+            "the CPU truncation gives (46, 55, 64)"
+        );
+
+        let translucent = Rgba::from_rgba([50, 60, 70, 128]);
+        assert_eq!(shadow_apply(translucent, level).a, 128);
+        assert_eq!(
+            shadow_apply(translucent, level),
+            translucent.mix(translucent.darken(SHADOW_BRIGHTNESS_LEVEL), level)
+        );
     }
 
     #[test]

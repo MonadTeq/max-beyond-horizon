@@ -42,12 +42,12 @@ fn main() {
         println!("cargo:rerun-if-changed=shaders/{pass}.frag.spv");
     }
     // Raw-GPU sprite pass (`docs/graphics/gpu-sprite-pass-design.md`): the
-    // instanced vertex shader, the SDF/shadow/quad fragment shaders and the map
-    // overlay composite.
+    // instanced vertex shader, the SDF/quad fragment shaders, the exact shadow
+    // compute shader and the map overlay composite.
     for shader in [
         "sdf_sprite.vert",
         "sdf_sprite.frag",
-        "sprite_shadow.frag",
+        "sprite_shadow.comp",
         "sprite_quad.frag",
         "sprite_over.frag",
     ] {

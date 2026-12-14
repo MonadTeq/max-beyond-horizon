@@ -15,8 +15,8 @@ use super::sprite_pass::{create_vertex_buffer, upload_buffer};
 use super::*;
 use crate::gpu_aa::SmaaParams;
 use crate::gpu_sprites::{
-    instance_bytes, BatchKey, ColorSource, SdfTextureKey, SpriteDrawList, SpriteInstance,
-    SpriteSource,
+    instance_bytes, BatchKey, ColorSource, SdfTextureKey, SpriteDraw, SpriteDrawList,
+    SpriteInstance, SpriteSource,
 };
 
 /// std140 uniform block of the sprite shaders (48 bytes: `frame`, `field`,
@@ -30,6 +30,21 @@ struct SpriteFrameUniform {
 }
 
 const _: () = assert!(std::mem::size_of::<SpriteFrameUniform>() == 48);
+
+/// std140 uniform block of the exact shadow compute shader (64 bytes: four
+/// `ivec4`s).
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct ShadowUniform {
+    rect: [i32; 4],
+    map: [i32; 4],
+    mask: [i32; 4],
+    zoom: [i32; 4],
+}
+
+const _: () = assert!(std::mem::size_of::<ShadowUniform>() == 64);
+/// Compute workgroup edge declared by `sprite_shadow.comp`.
+const SHADOW_WORKGROUP: u32 = 8;
 
 impl GpuPresenter {
     /// Uploads the index maps, SDF fields and palette LUTs referenced by
@@ -322,8 +337,13 @@ impl GpuPresenter {
 
         if stale {
             let pass = self.sprite.as_mut().expect("created above");
+            // The exact shadow pass reads and writes the map in a compute
+            // pass, so the map needs the simultaneous read-write storage usage
+            // on top of the render-target and sampler usages.
             pass.map = Some(FrameTexture::new(
-                TextureUsage::COLOR_TARGET | TextureUsage::SAMPLER,
+                TextureUsage::COLOR_TARGET
+                    | TextureUsage::SAMPLER
+                    | TextureUsage::COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE,
                 FRAME_FORMAT,
                 map_w,
                 map_h,
@@ -370,7 +390,13 @@ impl GpuPresenter {
         upload_buffer(&self.device, buffer, &bytes, true)
     }
 
-    /// Records the Z-ordered sprite draws into `map_tex` (load/sto re).
+    /// Records the Z-ordered sprite draws into `map_tex`.
+    ///
+    /// Every draw is executed at its exact Z position: a body run opens a
+    /// render pass (LOAD/STORE), a shadow draw runs the exact integer compute
+    /// pass on the map, then the next body run reopens the render pass. The
+    /// alternating passes preserve the CPU draw order, which is what keeps
+    /// overlapping shadows and sprites byte-identical.
     fn sprite_passes(
         &self,
         command_buffer: &CommandBuffer,
@@ -394,49 +420,45 @@ impl GpuPresenter {
             ));
         };
 
-        let color_targets = [ColorTargetInfo::default()
-            .with_texture(&map_tex.texture)
-            .with_load_op(LoadOp::LOAD)
-            .with_store_op(StoreOp::STORE)];
-        let render_pass = self
-            .device
-            .begin_render_pass(command_buffer, &color_targets, None)
-            .map_err(|error| GpuPresentError::new("render_pass", error))?;
-
         let vertex_uniform = SpriteFrameUniform {
             frame: [map_tex.width as f32, map_tex.height as f32, 0.0, 0.0],
             ..SpriteFrameUniform::default()
         };
-        command_buffer.push_vertex_uniform_data(0, &vertex_uniform);
-        render_pass.bind_vertex_buffers(
-            0,
-            &[
-                BufferBinding::new().with_buffer(&pass.quad),
-                BufferBinding::new().with_buffer(instances),
-            ],
-        );
 
         for run in sprites.batch_runs() {
+            if matches!(run.key, BatchKey::Shadow { .. }) {
+                for offset in 0..run.count {
+                    let draw = &sprites.draws[run.start + offset];
+
+                    self.shadow_pass(command_buffer, pass, draw, map_tex)?;
+                }
+
+                continue;
+            }
+
+            let color_targets = [ColorTargetInfo::default()
+                .with_texture(&map_tex.texture)
+                .with_load_op(LoadOp::LOAD)
+                .with_store_op(StoreOp::STORE)];
+            let render_pass = self
+                .device
+                .begin_render_pass(command_buffer, &color_targets, None)
+                .map_err(|error| GpuPresentError::new("render_pass", error))?;
+
+            command_buffer.push_vertex_uniform_data(0, &vertex_uniform);
+            render_pass.bind_vertex_buffers(
+                0,
+                &[
+                    BufferBinding::new().with_buffer(&pass.quad),
+                    BufferBinding::new().with_buffer(instances),
+                ],
+            );
+
             let mut uniform = SpriteFrameUniform::default();
 
             match run.key {
-                BatchKey::Shadow { mask } => {
-                    let Some(mask_tex) = pass.index.get(&mask) else {
-                        self.device.end_render_pass(render_pass);
-
-                        return Err(GpuPresentError::new("sprites", "missing shadow mask"));
-                    };
-                    let (mask_w, mask_h) = pass.index.size(&mask).unwrap_or((0, 0));
-                    uniform.index = [mask_w as f32, mask_h as f32, 0.0, 0.0];
-
-                    render_pass.bind_graphics_pipeline(&pass.pipelines.shadow);
-                    render_pass.bind_fragment_samplers(
-                        0,
-                        &[TextureSamplerBinding::new()
-                            .with_texture(mask_tex)
-                            .with_sampler(&self.point_sampler)],
-                    );
-                }
+                // Handled before the render pass above.
+                BatchKey::Shadow { .. } => unreachable!("shadow runs are compute passes"),
                 BatchKey::Sdf { sdf, index, lut } => {
                     let (Some(sdf_tex), Some(index_tex), Some(lut_tex)) = (
                         self.sdf.get(&sdf),
@@ -528,9 +550,65 @@ impl GpuPresenter {
 
             command_buffer.push_fragment_uniform_data(0, &uniform);
             render_pass.draw_primitives(6, run.count, 0, run.start);
+            self.device.end_render_pass(render_pass);
         }
 
-        self.device.end_render_pass(render_pass);
+        Ok(())
+    }
+
+    /// Applies one shadow draw with the exact CPU `darken`/`mix` integer
+    /// formula in a compute pass over the shadow destination rect.
+    fn shadow_pass(
+        &self,
+        command_buffer: &CommandBuffer,
+        pass: &SpritePass,
+        draw: &SpriteDraw,
+        map_tex: &FrameTexture,
+    ) -> Result<(), GpuPresentError> {
+        let key = draw.index_key();
+        let Some(mask_tex) = pass.index.get(&key) else {
+            return Err(GpuPresentError::new("sprites", "missing shadow mask"));
+        };
+        let (mask_w, mask_h) = pass.index.size(&key).unwrap_or((0, 0));
+        let (rect_x, rect_y, rect_x1, rect_y1) = draw.rect;
+        let (rect_w, rect_h) = (rect_x1 - rect_x, rect_y1 - rect_y);
+
+        if rect_w <= 0 || rect_h <= 0 {
+            return Ok(());
+        }
+
+        let uniform = ShadowUniform {
+            rect: [rect_x, rect_y, rect_w, rect_h],
+            map: [map_tex.width as i32, map_tex.height as i32, 0, 0],
+            mask: [mask_w as i32, mask_h as i32, 0, 0],
+            zoom: [
+                draw.zoom.max(1) as i32,
+                draw.index_scale.max(1) as i32,
+                0,
+                0,
+            ],
+        };
+
+        let bindings = [StorageTextureReadWriteBinding::new().with_texture(&map_tex.texture)];
+        let compute_pass = self
+            .device
+            .begin_compute_pass(command_buffer, &bindings, &[])
+            .map_err(|error| GpuPresentError::new("compute_pass", error))?;
+
+        compute_pass.bind_compute_pipeline(&pass.pipelines.shadow);
+        compute_pass.bind_compute_samplers(
+            0,
+            &[TextureSamplerBinding::new()
+                .with_texture(mask_tex)
+                .with_sampler(&self.point_sampler)],
+        );
+        command_buffer.push_compute_uniform_data(0, &uniform);
+        compute_pass.dispatch(
+            (rect_w as u32).div_ceil(SHADOW_WORKGROUP),
+            (rect_h as u32).div_ceil(SHADOW_WORKGROUP),
+            1,
+        );
+        self.device.end_compute_pass(compute_pass);
 
         Ok(())
     }
