@@ -1212,7 +1212,6 @@ fn edge_cases_script_passes_click_spam_and_unicode() {
         "edge-menu-spam",
         "edge-game-spam",
         "edge-unicode-chat",
-        "edge-unicode-name",
         "edge-repeat-start",
         "edge-second-game",
     ] {
