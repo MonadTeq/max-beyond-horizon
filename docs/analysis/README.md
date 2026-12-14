@@ -12,6 +12,7 @@ verification against the C++ port.
 | [owner-bugs-2026-12-06.md](owner-bugs-2026-12-06.md) | The owner's nine 2026-12-06 bug items: for each — the oracle rule with file:line (Klei C++ port), the Rust port status, and what to change; item 9 is verified correct |
 | [shortage-interrupt-oracle.md](shortage-interrupt-oracle.md) | Two End Turn bugs: a shortage must interrupt the turn transfer (`RefreshOrders`/`ValidateIndustry`), and the button colour must follow the next active team (`GameManager_UpdateGui` → `ActiveTurnTeam`) |
 | [mine-build-displacement-oracle.md](mine-build-displacement-oracle.md) | Mine build: the builder is displaced off the site and the placed building stays (`PrepareConstructionSite`/`StepMoveUnit`, `SpawnNewUnit`, `BuildingReady`); the port's inversion (building spawned on `target_grid` instead of the tape) and what to change |
+| [build-site-placement-oracle.md](build-site-placement-oracle.md) | Construction site (`LRGTAPE`/`LRGSLAB`/`LRGCONES`) must not show on an unbuildable cell: validation before the site (`UnitsManager_IssueBuildOrder`), the ghost cursor (`MoveUnitAndParent`/`CURSOR_MAP2`), and resource shortage (no complex gate — the site is placed, work stops later); the port's ghost drawn on invalid cells and the missing 1× on-hand-raw pre-check |
 
 ## Where the RE materials live
 
