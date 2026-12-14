@@ -24,9 +24,10 @@ assert screen=NewGameMenu
 key ESC
 assert screen=MainMenu
 
-# --- A local match for the in-session dialogs ------------------------------
+# --- SCR.0000.001.002 Game Setup: Options (GameConfigMenu) ----------------
 menu new_game
 assert screen=Options
+shot options
 setup done
 assert screen=Planet
 setup done

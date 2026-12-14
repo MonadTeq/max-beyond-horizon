@@ -198,6 +198,12 @@ four `MissionSelect` category titles, the three `Reports` tabs, the four
 repair-shop holds and the two DOCK frames, see
 [Sub-view frames](#sub-view-frames).
 
+The canonical `i/SCR.0000.001.002.png` (Game Setup: Options) is a
+`screens-inventory.qa` capture of the screen as it opens: `Turn Based` play
+mode and no name field. The setup name field is gone — the name is edited in
+the Preferences dialog — and the frame was re-shot after its removal
+(2026-12-14).
+
 The frames are deterministic: two runs of `screens-inventory.qa` give
 byte-identical PNGs. The commands that reach them:
 
@@ -211,6 +217,7 @@ shot hot-seat-scenarios
 
 # A local match, then the in-session dialogs.
 menu new_game
+shot options                  # SCR.0000.001.002 Game Setup: Options
 setup done
 setup done
 players 0 human
