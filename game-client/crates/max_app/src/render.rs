@@ -135,6 +135,13 @@ pub const BUILDING_ANCHOR_OFFSET: i32 = (64 / 2) - 1;
 /// falls into the working animation block.
 pub const BUILDER_WORK_FRAME_OFFSET: usize = 16;
 
+/// Shift of the bulldozer frame into the clearing pose (`DrawSpriteFrame(image_index + 8)`).
+///
+/// C++ `UnitsManager_StartClearing` (`units_manager.cpp:4124`) switches the
+/// bulldozer to the working pose when the clear order starts; the drive-off
+/// `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3469`) returns it with `image_index - 8`.
+pub const BULLDOZER_CLEAR_FRAME_OFFSET: usize = 8;
+
 /// Step of the constructor working cycle (`DrawSpriteFrame(image_index + 8)`).
 ///
 /// C++ `UnitsManager_ProcessOrderBuild` (`units_manager.cpp:2856`): while the order is

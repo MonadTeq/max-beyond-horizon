@@ -63,6 +63,23 @@ pub(crate) fn get_target_unit_angle(state: &GameState, unit: &UnitInfo, move_to:
     }
 }
 
+/// The entry direction of a **clearing** drive-off, where the tape no longer exists.
+///
+/// `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3449-3481`) removes the clearing
+/// utilities (`Access_DestroyUtilities`, `:3464`) *before* it issues
+/// `AWAIT_TAPE_POSITIONING`/`DEINIT` (`:3475-3480`), while the bulldozer's pixel is
+/// still in the middle of the 2×2 tape. C++ then derives the drive-off angle from
+/// the pixel (`GetTargetUnitAngle`); the port has no pixel offset, so it keeps the
+/// known entry: a clear starts with the bulldozer exactly on the rubble's anchor
+/// cell (`TaskRemoveRubble::Execute`, `taskremoverubble.cpp:102`), i.e. in the tape's
+/// NW corner — entry `(1, 1)`, drive-off NW.
+fn clearing_drive_off_enter(unit: &UnitInfo) -> Option<(i32, i32)> {
+    (unit.unit_type == UnitType::Bulldozer
+        && unit.orders == UnitOrder::AwaitTapePositioning
+        && unit.state == UnitOrderState::TapePositioningLeave)
+        .then_some((1, 1))
+}
+
 /// The sign of the builder's "entry" into the tape on each axis — how many pixels it has
 /// already traveled from the center of its cell to the site center
 /// (`OffsetDrawZones(DIRECTION_OFFSETS[angle] * 8)`, `TAPE_STEPS` ticks).
@@ -74,7 +91,7 @@ pub(crate) fn tape_enter_direction(state: &GameState, unit: &UnitInfo) -> (i32, 
     let Some(tape) =
         production::construction_utility(state, unit.team, unit.grid).and_then(|id| state.unit(id))
     else {
-        return (0, 0);
+        return clearing_drive_off_enter(unit).unwrap_or((0, 0));
     };
 
     if tape.unit_type != UnitType::LargeTape

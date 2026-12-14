@@ -33,12 +33,19 @@ use super::*;
 /// (`Paths_UpdateAngle(this, (angle + 1) & 0x07)`). The builder's grid does not
 /// change on entry.
 pub fn tape_center_offset(state: StateRef<'_>, unit: &UnitInfo) -> (i32, i32) {
-    if unit.unit_type != UnitType::Constructor || !unit.is_mobile() {
+    // Both the constructor (site positioning) and the bulldozer (clearing
+    // positioning, `UnitsManager_StartClearing`/`PositionInTape`) slide their
+    // sprite into the middle of the 2×2 tape.
+    let is_constructor = unit.unit_type == UnitType::Constructor && unit.is_mobile();
+    let is_bulldozer = unit.unit_type == UnitType::Bulldozer;
+
+    if !is_constructor && !is_bulldozer {
         return (0, 0);
     }
 
-    // The site tape is the one whose parent is this builder
-    // (`DeployConstructionSiteUtilities`: `tape->SetParent(this)`).
+    // The site tape is the one whose parent is this unit
+    // (`DeployConstructionSiteUtilities`: `tape->SetParent(this)`;
+    // `UnitsManager_StartClearing`: `tape_unit->SetParent(unit)`).
     let tape = state
         .unit_ids_in_order()
         .into_iter()
@@ -57,26 +64,40 @@ pub fn tape_center_offset(state: StateRef<'_>, unit: &UnitInfo) -> (i32, i32) {
                 && production::site_covers(candidate.unit_type, candidate.grid, unit.grid)
         });
 
-    let Some(tape) = tape else {
-        return (0, 0);
-    };
-
-    // The tape center — only if the builder stands inside its 2×2. Otherwise the shift
-    // would take the sprite away from the site center (a stale/damaged anchor).
-    if !production::site_covers(tape.unit_type, tape.grid, unit.grid) {
-        return (0, 0);
-    }
-
     // Entry: the builder is in one of the four cells of the 2×2, the tape center is 32 px
     // toward its center on each axis.
-    let (enter_x, enter_y) = if tape.unit_type == UnitType::LargeTape {
-        (
-            if unit.grid.x == tape.grid.x { 1 } else { -1 },
-            if unit.grid.y == tape.grid.y { 1 } else { -1 },
-        )
-    } else {
-        (0, 0)
+    //
+    // The clearing drive-off is the one positioning step without a tape: C++
+    // `UnitInfo::SpawnNewUnit` (BULLDOZR) removes the utilities before
+    // `AWAIT_TAPE_POSITIONING`/`DEINIT` (`unitinfo.cpp:3464/3475-3480`). A clear
+    // starts with the bulldozer on the rubble's anchor cell
+    // (`TaskRemoveRubble::Execute`, `taskremoverubble.cpp:102`), i.e. the tape's NW
+    // corner — entry `(1, 1)`.
+    let (enter_x, enter_y) = match tape {
+        Some(tape) => {
+            if tape.unit_type == UnitType::LargeTape {
+                (
+                    if unit.grid.x == tape.grid.x { 1 } else { -1 },
+                    if unit.grid.y == tape.grid.y { 1 } else { -1 },
+                )
+            } else {
+                (0, 0)
+            }
+        }
+        None => {
+            let clearing_drive_off = is_bulldozer
+                && unit.orders == UnitOrder::AwaitTapePositioning
+                && unit.state == UnitOrderState::TapePositioningLeave
+                && state.order_data(unit.id).move_to == unit.grid;
+
+            if clearing_drive_off {
+                (1, 1)
+            } else {
+                return (0, 0);
+            }
+        }
     };
+
     let (enter_px_x, enter_px_y) = (enter_x * TAPE_CENTER_PIXELS, enter_y * TAPE_CENTER_PIXELS);
 
     match (unit.orders, unit.state) {
@@ -97,8 +118,9 @@ pub fn tape_center_offset(state: StateRef<'_>, unit: &UnitInfo) -> (i32, i32) {
         }
         (UnitOrder::AwaitTapePositioning, UnitOrderState::TapePositioningLeave) => {
             let move_to = state.order_data(unit.id).move_to;
-            // A cancelled build (`CancelBuilding`, `unitinfo.cpp:4280-4286`): C++
-            // sets `move_to_grid` to the builder's own cell while its pixel is in
+            // A cancelled build (`CancelBuilding`, `unitinfo.cpp:4280-4286`) and the
+            // bulldozer's clearing drive-off (`SpawnNewUnit`, `:3475-3480`): C++
+            // sets `move_to_grid` to the unit's own cell while its pixel is in
             // the tape center, so the drive-back is the diagonal **opposite** of
             // the entry. The port keeps no pixel; the entry gives the direction.
             let (direction_x, direction_y) =
@@ -118,6 +140,10 @@ pub fn tape_center_offset(state: StateRef<'_>, unit: &UnitInfo) -> (i32, i32) {
             )
         }
         (UnitOrder::Build, UnitOrderState::BuildInProgress) => (enter_px_x, enter_px_y),
+        // `UnitsManager_ProcessOrderClear`/`START_CLEARING` restores the clearing
+        // order after the drive-in (`units_manager.cpp:4118-4122`): the bulldozer
+        // works in the middle of the 2×2 rubble.
+        (UnitOrder::Clear, UnitOrderState::InProgress) => (enter_px_x, enter_px_y),
         // Completion: C++ `SpawnNewUnit` (`unitinfo.cpp:3440-3592`) switches
         // the builder to `ORDER_BUILD`/`ORDER_STATE_UNIT_READY`, but its pixel
         // (`x`/`y`) stays where `PositionInTape` brought it — in the center of

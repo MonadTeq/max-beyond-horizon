@@ -577,6 +577,21 @@ pub fn unit_frame_index_for_angle(
         index = index.saturating_add(BUILDER_WORK_FRAME_OFFSET);
     }
 
+    // `UnitsManager_StartClearing` (`units_manager.cpp:4124`): the bulldozer
+    // switches to the working pose `image_index + 8` when the clear starts, and
+    // `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3469`) returns it with `- 8` on
+    // completion. Both the clearing order and the tape drive-in that precedes it
+    // (`StartClearing` issues `AWAIT_TAPE_POSITIONING`, prior `CLEAR`/`IN_PROGRESS`)
+    // draw the working pose; the drive-off after completion (prior `AWAIT`) draws
+    // the idle one.
+    if unit.unit_type == UnitType::Bulldozer
+        && (unit.orders == UnitOrder::Clear
+            || (unit.orders == UnitOrder::AwaitTapePositioning
+                && unit.prior_orders == UnitOrder::Clear))
+    {
+        index = index.saturating_add(BULLDOZER_CLEAR_FRAME_OFFSET);
+    }
+
     index.min(last)
 }
 

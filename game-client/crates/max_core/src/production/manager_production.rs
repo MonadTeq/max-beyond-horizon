@@ -241,10 +241,11 @@ impl<'a> ProductionManager<'a> {
     ///
     /// C++ demolishes `SMLRUBLE`/`LRGRUBLE` on the bulldozer's cell (for the large one also
     /// `+1` on both axes), takes their `storage` (the rubble cargo) for itself, clamps to
-    /// `ATTRIB_STORAGE`, removes the cell utilities and returns to
-    /// `ORDER_AWAIT`/`EXECUTING_ORDER`. For building rubble additionally
-    /// `AWAIT_TAPE_POSITIONING`/`DEINIT` is started — the port has no clearing tape
-    /// (`ProcessOrderClear` without `StartClearing`), so the step is skipped.
+    /// `ATTRIB_STORAGE`, removes the cell utilities, returns the idle pose
+    /// (`image_index - 8`) and goes `ORDER_AWAIT`/`EXECUTING_ORDER`. For **building**
+    /// rubble the constructor-style drive-off follows: `move_to = grid` and
+    /// `AWAIT_TAPE_POSITIONING`/`DEINIT` (`:3475-3480`) — `PositionInTape` slides the
+    /// bulldozer out of the tape centre it was driven into by `StartClearing`.
     pub(crate) fn finish_bulldozer_clearing(&mut self, id: UnitId) -> ProductionEvent {
         let Some(mut builder) = self.state.unit(id).cloned() else {
             return ProductionEvent {
@@ -266,6 +267,9 @@ impl<'a> ProductionManager<'a> {
         } else {
             0
         };
+        let drive_off = parent
+            .as_ref()
+            .is_some_and(|parent| parent.flags & unit_flags::BUILDING != 0);
 
         let mut storage = i32::from(builder.storage);
 
@@ -295,7 +299,7 @@ impl<'a> ProductionManager<'a> {
             .base_values
             .get_attribute(crate::unit_values::ATTRIB_STORAGE);
         builder.storage = storage.min(capacity).clamp(0, i32::from(i16::MAX)) as i16;
-        // `DrawSpriteFrame(image_index - 8)`.
+        // `DrawSpriteFrame(image_index - 8)` — back to the idle pose.
         builder.image_index = builder.image_index.saturating_sub(8);
         builder.orders = UnitOrder::Await;
         builder.state = UnitOrderState::ExecutingOrder;
@@ -303,7 +307,35 @@ impl<'a> ProductionManager<'a> {
         builder.build_paused = false;
         builder.parent_unit = None;
         builder.target_grid = builder.grid;
+        let clear_grid = builder.grid;
         self.state.write_unit(id, builder);
+
+        if drive_off {
+            // `move_to_grid_x/y = grid_x/grid_y` (`unitinfo.cpp:3475-3477`): the
+            // pixel is still in the tape centre, so `GetTargetUnitAngle` turns the
+            // bulldozer to the diagonal opposite of its entry — the same drive-off
+            // a cancelled construction uses (`CancelBuilding`, `:4280-4286`).
+            let mut data = self.state.order_data(id);
+            data.move_to = clear_grid;
+            self.state.set_order_data(id, data);
+
+            let Some(mut unit) = self.state.unit(id).cloned() else {
+                return ProductionEvent {
+                    builder: id,
+                    unit_type: UnitType::Bulldozer,
+                    spawned: None,
+                    kind: ProductionEventKind::NoSpawnCell,
+                };
+            };
+            if crate::unit_order::set_new_order_int(
+                &mut unit,
+                UnitOrder::AwaitTapePositioning,
+                UnitOrderState::TapePositioningDeinit,
+            ) {
+                self.state.remove_path_request(id);
+            }
+            self.state.write_unit(id, unit);
+        }
 
         ProductionEvent {
             builder: id,

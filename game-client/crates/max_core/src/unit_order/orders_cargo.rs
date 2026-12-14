@@ -99,25 +99,47 @@ pub(crate) fn process_unloading(ctx: &mut OrderContext<'_>) {
     }
 }
 
-/// `UnitsManager_ProcessOrderClear` (`units_manager.cpp:3021`).
+/// `UnitsManager_ProcessOrderClear` (`units_manager.cpp:3021`) —
+/// `UnitsManager_StartClearing` (`:4094-4129`).
 pub(crate) fn process_order_clear(ctx: &mut OrderContext<'_>) {
     if ctx.unit.state == UnitOrderState::Init {
         ai_task_flag(ctx.world, "Clear start");
-        // `UnitsManager_StartClearing`: spawning cones/tape, `ClearUnitList`,
-        // state = IN_PROGRESS, for LRGTAPE — AWAIT_TAPE_POSITIONING.
-        // TODO(P3/P5): DeployUnit(LRGCONES/LRGTAPE/SMLCONES/SMLTAPE).
+
+        let Some(parent) = ctx.parent() else {
+            // C++ dereferences the parent (`UnitsManager_StartClearing`), so a clear
+            // without a rubble target cannot happen there. The port keeps the unit
+            // alive: no fence, no site, the order simply completes.
+            ctx.unit.state = UnitOrderState::InProgress;
+            return;
+        };
+
+        let Some((_tape, tape_type)) =
+            deploy_clearing_site(ctx.world, ctx.id, parent.unit_type, parent.grid)
+        else {
+            ctx.unit.state = UnitOrderState::InProgress;
+            return;
+        };
+
+        // `unit->ClearUnitList()` — the clearer drops its group order.
+        crate::access::clear_unit_group(ctx.world, ctx.id);
+
         ctx.unit.state = UnitOrderState::InProgress;
 
-        // The large tape (`LRGTAPE`) — only for a 2×2 parent (footprint, not
-        // semantics: a turret has `SMLTAPE`).
-        let parent_is_quad = ctx.parent().map(|parent| parent.is_quad()).unwrap_or(false);
-
-        if parent_is_quad {
+        // `if (tape_type == LRGTAPE) SetNewOrderInt(AWAIT_TAPE_POSITIONING,
+        // TAPE_POSITIONING_INIT)` (`units_manager.cpp:4120-4122`): the same
+        // constructor-style drive onto the rubble centre. The prior order
+        // (`CLEAR`/`IN_PROGRESS`) is restored by `PositionInTape`.
+        if tape_type == UnitType::LargeTape {
             ctx.set_new_order(
                 UnitOrder::AwaitTapePositioning,
                 UnitOrderState::TapePositioningInit,
             );
         }
+
+        // `DrawSpriteFrame(image_index + 8)` (`units_manager.cpp:4124`) — the
+        // bulldozer's working pose; `SpawnNewUnit` returns it with `- 8`
+        // (`unitinfo.cpp:3469`).
+        ctx.unit.image_index = ctx.unit.image_index.saturating_add(8);
     }
 }
 

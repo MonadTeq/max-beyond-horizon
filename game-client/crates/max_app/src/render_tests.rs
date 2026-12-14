@@ -370,6 +370,50 @@ fn aircraft_and_explosions_are_drawn_on_their_pixel() {
     assert_eq!(explosion_pixel_anchor(&tank), None);
 }
 
+/// `UnitsManager_StartClearing` (`units_manager.cpp:4124`): the bulldozer switches
+/// to the working pose `image_index + 8` when the clear order starts and keeps it
+/// through the tape drive-in; `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3469`)
+/// returns the idle pose (`- 8`) before the drive-off.
+#[test]
+fn bulldozer_clearing_uses_the_working_pose() {
+    use max_core::enums::UnitType;
+    use max_core::team::TeamId;
+    use max_core::unit::{UnitId, UnitInfo};
+
+    let mut bulldozer = UnitInfo::new(UnitType::Bulldozer, TeamId::RED, UnitId(1));
+    bulldozer.flags = max_core::access::unit_type_flags(UnitType::Bulldozer);
+    let idle = unit_frame_index_for_angle(&bulldozer, 0, 40, 0);
+    assert_eq!(idle, 0);
+
+    // `CLEAR`/`IN_PROGRESS` — the working pose while the rubble is cleared.
+    bulldozer.orders = UnitOrder::Clear;
+    bulldozer.state = UnitOrderState::InProgress;
+    assert_eq!(
+        unit_frame_index_for_angle(&bulldozer, 0, 40, 0),
+        idle + BULLDOZER_CLEAR_FRAME_OFFSET,
+        "DrawSpriteFrame(image_index + 8)"
+    );
+
+    // The drive-in to the tape centre keeps the pose (`prior` is the clearing order).
+    bulldozer.orders = UnitOrder::AwaitTapePositioning;
+    bulldozer.state = UnitOrderState::TapePositioningEnter;
+    bulldozer.prior_orders = UnitOrder::Clear;
+    assert_eq!(
+        unit_frame_index_for_angle(&bulldozer, 0, 40, 0),
+        idle + BULLDOZER_CLEAR_FRAME_OFFSET,
+        "the working pose survives the tape positioning"
+    );
+
+    // The drive-off after completion (`prior` is the restored `AWAIT`).
+    bulldozer.state = UnitOrderState::TapePositioningDeinit;
+    bulldozer.prior_orders = UnitOrder::Await;
+    assert_eq!(
+        unit_frame_index_for_angle(&bulldozer, 0, 40, 0),
+        idle,
+        "SpawnNewUnit: DrawSpriteFrame(image_index - 8)"
+    );
+}
+
 #[test]
 fn frame_index_uses_the_given_body_angle_and_power_on_offset() {
     use max_core::enums::UnitType;

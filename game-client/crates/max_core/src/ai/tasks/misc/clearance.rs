@@ -75,10 +75,25 @@ pub(crate) fn remove_rubble_end_turn(
         return;
     };
 
-    if distance_squared(clearer_info.grid, target_info.grid) <= 1 {
+    if clearer_info.grid == target_info.grid {
+        // `TaskRemoveRubble::Execute` (`taskremoverubble.cpp:102`): the clear starts
+        // only when the bulldozer stands on the rubble's **exact** cell (the anchor
+        // of a 2×2 wreck) — not merely next to it. `StartClearing` then drives it
+        // into the middle of the tape (`unitinfo.cpp:4414`).
         if clearer_info.orders == UnitOrder::Await {
+            let clearing_time = if target_info.flags & crate::enums::unit_flags::BUILDING != 0 {
+                4
+            } else {
+                1
+            };
+
             if let Some(mut clearer_info) = ctx.unit(clearer) {
                 clearer_info.target_grid = target_info.grid;
+                // `unit.SetParent(&*target)` + `build_time = 4/1`
+                // (`taskremoverubble.cpp:104-106`); `SpawnNewUnit` clears the parent
+                // and reads the large-rubble footprint from it.
+                clearer_info.parent_unit = Some(target);
+                clearer_info.build_time = clearing_time;
                 ctx.write_unit(clearer, clearer_info);
             }
 
@@ -310,5 +325,87 @@ pub(crate) fn clear_zone_end_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, he
         None => {
             zones.remove(0);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::tasks::RemoveRubbleState;
+    use crate::team::TeamId;
+
+    /// A RED bulldozer and a 2×2 wreck, with the `TaskRemoveRubble` queued.
+    fn clearing_state(bulldozer_grid: Point) -> (crate::game::GameState, UnitId, UnitId, u32) {
+        let mut state = crate::game::GameState::new();
+        // Units need the real base attributes (`hits > 0`), otherwise
+        // `find_closest_unit_of_type` skips them.
+        state.team_units[0] = crate::TeamUnits::with_clan(crate::enums::TeamClan::Random);
+        let site = Point::new(20, 20);
+        let rubble = state
+            .spawn_unit(UnitType::LargeRubble, TeamId::RED, site, 0)
+            .expect("rubble");
+        let bulldozer = state
+            .spawn_unit(UnitType::Bulldozer, TeamId::RED, bulldozer_grid, 0)
+            .expect("bulldozer");
+
+        let task = state.ai_append_task(
+            TeamId::RED,
+            None,
+            TASK_PRIORITY_REMOVE_RUBBLE,
+            TaskKind::RemoveRubble(RemoveRubbleState {
+                unit: None,
+                target: Some(rubble),
+                site,
+                unit_requested: false,
+            }),
+        );
+
+        (state, bulldozer, rubble, task)
+    }
+
+    fn run_end_turn(state: &mut crate::game::GameState, task: u32) {
+        state.with_task_manager(|task_manager, world| {
+            let header = task_manager.task(task).expect("task").header();
+            let mut kind = task_manager.task(task).expect("task").kind.clone();
+
+            {
+                let mut ctx = TaskCtx::new(task_manager, world);
+                remove_rubble_end_turn(&mut kind, &mut ctx, header);
+            }
+
+            task_manager.task_mut(task).expect("task").kind = kind;
+        });
+    }
+
+    /// `TaskRemoveRubble::Execute` (`taskremoverubble.cpp:102`): the clear starts
+    /// only when the bulldozer stands on the rubble's exact cell. The old port
+    /// gate was `distance_squared <= 1`, which started clearing from a diagonal
+    /// neighbour and never drove the bulldozer onto the wreck's centre.
+    #[test]
+    fn remove_rubble_starts_only_on_the_exact_cell() {
+        let (mut state, bulldozer, rubble, task) = clearing_state(Point::new(21, 20));
+
+        run_end_turn(&mut state, task);
+        assert_ne!(
+            state.unit(bulldozer).expect("bulldozer").orders,
+            UnitOrder::Clear,
+            "a diagonal neighbour (distance squared = 1) is not the rubble cell"
+        );
+
+        {
+            let unit = state.unit_mut(bulldozer).expect("bulldozer");
+            unit.grid = Point::new(20, 20);
+            unit.target_grid = Point::new(20, 20);
+        }
+
+        run_end_turn(&mut state, task);
+        let unit = state.unit(bulldozer).expect("bulldozer");
+        assert_eq!(
+            (unit.orders, unit.state),
+            (UnitOrder::Clear, UnitOrderState::Init),
+            "on the exact cell the clear order starts"
+        );
+        assert_eq!(unit.parent_unit, Some(rubble), "unit.SetParent(target)");
+        assert_eq!(unit.build_time, 4, "build_time = 4 for a building wreck");
     }
 }
