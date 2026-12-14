@@ -603,7 +603,7 @@ fn prefs_key_names_roundtrip() {
     assert_eq!(PrefKey::parse("bogus"), None);
 }
 
-/// A click on the cyclic `Resolution` cell through the real dialog hit test
+/// A click on the cyclic `Resolution` button through the real dialog hit test
 /// (local -> screen).
 fn click_resolution(dialog: &mut PreferencesDialog) -> PreferencesAction {
     let rect = dialog
@@ -628,7 +628,7 @@ fn click_aa(dialog: &mut PreferencesDialog, index: usize) -> PreferencesAction {
     ))
 }
 
-/// A click on the cyclic `GPU adapter` cell through the real dialog hit test.
+/// A click on the cyclic `GPU adapter` button through the real dialog hit test.
 fn click_adapter(dialog: &mut PreferencesDialog) -> PreferencesAction {
     let rect = dialog
         .adapter_option_screen_rect()
@@ -658,7 +658,7 @@ fn the_gpu_adapter_row_cycles_the_probed_adapters() {
     assert_eq!(dialog.adapter_caption(), VIDEO_ADAPTER_AUTO);
     assert_eq!(dialog.adapter(), None);
 
-    // A click advances the cyclic cell to the first adapter.
+    // A click advances the cyclic button to the first adapter.
     assert_eq!(
         click_adapter(&mut dialog),
         PreferencesAction::GpuAdapter(Some("NVIDIA GeForce RTX 3080 Ti".to_string()))
@@ -717,7 +717,7 @@ fn the_in_game_dialog_has_no_gpu_adapter_row() {
     assert_eq!(dialog.adapter_option_screen_rect(), None);
 }
 
-/// Clicks the cyclic cell until the target is the running one.
+/// Clicks the cyclic button until the target is the running one.
 fn cycle_to_resolution(dialog: &mut PreferencesDialog, target: TargetResolution) {
     for _ in 0..VIDEO_RESOLUTIONS.len() {
         if dialog.video().resolution == target {
@@ -727,33 +727,54 @@ fn cycle_to_resolution(dialog: &mut PreferencesDialog, target: TargetResolution)
         let action = click_resolution(dialog);
         assert!(
             matches!(action, PreferencesAction::Video(_)),
-            "the cell must report a choice while cycling to {target:?}"
+            "the button must report a choice while cycling to {target:?}"
         );
     }
 
     panic!("the cycle did not reach {target:?}");
 }
 
-/// The video block sits in the free `SETUPPIC` area: the six rows of
-/// `bloom-design.md` §4.2 fit their captions, do not overlap, and the whole block
-/// is inside the panel above the `Done`/`Cancel` row.
+/// The video block has exactly the three remaining rows: the glow rows of
+/// `bloom-design.md` §4.2 are gone from the dialog.
+#[test]
+fn the_video_block_has_no_glow_rows() {
+    assert_eq!(
+        VideoRow::ALL,
+        [
+            VideoRow::Resolution,
+            VideoRow::AntiAliasing,
+            VideoRow::GpuAdapter,
+        ]
+    );
+    assert!(!VideoRow::ALL.iter().any(|row| row.label().contains("Glow")));
+}
+
+/// The video block sits in the free `SETUPPIC` area: the three rows fit their
+/// captions, do not overlap, and the whole block is inside the panel above the
+/// `Done`/`Cancel` row. `Resolution` and `GPU adapter` are the standard
+/// 200×29 game buttons; `Antialiasing` keeps its three 14 px cells.
 #[test]
 fn setup_video_rows_fit_the_free_block() {
     let dialog = dialog(PreferencesVariant::Setup);
     assert!(dialog.has_video_rows());
     let font = LABEL_FONT.font();
 
-    // The block is six rows at the 22 px step of `bloom-design.md` §4.2: the
-    // last box ends above the button row, and the first label stays below the
-    // last C++ row.
-    assert_eq!(VideoRow::ALL.len(), 6);
-    assert_eq!(VIDEO_ROW_STEP, 22, "six rows fit the 150 px block");
+    assert_eq!(
+        VideoRow::ALL,
+        [
+            VideoRow::Resolution,
+            VideoRow::AntiAliasing,
+            VideoRow::GpuAdapter,
+        ]
+    );
+    assert_eq!(VideoRow::ALL.len(), 3);
+    assert_eq!(VIDEO_ROW_STEP, 32, "the three rows fit the 150 px block");
     assert!(
-        VIDEO_TOP + (VideoRow::ALL.len() as i32 - 1) * VIDEO_ROW_STEP + VIDEO_ROW_HEIGHT < 383,
+        VIDEO_TOP + (VideoRow::ALL.len() as i32 - 1) * VIDEO_ROW_STEP + VIDEO_BUTTON_HEIGHT < 383,
         "the last row must end above the Done/Cancel row"
     );
 
-    // Every row caption fits its label cell.
+    // Every row caption fits its label and stays inside the panel.
     for row in VideoRow::ALL {
         let label = video_label_rect(row);
         assert_eq!(label.ulx, VIDEO_LABEL_X);
@@ -769,14 +790,17 @@ fn setup_video_rows_fit_the_free_block() {
         assert!(label.uly + label.height <= 383, "above the button row");
     }
 
-    // The cyclic Resolution cell fits every one of the nine captions.
+    // The Resolution button is the standard game button (200×29) and fits every
+    // one of the nine captions.
     let resolution = video_resolution_rect();
     assert_eq!(resolution.ulx, VIDEO_OPTIONS_X);
     assert_eq!(resolution.uly, VIDEO_TOP);
+    assert_eq!(resolution.width, VIDEO_BUTTON_WIDTH);
+    assert_eq!(resolution.height, VIDEO_BUTTON_HEIGHT);
     for target in TargetResolution::ALL {
         assert!(
             font.text_width(target.label()) <= resolution.width,
-            "the cyclic cell does not fit {}",
+            "the button does not fit {}",
             target.label()
         );
     }
@@ -784,42 +808,48 @@ fn setup_video_rows_fit_the_free_block() {
     assert_eq!(
         resolution,
         video_option_rect(VideoRow::Resolution, 8),
-        "the Resolution row is one cyclic cell: every index is the same cell"
+        "the Resolution row is one cyclic button: every index is the same button"
     );
 
-    // The option cells of every multi-cell row follow each other, stay on their
-    // own row and fit their captions.
-    for row in [
-        VideoRow::AntiAliasing,
-        VideoRow::Bloom,
-        VideoRow::BloomIntensity,
-        VideoRow::BloomRadius,
-    ] {
-        let mut right = VIDEO_OPTIONS_X;
+    // The GPU adapter button is the same standard game button on the last row.
+    let adapter = video_adapter_rect();
+    assert_eq!(adapter, video_option_rect(VideoRow::GpuAdapter, 0));
+    assert_eq!(adapter.ulx, VIDEO_OPTIONS_X);
+    assert_eq!(
+        adapter.uly,
+        VIDEO_TOP + VideoRow::GpuAdapter.index() as i32 * VIDEO_ROW_STEP
+    );
+    assert_eq!(adapter.width, VIDEO_BUTTON_WIDTH);
+    assert_eq!(adapter.height, VIDEO_BUTTON_HEIGHT);
+    assert!(adapter.ulx + adapter.width <= WINDOW_WIDTH - 25);
 
-        for index in 0..row.option_count() {
-            let rect = video_option_rect(row, index);
+    // `Antialiasing` is the only multi-cell row: its cells follow each other,
+    // stay on their own row and fit their captions.
+    let row = VideoRow::AntiAliasing;
+    let mut right = VIDEO_OPTIONS_X;
 
-            assert_eq!(rect.ulx, right, "{row:?} cells follow each other");
-            assert_eq!(
-                rect.uly,
-                VIDEO_TOP + row.index() as i32 * VIDEO_ROW_STEP,
-                "{row:?} stays on its row"
-            );
-            assert_eq!(rect.height, VIDEO_ROW_HEIGHT);
-            assert!(
-                font.text_width(&row.option_caption(index)) <= rect.width,
-                "{row:?} option {index} does not fit"
-            );
+    for index in 0..row.option_count() {
+        let rect = video_option_rect(row, index);
 
-            right = rect.ulx + rect.width + VIDEO_OPTION_GAP;
-        }
-
-        assert!(
-            right - VIDEO_OPTION_GAP <= WINDOW_WIDTH - 25,
-            "{row:?} runs off the panel"
+        assert_eq!(rect.ulx, right, "{row:?} cells follow each other");
+        assert_eq!(
+            rect.uly,
+            VIDEO_TOP + row.index() as i32 * VIDEO_ROW_STEP,
+            "{row:?} stays on its row"
         );
+        assert_eq!(rect.height, VIDEO_ROW_HEIGHT);
+        assert!(
+            font.text_width(&row.option_caption(index)) <= rect.width,
+            "{row:?} option {index} does not fit"
+        );
+
+        right = rect.ulx + rect.width + VIDEO_OPTION_GAP;
     }
+
+    assert!(
+        right - VIDEO_OPTION_GAP <= WINDOW_WIDTH - 25,
+        "{row:?} runs off the panel"
+    );
 
     // The rows do not overlap each other.
     for pair in VideoRow::ALL.windows(2) {
@@ -835,13 +865,13 @@ fn setup_video_rows_fit_the_free_block() {
     }
 }
 
-/// A click on the cyclic `Resolution` cell advances through the nine standard
+/// A click on the cyclic `Resolution` button advances through the nine standard
 /// targets in dialog order and wraps back to 640x480.
 #[test]
-fn clicking_the_resolution_cell_cycles_the_nine_targets() {
+fn clicking_the_resolution_button_cycles_the_nine_targets() {
     let mut dialog = dialog(PreferencesVariant::Setup);
-    // The default is now the 1:1 target (the first cell); the cycle still covers
-    // all nine positions and wraps.
+    // The default is now the 1:1 target (the first button); the cycle still
+    // covers all nine positions and wraps.
     assert!(!VideoChoice::default().is_hd());
     dialog.set_video(VideoChoice::new_target(
         TargetResolution::R640x480,
@@ -869,10 +899,10 @@ fn clicking_the_resolution_cell_cycles_the_nine_targets() {
 }
 
 /// The same cycle from the keyboard: `Space`/`Right` advance the focused
-/// `Resolution` cell, `Left` goes back and the hidden legacy alias is a
+/// `Resolution` button, `Left` goes back and the hidden legacy alias is a
 /// non-positional starting point.
 #[test]
-fn space_and_left_right_cycle_the_focused_resolution_cell() {
+fn space_and_left_right_cycle_the_focused_resolution_button() {
     let mut dialog = dialog(PreferencesVariant::Setup);
     dialog.set_video(VideoChoice::new_target(
         TargetResolution::R640x480,
@@ -922,7 +952,7 @@ fn space_and_left_right_cycle_the_focused_resolution_cell() {
         ))
     );
 
-    // A legacy 2560x1920 window is not one of the nine cells: the next click
+    // A legacy 2560x1920 window is not one of the nine positions: the next click
     // starts the cycle at 640x480, Left selects the last target.
     dialog.set_video(VideoChoice::new_target(
         TargetResolution::Legacy2560x1920,
@@ -949,13 +979,13 @@ fn space_and_left_right_cycle_the_focused_resolution_cell() {
     );
 }
 
-/// `Tab` reaches the video rows after the preference rows, so the cyclic cell is
-/// keyboard-operable without a click.
+/// `Tab` reaches the video rows after the preference rows, so the cyclic
+/// buttons are keyboard-operable without a click.
 #[test]
 fn the_tab_order_reaches_the_video_rows() {
     let mut dialog = dialog(PreferencesVariant::Setup);
 
-    // Walk the whole order twice: the focus must visit both video rows.
+    // Walk the whole order twice: the focus must visit all video rows.
     let mut seen = std::collections::HashSet::new();
 
     for _ in 0..64 {
@@ -972,7 +1002,7 @@ fn the_tab_order_reaches_the_video_rows() {
     assert_eq!(
         seen.len(),
         VideoRow::ALL.len(),
-        "both video rows are reachable"
+        "all video rows are reachable"
     );
 }
 
@@ -1050,117 +1080,8 @@ fn the_in_game_dialog_has_no_video_rows() {
     assert!(!matches!(action, PreferencesAction::Video(_)));
 }
 
-/// Clicks a cell of one of the multi-cell video rows through the real dialog hit
-/// test (local -> screen).
-fn click_video_cell(
-    dialog: &mut PreferencesDialog,
-    row: VideoRow,
-    index: usize,
-) -> PreferencesAction {
-    let rect = dialog
-        .video_option_screen_rect(row, index)
-        .expect("the Setup dialog has video rows");
-
-    dialog.input(InputEvent::MouseClick(
-        rect.ulx + rect.width / 2,
-        rect.uly + rect.height / 2,
-    ))
-}
-
-/// The `Glow*` rows of `bloom-design.md` §4.2 are inert at `S = 1` and report the
-/// chosen strength and radius in HD.
-#[test]
-fn the_bloom_rows_are_inert_at_pixel_perfect_and_report_the_choice() {
-    let mut dialog = dialog(PreferencesVariant::Setup);
-    dialog.set_video(VideoChoice::new_target(
-        TargetResolution::R640x480,
-        AaMode::Off,
-    ));
-
-    // `S = 1`: the pixel-perfect frame must stay byte-for-byte, so every glow
-    // cell is inert and reports nothing.
-    for row in [
-        VideoRow::Bloom,
-        VideoRow::BloomIntensity,
-        VideoRow::BloomRadius,
-    ] {
-        assert!(
-            !row.is_enabled(dialog.video()),
-            "{row:?} must be inert at S = 1"
-        );
-        assert_eq!(
-            click_video_cell(&mut dialog, row, 1),
-            PreferencesAction::None,
-            "{row:?} must not change the choice at S = 1"
-        );
-    }
-    assert!(!dialog.video().bloom.enabled);
-
-    // HD: the switch, the strength and the radius are applied from the cells.
-    cycle_to_resolution(&mut dialog, TargetResolution::R1280x960);
-    let hd = TargetResolution::R1280x960;
-
-    assert_eq!(
-        click_video_cell(&mut dialog, VideoRow::Bloom, 1),
-        PreferencesAction::Video(
-            VideoChoice::new_target(hd, AaMode::Off)
-                .with_bloom(max_render::BloomSettings::on(50, 2).expect("in range"))
-                .expect("HD carries the glow")
-        )
-    );
-    assert!(dialog.video().bloom.enabled);
-
-    assert_eq!(
-        click_video_cell(&mut dialog, VideoRow::BloomIntensity, 2),
-        PreferencesAction::Video(
-            VideoChoice::new_target(hd, AaMode::Off)
-                .with_bloom(max_render::BloomSettings::on(75, 2).expect("in range"))
-                .expect("HD carries the glow")
-        )
-    );
-    assert_eq!(dialog.video().bloom.intensity_percent, 75);
-
-    assert_eq!(
-        click_video_cell(&mut dialog, VideoRow::BloomRadius, 3),
-        PreferencesAction::Video(
-            VideoChoice::new_target(hd, AaMode::Off)
-                .with_bloom(max_render::BloomSettings::on(75, 4).expect("in range"))
-                .expect("HD carries the glow")
-        )
-    );
-    assert_eq!(dialog.video().bloom.radius, 4);
-
-    // The rows are keyboard-operable too (`Space` cycles the focused cell).
-    dialog.focus_video(VideoRow::Bloom);
-    assert_eq!(
-        dialog.input(InputEvent::Key(Key::Char(' '))),
-        PreferencesAction::Video(
-            VideoChoice::new_target(hd, AaMode::Off)
-                .with_bloom(
-                    max_render::BloomSettings::on(75, 4)
-                        .expect("in range")
-                        .with_enabled(false)
-                )
-                .expect("HD carries the glow")
-        )
-    );
-    assert!(!dialog.video().bloom.enabled);
-    assert_eq!(
-        dialog.video().bloom.intensity_percent,
-        75,
-        "turning the switch off keeps the configured strength"
-    );
-
-    // Going back to a pixel-perfect target drops the glow with the HD frame.
-    cycle_to_resolution(&mut dialog, TargetResolution::R640x480);
-    assert!(
-        !dialog.video().bloom.enabled,
-        "S = 1 must not keep the effect on"
-    );
-}
-
 /// The option captions are exactly the nine standard window targets and the
-/// three anti-aliasing modes; the current cell/box follows the running value.
+/// three anti-aliasing modes; the button captions follow the running value.
 #[test]
 fn setup_video_captions_cover_the_shipped_settings() {
     let resolutions: Vec<String> = (0..VIDEO_RESOLUTIONS.len())
@@ -1192,88 +1113,26 @@ fn setup_video_captions_cover_the_shipped_settings() {
     assert_eq!(
         VideoRow::Resolution.selected(VideoChoice::default()),
         Some(0),
-        "the 1:1 default is the 640x480 cell"
+        "the 1:1 default is the 640x480 button position"
+    );
+    assert_eq!(
+        VideoRow::Resolution.current_caption(VideoChoice::default()),
+        "640x480",
+        "the button shows the default target"
     );
     assert_eq!(
         VideoRow::Resolution.current_caption(hd),
         "1920x1440",
-        "the cyclic cell shows the running target"
+        "the cyclic button shows the running target"
+    );
+    assert_eq!(
+        VideoRow::GpuAdapter.current_caption(hd),
+        VIDEO_ADAPTER_AUTO,
+        "the adapter button falls back to Auto without probe data"
     );
 
-    // The `Glow*` rows of `bloom-design.md` §4.2: the switch, the four
-    // percentages and the four radii, in dialog order.
-    let glow: Vec<String> = (0..VideoRow::Bloom.option_count())
-        .map(|index| VideoRow::Bloom.option_caption(index))
-        .collect();
-    assert_eq!(glow, ["Off", "On"]);
-
-    let intensity: Vec<String> = (0..VideoRow::BloomIntensity.option_count())
-        .map(|index| VideoRow::BloomIntensity.option_caption(index))
-        .collect();
-    assert_eq!(intensity, ["25%", "50%", "75%", "100%"]);
-
-    let radius: Vec<String> = (0..VideoRow::BloomRadius.option_count())
-        .map(|index| VideoRow::BloomRadius.option_caption(index))
-        .collect();
-    assert_eq!(radius, ["1", "2", "3", "4"]);
-
-    // The hidden legacy alias is displayed but has no cell position.
+    // The hidden legacy alias is displayed but has no button position.
     let legacy = VideoChoice::new_target(TargetResolution::Legacy2560x1920, AaMode::Off);
     assert_eq!(VideoRow::Resolution.selected(legacy), None);
     assert_eq!(VideoRow::Resolution.current_caption(legacy), "2560x1920");
-}
-
-/// The `Glow*` rows report the running glow and write the chosen value back into
-/// the [`VideoChoice`]; the three rows are one preference group.
-#[test]
-fn the_glow_rows_report_and_change_the_running_settings() {
-    let glow = max_render::BloomSettings::on(75, 3).expect("in range");
-    let mut choice = VideoChoice::new_target(TargetResolution::R1280x960, AaMode::Off)
-        .with_bloom(glow)
-        .expect("HD carries the glow");
-
-    // The captions and the boxed cells follow the running value.
-    assert_eq!(VideoRow::Bloom.selected(choice), Some(1), "On");
-    assert_eq!(VideoRow::Bloom.current_caption(choice), "On");
-    assert_eq!(VideoRow::BloomIntensity.selected(choice), Some(2), "75%");
-    assert_eq!(VideoRow::BloomIntensity.current_caption(choice), "75%");
-    assert_eq!(VideoRow::BloomRadius.selected(choice), Some(2), "3 px");
-    assert_eq!(VideoRow::BloomRadius.current_caption(choice), "3");
-
-    // A cell click changes exactly that field and keeps the other two.
-    choice = VideoRow::BloomIntensity.apply(choice, 3).expect("HD");
-    assert_eq!(choice.bloom.intensity_percent, 100);
-    assert_eq!(choice.bloom.radius, 3);
-    assert!(choice.bloom.enabled);
-
-    choice = VideoRow::BloomRadius.apply(choice, 0).expect("HD");
-    assert_eq!(choice.bloom.radius, 1);
-    assert_eq!(choice.bloom.intensity_percent, 100);
-
-    choice = VideoRow::Bloom.apply(choice, 0).expect("HD");
-    assert!(!choice.bloom.enabled, "the Off cell turns the effect off");
-    assert_eq!(
-        choice.bloom.intensity_percent, 100,
-        "the switch keeps the configured strength"
-    );
-    assert_eq!(choice.bloom.radius, 1);
-
-    // A strength the CLI/file named outside the four cells has no position; the
-    // cycle starts at the first (or last) cell instead of guessing.
-    let odd = VideoChoice::new_target(TargetResolution::R1280x960, AaMode::Off)
-        .with_bloom(max_render::BloomSettings::on(60, 2).expect("in range"))
-        .expect("HD");
-    assert_eq!(VideoRow::BloomIntensity.selected(odd), None);
-    assert_eq!(
-        VideoRow::BloomIntensity
-            .cycle(odd, 1)
-            .map(|c| c.bloom.intensity_percent),
-        Some(25)
-    );
-    assert_eq!(
-        VideoRow::BloomIntensity
-            .cycle(odd, -1)
-            .map(|c| c.bloom.intensity_percent),
-        Some(100)
-    );
 }

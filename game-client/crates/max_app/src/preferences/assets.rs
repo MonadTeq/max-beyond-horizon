@@ -27,6 +27,8 @@ pub struct PreferencesAssets {
     pub cancel: Option<MenuButtonPair>,
     /// `PRFHLP_U/D` 25×23.
     pub help: Option<MenuButtonPair>,
+    /// `BLANK_UP/DN` 200×29 — the standard game button of the video rows.
+    pub button: Option<MenuButtonPair>,
 }
 
 impl PreferencesAssets {
@@ -55,6 +57,7 @@ impl PreferencesAssets {
             done: pair("PRFDNE_U", "PRFDNE_D"),
             cancel: pair("PRFCAN_U", "PRFCAN_D"),
             help: pair("PRFHLP_U", "PRFHLP_D"),
+            button: pair("BLANK_UP", "BLANK_DN"),
         }
     }
 

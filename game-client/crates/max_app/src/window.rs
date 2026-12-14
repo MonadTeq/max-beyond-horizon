@@ -293,15 +293,16 @@ impl WindowPresentation {
         .unwrap_or(TargetResolution::R640x480);
 
         let mut choice = max_app::settings::VideoChoice::new_target(target, self.window.aa());
-        // The glow is part of the video rows (`Glow*`), so the dialog shows the
-        // one the window really runs (off at `S = 1` by construction).
+        // The glow is set by `display.bloom`/the CLI, not by a dialog row; the
+        // choice still carries the one the window really runs (off at `S = 1`
+        // by construction).
         choice.bloom = self.window.bloom();
 
         choice
     }
 
     /// Requests the factory-light glow of the presentation
-    /// (`Setup → Glow*`, `display.bloom`), without reopening the window.
+    /// (`display.bloom`/the CLI), without reopening the window.
     ///
     /// Presentation only: the [`App`]/session/screen state, the frame bytes and
     /// the snapshot/CRC are untouched — the glow is an output-layer pass of

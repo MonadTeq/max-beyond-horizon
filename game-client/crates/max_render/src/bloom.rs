@@ -171,9 +171,9 @@ pub const DEFAULT_BLOOM_FLASH_RADIUS: u8 = 3;
 /// `bloom_fuel_intensity` of a launch that names none — a moderate glow.
 pub const DEFAULT_BLOOM_FUEL_INTENSITY: u8 = 30;
 
-/// The `Glow intensity` cells of the `Setup` dialog, in dialog order.
+/// The `Glow intensity` choices of the interactive GPU example, in order.
 pub const BLOOM_INTENSITY_CHOICES: [u8; 4] = [25, 50, 75, 100];
-/// The `Glow radius` cells of the `Setup` dialog, in dialog order.
+/// The `Glow radius` choices of the interactive GPU example, in order.
 pub const BLOOM_RADIUS_CHOICES: [u8; 4] = [1, 2, 3, 4];
 
 /// Linear step of the quarter-resolution mask: one quarter texel.

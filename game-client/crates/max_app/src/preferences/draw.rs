@@ -68,7 +68,11 @@ impl PreferencesDialog {
 
         // Video rows (`SETUPPIC` only): the free block below `Player Name`.
         if self.has_video_rows() {
-            painted += self.draw_video_rows(frame, &palette);
+            painted += self.draw_video_rows(
+                frame,
+                &palette,
+                prefs_assets.and_then(|assets| assets.button.as_ref()),
+            );
         }
 
         painted += draw_dialog_button(
@@ -243,13 +247,17 @@ impl PreferencesDialog {
     ///
     /// The idiom is the dialog's own: a `GOLD` caption, the alternatives in
     /// `BRIGHT_YELLOW`, the running one inside a one-pixel box (the selector
-    /// idiom of `GameConfigMenu::DrawSelector`). The `Resolution` row is one
-    /// **cyclic** cell showing the running target (click/Space/Left/Right
-    /// advances it); the anti-aliasing row keeps three cells and the three
-    /// `Glow*` rows of `bloom-design.md` §4.2 keep their own cells — all of them
-    /// are drawn dim while the running scale is `S = 1`, where there is no HD
-    /// frame to smooth and nothing to glow.
-    pub(crate) fn draw_video_rows(&self, frame: &mut RgbaBuffer, palette: &UiPalette) -> u32 {
+    /// idiom of `GameConfigMenu::DrawSelector`) on the `Antialiasing` row. The
+    /// `Resolution` and `GPU adapter` rows are **cyclic** buttons — the standard
+    /// game button (`BLANK_UP/DN`) with the running value as the caption — and
+    /// the anti-aliasing row is drawn dim while the running scale is `S = 1`,
+    /// where there is no HD frame to smooth.
+    pub(crate) fn draw_video_rows(
+        &self,
+        frame: &mut RgbaBuffer,
+        palette: &UiPalette,
+        button: Option<&MenuButtonPair>,
+    ) -> u32 {
         let mut painted = 0;
 
         // Row captions.
@@ -265,86 +273,61 @@ impl PreferencesDialog {
             painted += draw_label_box(frame, palette, caption, row.label(), GOLD, false);
         }
 
-        // `Resolution`: the cyclic cell.
-        let local = video_resolution_rect();
-        let rect = PixelRect::new(
-            WINDOW_ULX + local.ulx,
-            WINDOW_ULY + local.uly,
-            local.width,
-            local.height,
-        );
-        painted += draw_label_box(
+        // `Resolution`: the cyclic button showing the running target.
+        painted += draw_dialog_button(
             frame,
             palette,
-            rect,
+            button,
+            video_resolution_rect(),
             &VideoRow::Resolution.current_caption(self.video),
-            BRIGHT_YELLOW,
-            false,
         );
-        painted += draw_option_box(frame, palette, rect);
 
-        // `Antialiasing` and the three `Glow*` rows: one cell per option, inert
-        // at `S = 1`.
-        for row in [
-            VideoRow::AntiAliasing,
-            VideoRow::Bloom,
-            VideoRow::BloomIntensity,
-            VideoRow::BloomRadius,
-        ] {
-            let enabled = row.is_enabled(self.video);
-            let selected = row.selected(self.video).unwrap_or(0);
-            // The oracle's match-setup screen draws every alternative in one
-            // color and marks the chosen one with a box (`DrawSelector`); a
-            // green fill with a green outline would merge the glyphs.
-            let color = if enabled {
-                BRIGHT_YELLOW
-            } else {
-                // Inert row: `S = 1` keeps the effect off, so the options are
-                // shown, but greyed out in the field text color.
-                (EDIT_TEXT, EDIT_TEXT, EDIT_TEXT)
-            };
+        // `Antialiasing`: one cell per option, inert at `S = 1`.
+        let row = VideoRow::AntiAliasing;
+        let enabled = row.is_enabled(self.video);
+        let selected = row.selected(self.video).unwrap_or(0);
+        // The oracle's match-setup screen draws every alternative in one
+        // color and marks the chosen one with a box (`DrawSelector`); a
+        // green fill with a green outline would merge the glyphs.
+        let color = if enabled {
+            BRIGHT_YELLOW
+        } else {
+            // Inert row: `S = 1` keeps the effect off, so the options are
+            // shown, but greyed out in the field text color.
+            (EDIT_TEXT, EDIT_TEXT, EDIT_TEXT)
+        };
 
-            for index in 0..row.option_count() {
-                let local = video_option_rect(row, index);
-                let rect = PixelRect::new(
-                    WINDOW_ULX + local.ulx,
-                    WINDOW_ULY + local.uly,
-                    local.width,
-                    local.height,
-                );
+        for index in 0..row.option_count() {
+            let local = video_option_rect(row, index);
+            let rect = PixelRect::new(
+                WINDOW_ULX + local.ulx,
+                WINDOW_ULY + local.uly,
+                local.width,
+                local.height,
+            );
 
-                painted += draw_label_box(
-                    frame,
-                    palette,
-                    rect,
-                    &row.option_caption(index),
-                    color,
-                    false,
-                );
+            painted += draw_label_box(
+                frame,
+                palette,
+                rect,
+                &row.option_caption(index),
+                color,
+                false,
+            );
 
-                if enabled && index == selected {
-                    painted += draw_option_box(frame, palette, rect);
-                }
+            if enabled && index == selected {
+                painted += draw_option_box(frame, palette, rect);
             }
         }
 
-        // `GPU adapter`: one cyclic cell over `Auto` and the probed adapters.
-        let local = video_adapter_rect(&self.adapters);
-        let rect = PixelRect::new(
-            WINDOW_ULX + local.ulx,
-            WINDOW_ULY + local.uly,
-            local.width,
-            local.height,
-        );
-        painted += draw_label_box(
+        // `GPU adapter`: the cyclic button showing `Auto` or the running adapter.
+        painted += draw_dialog_button(
             frame,
             palette,
-            rect,
+            button,
+            video_adapter_rect(),
             &self.adapter_caption(),
-            BRIGHT_YELLOW,
-            false,
         );
-        painted += draw_option_box(frame, palette, rect);
 
         painted
     }

@@ -25,15 +25,19 @@
 //! # Video settings (`SETUPPIC` only)
 //!
 //! A **port-only** block in the free area of the `Setup` dialog (below
-//! `Player Name`, above the button row): `Resolution` — one **cyclic** cell over
+//! `Player Name`, above the button row): `Resolution` — a **cyclic button** over
 //! the nine standard window targets of `window-resolutions.md` (`640x480`,
 //! `800x600`, `1024x768`, `1280x960`, `1280x720`, `1366x768`, `1600x900`,
-//! `1920x1080`, `1920x1440`; click/Space/Left/Right advances it) — and
-//! `Antialiasing` — `Off`, `FXAA`, `SMAA`. The hidden `2560x1920` alias is a
-//! launch-only value: it is displayed truthfully but has no cell position. It
-//! replaces the retired SDL window menu (`File`/`Settings`), so the window
-//! chrome is gone and the game keeps exactly one place for the presentation
-//! settings.
+//! `1920x1080`, `1920x1440`; click/Space/Left/Right advances it) — `Antialiasing`
+//! — `Off`, `FXAA`, `SMAA` — and `GPU adapter` — a **cyclic button** over `Auto`
+//! and the adapters SDL reported. The two buttons are the standard game button
+//! (`BLANK_UP/DN`, 200×29) with the running value as the caption. The glow rows
+//! of `bloom-design.md` §4.2 were removed from the dialog at the owner's request
+//! (2026-12-15); the glow remains available through `settings.jsonc` and the CLI.
+//! The hidden `2560x1920` alias is a launch-only value: it is displayed truthfully
+//! but has no button position. It replaces the retired SDL window menu
+//! (`File`/`Settings`), so the window chrome is gone and the game keeps exactly
+//! one place for the presentation settings.
 //!
 //! * The rows show and set the **running** presentation (`TargetResolution` +
 //!   `AaMode`), the same values the driver's `apply_video`/`set_aa` handle.
@@ -48,8 +52,7 @@
 //!   values, so `Cancel` does not undo a video choice — presentation only,
 //!   exactly like the removed menu.
 //! * `S = 1` keeps `aa = Off`: the anti-aliasing row is inert (and drawn dim)
-//!   while a pixel-perfect target is selected, and the hint says so. The second
-//!   hint states the letterbox of the selected target (16:9).
+//!   while a pixel-perfect target is selected.
 //!
 //! # Layout (verbatim `OptionsMenu::Init`)
 //!
@@ -255,9 +258,6 @@ pub use self::model::Preferences;
 pub use self::model::PreferencesInfo;
 pub use self::video::video_aa_option_rect;
 pub use self::video::video_adapter_rect;
-pub use self::video::video_bloom_intensity_rect;
-pub use self::video::video_bloom_option_rect;
-pub use self::video::video_bloom_radius_rect;
 pub use self::video::video_label_rect;
 pub use self::video::video_option_rect;
 pub use self::video::video_resolution_rect;
@@ -321,22 +321,30 @@ const NAME_H: i32 = 17;
 // oracle layout (like the player-name field of the match setup screen); the
 // in-game `PREFSPIC` fills that block with its own rows and keeps no video rows.
 //
-// Six rows (`Resolution`, `Antialiasing`, the three `Glow*` rows of
-// `bloom-design.md` §4.2 and `GPU adapter`) at the original 26 px step would be
-// 156 px, more than the 150 px block; the step is therefore 22 px
-// (`250 + 5·22 + 14 = 374 < 383`) and the two hint lines of the first video rows
-// are gone — their content lives in the comments of `settings.jsonc`.
+// Three rows (`Resolution` button, `Antialiasing` cells, `GPU adapter` button)
+// at a 32 px step: the two buttons are the standard 200×29 game button
+// (`BLANK_UP/DN`) and the anti-aliasing row keeps its 14 px cells, so the last
+// button ends at `250 + 2·32 + 29 = 343 < 383`. The earlier hint lines of the
+// video rows are gone — their content lives in the comments of `settings.jsonc`.
+// The three `Glow*` rows of `bloom-design.md` §4.2 were removed from the dialog
+// at the owner's request (2026-12-15); the glow stays available through the
+// settings file and the CLI.
 
 /// Top of the first video row (the free block of `SETUPPIC`).
 pub const VIDEO_TOP: i32 = 250;
-/// Vertical step between the video rows (`bloom-design.md` §4.2: six rows fit
-/// the 150 px block at 22 px, the last box ending at y = 374).
-pub const VIDEO_ROW_STEP: i32 = 22;
-/// Height of one video row (the `FONT5` cell plus padding).
+/// Vertical step between the video rows.
+pub const VIDEO_ROW_STEP: i32 = 32;
+/// Height of the `Antialiasing` option cells (the `FONT5` cell plus padding).
 pub const VIDEO_ROW_HEIGHT: i32 = 14;
+/// Width of the standard game button of the `Resolution`/`GPU adapter` rows
+/// (`BLANK_UP/DN`).
+pub const VIDEO_BUTTON_WIDTH: i32 = 200;
+/// Height of the standard game button of the `Resolution`/`GPU adapter` rows
+/// (`BLANK_UP/DN`).
+pub const VIDEO_BUTTON_HEIGHT: i32 = 29;
 /// Left edge of a video caption (`ulx == 25`, like the C++ rows).
 pub const VIDEO_LABEL_X: i32 = 25;
-/// Left edge of the option cells (right of both captions).
+/// Left edge of the video controls (right of the captions).
 pub const VIDEO_OPTIONS_X: i32 = 130;
 /// Horizontal gap between two option cells.
 pub const VIDEO_OPTION_GAP: i32 = 8;
@@ -352,14 +360,6 @@ pub const VIDEO_CELL_PADDING: i32 = 3;
 pub const VIDEO_RESOLUTIONS: [TargetResolution; 9] = TargetResolution::ALL;
 /// The three anti-aliasing modes, in dialog order (`gpu-aa-design.md`).
 pub const VIDEO_AA_MODES: [AaMode; 3] = AaMode::ALL;
-/// The `Glow:` cells, in dialog order (`bloom-design.md` §4.2).
-pub const VIDEO_BLOOM_LABELS: [&str; 2] = ["Off", "On"];
-/// The `Glow intensity:` cells: the percentages of
-/// [`max_render::BLOOM_INTENSITY_CHOICES`], in dialog order.
-pub const VIDEO_BLOOM_INTENSITY: [u8; 4] = max_render::BLOOM_INTENSITY_CHOICES;
-/// The `Glow radius:` cells: the radii of [`max_render::BLOOM_RADIUS_CHOICES`],
-/// in dialog order.
-pub const VIDEO_BLOOM_RADIUS: [u8; 4] = max_render::BLOOM_RADIUS_CHOICES;
 
 /// Caption of the `Auto` position of the GPU adapter row.
 pub const VIDEO_ADAPTER_AUTO: &str = "Auto";

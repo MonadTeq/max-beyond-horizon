@@ -1,4 +1,4 @@
-//! Preferences video rows: adapters, resolution, AA and bloom choices.
+//! Preferences video rows: adapters, resolution and AA choices.
 //!
 //! Split from `preferences` under HR-2.2; behaviour-neutral.
 
@@ -42,18 +42,18 @@ impl PreferencesDialog {
     pub fn adapter(&self) -> Option<&str> {
         self.adapter.as_deref()
     }
-    /// Caption of the cyclic `GPU adapter` cell.
+    /// Caption of the cyclic `GPU adapter` button.
     pub fn adapter_caption(&self) -> String {
         self.adapter
             .clone()
             .unwrap_or_else(|| VIDEO_ADAPTER_AUTO.to_string())
     }
-    /// Screen rectangle of the `GPU adapter` cell (for tests/QA clicks).
+    /// Screen rectangle of the `GPU adapter` button (for tests/QA clicks).
     pub fn adapter_option_screen_rect(&self) -> Option<PixelRect> {
         if !self.has_video_rows() {
             return None;
         }
-        let rect = video_adapter_rect(&self.adapters);
+        let rect = video_adapter_rect();
 
         Some(PixelRect::new(
             WINDOW_ULX + rect.ulx,
@@ -96,11 +96,11 @@ impl PreferencesDialog {
     }
     /// The adapter under a local dialog point, if the row is hit.
     pub(crate) fn adapter_choice_at(&mut self, lx: i32, ly: i32) -> Option<Option<String>> {
-        if !self.has_video_rows() || !video_adapter_rect(&self.adapters).contains(lx, ly) {
+        if !self.has_video_rows() || !video_adapter_rect().contains(lx, ly) {
             return None;
         }
 
-        // A click advances the cyclic cell, like `Resolution`.
+        // A click advances the cyclic button, like `Resolution`.
         self.cycle_adapter(1)
     }
     /// The video rows of the dialog.
@@ -118,7 +118,7 @@ impl PreferencesDialog {
             return None;
         }
         let rect = match row {
-            VideoRow::GpuAdapter => video_adapter_rect(&self.adapters),
+            VideoRow::GpuAdapter => video_adapter_rect(),
             _ => video_option_rect(row, index),
         };
 
@@ -140,22 +140,15 @@ impl PreferencesDialog {
             return VideoRow::Resolution.cycle(self.video, 1);
         }
 
-        // The `Antialiasing` and `Glow*` rows are inert at `S = 1`: a click on
-        // them reports no choice, the options stay drawn but greyed out.
+        // The `Antialiasing` row is inert at `S = 1`: a click on it reports no
+        // choice, the options stay drawn but greyed out.
         if !VideoRow::AntiAliasing.is_enabled(self.video) {
             return None;
         }
 
-        for row in [
-            VideoRow::AntiAliasing,
-            VideoRow::Bloom,
-            VideoRow::BloomIntensity,
-            VideoRow::BloomRadius,
-        ] {
-            for index in 0..row.option_count() {
-                if video_option_rect(row, index).contains(lx, ly) {
-                    return row.apply(self.video, index);
-                }
+        for index in 0..VideoRow::AntiAliasing.option_count() {
+            if video_option_rect(VideoRow::AntiAliasing, index).contains(lx, ly) {
+                return VideoRow::AntiAliasing.apply(self.video, index);
             }
         }
 
