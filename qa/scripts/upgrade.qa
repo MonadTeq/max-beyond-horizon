@@ -81,3 +81,36 @@ assert screen=InGame
 
 # Партия продолжается: экран апгрейдов не сломал цикл хода.
 assert turn=1
+
+# --- The menu for units of different plants and the Gold Refinery -----------
+# The upgrade list is team-wide (`PopulateTeamUnitsList`): the selected row
+# shows the shared portrait/statistics/price column for the products of the
+# production plants — Tank (Heavy Vehicle Plant, index 6), Fighter (Air Units
+# Plant, 27), Cargo Ship (Shipyard, 25), Light Vehicle Plant (51) — and for
+# the Gold Refinery (index 55), the C++ entry point of this screen
+# (`UnitsManager_Popup_InitGoldRefinery`).
+upgrade open
+assert upgrade=open
+upgrade select 6
+shot upgrade-tank
+upgrade select 27
+shot upgrade-fighter
+upgrade select 25
+shot upgrade-cargo-ship
+upgrade select 51
+shot upgrade-light-vehicle-plant
+upgrade select 55
+shot upgrade-gold-refinery
+upgrade cancel
+assert upgrade=closed
+
+# --- The screen opened from the Gold Refinery itself -----------------------
+# `UnitsManager_Popup_OnClick_BuyUpgrade`: the refinery is the only building
+# that opens `UpgradeMenu` (the factories open `CargoMenu`).
+spawn Gold Refinery
+select type Gold Refinery
+upgrade open
+assert upgrade=open
+shot upgrade-gold-refinery-entry
+upgrade cancel
+assert upgrade=closed

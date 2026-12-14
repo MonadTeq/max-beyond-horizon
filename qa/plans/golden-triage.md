@@ -1654,3 +1654,49 @@ unsafe, saves manifest, render boundary/read-only, max_net) are green. The
 oracles (`origins/max-cpp-port/`, `origins/max-original/`) did not change.
 
 
+## 2026-12-14 — the unit upgrade menu render (the `upgrade` re-pin)
+
+The `UpgradeMenu` screen stops drawing its own text reconstruction and uses the
+oracle renderer of `AbstractUpgradeMenu::DrawUnitInfo`/`DrawUnitStats`
+(`abstractupgrademenu.cpp:347-510`), `UnitTypeSelector::Draw`
+(`unittypeselector.cpp:269-308`) and `ReportStats_DrawListItem`
+(`reportstats.cpp:323-328`): the `P_*` portrait with the `GetDescription()` text
+over it, the `UnitStats_DrawStats` rows of 19 px (only the rows the selected type
+has — military/cargo/usage/common/speed/cost; full/empty `I_*` pips with the red
+delta separator; the localized labels), the price column (the number right-aligned
+at `cost_background.ulx + 24`, the `I_GOLD` icon at `+25`, nothing at or above
+the cost limit — the former `max` label is gone), the `VERTGOLD` gold bar with the
+chrome-yellow number, the type list with the unit icon (32×32; stationary at half
+scale), the singular name and the selection frame, the `BLDUP__X`/`BLDDWN_X`
+disabled scroll frames at the page bounds and the `BLDDES` description toggle
+(text and pressed frame). The shared `mobilize` helpers (`draw_stats`, `draw_icon`,
+`draw_vertical_bar`, `draw_scroll`, `draw_description`) were reused unchanged; the
+only shared-model change is `UpgradeMenu::select`, which now scrolls the selected
+row into view (`UnitTypeSelector::ScrollTo`).
+
+| Frame | Old golden | Now | Delta |
+|---|---|---|---|
+| `upgrade-menu.png` | the text table, the 2× sprite portrait, the flat gold bar | the oracle blocks above | 71735 px (23.351 %), max Δ=255 |
+| `upgrade-done.png` | 0 px pinned | unchanged | 0 px |
+| `main-menu.png` | 0 px pinned | unchanged | 0 px |
+| `upgrade-tank.png`, `upgrade-fighter.png`, `upgrade-cargo-ship.png`, `upgrade-light-vehicle-plant.png`, `upgrade-gold-refinery.png` | — | new: the Tank (Heavy Vehicle Plant), Fighter (Air Units Plant), Cargo Ship (Shipyard), Light Vehicle Plant and Gold Refinery rows of the shared list | added |
+| `upgrade-gold-refinery-entry.png` | — | new: the screen opened from the Gold Refinery building (the C++ entry point, `UnitsManager_Popup_OnClick_BuyUpgrade`) | added |
+
+The set was re-shot from `qa/out/upgrade` (`qa_run`, PASS, 9 shots) and verifies
+at **0 px** on all 9 frames. The geometry and the row set are pinned by
+`tests/upgrade_render.rs`: the Constructor/Tank/Gold Refinery `UnitStats_DrawStats`
+rows, their 19 px positions and their alignment with the `AdjustRow*` arrow rows,
+the portrait/pips/price/icon/selection frame pixels, the description toggle,
+`BLDUP__X`/`BLDDWN_X` at the page bounds, the pressed `BLDDES_D`, and the missing
+price text at the cost limit. No simulation, snapshot/CRC pin or save fixture
+changed (`phase4_crc` 16/16, `phase5_ai_determinism` 8/8); the oracles did not
+change.
+
+### Gate
+
+`cargo nextest run --profile ci` — 3787 passed, 28 skipped; `cargo fmt --check`
+and the full clippy gate green; the repository locks (comments, UTF-8/BOM/mojibake,
+test placement, insta, file sizes, unsafe, saves manifest, render boundary/read-only,
+max_net) green; `qa_golden_check` on `golden/upgrade` — 9 frames at 0 px.
+
+

@@ -10,8 +10,8 @@
 //! and the `I_GOLD` icon.
 //!
 //! Layout:
-//! * unit portrait — area (11,13) 280×240 (in C++ — `GetPortrait()`, FLIC;
-//!   here — a 2× sprite, as in `BuildMenu`);
+//! * unit portrait — area (11,13) 280×240 (C++ `WindowManager_LoadBigImage`
+//!   of the `P_*` big image);
 //! * statistics — (11,293) 250×174; price — (321,293) 40×174; upgrade
 //!   arrows — x=283/301; gold — (361,276) 40×140;
 //! * team type list — (482,80) 143×290, 9 rows of 32 px
@@ -22,11 +22,12 @@
 //!
 //! # Differences (deliberate)
 //!
-//! * `UnitStats_DrawStats` draws a grid of `EI_*` icons; here — a textual
-//!   table of the same 13 attributes (font 5) in the same area. The values and
-//!   formulas match, the picture does not; the golden frame records our version.
-//! * The unit description (`BLDDES`/`GetDescription`) is not ported — the button
-//!   exists, but there is no text in the Rust client data.
+//! * The portrait is the `P_*` big image (`WindowManager_LoadBigImage`), clipped
+//!   by the 280×240 window. The FLIC fallback for a missing portrait is not
+//!   ported; the area is emptied instead.
+//! * The unit description comes from `data/cargo_unit_data.json` (the en-US
+//!   `language.json` texts, the same source as `CargoMenu`) and is drawn over the
+//!   portrait while `BLDDES` is on.
 //! * The `KCARG0`/`NDONE0`/`NCANC0` sounds are not played (the audio layer is separate).
 //! * The menu is opened by the `buy upg` item of the unit command menu (C++
 //!   `UnitsManager_Popup_OnClick_BuyUpgrade`, `units_manager.cpp:956`) or
@@ -49,9 +50,8 @@ use max_core::research::{
 };
 use max_core::team::TeamId;
 use max_core::unit_values::{
-    UnitValues, ATTRIB_AGENT_ADJUST, ATTRIB_AMMO, ATTRIB_ARMOR, ATTRIB_ATTACK,
-    ATTRIB_ATTACK_RADIUS, ATTRIB_FUEL, ATTRIB_HITS, ATTRIB_RANGE, ATTRIB_ROUNDS, ATTRIB_SCAN,
-    ATTRIB_SPEED, ATTRIB_STORAGE, ATTRIB_TURNS, BASE_UNIT_VALUES,
+    UnitValues, ATTRIB_AMMO, ATTRIB_ARMOR, ATTRIB_ATTACK, ATTRIB_HITS, ATTRIB_RANGE, ATTRIB_ROUNDS,
+    ATTRIB_SCAN, ATTRIB_SPEED, ATTRIB_STORAGE, BASE_UNIT_VALUES,
 };
 use max_core::universe::StateRef;
 use max_core::victory::{
@@ -65,6 +65,7 @@ use max_render::text::{draw_text_gnw, draw_text_gnw_centered, GnwFontId};
 use crate::assets::Assets;
 use crate::buildmenu::unit_name;
 use crate::menu::{blit_simple, draw_image_button, MenuButtonPair};
+use crate::mobilize::{Mobilization, StatRow};
 use crate::panels::UiPalette;
 use crate::ui::Key;
 
@@ -113,6 +114,25 @@ pub const HELP: PixelRect = PixelRect::new(420, 452, 26, 23);
 pub const CANCEL: PixelRect = PixelRect::new(357, 452, 62, 23);
 /// Title (`Text_TextBox` 327,7,158,18).
 pub const TITLE: PixelRect = PixelRect::new(327, 7, 158, 18);
+/// `Description` caption (`Text_TextBox` 209,264,80,17).
+pub const DESCRIPTION_LABEL: PixelRect = PixelRect::new(209, 264, 80, 17);
+/// `Cost` caption (`Text_TextBox` 320,283,48,16).
+pub const COST_LABEL: PixelRect = PixelRect::new(320, 283, 48, 16);
+/// `Credit` caption (`Text_TextBox` 358,284,48,17).
+pub const CREDIT_LABEL: PixelRect = PixelRect::new(358, 284, 48, 17);
+/// Description text over the portrait: `Text_TextBox(..., 16, 17, 280, 230)` from
+/// the portrait window origin (11,13).
+pub const DESCRIPTION_AREA: PixelRect =
+    PixelRect::new(PORTRAIT.ulx + 16, PORTRAIT.uly + 17, 280, 230);
+
+/// `_(0b85)` in the shipped `en-US` catalog.
+pub const TITLE_TEXT: &str = "Upgrades Menu";
+/// `_(7a2c)` — the description toggle caption.
+pub const DESCRIPTION_TEXT: &str = "Description";
+/// `_(f199)` — the upgrade price column caption.
+pub const COST_TEXT: &str = "Cost";
+/// `_(fb18)` — the team treasury caption.
+pub const CREDIT_TEXT: &str = "Credit";
 
 /// List filters (C++ static rest-state: land/air/sea/buildings on,
 /// combat off).
@@ -301,6 +321,18 @@ impl UpgradeMenu {
         self.rebuild_controls(state);
     }
 
+    /// Selects a type list row (`UnitTypeSelector::Select` + `ScrollTo`) and
+    /// rebuilds the upgrade rows. `false` when the index is outside the list.
+    pub fn select(&mut self, index: usize, state: StateRef<'_>) -> bool {
+        if index >= self.unit_types.len() {
+            return false;
+        }
+        self.selected = index;
+        self.ensure_visible();
+        self.rebuild_controls(state);
+        true
+    }
+
     /// Page scrolling (PageUp/PageDown — `max_item_count` rows).
     pub fn page(&mut self, delta: i32, state: StateRef<'_>) {
         self.step(delta * LIST_ROWS, state);
@@ -394,6 +426,25 @@ impl UpgradeMenu {
         }
 
         self.controls = rows;
+    }
+
+    /// `UnitStats_DrawStats` rows of the selected type (`unitstats.cpp:98-123`).
+    ///
+    /// Row presence and the "original" pips use the team's base values
+    /// (`GetBaseUnitValues`), the numbers and the current pips — the editable
+    /// `unitvalues_actual`. The `Cost` row is paid in raw materials:
+    /// `interface_icon_full`/`interface_icon_empty` are `I_RAW`/`I_RAWE`
+    /// (`abstractupgrademenu.cpp:78-79`).
+    pub fn stats_rows(&self, state: StateRef<'_>) -> Vec<StatRow> {
+        let Some(unit_type) = self.selected_type() else {
+            return Vec::new();
+        };
+        let base = state
+            .team_units()
+            .get(self.team.0 as usize)
+            .map_or(self.base.as_slice(), |units| units.base_values.as_slice());
+
+        Mobilization::stats_rows_for(base, &self.actual, unit_type, "I_RAW", "I_RAWE")
     }
 
     /// Control quote row for the selected type.

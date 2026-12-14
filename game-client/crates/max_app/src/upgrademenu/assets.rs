@@ -21,8 +21,12 @@ pub struct UpgradeMenuAssets {
     pub gold_icon: Option<SimpleImage>,
     /// `BLDUP__U/D`.
     pub scroll_up: Option<MenuButtonPair>,
+    /// `BLDUP__X` — the page is already at the top.
+    pub scroll_up_disabled: Option<SimpleImage>,
     /// `BLDDWN_U/D`.
     pub scroll_down: Option<MenuButtonPair>,
+    /// `BLDDWN_X` — the page is already at the bottom.
+    pub scroll_down_disabled: Option<SimpleImage>,
     /// `BLDDES_U/D`.
     pub description: Option<MenuButtonPair>,
     /// `BLDONE_U/D`.
@@ -65,7 +69,9 @@ impl UpgradeMenuAssets {
             right_disabled: simple("UPGRGT_X"),
             gold_icon: simple("I_GOLD"),
             scroll_up: pair("BLDUP__U", "BLDUP__D"),
+            scroll_up_disabled: simple("BLDUP__X"),
             scroll_down: pair("BLDDWN_U", "BLDDWN_D"),
+            scroll_down_disabled: simple("BLDDWN_X"),
             description: pair("BLDDES_U", "BLDDES_D"),
             done: pair("BLDONE_U", "BLDONE_D"),
             help: pair("BLDHLP_U", "BLDHLP_D"),

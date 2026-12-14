@@ -144,19 +144,9 @@ impl<D: Dispatcher> App<D> {
         let Some(mut menu) = self.upgrade_menu.take() else {
             return false;
         };
-        if index >= menu.unit_types.len() {
-            self.upgrade_menu = Some(menu);
-            return false;
-        }
-        menu.selected = index;
-        menu.page_min = menu.page_min.min(
-            menu.unit_types
-                .len()
-                .saturating_sub(crate::upgrademenu::LIST_ROWS as usize),
-        );
-        menu.rebuild_controls(self.state_ref());
+        let selected = menu.select(index, self.state_ref());
         self.upgrade_menu = Some(menu);
-        true
+        selected
     }
     /// Upgrade arrow of row `row` in the open screen (QA).
     pub fn upgrade_menu_adjust(&mut self, row: usize, increase: bool) -> bool {
