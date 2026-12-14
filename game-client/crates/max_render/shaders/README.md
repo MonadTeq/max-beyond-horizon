@@ -3,9 +3,10 @@
 The sources and **precompiled** `.spv` that are compiled into
 `max_render::gpu_present` through `include_bytes!`. The client build needs no GLSL compiler;
 `build.rs` watches these files, so a rebuilt `.spv`
-really gets into the binary. The `sdf_sprite` pair is the G2 shader contract of
-`docs/graphics/sdf-pipeline-design.md`; its `include_bytes!` wiring lands with the G3
-integration, so the pair is committed as source + `.spv` ahead of the pipeline.
+really gets into the binary. The `sdf_sprite` pair and the new
+`sprite_shadow`/`sprite_quad`/`sprite_over` shaders implement the raw-GPU sprite
+pass of `docs/graphics/gpu-sprite-pass-design.md` (the G2 SDF contract evolved
+into the instanced pass; see `docs/graphics/gpu-sprite-pass-implementation.md`).
 
 | File | What it is |
 |---|---|
@@ -22,7 +23,10 @@ integration, so the pair is committed as source + `.spv` ahead of the pipeline.
 | `bloom_bright.frag` | bloom B1/B1f — the emissive masks (fire+turquoise+fuel / flashes) + regions (§2.5) + the downscale to ¼ (`BrightParams`) |
 | `bloom_blur.frag` | bloom B2/B3 — the separable Gaussian, the direction in the `BlurParams` uniform |
 | `bloom_composite.frag` | bloom B4 — the additive composite of the frame and the two blurred masks (`BloomCompositeParams`, `BLOOM_FUEL`) |
-| `sdf_sprite.vert` / `sdf_sprite.frag` | the class-A SDF sprite contract (G2): hard threshold (integer) / smoothstep + `fwidth` capped at one source texel (fractional), silhouette uniform or recolored colour texture, MSDF `median()` hook |
+| `sdf_sprite.vert` / `sdf_sprite.frag` | the instanced SDF sprite pass (`gpu-sprite-pass-design.md` §4): 64-byte `SpriteInstance`, D4 exact-nearest `floor(rel / k)` in hard mode, smoothstep + `fwidth` capped at one source texel in smooth mode, silhouette / pre-recolored RGB / index + 256×1 LUT colour sources, MSDF `median()` hook |
+| `sprite_shadow.frag` | the modulate shadow pass (mask `R` = darkening level, factor `1 - level * (1 - DARKEN)`) |
+| `sprite_quad.frag` | the plain class-B / no-field fallback: nearest index + LUT (or silhouette) with the map `A` coverage as alpha |
+| `sprite_over.frag` | the alpha-over composite of the `over` map layer, sharing `fxaa.vert` |
 
 ## Regenerating SPIR-V
 
@@ -48,9 +52,12 @@ glslangValidator -V --target-env vulkan1.0 -o bloom_bright.frag.spv bloom_bright
 glslangValidator -V --target-env vulkan1.0 -o bloom_blur.frag.spv bloom_blur.frag
 glslangValidator -V --target-env vulkan1.0 -o bloom_composite.frag.spv bloom_composite.frag
 
-# The class-A SDF sprite contract (`docs/graphics/sdf-pipeline-design.md` G2)
+# The raw-GPU sprite pass (`docs/graphics/gpu-sprite-pass-design.md` P0)
 glslangValidator -V --target-env vulkan1.0 -o sdf_sprite.vert.spv sdf_sprite.vert
 glslangValidator -V --target-env vulkan1.0 -o sdf_sprite.frag.spv sdf_sprite.frag
+glslangValidator -V --target-env vulkan1.0 -o sprite_shadow.frag.spv sprite_shadow.frag
+glslangValidator -V --target-env vulkan1.0 -o sprite_quad.frag.spv sprite_quad.frag
+glslangValidator -V --target-env vulkan1.0 -o sprite_over.frag.spv sprite_over.frag
 ```
 
 SPIR-V 1.0 (`--target-env vulkan1.0`) — the minimum for Vulkan 1.0; the `-V` flag
@@ -58,10 +65,15 @@ is mandatory (SPIR-V, not OpenGL SPIR-V).
 
 The resource order is the same for all passes (the SDL3 GPU convention): `set 2` —
 fragment samplers (FXAA/SMAA edge — 1, SMAA blend — 3, bloom B1/B1f/B2/B2f —
-1, bloom B4 — 3, SDF sprite — 2: `u_sdf` + `u_color`), `set 3` — the uniform block
+1, bloom B4 — 3, SDF sprite — 3: `u_sdf` + `u_index` + `u_lut`, shadow — 1,
+quad — 2, map overlay — 1), `set 3` — the uniform block
 (`BlurParams` 32 B std140, `BrightParams` **112 B** (4 int + `vec4 map[1]` + `vec4 fuel[5]`),
-`BloomCompositeParams` 16 B, `SdfSpriteParams` 48 B: `silhouette`, `mode`, `width`).
-The SDF vertex shader also takes `set 0` (`SpriteRect`: 48 B, `frame`, `pos`, `uv`).
+`BloomCompositeParams` 16 B, `SpriteFrame` 48 B: `frame`, `field`, `index`).
+The instanced sprite vertex shader takes `set 1` (`SpriteFrame`: 48 B; set 0/1
+are the vertex sampler/uniform sets, set 2/3 the fragment ones; its `frame`
+lane is the map size). The old G2 `SdfSpriteParams` block
+(`silhouette`/`mode`/`width`) is replaced by the per-instance mode/silhouette
+lanes of the 64-byte `SpriteInstance`.
 The bloom emissive constants
 (fire `(180,100,0)`, turquoise `(20,96,132)`, flashes `(252,252,144)`,
 `(252,252,0)`, `(252,168,0)`, `(252,68,0)`, fuel `(108,168,12)`,

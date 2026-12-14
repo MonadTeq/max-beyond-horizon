@@ -41,6 +41,19 @@ fn main() {
         println!("cargo:rerun-if-changed=shaders/{pass}.frag");
         println!("cargo:rerun-if-changed=shaders/{pass}.frag.spv");
     }
+    // Raw-GPU sprite pass (`docs/graphics/gpu-sprite-pass-design.md`): the
+    // instanced vertex shader, the SDF/shadow/quad fragment shaders and the map
+    // overlay composite.
+    for shader in [
+        "sdf_sprite.vert",
+        "sdf_sprite.frag",
+        "sprite_shadow.frag",
+        "sprite_quad.frag",
+        "sprite_over.frag",
+    ] {
+        println!("cargo:rerun-if-changed=shaders/{shader}");
+        println!("cargo:rerun-if-changed=shaders/{shader}.spv");
+    }
 
     let crate_dir = PathBuf::from(
         std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR must be set"),
