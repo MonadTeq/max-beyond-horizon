@@ -87,6 +87,7 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 ├─ SCR.0000.102.006   Repair shop menu                          Screen
 ├─ SCR.0000.102.007   Reports menu                              Screen
 ├─ SCR.0000.102.008   Research menu                             Screen
+├─ SCR.0000.102.009   Upgrade menu                              Screen
 ├─ SCR.0000.102.010   Transfer menu                             POPUP
 ├─ SCR.0000.102.011   Save/Load menu (FILES)                    Screen
 ├─ SCR.0000.102.012   Preferences dialog (in-game)              POPUP
@@ -110,24 +111,25 @@ Remarks:
 * `Screen::JoinList` (`SCR.0000.007`) and `Screen::CreateForm` (`SCR.0000.008`)
   are the Horizon-transport lobby; the Horizon server is on hold (owner
   decision 2026-12-05), so both are **suspended** and out of the active map —
-  see [Suspended and unfinished](#suspended-and-unfinished-out-of-the-active-map).
+  see [Suspended](#suspended-out-of-the-active-map).
   The P2P path reaches the same join/create role through the `NetworkMenu`
   (`SCR.0000.003.001`).
 * The main-menu `Load Game` button is **not ported**: `MAIN_ACTIONS`
   (`ui/menu_ids.rs`) skips it and the click prints a status line. The only
   `SaveLoadMenu` screen is `Screen::SaveLoad` — `Load Hot Seat Game`
   (SCR.0000.003.005). There is no main-menu load screen.
-* `SCR.0000.102.009` (Upgrade menu) is an **unfinished Klei port** and is out
-  of the active map (owner decision 2026-12-11) — see
-  [Suspended and unfinished](#suspended-and-unfinished-out-of-the-active-map).
-  The code still opens it from the `buy upg` item of the unit command menu
-  (`unitmenu::ItemId::BuyUpgrade`) or the `U` key (`App::open_upgrade_menu`,
-  `menus_upgrade.rs:21`), but its draw path is a text reconstruction of the
-  Klei layout instead of the standard upgrade screen — the gold refinery one,
-  for example (`UnitsManager_Popup_OnClick_BuyUpgrade` opens `UpgradeMenu` on
-  `UPGRADE`, `units_manager.cpp:956-960`). The hot-seat "Begin turn" modal is
-  the separate `SCR.0000.102.019` (`TurnNotice`, `hotseat.rs`), which the
-  owner's note sometimes confuses with 009.
+* `SCR.0000.102.009` (Upgrade menu) is the team-wide `UpgradeMenu`
+  (`UPGRADE`, 640×480). Its in-game entry is the `buy upg` item of the Gold
+  Refinery's unit command menu (`unitmenu::ItemId::BuyUpgrade`, hotkey `1`);
+  the `U` key opens it for a selected own unit (`App::open_upgrade_menu`,
+  `menus_upgrade.rs:21`). The production plants do not register the item —
+  their Build button opens `CargoMenu` — so the Tank, Fighter, Cargo Ship and
+  Light Vehicle Plant rows are shown by selecting them in the team-wide list,
+  not by opening the screen from those buildings. The five list variants are
+  the sub-view frames `i/SCR.0000.102.009.001..005.png` — see
+  [Upgrade menu sub-views](#upgrade-menu-sub-views). The hot-seat "Begin turn"
+  modal is the separate `SCR.0000.102.019` (`TurnNotice`, `hotseat.rs`), which
+  the owner's note sometimes confuses with 009.
 * The help window (`HelpMenu`, `HELPFRAM`) is modal over **both** the menu
   screens (`Screen::Help`) and the game (`App::help`); it is listed once as
   SCR.0000.102.022.
@@ -136,28 +138,26 @@ Remarks:
 
 | Metric | Value |
 |---|---|
-| Active screens/dialogs | **40** |
-| `Screen` | **26** |
+| Active screens/dialogs | **41** |
+| `Screen` | **27** |
 | `POPUP` | **14** |
-| With a frame | **40** |
-| Sub-view frames (deeper IDs) | **13** |
-| Out of the active map (suspended/unfinished) | **3** |
+| With a frame | **41** |
+| Sub-view frames (deeper IDs) | **18** |
+| Out of the active map (suspended) | **2** |
 
 Every active **screen/dialog** entry has a frame. Sub-views that are not
 separate entries — the `MissionSelect` category titles, the `Reports`
-`Units`/`Casualties`/`Score` tabs, the repair-shop holds and the DOCK pair —
-carry deeper frame IDs under the parent's canonical ID, see
-[Sub-view frames](#sub-view-frames). The three entries out of
-the active map — the two suspended Horizon lobby screens (`SCR.0000.007` Join
-List, `SCR.0000.008` Create Form) and the unfinished Upgrade menu
-(`SCR.0000.102.009`) — are documented separately and are not counted in the
-active map; with them the full inventory holds 43 typed entries.
+`Units`/`Casualties`/`Score` tabs, the repair-shop holds, the DOCK pair and the
+Upgrade menu list rows — carry deeper frame IDs under the parent's canonical
+ID, see [Sub-view frames](#sub-view-frames). The two entries out of the active
+map — the suspended Horizon lobby screens (`SCR.0000.007` Join List,
+`SCR.0000.008` Create Form) — are documented separately and are not counted in
+the active map; with them the full inventory holds 43 typed entries.
 
 ## Frames
 
 A real frame lives in `i/<ID>.png` and is a 640×480 `qa_run` capture. Every
-active entry has one. `i/SCR.0000.102.009.png` (the unfinished Upgrade menu)
-stays on disk for reference only and is not an active entry.
+active entry has one.
 
 The frames ported for this inventory (2026-12-11):
 
@@ -178,6 +178,12 @@ repair shop, the OK/Cancel confirmation and the exit dialog:
 | `SCR.0000.102.016` | OK/Cancel confirmation | `i/SCR.0000.102.016.png` |
 | `SCR.0000.102.017` | Exit dialog | `i/SCR.0000.102.017.png` |
 
+The Upgrade menu frames come from the `qa/scripts/upgrade.qa` golden set and
+were re-shot on the standard `AbstractUpgradeMenu` layout (2026-12-14):
+`i/SCR.0000.102.009.png` shows the Scout row (the default list selection) and
+the five list variants are `i/SCR.0000.102.009.001..005.png` — see
+[Upgrade menu sub-views](#upgrade-menu-sub-views).
+
 The canonical `i/SCR.0000.102.006.png` repair-shop frame shows the empty slot
 list of a freshly deployed Depot. The same screen with a hold that actually
 contains a unit — a Hangar, a Depot, a Barracks and a transport — is captured
@@ -193,9 +199,9 @@ the other pre-collapse mode captures (`i/SCR.0000.002.png`,
 `i/SCR.0000.003.003.png`), are kept on disk for reference but are not inventory
 entries.
 
-Thirteen sub-view frames use deeper IDs under their parent's canonical ID — the
-four `MissionSelect` category titles, the three `Reports` tabs, the four
-repair-shop holds and the two DOCK frames, see
+Eighteen sub-view frames use deeper IDs under their parent's canonical ID —
+the four `MissionSelect` category titles, the three `Reports` tabs, the four
+repair-shop holds, the two DOCK frames and the five Upgrade menu list rows, see
 [Sub-view frames](#sub-view-frames).
 
 The canonical `i/SCR.0000.001.002.png` (Game Setup: Options) is a
@@ -283,14 +289,15 @@ are captured on their own screens.
 ## Sub-view frames
 
 Sub-views of an already-listed screen that are **not** separate entries (a
-mission category title, a report tab, a shop with a loaded hold) keep the
-parent's canonical ID and get a deeper frame ID — the "one screen, one
-canonical ID" rule is preserved. All thirteen frames are 640×480 `qa_run`
-captures: the four `MissionSelect` titles and the three `Reports` tabs come
-from `qa/scripts/screens-subviews.qa`, the four repair-shop holds from
-`qa/scripts/screens-repair-shops.qa` and the two DOCK frames from
-`qa/scripts/screens-repair-shops-dock.qa`. Two runs of each script give
-byte-identical PNGs.
+mission category title, a report tab, a shop with a loaded hold, an upgrade
+list row) keep the parent's canonical ID and get a deeper frame ID — the "one
+screen, one canonical ID" rule is preserved. All eighteen frames are 640×480
+`qa_run` captures: the four `MissionSelect` titles and the three `Reports` tabs
+come from `qa/scripts/screens-subviews.qa`, the four repair-shop holds from
+`qa/scripts/screens-repair-shops.qa`, the two DOCK frames from
+`qa/scripts/screens-repair-shops-dock.qa` and the five Upgrade menu list rows
+from `qa/scripts/upgrade.qa` (golden `qa/golden/upgrade/`). Two runs of each
+script give byte-identical PNGs.
 
 | ID | Parent | Sub-view | Frame |
 |---|---|---|---|
@@ -307,10 +314,46 @@ byte-identical PNGs.
 | `SCR.0000.102.006.004` | `SCR.0000.102.006` | Repair shop — transport with an Infiltrator | `i/SCR.0000.102.006.004.png` |
 | `SCR.0000.102.006.005` | `SCR.0000.102.006` | Repair shop — DOCK with an empty hold | `i/SCR.0000.102.006.005.png` |
 | `SCR.0000.102.006.006` | `SCR.0000.102.006` | Repair shop — DOCK with a Corvette | `i/SCR.0000.102.006.006.png` |
+| `SCR.0000.102.009.001` | `SCR.0000.102.009` | Upgrade menu — Gold Refinery | `i/SCR.0000.102.009.001.png` |
+| `SCR.0000.102.009.002` | `SCR.0000.102.009` | Upgrade menu — Heavy Vehicle Plant / Tank | `i/SCR.0000.102.009.002.png` |
+| `SCR.0000.102.009.003` | `SCR.0000.102.009` | Upgrade menu — Air Units Plant / Fighter | `i/SCR.0000.102.009.003.png` |
+| `SCR.0000.102.009.004` | `SCR.0000.102.009` | Upgrade menu — Shipyard / Cargo Ship | `i/SCR.0000.102.009.004.png` |
+| `SCR.0000.102.009.005` | `SCR.0000.102.009` | Upgrade menu — Light Vehicle Plant | `i/SCR.0000.102.009.005.png` |
 
 The canonical `i/SCR.0000.001.001.png` is the Custom Scenarios capture (it is
 byte-identical to `i/SCR.0000.001.001.004.png`); `i/SCR.0000.102.007.png` is
 the Score tab (byte-identical to `i/SCR.0000.102.007.003.png`).
+
+### Upgrade menu sub-views
+
+`UpgradeMenu` (`SCR.0000.102.009`) is one team-wide screen: the `UPGRADE`
+window lists every upgradable unit type, and the selected row drives the
+portrait, the statistics table, the upgrade arrows and the price column
+(`PopulateTeamUnitsList`, `abstractupgrademenu.cpp:412-435`). The only building
+that opens it is the **Gold Refinery**, through the `buy upg` item of its unit
+command menu (hotkey `1`, `UnitsManager_Popup_OnClick_BuyUpgrade`,
+`units_manager.cpp:956-960`); the `U` key is the shortcut for a selected own
+unit. The production plants do not open this screen — their Build button opens
+the `CargoMenu` — so the Tank, Fighter, Cargo Ship and Light Vehicle Plant
+variants below are rows of the shared list, not separate openings from those
+buildings. The canonical `i/SCR.0000.102.009.png` frame shows the Scout row;
+the five list variants are:
+
+| Frame | Selected row | Building context | List window and upgrade rows |
+|---|---|---|---|
+| `i/SCR.0000.102.009.001.png` | Gold Refinery | the Gold Refinery building itself — the screen's entry building (`buy upg`) | stationary list: Depot, Dock, Hangar, Radar, Light Vehicle Plant, Habitat, Eco-Sphere, Training Hall, Gold Refinery; rows: Uses, Armor, Hits, Scan, Cost |
+| `i/SCR.0000.102.009.002.png` | Tank | product of the Heavy Vehicle Plant | ground list: Scout, Surveyor, Armoured Personnel, Engineer, Constructor, Infantry, Tank, Mobile Anti-Air, Assault Gun; rows: Attack, Shots, Range, Ammo, Armor, Hits, Scan, Speed, Cost |
+| `i/SCR.0000.102.009.003.png` | Fighter | product of the Air Units Plant | list window: Escort, Corvette, Submarine, Gunboat, Missile Cruiser, Sea Transport, Cargo Ship, Sea Mine Layer, Fighter; rows: Attack, Shots, Range, Ammo, Armor, Hits, Scan, Speed, Cost |
+| `i/SCR.0000.102.009.004.png` | Cargo Ship | product of the Shipyard | list window: Escort, Corvette, Submarine, Gunboat, Missile Cruiser, Sea Transport, Cargo Ship, Sea Mine Layer, Fighter; rows: Cargo, Armor, Hits, Scan, Speed, Cost |
+| `i/SCR.0000.102.009.005.png` | Light Vehicle Plant | the Light Vehicle Plant building | stationary list: Gold Vault, Landing Pad, Power Generator, Barracks, Depot, Dock, Hangar, Radar, Light Vehicle Plant; rows: Uses, Armor, Hits, Scan, Cost |
+
+The same steps are the `qa/scripts/upgrade.qa` scenario. Run it with the QA
+driver from `game-client/`:
+
+```sh
+cargo run -p max_app --no-default-features --example qa_run -- \
+    ../qa/scripts/upgrade.qa ../qa/out/upgrade
+```
 
 ### Mission Select category titles
 
@@ -463,13 +506,12 @@ the empty slot list (`repair-shop-dock-empty`), then fills the hold through the
 player's own `load` path and opens it again (`repair-shop-dock-loaded`). Two
 runs give byte-identical PNGs.
 
-## Suspended and unfinished (out of the active map)
+## Suspended (out of the active map)
 
-Two groups of entries are documented but out of the active map: the Horizon
-lobby pair, suspended with the Horizon server, and the Upgrade menu, an
-unfinished Klei port. Their `Screen` state and draw paths still exist in the
-client, so the entries stay here with their code references; they are not
-counted in the active map.
+The Horizon lobby pair is documented but out of the active map: the two screens
+are suspended with the Horizon server. Their `Screen` state and draw paths still
+exist in the client, so the entries stay here with their code references; they
+are not counted in the active map.
 
 ### Horizon lobby (server on hold)
 
@@ -497,32 +539,6 @@ cannot reach them and they carry no frames.
   `list_games`), then a `shot create-form` that opens the form from the join
   list (`Action::Create`).
 
-### Upgrade menu (unfinished Klei port)
-
-`SCR.0000.102.009` is an **unfinished Klei port, removed from the active map**
-(owner decision 2026-12-11). The screen is still reachable — the `buy upg`
-popup item (`unitmenu::ItemId::BuyUpgrade`) or the `U` key
-(`App::open_upgrade_menu`, `menus_upgrade.rs:21`) — but its draw path is a
-text reconstruction of the Klei layout (`upgrademenu/draw.rs`: a text table of
-the 13 attributes, `ATK`/`RND`-style labels on the price rows, a 2× sprite
-portrait, a text type list and the `Cost`/`Gold` column), not the standard
-upgrade screen. The standard surface is the one the owner checked on the gold
-refinery: `UnitsManager_Popup_OnClick_BuyUpgrade` opens `UpgradeMenu` on
-`UPGRADE` (`units_manager.cpp:956-960`), whose `DrawUnitStats` paints the
-`UnitStats_DrawStats` art and the `I_GOLD` icons
-(`abstractupgrademenu.cpp:437-510`).
-
-| ID | Screen | Type | Code | Status |
-|---|---|---|---|---|
-| `SCR.0000.102.009` | Upgrade menu | `Screen` | `App::upgrade_menu` (`menus_upgrade.rs`, `upgrademenu.rs`); `UPGRADE` + `BLD*`/`SEL*` assets, `upgrademenu/draw.rs` | unfinished Klei port, removed from active map |
-
-* **Frame** — `i/SCR.0000.102.009.png` stays on disk for reference and shows
-  the unfinished layout; it is not counted as an active entry and is not the
-  target look.
-* **Status** — the screen returns to the inventory only after the port is
-  rebuilt on the standard `AbstractUpgradeMenu` layout (`UPGRADE` window,
-  `DrawUnitInfo`/`DrawUnitStats`); the code and the `U`/`buy upg` entry stay.
-
 ## Porting notes
 
 * **Load Hot Seat Game** — the `Multiplayer Menu` button opens the fully ported
@@ -539,3 +555,11 @@ refinery: `UnitsManager_Popup_OnClick_BuyUpgrade` opens `UpgradeMenu` on
 * **Desync popup** — the `HELPFRAM` Restart/Quit window, opened by the lockstep
   loop on a confirmed CRC-45 mismatch (and by a peer's packet 51). Quit returns
   to the main menu; Restart sends packet 51 and reports the restart request.
+* **Upgrade menu** — restored to the active map after the standard
+  `AbstractUpgradeMenu` layout was ported (2026-12-14): the `UPGRADE` window,
+  `DrawUnitInfo`/`DrawUnitStats` and the `I_GOLD` price column
+  (`abstractupgrademenu.cpp:437-510`). The only building entry is the Gold
+  Refinery's `buy upg` item (`UnitsManager_Popup_OnClick_BuyUpgrade`,
+  `units_manager.cpp:956-960`); the `U` key opens the same team-wide list for a
+  selected own unit. The five list rows are the sub-view frames
+  `i/SCR.0000.102.009.001..005.png`.

@@ -20,7 +20,6 @@
   .screen { background: #1f4d2e; color: #a8e6b8; }
   .popup  { background: #4d2e1f; color: #f0c9a8; }
   .suspended { background: #3a3a20; color: #e6d68c; }
-  .unfinished { background: #4a2430; color: #f2b6c4; }
   .img { max-width: 150px; height: auto; display: block; border: 1px solid #333; cursor: zoom-in; }
   .img:focus-visible { outline: 2px solid #7fb2e5; outline-offset: 2px; }
 
@@ -50,10 +49,8 @@
   <em>M.A.X.: Beyond Rust Horizon</em>, rooted at the Main Menu
   (<code>SCR.0000</code>). Frames are linked to <code>i/&lt;ID&gt;.png</code>.
   The two Horizon lobby screens are out of the active map — the Horizon server
-  is on hold (owner decision 2026-12-05) — and the Upgrade menu
-  (<code>SCR.0000.102.009</code>) is an unfinished Klei port, removed from the
-  active map (owner decision 2026-12-11); all three are listed in the
-  <a href="#suspended">Suspended and unfinished</a> section below.
+  is on hold (owner decision 2026-12-05); they are listed in the
+  <a href="#suspended">Suspended</a> section below.
   Sources: the Rust <code>Screen</code> enum
   (<code>ui/context.rs</code>), the in-session window state of
   <code>App</code> (<code>lib.rs</code>, <code>render/screens.rs</code>) and
@@ -68,19 +65,19 @@
   <span><span class="badge screen">Screen</span> full-frame surface</span>
   <span><span class="badge popup">POPUP</span> modal window over a surface</span>
   <span><span class="badge suspended">SUSPENDED</span> out of the active map (Horizon, server on hold)</span>
-  <span><span class="badge unfinished">UNFINISHED</span> unfinished Klei port, removed from the active map</span>
 </p>
 
 <h2>Summary</h2>
 <table class="counts">
-  <tr><th>Active</th><th>Screen</th><th>POPUP</th><th>With frame</th><th>Suspended / unfinished</th></tr>
-  <tr><td>40</td><td>26</td><td>14</td><td>40</td><td>3</td></tr>
+  <tr><th>Active</th><th>Screen</th><th>POPUP</th><th>With frame</th><th>Suspended</th></tr>
+  <tr><td>41</td><td>27</td><td>14</td><td>41</td><td>2</td></tr>
 </table>
 <p>
   Every active <em>screen/dialog</em> entry has a frame. Sub-views that are not
   separate entries — the <code>MissionSelect</code> category titles, the
-  <code>Reports</code> tabs, the repair-shop holds and the DOCK pair — carry
-  deeper frame IDs under the parent's canonical ID:
+  <code>Reports</code> tabs, the repair-shop holds, the DOCK pair and the
+  Upgrade menu list rows — carry deeper frame IDs under the parent's canonical
+  ID:
   <a href="#sub-view-frames">Sub-view frames</a>.
 </p>
 
@@ -113,6 +110,7 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 ├─ SCR.0000.102.006   Repair shop menu                          Screen
 ├─ SCR.0000.102.007   Reports menu                              Screen
 ├─ SCR.0000.102.008   Research menu                             Screen
+├─ SCR.0000.102.009   Upgrade menu                              Screen
 ├─ SCR.0000.102.010   Transfer menu                             POPUP
 ├─ SCR.0000.102.011   Save/Load menu (FILES)                    Screen
 ├─ SCR.0000.102.012   Preferences dialog (in-game)              POPUP
@@ -160,6 +158,7 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <tr><td class="id">SCR.0000.102.006</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.006.png" alt="SCR.0000.102.006"></td><td>Repair/reload/upgrade/activate shop — a full 640×480 <code>DEPOTFRM</code>/<code>HANGRFRM</code> window (<code>RepairShopMenu</code>). The canonical frame shows the empty slot list of a newly deployed Depot; the four holds with a unit inside (Hangar, Depot, Barracks, transport) are captured as <code>i/SCR.0000.102.006.001..004.png</code> — <a href="#repair-shop-with-stored-units">Repair shop with stored units</a>; the DOCK pair (empty and holding a Corvette) is <code>i/SCR.0000.102.006.005..006.png</code> — <a href="#dock-variant">DOCK variant</a>.</td></tr>
 <tr><td class="id">SCR.0000.102.007</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.007.png" alt="SCR.0000.102.007"></td><td>Reports: <code>Units</code>/<code>Casualties</code>/<code>Score</code> tabs (default <code>Units</code>) and the eight filters (<code>ReportsMenu</code>, <code>REP_FRME</code>). The canonical frame is the <code>Score</code> tab; the three tabs are captured as <code>i/SCR.0000.102.007.001..003.png</code> — <a href="#sub-view-frames">Sub-view frames</a>.</td></tr>
 <tr><td class="id">SCR.0000.102.008</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.008.png" alt="SCR.0000.102.008"></td><td>Research topic allocation (<code>ResearchMenu</code>, <code>RSRCHPIC</code>).</td></tr>
+<tr><td class="id">SCR.0000.102.009</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.009.png" alt="SCR.0000.102.009"></td><td>Team-wide unit upgrade screen — a full 640×480 <code>UPGRADE</code> window (<code>UpgradeMenu</code>). Opened from the Gold Refinery's <code>buy upg</code> item (hotkey <code>1</code>, <code>unitmenu::ItemId::BuyUpgrade</code>) or by the <code>U</code> key for a selected own unit. The list covers every upgradable unit type; the selected row drives the portrait, the statistics table, the upgrade arrows and the price column (<code>PopulateTeamUnitsList</code>). The canonical frame shows the Scout row (the default list selection); the five list variants are <code>i/SCR.0000.102.009.001..005.png</code> — <a href="#upgrade-menu-sub-views">Upgrade menu sub-views</a>.</td></tr>
 <tr><td class="id">SCR.0000.102.010</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.010.png" alt="SCR.0000.102.010"></td><td>Cargo transfer between units — a 308×162 <code>XFERPIC</code> window over the map (<code>TransferMenu</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.011</td><td><span class="badge screen">Screen</span></td><td><img class="img" src="i/SCR.0000.102.011.png" alt="SCR.0000.102.011"></td><td>In-game FILES save/load (<code>SaveLoadMenu</code>, <code>LOADPIC</code>).</td></tr>
 <tr><td class="id">SCR.0000.102.012</td><td><span class="badge popup">POPUP</span></td><td><img class="img" src="i/SCR.0000.102.012.png" alt="SCR.0000.102.012"></td><td>In-game options (<code>OptionsMenu</code>, <code>PREFSPIC</code>).</td></tr>
@@ -186,15 +185,17 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <h2 id="sub-view-frames">Sub-view frames</h2>
 <p>
   Sub-views of an already-listed screen that are <strong>not</strong> separate
-  entries (a mission category title, a report tab, a shop with a loaded hold)
-  keep the parent's canonical ID and get a deeper frame ID — the "one screen,
-  one canonical ID" rule is preserved. All thirteen frames are 640×480
-  <code>qa_run</code> captures: the four <code>MissionSelect</code> titles and
-  the three <code>Reports</code> tabs come from
+  entries (a mission category title, a report tab, a shop with a loaded hold, an
+  upgrade list row) keep the parent's canonical ID and get a deeper frame ID —
+  the "one screen, one canonical ID" rule is preserved. All eighteen frames are
+  640×480 <code>qa_run</code> captures: the four <code>MissionSelect</code>
+  titles and the three <code>Reports</code> tabs come from
   <code>qa/scripts/screens-subviews.qa</code>, the four repair-shop holds from
-  <code>qa/scripts/screens-repair-shops.qa</code> and the DOCK pair from
-  <code>qa/scripts/screens-repair-shops-dock.qa</code>. Two runs of each script
-  give byte-identical PNGs.
+  <code>qa/scripts/screens-repair-shops.qa</code>, the DOCK pair from
+  <code>qa/scripts/screens-repair-shops-dock.qa</code> and the five Upgrade menu
+  list rows from <code>qa/scripts/upgrade.qa</code> (golden
+  <code>qa/golden/upgrade/</code>). Two runs of each script give byte-identical
+  PNGs.
 </p>
 
 <table>
@@ -215,6 +216,11 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
 <tr><td class="id">SCR.0000.102.006.004</td><td class="id">SCR.0000.102.006</td><td>Repair shop — transport with an Infiltrator</td><td><img class="img" src="i/SCR.0000.102.006.004.png" alt="SCR.0000.102.006.004"></td></tr>
 <tr><td class="id">SCR.0000.102.006.005</td><td class="id">SCR.0000.102.006</td><td>Repair shop — DOCK with an empty hold</td><td><img class="img" src="i/SCR.0000.102.006.005.png" alt="SCR.0000.102.006.005"></td></tr>
 <tr><td class="id">SCR.0000.102.006.006</td><td class="id">SCR.0000.102.006</td><td>Repair shop — DOCK with a Corvette</td><td><img class="img" src="i/SCR.0000.102.006.006.png" alt="SCR.0000.102.006.006"></td></tr>
+<tr><td class="id">SCR.0000.102.009.001</td><td class="id">SCR.0000.102.009</td><td>Upgrade menu — Gold Refinery</td><td><img class="img" src="i/SCR.0000.102.009.001.png" alt="SCR.0000.102.009.001"></td></tr>
+<tr><td class="id">SCR.0000.102.009.002</td><td class="id">SCR.0000.102.009</td><td>Upgrade menu — Heavy Vehicle Plant / Tank</td><td><img class="img" src="i/SCR.0000.102.009.002.png" alt="SCR.0000.102.009.002"></td></tr>
+<tr><td class="id">SCR.0000.102.009.003</td><td class="id">SCR.0000.102.009</td><td>Upgrade menu — Air Units Plant / Fighter</td><td><img class="img" src="i/SCR.0000.102.009.003.png" alt="SCR.0000.102.009.003"></td></tr>
+<tr><td class="id">SCR.0000.102.009.004</td><td class="id">SCR.0000.102.009</td><td>Upgrade menu — Shipyard / Cargo Ship</td><td><img class="img" src="i/SCR.0000.102.009.004.png" alt="SCR.0000.102.009.004"></td></tr>
+<tr><td class="id">SCR.0000.102.009.005</td><td class="id">SCR.0000.102.009</td><td>Upgrade menu — Light Vehicle Plant</td><td><img class="img" src="i/SCR.0000.102.009.005.png" alt="SCR.0000.102.009.005"></td></tr>
 </tbody>
 </table>
 
@@ -224,6 +230,43 @@ SCR.0000.102   In-session game (map + HUD + panels)             Screen
   <code>i/SCR.0000.102.007.png</code> is the Score tab (byte-identical to
   <code>i/SCR.0000.102.007.003.png</code>).
 </p>
+
+<h3 id="upgrade-menu-sub-views">Upgrade menu sub-views</h3>
+<p>
+  <code>UpgradeMenu</code> (<code>SCR.0000.102.009</code>) is one team-wide
+  screen: the <code>UPGRADE</code> window lists every upgradable unit type, and
+  the selected row drives the portrait, the statistics table, the upgrade arrows
+  and the price column (<code>PopulateTeamUnitsList</code>,
+  <code>abstractupgrademenu.cpp:412-435</code>). The only building that opens it
+  is the <strong>Gold Refinery</strong>, through the <code>buy upg</code> item of
+  its unit command menu (hotkey <code>1</code>,
+  <code>UnitsManager_Popup_OnClick_BuyUpgrade</code>,
+  <code>units_manager.cpp:956-960</code>); the <code>U</code> key is the shortcut
+  for a selected own unit. The production plants do not open this screen — their
+  Build button opens the <code>CargoMenu</code> — so the Tank, Fighter, Cargo
+  Ship and Light Vehicle Plant variants below are rows of the shared list, not
+  separate openings from those buildings. The canonical
+  <code>i/SCR.0000.102.009.png</code> frame shows the Scout row; the five list
+  variants are:
+</p>
+<table>
+<thead>
+<tr><th>Frame</th><th>Selected row</th><th>Building context</th><th>List window and upgrade rows</th></tr>
+</thead>
+<tbody>
+<tr><td class="id">i/SCR.0000.102.009.001.png</td><td>Gold Refinery</td><td>the Gold Refinery building itself — the screen's entry building (<code>buy upg</code>)</td><td>stationary list: Depot, Dock, Hangar, Radar, Light Vehicle Plant, Habitat, Eco-Sphere, Training Hall, Gold Refinery; rows: Uses, Armor, Hits, Scan, Cost</td></tr>
+<tr><td class="id">i/SCR.0000.102.009.002.png</td><td>Tank</td><td>product of the Heavy Vehicle Plant</td><td>ground list: Scout, Surveyor, Armoured Personnel, Engineer, Constructor, Infantry, Tank, Mobile Anti-Air, Assault Gun; rows: Attack, Shots, Range, Ammo, Armor, Hits, Scan, Speed, Cost</td></tr>
+<tr><td class="id">i/SCR.0000.102.009.003.png</td><td>Fighter</td><td>product of the Air Units Plant</td><td>list window: Escort, Corvette, Submarine, Gunboat, Missile Cruiser, Sea Transport, Cargo Ship, Sea Mine Layer, Fighter; rows: Attack, Shots, Range, Ammo, Armor, Hits, Scan, Speed, Cost</td></tr>
+<tr><td class="id">i/SCR.0000.102.009.004.png</td><td>Cargo Ship</td><td>product of the Shipyard</td><td>list window: Escort, Corvette, Submarine, Gunboat, Missile Cruiser, Sea Transport, Cargo Ship, Sea Mine Layer, Fighter; rows: Cargo, Armor, Hits, Scan, Speed, Cost</td></tr>
+<tr><td class="id">i/SCR.0000.102.009.005.png</td><td>Light Vehicle Plant</td><td>the Light Vehicle Plant building</td><td>stationary list: Gold Vault, Landing Pad, Power Generator, Barracks, Depot, Dock, Hangar, Radar, Light Vehicle Plant; rows: Uses, Armor, Hits, Scan, Cost</td></tr>
+</tbody>
+</table>
+<p>
+  The same steps are the <code>qa/scripts/upgrade.qa</code> scenario. Run it with
+  the QA driver from <code>game-client/</code>:
+</p>
+<pre>cargo run -p max_app --no-default-features --example qa_run -- \
+    ../qa/scripts/upgrade.qa ../qa/out/upgrade</pre>
 
 <h3>Mission Select category titles</h3>
 <p>
@@ -381,13 +424,12 @@ key ESC</pre>
 <pre>cargo run -p max_app --no-default-features --example qa_run -- \
     ../qa/scripts/screens-repair-shops-dock.qa ../qa/out/screens-repair-shops-dock</pre>
 
-<h2 id="suspended">Suspended and unfinished (out of the active map)</h2>
+<h2 id="suspended">Suspended (out of the active map)</h2>
 <p>
-  Two groups of entries are documented but out of the active map: the Horizon
-  lobby pair, suspended with the Horizon server, and the Upgrade menu, an
-  unfinished Klei port. Their <code>Screen</code> state and draw paths still
-  exist in the client, so the entries stay here with their code references;
-  they are not counted in the active map.
+  The Horizon lobby pair is documented but out of the active map: the two screens
+  are suspended with the Horizon server. Their <code>Screen</code> state and
+  draw paths still exist in the client, so the entries stay here with their code
+  references; they are not counted in the active map.
 </p>
 
 <h3>Horizon lobby (server on hold)</h3>
@@ -416,40 +458,6 @@ key ESC</pre>
   <code>menu joinlist</code> (or a <code>shot join-list</code> that builds the
   list via <code>list_games</code>), then a <code>shot create-form</code> that
   opens the form from the join list (<code>Action::Create</code>).
-</p>
-
-<h3>Upgrade menu (unfinished Klei port)</h3>
-<p>
-  <code>SCR.0000.102.009</code> is an <strong>unfinished Klei port, removed
-  from the active map</strong> (owner decision 2026-12-11). The screen is still
-  reachable — the <code>buy upg</code> popup item
-  (<code>unitmenu::ItemId::BuyUpgrade</code>) or the <code>U</code> key
-  (<code>App::open_upgrade_menu</code>, <code>menus_upgrade.rs:21</code>) — but
-  its draw path is a text reconstruction of the Klei layout
-  (<code>upgrademenu/draw.rs</code>: a text table of the 13 attributes,
-  <code>ATK</code>/<code>RND</code>-style labels on the price rows, a 2× sprite
-  portrait, a text type list and the <code>Cost</code>/<code>Gold</code>
-  column), not the standard upgrade screen. The standard surface is the one the
-  owner checked on the gold refinery:
-  <code>UnitsManager_Popup_OnClick_BuyUpgrade</code> opens
-  <code>UpgradeMenu</code> on <code>UPGRADE</code>
-  (<code>units_manager.cpp:956-960</code>), whose <code>DrawUnitStats</code>
-  paints the <code>UnitStats_DrawStats</code> art and the <code>I_GOLD</code>
-  icons (<code>abstractupgrademenu.cpp:437-510</code>).
-</p>
-<table>
-<thead><tr><th>ID</th><th>Screen</th><th>Code</th><th>Status</th></tr></thead>
-<tbody>
-<tr><td class="id">SCR.0000.102.009</td><td>Upgrade menu</td><td><code>App::upgrade_menu</code> (<code>menus_upgrade.rs</code>, <code>upgrademenu.rs</code>); <code>UPGRADE</code> + <code>BLD*</code>/<code>SEL*</code> assets, <code>upgrademenu/draw.rs</code>.</td><td><span class="badge unfinished">UNFINISHED</span></td></tr>
-</tbody>
-</table>
-<p>
-  <code>i/SCR.0000.102.009.png</code> stays on disk for reference and shows the
-  unfinished layout; it is not counted as an active entry and is not the target
-  look. The screen returns to the inventory only after the port is rebuilt on
-  the standard <code>AbstractUpgradeMenu</code> layout (<code>UPGRADE</code>
-  window, <code>DrawUnitInfo</code>/<code>DrawUnitStats</code>); the code and
-  the <code>U</code>/<code>buy upg</code> entry stay.
 </p>
 
 <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Frame preview" hidden>
