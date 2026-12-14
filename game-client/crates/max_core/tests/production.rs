@@ -1495,6 +1495,116 @@ fn completion_ignores_a_stale_tape_of_the_same_builder() {
     );
 }
 
+/// Repro from the owner's `save4.dta` (GREEN gold refinery, 2026-12-14): the
+/// completed refinery stood one cell off its site, with two overlapping
+/// `LRGSLAB`s under it — `(51,62)` (the plan's site) and `(50,62)` (a second
+/// deployment). The site had been laid again one cell aside after the builder
+/// walked onto the first one, and `SpawnNewUnit` then anchored the refinery on
+/// the second tape.
+///
+/// C++ guarantees a single site per build order: `StartBuilding` deploys the
+/// utilities once on `move_to` (`unitinfo.cpp:2776-2793`) and the site search
+/// never overlaps an existing footprint (`taskcreatebuilding.cpp:822-845`).
+/// The port's extra deploy points (`commit`, the P4 packet, the path-build hook)
+/// must not open a second, overlapping site. With the guard the plan stays on
+/// `site`: the building lands there and only the builder moves.
+#[test]
+fn gold_refinery_repro_from_save4_stays_on_its_site() {
+    let mut state = state_with_gold(100);
+    for y in 0..MAP_HEIGHT {
+        for x in 0..MAP_WIDTH {
+            let _ = state.map_mut().surface.set(x, y, Surface::LAND);
+        }
+    }
+    let constructor = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
+        .expect("constructor");
+    state.unit_mut(constructor).expect("constructor").storage = 60;
+
+    let mut manager = state.production_manager(TeamId::RED);
+    manager
+        .enqueue(constructor, UnitType::GoldRefinery)
+        .expect("queue");
+    let report = manager.commit(constructor).expect("site");
+    drop(manager);
+
+    let site = report.site;
+    assert_eq!(
+        count_type(&state, UnitType::LargeTape),
+        1,
+        "the order lays exactly one site"
+    );
+
+    // The drifted second deployment: the save's second `LRGSLAB` at `(50,62)`
+    // while the plan's site was `(51,62)` — one cell apart, overlapping.
+    let drifted = Point::new(site.x + 1, site.y);
+    let second = state.deploy_construction_site(constructor, UnitType::GoldRefinery, drifted);
+    assert!(
+        second.is_none(),
+        "a builder carries one live construction site: the overlapping second \
+         deployment is refused (save4: `LRGSLAB`s at (51,62) and (50,62))"
+    );
+    assert_eq!(
+        count_type(&state, UnitType::LargeTape),
+        1,
+        "no second tape is spawned"
+    );
+    assert_eq!(
+        count_type(&state, UnitType::LargeCones),
+        1,
+        "no second cone set is spawned"
+    );
+    assert_eq!(
+        count_type(&state, UnitType::LargeSlab),
+        1,
+        "no second slab is spawned"
+    );
+
+    // The builder has walked off the plan's footprint (the save's drift): the
+    // only tape is the site's, so the completion falls back to the parented tape
+    // and the building stays on `site` instead of the drifted cell.
+    let drifted_cell = Point::new(site.x + 2, site.y);
+    {
+        let mut builder = state.snapshot().unit(constructor).expect("builder").clone();
+        builder.grid = drifted_cell;
+        builder.target_grid = drifted_cell;
+        state.write_unit(constructor, builder);
+    }
+
+    for _ in 0..12 {
+        production_turn(&mut state);
+    }
+
+    assert_eq!(
+        count_type(&state, UnitType::GoldRefinery),
+        1,
+        "the gold refinery is completed"
+    );
+    let refinery = state
+        .snapshot()
+        .unit_ids_in_order()
+        .into_iter()
+        .find(|id| {
+            state
+                .snapshot()
+                .unit(*id)
+                .is_some_and(|unit| unit.unit_type == UnitType::GoldRefinery)
+        })
+        .and_then(|id| state.snapshot().unit(id).map(|unit| unit.grid))
+        .expect("built GoldRefinery");
+
+    assert_eq!(
+        refinery, site,
+        "C++ SpawnNewUnit: the refinery stays on the construction site \
+         (save4: the refinery stood at (50,62) while its site was (51,62))"
+    );
+    assert_eq!(
+        count_type(&state, UnitType::LargeSlab),
+        1,
+        "only the site's slab remains"
+    );
+}
+
 /// `PrepareConstructionSite` (`unitinfo.cpp:4122-4132`): a hidden unit standing on
 /// the new footprint is moved off the site by `StepMoveUnit` (`:4041-4082`), while
 /// the tape/slab stay where the site was placed and the builder keeps its cell.

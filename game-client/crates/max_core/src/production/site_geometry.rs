@@ -326,9 +326,16 @@ pub(crate) fn site_is_free_except(
 /// variants) of `builder` on the cells of `site`'s footprint — they belong to the
 /// building this builder is placing there and must not block it.
 ///
-/// The `parent_unit` filter matters: the utilities of **another** construction
-/// site (a foreign footprint that happens to overlap) must still block the site,
-/// otherwise the building would be laid over a construction already in progress.
+/// C++ `DeployConstructionSiteUtilities` (`unitinfo.cpp:3802-3827`) parents only
+/// the **tape** to the builder; the cones and the slab are deployed with
+/// `parent = nullptr`. A parent filter alone therefore misses a site that has
+/// already been laid (the owner's `save4.dta` GREEN gold refinery: the site stood,
+/// the AI re-began the plan, its own cones/slab looked like a foreign footprint
+/// and the plan was relocated one cell aside, leaving two overlapping `LRGSLAB`s).
+/// The utilities are collected from the cells covered by the builder's own tape,
+/// so a foreign site that happens to overlap still blocks: its tape is not the
+/// builder's, and the caller's `[builder, ...]` `allowed` list does not contain its
+/// units.
 pub(crate) fn construction_utilities_at(
     state: &GameState,
     team: TeamId,
@@ -337,7 +344,7 @@ pub(crate) fn construction_utilities_at(
     builder: UnitId,
 ) -> Vec<UnitId> {
     let size = footprint(unit_type);
-    let mut utilities = Vec::new();
+    let mut tape: Option<(UnitType, Point)> = None;
 
     for dy in 0..size {
         for dx in 0..size {
@@ -350,6 +357,39 @@ pub(crate) fn construction_utilities_at(
 
                 if unit.team == team
                     && unit.parent_unit == Some(builder)
+                    && matches!(unit.unit_type, UnitType::LargeTape | UnitType::SmallTape)
+                {
+                    tape = Some((unit.unit_type, unit.grid));
+                    break;
+                }
+            }
+        }
+    }
+
+    let Some((tape_type, tape_grid)) = tape else {
+        return Vec::new();
+    };
+
+    let mut utilities = Vec::new();
+
+    for dy in 0..size {
+        for dx in 0..size {
+            let cell = Point::new(site.x + dx, site.y + dy);
+
+            if !site_covers(tape_type, tape_grid, cell) {
+                continue;
+            }
+
+            for id in state.units_at(cell) {
+                if utilities.contains(id) {
+                    continue;
+                }
+
+                let Some(unit) = state.unit(*id) else {
+                    continue;
+                };
+
+                if unit.team == team
                     && matches!(
                         unit.unit_type,
                         UnitType::LargeTape
@@ -367,4 +407,46 @@ pub(crate) fn construction_utilities_at(
     }
 
     utilities
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A site that is already laid is **its own** site, not a foreign footprint:
+    /// only the tape carries the builder as its parent in C++
+    /// (`DeployConstructionSiteUtilities`, `unitinfo.cpp:3802-3827`), the cones
+    /// and the slab are parentless. The site being planned again by its own
+    /// builder must not be relocated because of them (`save4.dta` repro).
+    #[test]
+    fn own_site_cones_and_slab_do_not_block_the_site() {
+        let mut state = crate::game::GameState::new();
+        let builder = state
+            .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
+            .expect("constructor");
+        let site = Point::new(12, 10);
+
+        crate::production::deploy_construction_site(
+            &mut state,
+            builder,
+            UnitType::GoldRefinery,
+            site,
+        )
+        .expect("the site is deployed");
+
+        let utilities =
+            construction_utilities_at(&state, TeamId::RED, UnitType::GoldRefinery, site, builder);
+        assert_eq!(
+            utilities.len(),
+            3,
+            "the tape, the cones and the slab belong to the site"
+        );
+
+        let mut allowed = vec![builder];
+        allowed.extend(utilities);
+        assert!(
+            site_is_free_except(&state, UnitType::GoldRefinery, site, &allowed),
+            "the builder's own site utilities are allowed on its footprint"
+        );
+    }
 }

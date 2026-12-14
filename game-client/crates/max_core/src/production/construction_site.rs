@@ -243,6 +243,43 @@ pub(crate) fn step_move_unit(state: &mut GameState, id: crate::unit::UnitId, sit
     }
 }
 
+/// Whether the builder already carries a live construction site whose footprint
+/// overlaps `site`.
+///
+/// C++ deploys the site utilities once per build order (`UnitInfo::StartBuilding`,
+/// `unitinfo.cpp:2776-2793`); the site search guarantees that a new plan never
+/// overlaps an existing one (`TaskCreateBuilding::FindBuildSite`,
+/// `taskcreatebuilding.cpp:822-845` — the occupied cells and the other plans'
+/// footprints are excluded). A second, overlapping deployment can only come from
+/// the port's extra deploy points (`ProductionManager::commit`, the P4 packet
+/// application and the path-build hook in `UnitMove`), which all re-read the plan
+/// cell after the builder has already walked onto it. `save4.dta` shows the result:
+/// the GREEN gold refinery's site was laid twice, `LRGSLAB`s at `(51,62)` and
+/// `(50,62)`, and the refinery completed on the second one — one cell off the site
+/// the plan had chosen. Refusing the overlapping second site keeps the building on
+/// its site (the builder is the unit that moves, `unitinfo.cpp:3533-3534`).
+fn builder_site_overlaps(
+    state: &GameState,
+    team: TeamId,
+    builder: UnitId,
+    unit_type: UnitType,
+    site: Point,
+) -> bool {
+    let size = footprint(unit_type);
+
+    state.unit_ids_in_order().into_iter().any(|id| {
+        state.unit(id).is_some_and(|candidate| {
+            candidate.team == team
+                && candidate.parent_unit == Some(builder)
+                && matches!(
+                    candidate.unit_type,
+                    UnitType::LargeTape | UnitType::SmallTape
+                )
+                && footprints_overlap(site, size, candidate.grid, footprint(candidate.unit_type))
+        })
+    })
+}
+
 /// Place a construction site — a port of `DeployConstructionSiteUtilities` +
 /// `PrepareConstructionSite` at `site`.
 ///
@@ -276,6 +313,10 @@ pub(crate) fn deploy_construction_site(
     let team = builder_unit.team;
 
     if construction_utility(state, team, site).is_some() {
+        return None;
+    }
+
+    if builder_site_overlaps(state, team, builder, unit_type, site) {
         return None;
     }
 
