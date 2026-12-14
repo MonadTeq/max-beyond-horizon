@@ -12,6 +12,9 @@ pub(crate) struct Options {
     pub(crate) units: Option<usize>,
     /// Dump the rendered frames to this PPM path.
     pub(crate) dump: Option<String>,
+    /// Write the fractional A/B PNGs (`ordinary.png`, `sdf.png`, `diff.png`)
+    /// into this directory.
+    pub(crate) png_dir: Option<String>,
     /// Run the GPU-vs-CPU performance bench.
     pub(crate) bench: bool,
     /// Fractional-zoom smoothing gate instead of the integer A/B.
@@ -35,8 +38,25 @@ Usage: gpu_sprites [options]
   --samples N          measured bench frames (default 30)
   --soak N             present N frames of the scene without stopping
   --dump PATH          write the GPU frame (and its CPU reference) as PPM
+  --png-dir DIR        write the fractional A/B PNGs (default: <repo>/qa/out/gpu-sprites-ab)
   --adapter high|low   Vulkan adapter class (default high)
 ";
+
+/// The default directory of the fractional A/B PNGs: the repository's
+/// `qa/out/gpu-sprites-ab` (the crate lives under `game-client/crates/max_render`).
+fn default_png_dir() -> Option<String> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(3)?;
+
+    Some(
+        root.join("qa")
+            .join("out")
+            .join("gpu-sprites-ab")
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
 
 impl Options {
     /// Parses the arguments (without the program name); `Ok(None)` after
@@ -46,6 +66,7 @@ impl Options {
         let mut zoom = None;
         let mut units = None;
         let mut dump = None;
+        let mut png_dir = default_png_dir();
         let mut bench = false;
         let mut fractional = false;
         let mut soak = 0_u32;
@@ -93,6 +114,12 @@ impl Options {
                 "--dump" => {
                     dump = Some(args.next().unwrap_or_else(|| "gpu_sprites.ppm".to_string()));
                 }
+                "--png-dir" => {
+                    png_dir = Some(
+                        args.next()
+                            .ok_or_else(|| "--png-dir expects a directory".to_string())?,
+                    );
+                }
                 "--bench" => bench = true,
                 "--fractional" => fractional = true,
                 "--samples" => {
@@ -126,6 +153,7 @@ impl Options {
             zoom,
             units,
             dump,
+            png_dir,
             bench,
             fractional,
             soak,

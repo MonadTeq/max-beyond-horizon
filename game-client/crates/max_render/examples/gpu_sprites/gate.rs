@@ -169,14 +169,17 @@ pub(crate) fn run_fractional(
     let band_pixels = band.iter().filter(|&&inside| inside).count() as u64;
     let (area_delta, partial_pixels, binary_pixels) = scene.area_check();
 
+    let total_pixels = u64::from(scene.width) * u64::from(scene.height);
     println!(
-        "GPU-SPRITES P6 fractional: scale={} zoom={} units={} differing={} band_pixels={} \
-         outside_band={} band_cap_source_texels=1 smooth_partial={partial_pixels} \
+        "GPU-SPRITES P6 fractional: scale={} zoom={} units={} pixels={total_pixels} \
+         differing={} differing_pct={:.4} band_pixels={} outside_band={} \
+         band_cap_source_texels=1 smooth_partial={partial_pixels} \
          binary_area={binary_pixels} area_delta={area_delta:.3}",
         scene.scale.label(),
         scene.zoom,
         scene.units.len(),
         diff.pixels,
+        diff.pixels as f64 * 100.0 / total_pixels as f64,
         band_pixels,
         outside_band,
     );
@@ -186,6 +189,24 @@ pub(crate) fn run_fractional(
         write_ppm(&companion_path(path, "ordinary"), &cpu)?;
         println!(
             "gpu_sprites: dumped SDF frame to {path} and the ordinary draw to the ordinary companion"
+        );
+    }
+
+    if let Some(directory) = options.png_dir.as_deref() {
+        let directory = std::path::Path::new(directory);
+        std::fs::create_dir_all(directory)?;
+        let sdf = directory.join("sdf.png");
+        let ordinary = directory.join("ordinary.png");
+        let diff_png = directory.join("diff.png");
+
+        png::write_png(&sdf.to_string_lossy(), &gpu)?;
+        png::write_png(&ordinary.to_string_lossy(), &cpu)?;
+        png::write_diff_png(&diff_png.to_string_lossy(), &gpu, &cpu)?;
+        println!(
+            "gpu_sprites: wrote A/B PNGs: {} (GPU SDF), {} (CPU ordinary), {} (amplified diff)",
+            sdf.display(),
+            ordinary.display(),
+            diff_png.display()
         );
     }
 

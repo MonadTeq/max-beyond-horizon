@@ -7,7 +7,8 @@
 //! * P6 (`--fractional`): the fractional-zoom smoothing gate — the GPU SDF
 //!   frame is compared with the ordinary nearest draw and every changed pixel
 //!   must lie in the one-source-texel SDF band, while the interior and the
-//!   area are preserved;
+//!   area are preserved; the A/B frames land in `qa/out/gpu-sprites-ab`
+//!   (`sdf.png`, `ordinary.png`, `diff.png`) unless `--png-dir DIR` overrides;
 //! * P7 (`--bench`): 100+ units, CPU sprite draw against the GPU sprite pass;
 //! * P7 (`--soak N`): present N frames of the pass and check that the resident
 //!   GPU sprite caches stay bounded.
@@ -18,6 +19,7 @@
 //! ```sh
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --fractional --dump sdf.ppm
+//! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --fractional
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --bench --samples 30
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --soak 2000
 //! ```
@@ -28,6 +30,8 @@ mod args;
 mod bench;
 #[path = "gpu_sprites/gate.rs"]
 mod gate;
+#[path = "gpu_sprites/png.rs"]
+mod png;
 #[path = "gpu_sprites/scene.rs"]
 mod scene;
 
