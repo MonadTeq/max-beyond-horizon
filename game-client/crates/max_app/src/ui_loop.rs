@@ -146,6 +146,7 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
             max_app::default_remaster_root(root.as_deref())
         }),
         app.assets(),
+        cli.gpu_sprites,
     )?;
     let mut ctx = UiContext::new(
         Box::new(HorizonMenuClient::new(

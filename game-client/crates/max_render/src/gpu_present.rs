@@ -66,12 +66,14 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use sdl3::gpu::{
-    BlitInfo, ColorTargetDescription, ColorTargetInfo, CommandBuffer, CullMode, Device, Fence,
-    FillMode, Filter, GraphicsPipeline, GraphicsPipelineTargetInfo, LoadOp, PresentMode,
-    PrimitiveType, RasterizerState, Sampler, SamplerAddressMode, SamplerCreateInfo,
+    BlendFactor, BlendOp, BlitInfo, Buffer, BufferBinding, BufferRegion, BufferUsageFlags,
+    ColorTargetBlendState, ColorTargetDescription, ColorTargetInfo, CommandBuffer, CullMode,
+    Device, Fence, FillMode, Filter, GraphicsPipeline, GraphicsPipelineTargetInfo, LoadOp,
+    PresentMode, PrimitiveType, RasterizerState, Sampler, SamplerAddressMode, SamplerCreateInfo,
     SamplerMipmapMode, ShaderFormat, ShaderStage, StoreOp, SwapchainComposition, Texture,
     TextureCreateInfo, TextureFormat, TextureRegion, TextureSamplerBinding, TextureTransferInfo,
-    TextureType, TextureUsage, TransferBufferUsage, VertexInputState,
+    TextureType, TextureUsage, TransferBufferLocation, TransferBufferUsage, VertexAttribute,
+    VertexBufferDescription, VertexElementFormat, VertexInputRate, VertexInputState,
 };
 use sdl3::pixels::Color;
 use sdl3::video::Window;
@@ -105,6 +107,9 @@ mod glow;
 mod present;
 mod sdf;
 mod smaa;
+mod sprite_pass;
+mod sprite_present;
+mod sprite_textures;
 
 // Re-exports of the moved items keep the crate paths unchanged.
 use self::device::pass_pipeline;
@@ -114,6 +119,8 @@ pub(crate) use self::device::{
 pub(crate) use self::glow::BloomChain;
 pub use self::sdf::{SdfTextureCache, SdfTextureKey};
 pub(crate) use self::smaa::SmaaChain;
+use self::sprite_pass::SpritePass;
+pub use self::sprite_textures::{PaletteLutCache, SpriteIndexCache};
 
 /// Vertex shader of the fullscreen FXAA triangle (compiled from `fxaa.vert`).
 const FXAA_VERTEX_SPIRV: &[u8] = include_bytes!("../shaders/fxaa.vert.spv");
@@ -255,7 +262,9 @@ impl FrameTexture {
 /// `blit` are the stages that ran in it. The set is fixed — one attribute value
 /// per stage, never a per-asset value — so the exported histogram cardinality
 /// stays flat.
-pub const FRAME_STAGES: [&str; 6] = ["present", "upload", "fxaa", "smaa", "bloom", "blit"];
+pub const FRAME_STAGES: [&str; 7] = [
+    "present", "upload", "sprites", "fxaa", "smaa", "bloom", "blit",
+];
 
 /// CPU-side durations of one presented GPU frame (Ar10/R8).
 ///
@@ -404,8 +413,12 @@ pub struct GpuPresenter {
     /// frame is not uploaded or smoothed again.
     last_upload: Option<Vec<u8>>,
     /// Bounded cache of uploaded R8 SDF field textures (load-once in VRAM for
-    /// the future raw-GPU sprite pass; the shipped paths never sample it).
+    /// the raw-GPU sprite pass; the shipped paths never sample it).
     sdf: SdfTextureCache,
+    /// The raw-GPU sprite pass: pipelines, quad/instance buffers, index and LUT
+    /// caches, map/over targets. `None` until the first [`Self::present_sprites`]
+    /// or texture preload, so the CPU and Canvas paths carry none of it.
+    sprite: Option<SpritePass>,
     /// The last presented frame was the reference path: the texture to read back
     /// is `source`, not the (never written) AA target.
     last_reference: bool,
@@ -495,6 +508,7 @@ impl GpuPresenter {
             wait_for_gpu: false,
             last_upload: None,
             sdf: SdfTextureCache::new(),
+            sprite: None,
             last_reference: false,
             frames: 0,
             #[cfg(feature = "telemetry")]

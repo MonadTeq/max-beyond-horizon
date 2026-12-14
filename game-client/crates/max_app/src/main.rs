@@ -269,6 +269,10 @@ struct Cli {
     bloom_flash_radius: Option<u8>,
     /// `--bloom-fuel-intensity N` (percent, `0..=100`): fuel-strip halo.
     bloom_fuel_intensity: Option<u8>,
+    /// `--gpu-sprites`: opt-in GPU sprite pass of the HD map area
+    /// (`docs/graphics/gpu-sprite-pass-design.md`, D8). Off by default: the CPU
+    /// `draw_units` frame stays the reference and the fallback.
+    gpu_sprites: bool,
     /// `--remaster-dir DIR`: HD asset root (default `<catalog>/remaster` in the
     /// portable layout, `<workspace>/game-client/target/remaster` in a checkout).
     remaster_dir: Option<PathBuf>,

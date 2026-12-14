@@ -414,7 +414,7 @@ impl GpuPresenter {
     ///
     /// The SMAA intermediates (edges, weights) exist only for the SMAA chain: an
     /// FXAA run does not pay two extra full-size textures at `S = 4`.
-    fn ensure_textures(
+    pub(crate) fn ensure_textures(
         &mut self,
         width: u32,
         height: u32,
@@ -428,8 +428,11 @@ impl GpuPresenter {
         } || (with_smaa && (self.edges.is_none() || self.weights.is_none()));
 
         if stale {
+            // The source frame is also the destination of the map-area blit of
+            // the GPU sprite pass (`present_sprites`), so it carries
+            // COLOR_TARGET as well as SAMPLER (the AA passes only read it).
             self.source = Some(FrameTexture::new(
-                TextureUsage::SAMPLER,
+                TextureUsage::COLOR_TARGET | TextureUsage::SAMPLER,
                 FRAME_FORMAT,
                 width,
                 height,
@@ -473,7 +476,7 @@ impl GpuPresenter {
     }
 
     /// Copies the frame into the `SAMPLER` texture (one copy pass).
-    fn upload(
+    pub(crate) fn upload(
         &self,
         command_buffer: &CommandBuffer,
         buffer: &RgbaBuffer,
@@ -533,7 +536,7 @@ impl GpuPresenter {
     }
 
     /// One FXAA pass: fullscreen triangle from `source` into `target` (no depth).
-    fn fxaa_pass(
+    pub(crate) fn fxaa_pass(
         &self,
         command_buffer: &CommandBuffer,
         source: &FrameTexture,
@@ -613,7 +616,7 @@ impl GpuPresenter {
     }
 
     /// Blits the AA target into the swapchain content rectangle.
-    fn blit(
+    pub(crate) fn blit(
         &self,
         command_buffer: &CommandBuffer,
         target: &FrameTexture,
@@ -660,7 +663,7 @@ impl GpuPresenter {
     }
 
     /// Submit, and (bench only) wait until the GPU finished the frame.
-    fn submit(&mut self, command_buffer: CommandBuffer) -> Result<(), GpuPresentError> {
+    pub(crate) fn submit(&mut self, command_buffer: CommandBuffer) -> Result<(), GpuPresentError> {
         tracy_zone!("gpu.submit");
         if self.wait_for_gpu {
             let fence: Fence = command_buffer

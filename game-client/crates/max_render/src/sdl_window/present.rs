@@ -172,58 +172,11 @@ impl SdlWindow {
         buffer: &RgbaBuffer,
         reference: bool,
     ) -> Result<(), GpuPresentError> {
+        self.ensure_gpu_backend()?;
+
         let geometry = self.geometry;
-        let aa = self.aa;
         let bloom = self.bloom();
         let render_scale = self.render_scale;
-        let adapter = self.gpu_adapter;
-        let bench = self.bench;
-
-        if !matches!(self.output, WindowOutput::Gpu { .. }) {
-            let window = self.take_window();
-
-            match GpuPresenter::with_adapter(&window, aa, adapter) {
-                Ok(mut presenter) => {
-                    // The driver's own name of the created adapter: the log and
-                    // the `Setup` row report what the device really runs on, not
-                    // what was requested (`display.gpu_adapter`).
-                    println!(
-                        "SDL: GPU-устройство AA создано на адаптере {} (класс {})",
-                        presenter.adapter_name(),
-                        presenter.adapter().label()
-                    );
-
-                    // The glow is a separate output-layer pass: it is on even
-                    // when `aa = Off`, and its radius is measured in logical
-                    // 640×480 pixels, so it needs the running scale.
-                    presenter.set_bloom(bloom, render_scale);
-                    presenter.set_bloom_regions(self.bloom_regions);
-                    #[cfg(feature = "telemetry")]
-                    presenter.set_frame_stats_hook(self.frame_stats_hook.clone());
-
-                    if bench {
-                        presenter.set_wait_for_gpu(true);
-
-                        // The bench measures throughput, not the display refresh.
-                        if let Err(error) =
-                            presenter.set_present_mode(&window, sdl3::gpu::PresentMode::Immediate)
-                        {
-                            eprintln!(
-                                "SDL: GPU-бенч: PresentMode::Immediate недоступен ({error}) — \
-                                 fps ограничен вертикальной синхронизацией"
-                            );
-                        }
-                    }
-
-                    self.output = WindowOutput::Gpu { presenter, window };
-                }
-                Err(error) => {
-                    self.output = WindowOutput::Idle(window);
-
-                    return Err(error);
-                }
-            }
-        }
 
         match &mut self.output {
             WindowOutput::Gpu { presenter, window } => {
@@ -240,6 +193,148 @@ impl SdlWindow {
                 }
             }
             _ => unreachable!("the GPU backend was created above"),
+        }
+    }
+
+    /// Creates (or recreates on the chosen adapter) the GPU presenter and claims
+    /// the window for it. A no-op while the GPU backend is already current.
+    fn ensure_gpu_backend(&mut self) -> Result<(), GpuPresentError> {
+        if matches!(self.output, WindowOutput::Gpu { .. }) {
+            return Ok(());
+        }
+
+        let aa = self.aa;
+        let bloom = self.bloom();
+        let render_scale = self.render_scale;
+        let adapter = self.gpu_adapter;
+        let bench = self.bench;
+        let window = self.take_window();
+
+        match GpuPresenter::with_adapter(&window, aa, adapter) {
+            Ok(mut presenter) => {
+                // The driver's own name of the created adapter: the log and
+                // the `Setup` row report what the device really runs on, not
+                // what was requested (`display.gpu_adapter`).
+                println!(
+                    "SDL: GPU-устройство AA создано на адаптере {} (класс {})",
+                    presenter.adapter_name(),
+                    presenter.adapter().label()
+                );
+
+                // The glow is a separate output-layer pass: it is on even
+                // when `aa = Off`, and its radius is measured in logical
+                // 640×480 pixels, so it needs the running scale.
+                presenter.set_bloom(bloom, render_scale);
+                presenter.set_bloom_regions(self.bloom_regions);
+                #[cfg(feature = "telemetry")]
+                presenter.set_frame_stats_hook(self.frame_stats_hook.clone());
+
+                if bench {
+                    presenter.set_wait_for_gpu(true);
+
+                    // The bench measures throughput, not the display refresh.
+                    if let Err(error) =
+                        presenter.set_present_mode(&window, sdl3::gpu::PresentMode::Immediate)
+                    {
+                        eprintln!(
+                            "SDL: GPU-бенч: PresentMode::Immediate недоступен ({error}) — \
+                             fps ограничен вертикальной синхронизацией"
+                        );
+                    }
+                }
+
+                self.output = WindowOutput::Gpu { presenter, window };
+
+                Ok(())
+            }
+            Err(error) => {
+                self.output = WindowOutput::Idle(window);
+
+                Err(error)
+            }
+        }
+    }
+
+    /// Preloads the sprite-pass textures (index maps, SDF fields, palette LUTs)
+    /// before the frame's [`Self::present_sprites`].
+    ///
+    /// Presentation only. A failure means the caller keeps the CPU frame; the
+    /// Canvas path is not touched.
+    pub fn preload_sprite_textures(
+        &mut self,
+        sprites: &crate::gpu_sprites::SpriteDrawList,
+        source: &dyn crate::gpu_sprites::SpriteSource,
+    ) -> Result<(), WindowError> {
+        self.ensure_gpu_backend()
+            .map_err(|error| WindowError::new("gpu_sprites", error))?;
+
+        match &mut self.output {
+            WindowOutput::Gpu { presenter, .. } => presenter
+                .preload_sprite_textures(sprites, source)
+                .map_err(|error| WindowError::new("gpu_sprites", error)),
+            _ => Err(WindowError::new(
+                "gpu_sprites",
+                "the GPU backend was not created",
+            )),
+        }
+    }
+
+    /// Presents the `under → sprites → over → frame → AA/bloom` GPU route (D7).
+    ///
+    /// The sprite textures must already be resident through
+    /// [`Self::preload_sprite_textures`]. The frame is the full window frame;
+    /// `under`/`over` and `map_rect` describe the map area. A failure is
+    /// returned to the application, which falls back to the CPU frame.
+    #[allow(clippy::too_many_arguments)]
+    pub fn present_sprites(
+        &mut self,
+        frame: &RgbaBuffer,
+        under: &RgbaBuffer,
+        over: &RgbaBuffer,
+        sprites: &crate::gpu_sprites::SpriteDrawList,
+        map_rect: (i32, i32, u32, u32),
+    ) -> Result<(), WindowError> {
+        if frame.is_empty() {
+            return Ok(());
+        }
+
+        if self.render_scale.is_hd() {
+            self.refresh_layout();
+        } else {
+            let _ = self.update_frame_scale(frame.width(), frame.height());
+        }
+
+        if !self.should_present() {
+            return Ok(());
+        }
+
+        self.ensure_gpu_backend()
+            .map_err(|error| WindowError::new("gpu_sprites", error))?;
+
+        let geometry = self.geometry;
+        let bloom = self.bloom();
+        let render_scale = self.render_scale;
+
+        match &mut self.output {
+            WindowOutput::Gpu { presenter, window } => {
+                presenter.set_bloom(bloom, render_scale);
+                presenter.set_bloom_regions(self.bloom_regions);
+                presenter
+                    .present_sprites(window, frame, under, over, sprites, map_rect, geometry)
+                    .map_err(|error| WindowError::new("gpu_sprites", error))
+            }
+            _ => Err(WindowError::new(
+                "gpu_sprites",
+                "the GPU backend was not created",
+            )),
+        }
+    }
+
+    /// Resident bytes of the GPU sprite caches (diagnostics / HdStats).
+    pub fn gpu_sprite_bytes(&self) -> usize {
+        match &self.output {
+            WindowOutput::Gpu { presenter, .. } => presenter.gpu_sprite_bytes(),
+            _ => 0,
         }
     }
 

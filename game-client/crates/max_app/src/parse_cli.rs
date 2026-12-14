@@ -51,6 +51,7 @@ impl Cli {
             bloom_flash_intensity: None,
             bloom_flash_radius: None,
             bloom_fuel_intensity: None,
+            gpu_sprites: false,
             remaster_dir: None,
             settings: None,
             record: None,
@@ -212,6 +213,13 @@ impl Cli {
                 // `640·S × 480·S` from the remaster layers. Presentation only.
                 "--hd" => {
                     cli.hd = true;
+                }
+                // Opt-in GPU sprite pass of the HD map area
+                // (`docs/graphics/gpu-sprite-pass-design.md`, D8): the unit
+                // sprites are drawn by the SDF/index/LUT instanced pass instead
+                // of the CPU frame. Off by default.
+                "--gpu-sprites" => {
+                    cli.gpu_sprites = true;
                 }
                 "--hd-scale" => {
                     let value = parse_u32(&mut args, "--hd-scale")?;
@@ -551,6 +559,13 @@ impl Cli {
         {
             bail!(
                 "--bloom* работают только в GUI (без флагов или --ui): остальные режимы \
+                 headless, а прямой --connect --sdl рисует 1:1-окно"
+            );
+        }
+        // The opt-in GPU sprite pass is a GUI-window switch as well.
+        if cli.gpu_sprites && cli.mode != Mode::Ui {
+            bail!(
+                "--gpu-sprites работает только в GUI (без флагов или --ui): остальные режимы \
                  headless, а прямой --connect --sdl рисует 1:1-окно"
             );
         }

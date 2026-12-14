@@ -38,6 +38,12 @@ pub(crate) struct WindowPresentation {
     bloom: max_render::BloomSettings,
     /// HD layers of the current scale; `None` in pixel-perfect (nothing loaded).
     hd: Option<max_app::HdPresenter>,
+    /// `--gpu-sprites` opt-in: compose the map area `under → sprites → over` on
+    /// the GPU instead of drawing the unit layer on the CPU frame.
+    gpu_sprites: bool,
+    /// The map layers of the next GPU-sprite frame (built by `render_hd`,
+    /// consumed by `present`).
+    sprite_layers: Option<max_app::render::SpriteLayers>,
     /// `640·S × 480·S` game frame built for the HD presentation.
     hd_buffer: max_render::buffer::RgbaBuffer,
     /// Logical **game** frame size (640×480 in the client; `--width/--height` otherwise).
@@ -85,6 +91,7 @@ impl WindowPresentation {
         auto_scale: bool,
         remaster_root: PathBuf,
         assets: Option<&max_app::Assets>,
+        gpu_sprites: bool,
     ) -> Result<Self> {
         let frame_size = base_size;
         let mut render_scale = render_scale;
@@ -213,6 +220,8 @@ impl WindowPresentation {
             aa,
             bloom,
             hd,
+            gpu_sprites: gpu_sprites && render_scale.is_hd(),
+            sprite_layers: None,
             hd_buffer: max_render::buffer::RgbaBuffer::new(1, 1),
             base_size,
             remaster_root,
@@ -241,6 +250,7 @@ impl WindowPresentation {
     pub(crate) fn resize_buffers(&mut self) {
         let scale = self.render_scale.scale();
 
+        self.sprite_layers = None;
         self.hd_buffer =
             max_render::buffer::RgbaBuffer::new(self.base_size.0 * scale, self.base_size.1 * scale);
     }
@@ -511,6 +521,7 @@ impl WindowPresentation {
         App<D>: SessionLocal,
     {
         let factor = self.render_scale.scale();
+        self.sprite_layers = None;
         let Some(presenter) = self.hd.as_mut() else {
             return;
         };
@@ -533,6 +544,45 @@ impl WindowPresentation {
         if let Some(capture) = self.ui_capture.take() {
             if let Some(hd) = self.hd.as_mut() {
                 hd.apply_ui_capture(&mut self.hd_buffer, frame, &capture, factor);
+            }
+        }
+
+        // The opt-in GPU sprite pass (`--gpu-sprites`): build the map layers of
+        // this frame and upload their textures. A failure keeps the CPU frame
+        // (`present` falls back) and switches the flag off for this run.
+        if self.gpu_sprites
+            && self.render_scale.is_hd()
+            && self.window.should_present()
+            && matches!(screen, Screen::InSession { .. })
+        {
+            if let Some(app) = view.app {
+                if app.chrome_active() && app.local_notice().is_none() {
+                    if let Some(assets) = app.assets() {
+                        let layers = self.hd.as_mut().and_then(|hd| app.sprite_layers_hd(hd));
+
+                        if let Some(layers) = layers {
+                            if let Some(source) = self
+                                .hd
+                                .as_ref()
+                                .map(|hd| max_app::hd::HdSpriteSource::new(hd, assets))
+                            {
+                                match self
+                                    .window
+                                    .preload_sprite_textures(&layers.sprites, &source)
+                                {
+                                    Ok(()) => self.sprite_layers = Some(layers),
+                                    Err(error) => {
+                                        eprintln!(
+                                            "SDL: GPU-спрайт-путь недоступен ({error}) — \
+                                             кадр выводится CPU-путём"
+                                        );
+                                        self.gpu_sprites = false;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -565,10 +615,50 @@ impl WindowPresentation {
             None => frame,
         };
 
+        // The opt-in GPU sprite composite (D7): the layers were built and their
+        // textures preloaded by `render_hd`. On a failure the CPU frame is
+        // presented instead and the flag is switched off for this run.
+        if let Some(layers) = self.sprite_layers.take() {
+            match self.window.present_sprites(
+                game_frame,
+                &layers.under,
+                &layers.over,
+                &layers.sprites,
+                layers.map_rect,
+            ) {
+                Ok(()) => {
+                    if let Some(hd) = self.hd.as_mut() {
+                        hd.set_gpu_sprite_bytes(self.window.gpu_sprite_bytes());
+                    }
+
+                    #[cfg(feature = "telemetry")]
+                    if let Some(vram) = self.vram.as_ref() {
+                        let used = self.hd.as_ref().map(|hd| hd.stats().total_bytes() as u64);
+
+                        vram.record(used, max_app::vram_quota(self.render_scale) as u64);
+                    }
+
+                    return Ok(());
+                }
+                Err(error) => {
+                    eprintln!(
+                        "SDL: GPU-спрайт-путь недоступен ({error}) — кадр выводится CPU-путём"
+                    );
+                    self.gpu_sprites = false;
+                }
+            }
+        }
+
         let presented = self
             .window
             .present(game_frame)
             .map_err(|error| anyhow!("{error}"));
+
+        if presented.is_ok() {
+            if let Some(hd) = self.hd.as_mut() {
+                hd.set_gpu_sprite_bytes(self.window.gpu_sprite_bytes());
+            }
+        }
 
         // Ar10/R7: the two VRAM gauges after each presented frame. `hd` is the
         // public `HdPresenter`; a pixel-perfect run has none, so no `used`
