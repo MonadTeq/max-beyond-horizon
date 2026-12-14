@@ -378,71 +378,6 @@ pub struct WindowSettings {
     pub fullscreen: Option<bool>,
 }
 
-/// The `drivers` section: match configuration of the scripted AI drivers (cycle 6).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct DriverSettings {
-    /// The `plugin.bt-tree` training tree (`drivers.bt_tree`).
-    pub bt_tree: BtTreeSettings,
-}
-
-/// The `drivers.bt_tree` section: which strategy the training tree plays.
-///
-/// The training tree is parameterised by a [`max_drivers::StrategyProfile`]
-/// (`scripted-ai-training.md` §2.1); the owner-decided default is **CombinedArms**.
-/// The `Players` screen shows the slug on the `bt-tree` badge, and the match start
-/// passes it to the driver as its settings text.
-///
-/// A strategy the file does not name is **not** the CombinedArms decision any
-/// more: the slot plays the profile its **clan** implies
-/// ([`max_drivers::StrategyProfile::for_clan`], the oracle's `RANDOM` rule of
-/// `aiplayer.cpp:2249-2275`). `explicit` records whether `strategy` was written in
-/// the file, so the match start can tell "CombinedArms by choice" from "no choice"
-/// (`analysis/glow-clan-landing.md` §2.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct BtTreeSettings {
-    /// The strategy of the tree when the settings name one; the owner default
-    /// otherwise.
-    pub profile: max_drivers::StrategyProfile,
-    /// Whether `drivers.bt_tree.strategy` was written in the settings file.
-    ///
-    /// `false` — the tree derives its profile from the clan of the slot (the
-    /// oracle's `RANDOM` branch); `true` — the named strategy always wins.
-    pub explicit: bool,
-}
-
-impl BtTreeSettings {
-    /// The settings with an explicit strategy (the named strategy wins the clan).
-    pub const fn with_profile(profile: max_drivers::StrategyProfile) -> Self {
-        Self {
-            profile,
-            explicit: true,
-        }
-    }
-
-    /// The strategy's settings token (`combined_arms`, `scout_horde`, …).
-    pub const fn slug(&self) -> &'static str {
-        self.profile.slug()
-    }
-
-    /// The profile the tree plays when the settings name no strategy.
-    pub const fn profile(&self) -> max_drivers::StrategyProfile {
-        self.profile
-    }
-
-    /// The profile **this slot** plays: the explicit strategy, or the one its clan
-    /// implies (`analysis/glow-clan-landing.md` §2.1/§2.3).
-    pub const fn profile_for_clan(
-        &self,
-        clan: max_core::enums::TeamClan,
-    ) -> max_drivers::StrategyProfile {
-        if self.explicit {
-            self.profile
-        } else {
-            max_drivers::StrategyProfile::for_clan(clan)
-        }
-    }
-}
-
 /// Parsed `settings.jsonc`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Settings {
@@ -452,16 +387,10 @@ pub struct Settings {
     pub window: WindowSettings,
     /// LLM slot providers (`llm` section, `ai-plugin-design.md` §6.3, N11).
     ///
-    /// `None` — no LLM model is configured, so the `Players` screen offers only
-    /// `builtin` ⇄ `plugin` (the pre-LLM behavior). When present, the distinct
-    /// models of the document are the choices the right click cycles through, and
-    /// the slot's `llm.*` driver id is resolved back to these settings at match
-    /// start. The API key itself is never stored here: [`max_ai_llm::ProviderConfig`]
-    /// reads it from `api_key_env` ([`max_ai_llm::ProviderConfig::resolve_key`]).
+    /// `None` — no LLM model is configured. The document stays a settings-file
+    /// feature of the LLM adapter; the setup screen no longer offers an `llm.*`
+    /// driver choice (owner decision: only `bt-tree` leads an AI slot).
     pub llm: Option<SlotProviders>,
-    /// The `drivers` section (cycle 6): the training tree's strategy
-    /// (`drivers.bt_tree.strategy`, CombinedArms when absent).
-    pub drivers: DriverSettings,
 }
 
 impl Settings {

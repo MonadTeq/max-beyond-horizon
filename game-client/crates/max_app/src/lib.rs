@@ -322,11 +322,6 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// resolved here at match start, and the document never enters the snapshot/CRC.
     /// `None` — no LLM model is configured (the pre-LLM behavior).
     slot_providers: Option<max_ai_llm::SlotProviders>,
-    /// Cycle 6: the `drivers.bt_tree` settings (`settings.jsonc`). Match
-    /// configuration, never part of the snapshot/CRC: the `Players` screen shows the
-    /// strategy on the `bt-tree` badge and the match start passes the profile of the
-    /// **slot's clan** (or the explicit strategy) to the driver as its settings text.
-    bt_tree: settings::BtTreeSettings,
     /// Open `BuildMenu` (P2). Not part of the snapshot/CRC — this is UI.
     build_menu: Option<buildmenu::BuildMenu>,
     /// Build site selection mode (`ORDER_STATE_SELECT_SITE`, C++

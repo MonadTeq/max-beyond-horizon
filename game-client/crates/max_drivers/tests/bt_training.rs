@@ -2880,9 +2880,12 @@ fn the_strategy_profiles_are_deterministic_for_one_seed() {
     assert!(!first.decisions.is_empty());
 }
 
-/// The settings route: `DriverConfig::settings` selects the profile and rebuilds the tree.
+/// The driver keeps its constructed profile; the settings text now configures the
+/// strategic layer (difficulty + cadence), not a strategy name. The old
+/// `{"strategy":"air"}` token no longer rebuilds the tree
+/// (`docs/analysis/bt-tree-difficulty-strategy-oracle.md` §2).
 #[test]
-fn the_driver_reads_its_strategy_from_the_settings() {
+fn the_driver_keeps_its_constructed_strategy_until_the_layer_ticks() {
     let default = StrategyProfile::default();
     let mut driver = BtDriver::training();
 
@@ -2894,23 +2897,30 @@ fn the_driver_reads_its_strategy_from_the_settings() {
         "the cycle-1 entry point is the default profile"
     );
 
-    let config = DriverConfig::for_slot(TeamId::RED).with_settings(r#"{"strategy":"air"}"#);
+    let air = StrategyProfile::for_strategy(AiStrategy::Air);
+    let config = DriverConfig::for_slot(TeamId::RED).with_settings(air.settings());
 
     driver.configure(&config);
 
-    let air = StrategyProfile::for_strategy(AiStrategy::Air);
+    assert_eq!(
+        driver.profile(),
+        Some(default),
+        "a strategy token from the settings no longer selects the profile"
+    );
+    assert_eq!(driver.tree(), &training_tree_for(default));
 
-    assert_eq!(driver.profile(), Some(air));
-    assert_eq!(driver.tree(), &training_tree_for(air));
+    // The host's new text enables the layer and carries the difficulty; the profile is
+    // still the constructed cut until the first tick writes the directive.
+    let settings = max_drivers::StrategySettings::slot_settings(Opponent::Expert);
+    let mut hinted =
+        BtDriver::training_with(StrategyProfile::cycle2_initial(AiStrategy::ScoutHorde));
 
-    // Settings without a strategy key keep the constructed cut (the before-run).
-    let initial = StrategyProfile::cycle2_initial(AiStrategy::ScoutHorde);
-    let mut before = BtDriver::training_with(initial);
+    hinted.configure(&DriverConfig::for_slot(TeamId::RED).with_settings(settings));
 
-    before.configure(&DriverConfig::for_slot(TeamId::RED));
-
-    assert_eq!(before.profile(), Some(initial));
-    assert_eq!(before.tree(), &training_tree_for(initial));
+    assert_eq!(
+        hinted.profile(),
+        Some(StrategyProfile::cycle2_initial(AiStrategy::ScoutHorde))
+    );
 }
 
 /// §2.1 as data: two profiles queue different types from the same factory.
@@ -6672,7 +6682,7 @@ fn a_defensive_slot_raises_turrets_with_its_engineer() {
     let run = run_match(
         strategy_scenario(SEED, &profile),
         SEED,
-        BtDriver::training(),
+        BtDriver::training_with(profile),
         &profile.settings(),
         12,
         Observing::FogOfWar,

@@ -118,6 +118,7 @@ pub(crate) fn parse_command(source: &str) -> Result<Command, String> {
         "menu" => Ok(Command::Menu(parse_menu(rest)?)),
         "setup" => Ok(Command::Setup(parse_setup(rest)?)),
         "players" => parse_players(rest),
+        "builtin_ai" | "builtin-ai" => parse_builtin_ai(rest),
         "select" => parse_select(rest),
         "move" => parse_move(rest),
         "hover" => parse_hover(rest),
@@ -249,4 +250,20 @@ fn parse_chat_window(rest: &str) -> Result<Command, String> {
     } else {
         Err(format!("chat: ожидалось «chat open», получено «{rest}»"))
     }
+}
+
+/// `builtin_ai SLOT` — QA-only: the engine fallback AI leads a `Computer` slot.
+fn parse_builtin_ai(rest: &str) -> Result<Command, String> {
+    let parts: Vec<&str> = rest.split_whitespace().collect();
+
+    if parts.len() != 1 {
+        return Err(format!("builtin_ai: expected «SLOT», got «{rest}»"));
+    }
+
+    let slot = parse_u32(parts[0], "builtin_ai: slot")?;
+    if slot > 3 {
+        return Err(format!("builtin_ai: slot {slot} (only 0..=3 exist)"));
+    }
+
+    Ok(Command::BuiltinAi { slot: slot as u8 })
 }

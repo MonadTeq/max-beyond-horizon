@@ -9,10 +9,11 @@
 //!
 //! # The regular triggers (§4.2, owner decisions 2026-12-06)
 //!
-//! * `MatchStart` — the first evaluation writes the slot's **configured** baseline, not
-//!   a score: the settings token, then the clan mapping (`StrategyProfile::requested` /
-//!   `for_clan`). The configured choice has priority until the first re-evaluation, so
-//!   enabling the layer does not change the initial pick.
+//! * `MatchStart` — the first evaluation writes the slot's **starting** strategy: the
+//!   difficulty-gated analysis of the map ([`super::rules::starting_strategy`],
+//!   `aiplayer.cpp:3765-3955`). The match difficulty owns the start; neither
+//!   `settings.jsonc` nor the team clan selects it. The starting choice has priority
+//!   until the first re-evaluation.
 //! * `TurnStart` every `N` turns (`turn_counter % N == 0`), inside the evaluation window
 //!   turns 10…40 of a 50-turn match (`strategy-triggers.md` §2–3, N = 10).
 //!
@@ -41,7 +42,7 @@ use max_core::observer::{AiVisibleEventKind, ViewPhaseKind};
 
 use crate::bt::AiBlackboard;
 
-use super::rules::{apply_directive_scored, configured_strategy};
+use super::rules::{apply_directive_scored, starting_strategy};
 use super::types::{
     is_significant, Directive, Strategy, StrategyDecision, StrategyScores, StrategySettings,
     StrategyTrigger, DEFAULT_CADENCE,
@@ -150,7 +151,7 @@ pub fn tick(
     };
 
     let chosen = if first {
-        resolve_random(configured_strategy(blackboard, &settings.raw))
+        resolve_random(starting_strategy(blackboard, settings))
     } else if settings.allow_roll {
         resolve_random(super::rules::roll_strategy(blackboard.rng_mut(), &scores))
     } else {

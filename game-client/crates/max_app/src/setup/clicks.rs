@@ -289,13 +289,11 @@ impl GameSetupForm {
             }
         }
 
-        // A slot that is no longer a computer slot has no driver: the choice belongs
-        // to the computer role (`LocalSetup::validate` refuses anything else).
-        if kind != TeamKind::Computer {
-            self.setup.set_team_driver(TeamId(row as u8), None);
-        }
-
+        // The driver follows the team type: a `Computer` slot is always led by the
+        // training tree, any other slot has none (`LocalSetup::validate` refuses a
+        // driver on a non-computer slot). There is no driver choice to preserve.
         self.setup.team_types[row] = kind;
+        self.sync_ai_drivers();
         self.status.clear();
     }
 }

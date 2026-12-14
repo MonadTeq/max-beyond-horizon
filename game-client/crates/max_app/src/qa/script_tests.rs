@@ -266,6 +266,8 @@ fn high_level_commands_are_parsed() {
             kind: TeamKind::Player
         }
     );
+    assert_eq!(one("builtin_ai 1"), Command::BuiltinAi { slot: 1 });
+    assert_eq!(one("builtin-ai 3"), Command::BuiltinAi { slot: 3 });
     assert_eq!(one("select 404 242"), Command::Select(404, 242));
     assert_eq!(one("select unit 2"), Command::SelectUnit(2));
     assert_eq!(one("move 468 306"), Command::Move(468, 306));

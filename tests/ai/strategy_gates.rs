@@ -16,8 +16,8 @@ use max_core::unit::UnitId;
 use max_core::{Point, UnitType};
 
 use max_drivers::strategy::{
-    apply_directive, configured_strategy, evaluate_strategy, score_strategies, select_strategy,
-    tick, Strategy, StrategyDecision, StrategyScores, StrategySettings,
+    apply_directive, evaluate_strategy, score_strategies, select_strategy, starting_strategy, tick,
+    Strategy, StrategyDecision, StrategyScores, StrategySettings,
 };
 use max_drivers::BtBlackboard;
 
@@ -30,7 +30,7 @@ fn pr_a_013_the_layer_reads_only_the_blackboard() {
     // The type system half: every pure entry point takes a shared blackboard borrow.
     let _: fn(&BtBlackboard) -> StrategyScores = score_strategies;
     let _: fn(&BtBlackboard) -> Strategy = evaluate_strategy;
-    let _: fn(&BtBlackboard, &str) -> Strategy = configured_strategy;
+    let _: fn(&BtBlackboard, &StrategySettings) -> Strategy = starting_strategy;
     let _: fn(&StrategyScores) -> Strategy = select_strategy;
     let _: fn(&mut BtBlackboard, Strategy) = apply_directive;
 

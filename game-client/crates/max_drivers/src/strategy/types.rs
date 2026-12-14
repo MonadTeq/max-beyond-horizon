@@ -5,14 +5,14 @@
 //! speaking the engine's vocabulary while a future additive posture (a `Recover`, say)
 //! does not force an engine edit (N3, D2).
 
-use max_core::enums::AiStrategy;
+use max_core::enums::{AiStrategy, Opponent};
 use max_core::observer::AiVisibleEventKind;
 
 use crate::bt::profile::StrategyProfile;
 
 use super::rules::{
     AIR_MANY_CONTINENTS, AIR_MEAN_SMALL_CELLS, HUGE_LAND_CELLS, SEA_WATER_BONUS_CAP,
-    SEA_WATER_BONUS_DIVISOR, TANK_SINGLE_LARGE_CELLS, TANK_SINGLE_LARGE_SCORE, WATER_MIN_PER_MILLE,
+    SEA_WATER_BONUS_DIVISOR, WATER_MIN_PER_MILLE,
 };
 
 /// The strategic posture the layer selects.
@@ -247,9 +247,14 @@ pub struct StrategyDecision {
 /// fixed [`StrategyProfile`], so no existing gate moves (§2, §9).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StrategySettings {
-    /// The raw settings text — [`super::configured_strategy`] resolves the slot's
-    /// configured baseline from it (the `{"strategy":"…"}` contract it already has).
+    /// The raw settings text — the opaque host contract (N11). The strategy itself is
+    /// no longer named here: it comes from [`Self::opponent`] and the map analysis.
     pub raw: String,
+    /// The difficulty class of the match (`Opponent`, the oracle's `opponent_class`,
+    /// `aiplayer.cpp:3763`). It gates the score table exactly like the oracle
+    /// (`:3765-3804`, `:3847-3880`), so the starting strategy follows the game
+    /// difficulty rather than `settings.jsonc` or the team clan.
+    pub opponent: Opponent,
     /// The layer runs at all. Off unless the settings say `"strategy":"auto"` or
     /// carry `"strategic":{"enabled":true}`.
     pub enabled: bool,
@@ -282,18 +287,15 @@ pub struct StrategySettings {
     pub air_mean_small_cells: u32,
     /// Rule 4: at least this many viable continents counts as many.
     pub air_many_continents: u32,
-    /// Rule 5: the single-continent size gate (cells).
-    pub tank_single_large_cells: u32,
     /// Rule 8: one continent at least this large reinforces the land postures.
     pub huge_land_cells: u32,
-    /// Rule 5: the `TankHorde` score on a single large continent (the CG-4 stand-in).
-    pub tank_single_large_score: i32,
 }
 
 impl Default for StrategySettings {
     fn default() -> Self {
         Self {
             raw: String::new(),
+            opponent: Opponent::Average,
             enabled: false,
             n: DEFAULT_CADENCE,
             min_score_margin: DEFAULT_SCORE_MARGIN,
@@ -306,9 +308,7 @@ impl Default for StrategySettings {
             sea_water_bonus_cap: SEA_WATER_BONUS_CAP,
             air_mean_small_cells: AIR_MEAN_SMALL_CELLS,
             air_many_continents: AIR_MANY_CONTINENTS,
-            tank_single_large_cells: TANK_SINGLE_LARGE_CELLS,
             huge_land_cells: HUGE_LAND_CELLS,
-            tank_single_large_score: TANK_SINGLE_LARGE_SCORE,
         }
     }
 }
@@ -339,20 +339,35 @@ impl StrategySettings {
         }
     }
 
+    /// The settings text of a `bt-tree` slot: the strategic layer on, the match
+    /// difficulty in the oracle's `opponent` slot.
+    ///
+    /// The port passes `LocalSetup::opponent` through this constructor, so the driver
+    /// sees the same difficulty class `AiPlayer::SelectStrategy` reads
+    /// (`aiplayer.cpp:3763`). The strategy itself is not named: it is the
+    /// difficulty-gated analysis of [`super::starting_strategy`].
+    pub fn slot_settings(opponent: Opponent) -> String {
+        format!(
+            "{{\"strategy\":\"auto\",\"opponent\":{}}}",
+            u8::from(opponent)
+        )
+    }
+
     /// Parses the driver settings text.
     ///
     /// The accepted shape is flat, additive and optional:
     ///
     /// ```text
-    /// {"strategy":"auto","strategic":{"enabled":true,"n":10,
+    /// {"strategy":"auto","opponent":2,"strategic":{"enabled":true,"n":10,
     ///  "min_score_margin":2,"min_stable_turns":10,"allow_roll":false}}
     /// ```
     ///
-    /// `"strategy":"auto"` alone enables the layer with the defaults and lets the
-    /// baseline come from the slot's clan (§4.2). Any other explicit token keeps its
-    /// profile as the MatchStart baseline and leaves the layer **off** (today's
-    /// behavior). Malformed text is the disabled default — the host's text is opaque
-    /// to the layer (N11).
+    /// `"strategy":"auto"` enables the layer with the defaults; the starting strategy
+    /// is then the **difficulty-gated map analysis** (§4.2, [`Self::opponent`]), not a
+    /// name from the file or the slot clan. An explicit strategy token is accepted for
+    /// compatibility but does not select a profile: the difficulty owns the start.
+    /// Malformed text is the disabled default — the host's text is opaque to the layer
+    /// (N11).
     pub fn from_settings(settings: &str) -> Self {
         let mut parsed = Self {
             raw: settings.to_string(),
@@ -365,6 +380,13 @@ impl StrategySettings {
         let enabled_by_block = strategic && bool_setting(settings, "enabled") == Some(true);
 
         parsed.enabled = auto || enabled_by_block;
+
+        if let Some(value) = number_setting(settings, "opponent") {
+            parsed.opponent = u8::try_from(value)
+                .ok()
+                .and_then(|raw| Opponent::try_from(raw).ok())
+                .unwrap_or(Opponent::Average);
+        }
 
         if let Some(n) = number_setting(settings, "n") {
             parsed.n = u32::try_from(n).unwrap_or(DEFAULT_CADENCE).clamp(1, 100);
@@ -405,15 +427,8 @@ impl StrategySettings {
         if let Some(value) = number_setting(settings, "air_many_continents") {
             parsed.air_many_continents = u32::try_from(value).unwrap_or(AIR_MANY_CONTINENTS).max(1);
         }
-        if let Some(value) = number_setting(settings, "tank_single_large_cells") {
-            parsed.tank_single_large_cells =
-                u32::try_from(value).unwrap_or(TANK_SINGLE_LARGE_CELLS);
-        }
         if let Some(value) = number_setting(settings, "huge_land_cells") {
             parsed.huge_land_cells = u32::try_from(value).unwrap_or(HUGE_LAND_CELLS);
-        }
-        if let Some(value) = number_setting(settings, "tank_single_large_score") {
-            parsed.tank_single_large_score = value.max(0);
         }
 
         parsed

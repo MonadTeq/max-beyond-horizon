@@ -118,7 +118,6 @@ impl App {
             setup,
             providers.as_ref(),
             llm_transport,
-            self.bt_tree,
         );
         let mut refused: Vec<(TeamId, max_drivers::DriverId, max_drivers::DriverError)> =
             Vec::new();

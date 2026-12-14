@@ -80,14 +80,11 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
         }
         None => Settings::default(),
     };
-    // The `llm` section (`ai-plugin-design.md` §6.3, N11): the setup screen offers its
-    // models and the match start resolves the `llm.*` slot id against it. It is match
-    // configuration, not presentation: keep the same document in both places.
+    // The `llm` section (`ai-plugin-design.md` §6.3, N11): the match start resolves an
+    // `llm.*` slot id against it (programmatic/contract path; the setup screen no longer
+    // offers an LLM driver — only `bt-tree` leads an AI slot). It is match
+    // configuration, not presentation.
     app.set_slot_providers(settings.llm.clone());
-    // Cycle 6: the training tree's settings (`drivers.bt_tree`). Match
-    // configuration like the LLM document: the same profile in the menu and the match
-    // (without an explicit strategy the slot derives it from its clan).
-    app.set_bt_tree_settings(settings.drivers.bt_tree);
     if let Some(providers) = &settings.llm {
         let models = providers.models().join(", ");
         println!(
@@ -169,13 +166,6 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
         .unwrap_or(max_net::DEFAULT_HOST_PORT)
         .max(1024);
     ctx.discovery_port = ctx.host_port.saturating_add(1);
-    // The `Players` driver cycle: `builtin` → `plugin` → `bt-tree` → `llm.<model>`
-    // for every model of the `llm` section (N11). `None` keeps the pre-LLM cycle.
-    ctx.llm_providers = settings.llm.clone();
-    // Cycle 6: the training tree's settings (`drivers.bt_tree`); the form shows the
-    // slot's profile (explicit or clan-derived) on the badge and the match start
-    // plays it.
-    ctx.bt_tree = settings.drivers.bt_tree;
     // The `Setup` dialog's video rows show the presentation the window runs:
     // `CLI > settings.jsonc > default` at launch, then the dialog's own choice.
     ctx.video = presentation.video_choice();

@@ -1,11 +1,9 @@
-//! Unit tests of the `settings.jsonc` → setup-screen LLM bridge (`llm.rs`).
+//! Unit tests of the `settings.jsonc` → driver-host LLM bridge (`llm.rs`).
 
 use max_ai_llm::SlotProviders;
 use max_core::team::TeamId;
 
-use crate::llm::{
-    driver_id_for_model, is_llm_driver, model_label, model_options, settings_for_driver_id,
-};
+use crate::llm::{driver_id_for_model, is_llm_driver, model_label, settings_for_driver_id};
 
 fn document() -> SlotProviders {
     SlotProviders::from_json(
@@ -29,16 +27,6 @@ fn document() -> SlotProviders {
         }"#,
     )
     .expect("the document is valid")
-}
-
-#[test]
-fn the_models_follow_the_document_order_default_first() {
-    let options = model_options(&document());
-    let models: Vec<&str> = options.iter().map(|option| option.model.as_str()).collect();
-
-    assert_eq!(models, ["deepseek-chat", "deepseek-reasoner"]);
-    assert_eq!(options[0].driver_id, "llm.deepseek-chat");
-    assert_eq!(options[1].driver_id, "llm.deepseek-reasoner");
 }
 
 #[test]
@@ -92,7 +80,7 @@ fn the_slot_override_wins_over_the_default_for_the_same_model() {
 }
 
 #[test]
-fn the_badge_label_is_the_model_name() {
+fn the_label_is_the_model_name() {
     let document = document();
     let id = driver_id_for_model("deepseek-chat");
 

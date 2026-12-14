@@ -279,10 +279,6 @@ impl Screen {
                 form.setup.timer = ctx.preferences.turn_timer.max(0) as u32;
                 form.setup.endturn = ctx.preferences.endturn.max(0) as u32;
                 form.world_dir = ctx.world_dir.clone();
-                form.offer_bt_tree_settings(ctx.bt_tree);
-                if let Some(providers) = &ctx.llm_providers {
-                    form.offer_llm_models(providers);
-                }
                 *self = Self::LocalSetup(form);
                 ctx.status = "Hot seat: 2-4 humans, Options -> Planet -> Players".to_string();
                 Transition::None
@@ -523,10 +519,6 @@ impl Screen {
                 form.setup.timer = ctx.preferences.turn_timer.max(0) as u32;
                 form.setup.endturn = ctx.preferences.endturn.max(0) as u32;
                 form.world_dir = ctx.world_dir.clone();
-                form.offer_bt_tree_settings(ctx.bt_tree);
-                if let Some(providers) = &ctx.llm_providers {
-                    form.offer_llm_models(providers);
-                }
                 *self = Self::LocalSetup(form);
                 ctx.status = "Custom game: options, Enter — next screen, Esc — back".to_string();
                 Transition::None
@@ -665,10 +657,6 @@ impl Screen {
                     let mut setup_form = GameSetupForm::scenario(request);
                     setup_form.setup.player_name = ctx.preferences.player_name.clone();
                     setup_form.world_dir = ctx.world_dir.clone();
-                    setup_form.offer_bt_tree_settings(ctx.bt_tree);
-                    if let Some(providers) = &ctx.llm_providers {
-                        setup_form.offer_llm_models(providers);
-                    }
                     *self = Self::LocalSetup(setup_form);
                     ctx.status = "Hot seat scenario: options, then players".to_string();
 

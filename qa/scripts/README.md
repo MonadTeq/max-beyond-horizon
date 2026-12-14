@@ -126,6 +126,7 @@ empty lines are ignored, the command-name case does not matter.
 | `setup cancel` | the `Cancel` button |
 | `setup random` | the `Random` button on the planet screen |
 | `players SLOT human\|computer\|none` | a click on the team-type button in the slot `0..3` (RED/GREEN/BLUE/GRAY) |
+| `builtin_ai SLOT` | QA-only: put the built-in AI on a `Computer` slot (the engine fallback; the UI always assigns `bt-tree`) |
 | `mobilize buy` | the mobilization screen's `Buy` button (buys the selected row) |
 | `mobilize buy N` | select the row `N` of the `CargoMenu::unit_types1` list (0..14) and buy it |
 | `mobilize delete` | the `Delete` button (sell the selected purchased unit) |

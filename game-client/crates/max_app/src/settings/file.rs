@@ -13,12 +13,9 @@ pub(crate) struct SettingsFile {
     #[serde(default)]
     window: WindowFile,
     /// The `llm` section: a `SlotProviders` document (default provider plus
-    /// per-slot overrides, N11). Absent — no LLM choice in the setup screen.
+    /// per-slot overrides, N11). Absent — no LLM document is configured.
     #[serde(default)]
     llm: Option<SlotProviders>,
-    /// The `drivers` section (cycle 6): the training tree's strategy.
-    #[serde(default)]
-    drivers: DriversFile,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -99,22 +96,6 @@ pub(crate) struct WindowFile {
     scale: Option<u32>,
     #[serde(default)]
     fullscreen: Option<bool>,
-}
-
-/// The `drivers` section of the file: the scripted drivers' match configuration.
-#[derive(Debug, Default, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct DriversFile {
-    #[serde(default)]
-    bt_tree: BtTreeFile,
-}
-
-/// The `drivers.bt_tree` section: the strategy slug (`combined_arms`, `air`, …).
-#[derive(Debug, Default, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct BtTreeFile {
-    #[serde(default)]
-    strategy: Option<String>,
 }
 
 impl SettingsFile {
@@ -247,27 +228,6 @@ impl SettingsFile {
             llm.validate()?;
         }
 
-        // Cycle 6: `drivers.bt_tree.strategy` selects the training tree's profile.
-        // An unknown token must be a visible launch error, not a silent CombinedArms:
-        // the badge promises the profile the match actually plays.
-        //
-        // The key being **absent** is a different thing from naming
-        // `combined_arms`: the tree then derives its profile from the clan of the
-        // slot (`analysis/glow-clan-landing.md` §2.3), so the flag is kept.
-        let bt_tree = match self.drivers.bt_tree.strategy.as_deref() {
-            None => BtTreeSettings::default(),
-            Some(value) => {
-                let settings = format!("{{\"strategy\":\"{value}\"}}");
-                let Some(profile) = max_drivers::StrategyProfile::requested(&settings) else {
-                    return Err(SettingsError::UnsupportedDriverStrategy {
-                        value: value.to_string(),
-                    });
-                };
-
-                BtTreeSettings::with_profile(profile)
-            }
-        };
-
         Ok(Settings {
             display: DisplaySettings {
                 scale,
@@ -286,7 +246,6 @@ impl SettingsFile {
                 fullscreen: self.window.fullscreen,
             },
             llm: self.llm,
-            drivers: DriverSettings { bt_tree },
         })
     }
 }

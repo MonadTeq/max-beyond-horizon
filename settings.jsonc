@@ -149,17 +149,11 @@
   // ── llm section: LLM slot drivers (M-AI, F2) ───────────────────────────
   // SlotProviders document (`docs/architecture/ai-plugin-design.md`
   // §5–6.3, N11): a default provider + per-slot overrides.
-  //   • The list of available models is the DIFFERENT provider.model values in
-  //     "default" and in all "slots": that is exactly what the RMB on the
-  //     Computer button cycles through on the Players screen
-  //     (builtin -> plugin -> llm.<model> -> ...).
-  //   • The badge under the Computer button shows the model name (the LLM
-  //     driver manifest).
+  //   • The setup screen no longer offers an LLM driver: every AI slot is
+  //     `plugin.bt-tree` (owner decision 2026-12-14). This document remains the
+  //     configuration of the LLM adapter for the programmatic/headless paths.
   //   • "llm.*" drivers are resolved through this document at match start; a
   //     model missing here — refusal + fallback to the built-in AI (builtin).
-  //   • Without this section LLM is not offered in the menu (the cycle is
-  //     builtin ⇄ plugin, the match does not go online). An empty "slots" —
-  //     only the "default" model is in the cycle.
   // THE KEY IS NOT STORED IN THE FILE: api_key_env names an environment
   // variable (PowerShell: $env:DEEPSEEK_API_KEY = "sk-..."). A literal
   // "api_key" is allowed only in a LOCAL file that never reaches git: copy this
@@ -243,23 +237,6 @@
     //   }
     // }
     "slots": {}
-  },
-
-  // ── drivers section: scripted AI drivers (cycle 6) ─────────────────────
-  // The training tree (`plugin.bt-tree`) is the second external driver of the
-  // "Computer" slot after `plugin` in the Players screen cycle. The strategy
-  // profile is tree data (`docs/development/scripted-ai-training.md`
-  // §2.1); it is shown on the slot badge (`bt-tree combined_arms`) and plays
-  // in the match.
-  // Accepted tokens: random, defensive, missiles, air, sea, scout_horde,
-  // tank_horde, fast_attack, combined_arms, espionage. Default (section
-  // absent) — combined_arms (owner decision).
-  // An unknown token is a launch error (protection against typos), not a
-  // silent default.
-  "drivers": {
-    "bt_tree": {
-      "strategy": "combined_arms"
-    }
   },
 
   // ── window section: window ─────────────────────────────────────────────

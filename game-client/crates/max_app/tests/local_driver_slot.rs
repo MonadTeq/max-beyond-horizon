@@ -108,55 +108,27 @@ fn run_until_player_turn(app: &mut App, limit: usize) -> bool {
     app.local().map(|local| local.phase) == Some(LocalPhase::PlayerTurn)
 }
 
-/// The setup form offers the driver on a `Computer` slot: the right click on the
-/// "Computer" button cycles it (`builtin` → `plugin` → `bt-tree` → `builtin`), and a
-/// slot that stops being a computer slot loses its driver.
+/// The setup form fixes the driver of a `Computer` slot to `bt-tree`: the old
+/// `builtin` → `plugin` → `bt-tree` → `llm.*` cycle is gone, and a slot that stops being
+/// a computer slot loses its driver (`docs/analysis/bt-tree-difficulty-strategy-oracle.md`
+/// §3).
 #[test]
-fn the_setup_form_cycles_the_driver_of_a_computer_slot() {
+fn the_setup_form_assigns_the_bt_tree_driver_to_a_computer_slot() {
     let mut form = GameSetupForm::default();
 
     form.select_team_type(1, TeamKind::Computer);
-    assert_eq!(form.setup.team_drivers[1], None, "the default is builtin");
-
-    form.cycle_team_driver(1);
-    assert_eq!(
-        form.setup.team_drivers[1]
-            .as_ref()
-            .map(|id| id.as_str().to_string()),
-        Some(max_drivers::SCRIPTED_DRIVER_ID.to_string())
-    );
-    assert!(form.driver_status_line().contains("scripted demo"));
-
-    // Cycle 6: the training tree follows the scripted demo in the plugin cycle.
-    form.cycle_team_driver(1);
     assert_eq!(
         form.setup.team_drivers[1]
             .as_ref()
             .map(|id| id.as_str().to_string()),
         Some(max_drivers::BT_DRIVER_ID.to_string())
     );
-    assert!(
-        form.driver_status_line().contains("bt-tree combined_arms"),
-        "got {}",
-        form.driver_status_line()
-    );
 
-    form.cycle_team_driver(1);
-    assert_eq!(
-        form.setup.team_drivers[1], None,
-        "the cycle returns to builtin"
-    );
-    assert!(form.driver_status_line().is_empty());
-
-    // A human slot has no driver choice.
+    // A human slot has no driver.
     form.select_team_type(0, TeamKind::Player);
-    form.cycle_team_driver(0);
     assert_eq!(form.setup.team_drivers[0], None);
 
     // Turning a slot away from "Computer" clears its driver.
-    form.select_team_type(1, TeamKind::Computer);
-    form.cycle_team_driver(1);
-    assert!(form.setup.team_drivers[1].is_some());
     form.select_team_type(1, TeamKind::None);
     assert_eq!(form.setup.team_drivers[1], None);
 }
@@ -271,8 +243,7 @@ fn the_driver_plays_its_turn_and_the_match_advances() {
 }
 
 /// Setup for the training-tree match: GREEN is the `plugin.bt-tree` slot; the tree's
-/// profile comes from `App::set_bt_tree_profile` (the `drivers.bt_tree` section of
-/// `settings.jsonc`).
+/// starting posture comes from the match difficulty (`setup.opponent`).
 fn setup_vs_bt_tree() -> LocalSetup {
     let mut setup = setup_vs_driver(true);
 
@@ -298,23 +269,19 @@ fn the_bt_tree_slot_plays_the_training_tree() {
         return;
     }
 
-    // The menu path: builtin -> plugin -> bt-tree on the compact form.
+    // The menu path: a Computer slot is fixed to `bt-tree`.
     let mut form = GameSetupForm::default();
     form.select_team_type(1, TeamKind::Computer);
-    form.cycle_team_driver(1);
-    form.cycle_team_driver(1);
 
     assert_eq!(
-        form.driver_badge(1).map(|badge| badge.label),
-        Some("bt-tree combined_arms".to_string()),
-        "the badge reports the profile the match plays"
+        form.setup.team_drivers[1]
+            .as_ref()
+            .map(max_drivers::DriverId::as_str),
+        Some(max_drivers::BT_DRIVER_ID),
+        "the AI slot is always the training tree"
     );
 
     let mut app = local_app().expect("local app");
-    // The `drivers.bt_tree.strategy` of `settings.jsonc`, as the UI layer applies it.
-    app.set_bt_tree_profile(max_drivers::StrategyProfile::for_strategy(
-        max_core::enums::AiStrategy::CombinedArms,
-    ));
 
     app.start_local_game(&setup_vs_bt_tree())
         .expect("local match with the training tree");

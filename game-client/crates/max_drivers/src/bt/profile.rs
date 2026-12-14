@@ -22,11 +22,13 @@
 //!
 //! # How the profile reaches the tree
 //!
-//! A strategy is **configuration**, not code: the driver parses
-//! `DriverConfig::settings` (`{"strategy":"tank_horde"}`, [`StrategyProfile::from_settings`]),
-//! rebuilds the tree with [`crate::bt::driver::training_tree_for`] and the tree reads the
-//! numbers from its own nodes. No setting (or an unknown one) selects
-//! [`AiStrategy::CombinedArms`] — the owner-decided default.
+//! A strategy is **configuration**, not code: the strategic layer picks the starting
+//! posture from the match difficulty ([`crate::strategy::starting_strategy`]) and writes
+//! the [`crate::strategy::Directive`]; `BtDriver` rebuilds the tree with
+//! [`crate::bt::driver::training_tree_for`], and the tree reads the numbers from its own
+//! nodes. [`StrategyProfile::from_settings`] stays as a legacy/harness parser (the
+//! profile grids and the before/after tables); the shipped host no longer selects the
+//! strategy through `DriverConfig::settings`.
 
 use max_core::enums::{AiStrategy, TeamClan, UnitType};
 

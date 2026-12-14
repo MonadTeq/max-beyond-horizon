@@ -25,6 +25,7 @@ impl GameSetupForm {
         if !single_player {
             form.setup.hot_seat = true;
             form.setup.team_types = hot_seat_default_teams();
+            form.sync_ai_drivers();
         }
 
         form

@@ -36,146 +36,80 @@ fn player_buttons_match_the_cpp_controls() {
     assert_eq!(PLAYER_BUTTONS[2].0, PixelRect::new(514, 438, 109, 40));
 }
 
-#[test]
-fn player_driver_badge_reports_the_slot_driver() {
-    let mut form = GameSetupForm::default();
-
-    // The single game default: RED — human, GREEN — computer.
-    assert_eq!(
-        form.driver_badge(1),
-        Some(DriverBadge {
-            label: "builtin".to_string(),
-            external: false,
-        })
-    );
-    assert_eq!(
-        form.driver_badge(0),
-        None,
-        "a human slot has no driver choice"
-    );
-    assert_eq!(
-        form.driver_badge(2),
-        None,
-        "an empty slot has no driver choice"
-    );
-
-    form.cycle_team_driver(1);
-    assert_eq!(
-        form.driver_badge(1),
-        Some(DriverBadge {
-            label: "plugin".to_string(),
-            external: true,
-        })
-    );
-
-    // Cycle 6: the next external driver is the training tree, and the badge carries
-    // the strategy the match will play.
-    form.cycle_team_driver(1);
-    assert_eq!(
-        form.driver_badge(1),
-        Some(DriverBadge {
-            label: "bt-tree combined_arms".to_string(),
-            external: true,
-        })
-    );
-
-    form.cycle_team_driver(1);
-    assert_eq!(
-        form.driver_badge(1),
-        Some(DriverBadge {
-            label: "builtin".to_string(),
-            external: false,
-        })
-    );
+/// The driver id of a slot (`None` — no driver).
+fn driver_of(form: &GameSetupForm, row: usize) -> Option<&str> {
+    form.setup.team_drivers[row]
+        .as_ref()
+        .map(max_drivers::DriverId::as_str)
 }
 
-/// The training-tree strategy comes from `settings.jsonc` (`drivers.bt_tree`), and the
-/// badge reports the profile the match start passes to the driver.
+/// Owner decision: only `bt-tree` leads an AI slot. A `Computer` slot is assigned the
+/// training tree as soon as its type is set, and the original `Players` screen has no
+/// right-click action to choose another driver (`Scripted`/`LLM` are not selectable).
 #[test]
-fn the_bt_tree_badge_reports_the_configured_strategy() {
-    let mut form = GameSetupForm::default();
-
-    form.offer_bt_tree_profile(max_drivers::StrategyProfile::for_strategy(
-        max_core::enums::AiStrategy::Air,
-    ));
-
-    // builtin -> plugin -> bt-tree.
-    form.cycle_team_driver(1);
-    form.cycle_team_driver(1);
-
-    assert_eq!(
-        form.driver_badge(1),
-        Some(DriverBadge {
-            label: "bt-tree air".to_string(),
-            external: true,
-        })
-    );
-    assert_eq!(
-        form.setup.team_drivers[1]
-            .as_ref()
-            .map(|driver| driver.as_str().to_string()),
-        Some(max_drivers::BT_DRIVER_ID.to_string())
-    );
-    assert!(
-        form.driver_status_line().contains("bt-tree air"),
-        "the debug status line names the profile: {}",
-        form.driver_status_line()
-    );
-}
-
-#[test]
-fn player_driver_badge_sits_under_the_computer_button() {
-    for row in 0..LOCAL_TEAM_COUNT {
-        let button = player_type_button_rect(row, 1);
-        let badge = player_driver_badge_rect(row);
-
-        assert_eq!(badge.ulx, button.ulx);
-        assert_eq!(badge.width, button.width);
-        assert!(badge.uly > button.uly + button.height, "row {row}");
-
-        if row + 1 < LOCAL_TEAM_COUNT {
-            // In the free strip between two rows of type buttons.
-            assert!(
-                badge.uly + badge.height < player_type_button_rect(row + 1, 1).uly,
-                "row {row}"
-            );
-        } else {
-            // The last row: above the bottom button row.
-            assert!(badge.uly + badge.height < PLAYER_BUTTONS[0].0.uly);
-        }
-    }
-}
-
-/// The right click hit area covers the `Computer` button and the badge under it, so
-/// a click on the visible state label cycles the driver as well.
-#[test]
-fn player_driver_right_click_covers_the_badge() {
+fn every_computer_slot_is_led_by_the_bt_tree() {
     use crate::ui::InputEvent;
 
     let mut form = GameSetupForm::default();
+
+    // The single game default: RED — human, GREEN — computer.
+    assert_eq!(driver_of(&form, 1), Some(max_drivers::BT_DRIVER_ID));
+    assert_eq!(driver_of(&form, 0), None, "a human slot has no driver");
+    assert_eq!(driver_of(&form, 2), None, "an empty slot has no driver");
+
+    // The right click is a no-op: the driver cannot be changed to `plugin`/`llm.*`.
     form.screen = SetupScreen::Players;
+    let button = player_type_button_rect(1, 1);
 
-    for row in 0..LOCAL_TEAM_COUNT {
-        let click = player_driver_click_rect(row);
-        let button = player_type_button_rect(row, 1);
-        let badge = player_driver_badge_rect(row);
-
-        assert_eq!(click.ulx, button.ulx);
-        assert_eq!(click.width, button.width);
-        // The badge strip is inside the hit area.
-        assert!(click.contains(badge.ulx + 1, badge.uly + 1), "row {row}");
-    }
-
-    let badge = player_driver_badge_rect(1);
     form.handle_input(
-        InputEvent::RightClick(badge.ulx + badge.width / 2, badge.uly + badge.height / 2),
+        InputEvent::RightClick(
+            button.ulx + button.width / 2,
+            button.uly + button.height / 2,
+        ),
         640,
         480,
     );
-    assert_eq!(
-        form.driver_badge(1).map(|badge| badge.label),
-        Some("plugin".to_string())
+    assert_eq!(driver_of(&form, 1), Some(max_drivers::BT_DRIVER_ID));
+
+    // `done` keeps the fixed assignment in the setup it starts the match with.
+    match form.done() {
+        SetupTransition::Start(setup) => assert_eq!(
+            setup.team_drivers[1]
+                .as_ref()
+                .map(max_drivers::DriverId::as_str),
+            Some(max_drivers::BT_DRIVER_ID)
+        ),
+        other => panic!("the valid single game must start, got {other:?}"),
+    }
+}
+
+/// The driver follows the team type exactly: leaving `Computer` clears it, returning
+/// assigns `bt-tree` again, and a stale id (a programmatic setup) is normalized.
+#[test]
+fn the_ai_driver_follows_the_team_type() {
+    let mut form = GameSetupForm::default();
+
+    form.select_team_type(1, TeamKind::None);
+    assert_eq!(driver_of(&form, 1), None);
+
+    form.select_team_type(1, TeamKind::Computer);
+    assert_eq!(driver_of(&form, 1), Some(max_drivers::BT_DRIVER_ID));
+
+    // A computer slot that already carries another id (direct storage write) is
+    // normalized by the next type selection: the UI cannot keep it.
+    form.setup.set_team_driver(
+        TeamId::GREEN,
+        Some(max_drivers::DriverId::new(max_drivers::SCRIPTED_DRIVER_ID)),
     );
+    assert_eq!(driver_of(&form, 1), Some(max_drivers::SCRIPTED_DRIVER_ID));
+
+    form.select_team_type(2, TeamKind::Computer);
+    assert_eq!(
+        driver_of(&form, 1),
+        Some(max_drivers::BT_DRIVER_ID),
+        "every AI slot is bt-tree"
+    );
+    assert_eq!(driver_of(&form, 2), Some(max_drivers::BT_DRIVER_ID));
 }
 
 #[test]

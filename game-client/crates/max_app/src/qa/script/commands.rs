@@ -320,6 +320,12 @@ pub enum Command {
         /// Who controls it.
         kind: TeamKind,
     },
+    /// `builtin_ai SLOT` — QA-only: put the built-in AI on a `Computer` slot (the
+    /// engine fallback; the setup screen itself always assigns `bt-tree`).
+    BuiltinAi {
+        /// Team slot `0..=3`.
+        slot: u8,
+    },
     /// `select X Y` — a left click at a frame point + selection check.
     Select(i32, i32),
     /// `select unit N` — a left click on the N-th mobile player unit.

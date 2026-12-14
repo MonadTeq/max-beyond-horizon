@@ -556,22 +556,22 @@ impl StrategyProfile {
         types
     }
 
-    /// Resolves the profile from the driver settings text.
+    /// Parses a legacy `{"strategy":"<token>"}` settings text (profile tests and the
+    /// training harness).
     ///
-    /// The settings are opaque to the host (`DriverConfig::settings`): a driver parses
-    /// what it needs. The accepted form is `{"strategy":"<token>"}`, where `<token>` is
-    /// a [`Self::slug`], the oracle name (`TankHorde`) or any spelling that differs only
-    /// in case/underscores. Anything else — absent, unknown, malformed — is
-    /// [`AiStrategy::CombinedArms`] (the owner-decided default).
+    /// The shipped host no longer routes the strategy through `DriverConfig::settings`:
+    /// the starting posture is the difficulty-gated analysis
+    /// ([`crate::strategy::starting_strategy`]), and the settings text now carries
+    /// `{"strategy":"auto","opponent":N}`. A driver keeps its constructed profile; this
+    /// parser is kept for the profile-selection unit tests.
     pub fn from_settings(settings: &str) -> Self {
         Self::requested(settings).unwrap_or_default()
     }
 
-    /// The profile the settings **name**, or `None` when they name none.
+    /// The profile the legacy settings **name**, or `None` when they name none.
     ///
-    /// A driver keeps its constructed profile when the settings do not carry a
-    /// `strategy` key: [`crate::bt::driver::BtDriver::training_with`] is then the source
-    /// of the cut (`cycle2_initial` for the before/after table) rather than the default.
+    /// Legacy/harness API: see [`Self::from_settings`]. The driver's starting profile is
+    /// no longer resolved here.
     pub fn requested(settings: &str) -> Option<Self> {
         let value = setting_value(settings, "strategy")?;
         let wanted = normalize(value);

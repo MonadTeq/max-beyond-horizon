@@ -16,7 +16,7 @@
 //! # The contract (D3)
 //!
 //! * [`score_strategies`], [`select_strategy`], [`evaluate_strategy`] and
-//!   [`configured_strategy`] take `&AiBlackboard` and are **pure**: no mutation, no I/O,
+//!   [`starting_strategy`] take `&AiBlackboard` and are **pure**: no mutation, no I/O,
 //!   no RNG. The blackboard's generator is reachable only through `rng_mut()`
 //!   (`bt/blackboard.rs`), so a shared borrow cannot consume it — purity is a compile
 //!   property, not a convention.
@@ -50,10 +50,10 @@ mod types;
 
 pub use geography::{ContinentShape, Geography, DEFAULT_PROXIMITY_RANGE, VIABLE_SITE_SIDE};
 pub use rules::{
-    apply_directive, configured_strategy, evaluate_strategy, evaluate_strategy_with, roll_strategy,
-    score_strategies, score_strategies_with, select_strategy, AIR_MANY_CONTINENTS,
+    apply_directive, evaluate_strategy, evaluate_strategy_with, roll_strategy, score_strategies,
+    score_strategies_with, select_strategy, starting_strategy, AIR_MANY_CONTINENTS,
     AIR_MEAN_SMALL_CELLS, CENSUS_FRESH_TURNS, HUGE_LAND_CELLS, PRESSURE_CAP, SEA_WATER_BONUS_CAP,
-    SEA_WATER_BONUS_DIVISOR, TANK_SINGLE_LARGE_CELLS, TANK_SINGLE_LARGE_SCORE, WATER_MIN_PER_MILLE,
+    SEA_WATER_BONUS_DIVISOR, WATER_MIN_PER_MILLE,
 };
 pub use triggers::{
     choose, current_directive, due, evaluation_request, latest_significant, override_line,

@@ -512,9 +512,9 @@ impl BtDriver {
 
     /// The training tree of one strategy profile (cycle 2 of `scripted-ai-training.md`).
     ///
-    /// The profile is the slot's initial strategy; [`DriverEngine::configure`] re-reads
-    /// it from `DriverConfig::settings` and rebuilds the tree when the settings name a
-    /// different one, so the match setup stays the only source of truth.
+    /// The profile is the slot's initial strategy; the strategic layer may replace it at
+    /// its first tick from the match difficulty (the difficulty-gated analysis), and a
+    /// switch rebuilds the tree through `training_tree_for`.
     pub fn training_with(profile: StrategyProfile) -> Self {
         let mut driver = Self::with_tree(training_tree_for(profile), BT_MAX_OPERATIONS);
         driver.profile = Some(profile);
@@ -552,27 +552,16 @@ impl BtDriver {
 
 impl DriverEngine for BtDriver {
     fn configure(&mut self, config: &DriverConfig) {
-        // The strategic layer is opt-in (`strategic-layer-design.md` §7.1): the settings
-        // text carries `"strategy":"auto"` and/or a `strategic` block; anything else keeps
-        // today's fixed profile.
+        // The strategic layer is always on for a `bt-tree` slot: the host passes
+        // `"strategy":"auto"` together with the match difficulty, and the layer picks
+        // the starting posture from that difficulty (`strategy/types.rs`, CG-4 closed).
         self.strategy = crate::strategy::StrategySettings::from_settings(&config.settings);
 
-        // Strategies as data: the settings of the slot select the profile, and the tree
-        // is rebuilt from it. Settings without a `strategy` key keep the constructed
-        // profile (the before/after cut of the harness); the demo reference tree has no
-        // profile and is untouched.
-        let Some(current) = self.profile else {
-            return;
-        };
-
-        let Some(requested) = StrategyProfile::requested(&config.settings) else {
-            return;
-        };
-
-        if requested != current {
-            self.profile = Some(requested);
-            self.tree = training_tree_for(requested);
-        }
+        // Strategies as data: the profile is the layer's directive. The constructed
+        // profile is the placeholder for the first tick (the Start baseline), and
+        // `configure` no longer accepts a strategy name from the settings: the
+        // difficulty, not `settings.jsonc` or the clan, selects the starting strategy.
+        // The demo reference tree has no profile and is untouched.
     }
 
     fn tick(&mut self, blackboard: &mut AiBlackboard) -> EngineOutput {

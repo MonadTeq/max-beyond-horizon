@@ -239,6 +239,26 @@ impl LocalSetup {
         }
     }
 
+    /// The fixed AI driver policy: every `Computer` slot is `plugin.bt-tree`, and every
+    /// other slot carries no driver (owner decision 2026-12-14,
+    /// `docs/analysis/bt-tree-difficulty-strategy-oracle.md` §3).
+    ///
+    /// The builtin no-driver state stays the engine fallback (`SlotDriver::Builtin`)
+    /// when a driver is refused or fails, but the setup paths no longer offer it as a
+    /// choice.
+    pub fn assign_bt_tree_drivers(&mut self) {
+        let team_types = self.team_types;
+
+        for (index, kind) in team_types.iter().enumerate() {
+            let driver = match kind {
+                TeamKind::Computer => Some(max_drivers::DriverId::new(max_drivers::BT_DRIVER_ID)),
+                _ => None,
+            };
+
+            self.set_team_driver(TeamId(index as u8), driver);
+        }
+    }
+
     /// Setup validation by `ChoosePlayerMenu::EventDone` (`chooseplayermenu.cpp:212`).
     ///
     /// Single game (`is_single_player = true`): at least two participants

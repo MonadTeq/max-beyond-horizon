@@ -226,7 +226,6 @@ are listed as `crate`.
 | `src/setup/clan.rs` | `crate::setup::clan` | Clan data: names, descriptions, bonuses and the hot-seat default teams. |
 | `src/setup/clicks.rs` | `crate::setup::clicks` | Setup clicks: options, planet, players and clan selection. |
 | `src/setup/draw.rs` | `crate::setup::draw` | Setup drawing primitives: backgrounds, captions, text and minimaps. |
-| `src/setup/drivers.rs` | `crate::setup::drivers` | Team driver selection: LLM and behavior-tree badges and status lines. |
 | `src/setup/input.rs` | `crate::setup::input` | Setup input: the screen switch, keys, clicks and clamping. |
 | `src/setup/layout.rs` | `crate::setup::layout` | Player row rectangles of the setup screen. |
 | `src/setup/rows.rs` | `crate::setup::rows` | Setup screen sections: options, planet, players and clan. |

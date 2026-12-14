@@ -459,7 +459,7 @@ pub(crate) fn draw_players(
             painted += blit_simple(frame, palette, image, rect.ulx, rect.uly, true);
         }
 
-        // Team flag (`CH_TM1_U`…): a click — clan selection.
+        // The team flag (`CH_TM1_U`…): a click — clan selection.
         let rect = player_banner_rect(row);
         if let Some(pair) = menu.team_banners[row].as_ref() {
             painted += blit_simple(frame, palette, pair.image(false), rect.ulx, rect.uly, true);
@@ -477,35 +477,6 @@ pub(crate) fn draw_players(
         if let Some(logo) = logo {
             painted +=
                 blit_simple_anchored(frame, palette, logo, rect.ulx + 41, rect.uly + 40, true);
-        }
-
-        // M-AI (F1): the driver of the slot is port-only state — the badge under the
-        // slot's `Computer` button shows it without `--debug-text`
-        // (`ai-plugin-design.md` §6.3). The right click cycles
-        // `builtin` → `plugin` → `bt-tree` → `llm.*`, so the owner sees the result
-        // immediately; an external label uses the wider strip so the cycle-6 profile
-        // (`bt-tree combined_arms`) fits.
-        if let Some(badge) = form.driver_badge(row) {
-            let badge_rect = player_driver_label_rect(row, badge.external);
-            let base = if badge.external {
-                palette.rgba(YELLOW.0)
-            } else {
-                palette.rgba(GREEN)
-            };
-
-            // A model name may be wider than the strip: the badge is chrome,
-            // so it is clipped to its own width instead of spilling over the screen.
-            let label = truncate_to_width(&badge.label, badge_rect.width, font);
-
-            painted += draw_text_gnw_centered_shadowed(
-                frame,
-                badge_rect,
-                font,
-                &label,
-                base,
-                Rgba::rgb(0, 0, 0),
-                Rgba::rgb(0, 0, 0),
-            ) as u32;
         }
     }
 
@@ -525,18 +496,10 @@ pub(crate) fn draw_players(
         );
     }
 
-    // M-AI (F1): the driver choice of the computer slots is surfaced here. The line
-    // goes through `draw_status`, i.e. it is chrome that appears only with
-    // `--debug-text`/`MAXBRH_DEBUG_TEXT`; the `CHOSPLYR` screen itself keeps its three
-    // original buttons and its golden frame is unchanged (`ai-plugin-design.md` §6.3).
-    let driver_line = form.driver_status_line();
-    let status = match (status.is_empty(), driver_line.is_empty()) {
-        (_, true) => status.to_string(),
-        (true, false) => driver_line,
-        (false, false) => format!("{status} | {driver_line}"),
-    };
-
-    draw_status(frame, palette, &status, PixelRect::new(16, 424, 330, 12));
+    // M-AI (F1): the port-only driver state is not shown on the original screen: an
+    // AI slot is always led by `bt-tree`, so there is no choice to surface and the
+    // `CHOSPLYR` art stays 1:1. The status line keeps the ordinary form status.
+    draw_status(frame, palette, status, PixelRect::new(16, 424, 330, 12));
     painted
 }
 

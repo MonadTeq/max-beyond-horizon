@@ -234,10 +234,13 @@ impl LocalSave {
                 victory_limit,
                 team_types,
                 team_clans,
-                // M-AI (F1): the `MXLS` container predates the driver assignment and
-                // is not changed by it — a loaded local match starts with the
-                // built-in AI for every computer slot (`ai-plugin-design.md` §6.3).
-                team_drivers: std::array::from_fn(|_| None),
+                // Owner decision 2026-12-14: every `Computer` slot is led by
+                // `plugin.bt-tree`; the loaded container carries no driver id, so the
+                // policy assigns the fixed one here (`LocalSetup::assign_bt_tree_drivers`).
+                team_drivers: std::array::from_fn(|index| {
+                    (team_types[index] == TeamKind::Computer)
+                        .then(|| max_drivers::DriverId::new(max_drivers::BT_DRIVER_ID))
+                }),
                 hot_seat,
                 seed,
                 start_positions: [None; LOCAL_TEAM_COUNT],

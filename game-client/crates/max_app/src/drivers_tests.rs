@@ -105,7 +105,7 @@ fn the_reference_driver_installs_through_the_local_host() {
 }
 
 #[test]
-fn the_bt_tree_slot_receives_the_configured_profile() {
+fn the_bt_tree_slot_receives_the_match_difficulty() {
     let mut universe = world();
     let mut host = DriverHost::new();
     let mut setup = setup_with_driver(1);
@@ -113,16 +113,9 @@ fn the_bt_tree_slot_receives_the_configured_profile() {
         TeamId::GREEN,
         Some(max_drivers::DriverId::new(BT_DRIVER_ID)),
     );
+    setup.opponent = max_core::enums::Opponent::Expert as u8;
 
-    let profile = max_drivers::StrategyProfile::for_strategy(max_core::enums::AiStrategy::Air);
-    let report = install_local_drivers_with(
-        &mut universe,
-        &mut host,
-        &setup,
-        None,
-        None,
-        crate::settings::BtTreeSettings::with_profile(profile),
-    );
+    let report = install_local_drivers_with(&mut universe, &mut host, &setup, None, None);
 
     assert_eq!(report.len(), 1);
     assert!(report[0].1.is_ok(), "the fair training driver installs");
@@ -130,8 +123,8 @@ fn the_bt_tree_slot_receives_the_configured_profile() {
         host.config(TeamId::GREEN)
             .expect("the configuration")
             .settings,
-        profile.settings(),
-        "the strategy of the menu (and settings.jsonc) reaches the driver"
+        max_drivers::StrategySettings::slot_settings(max_core::enums::Opponent::Expert),
+        "the match difficulty reaches the driver's strategic layer"
     );
     assert_eq!(
         host.manifest(TeamId::GREEN).expect("the manifest").fairness,
@@ -140,13 +133,11 @@ fn the_bt_tree_slot_receives_the_configured_profile() {
     );
 }
 
-/// `analysis/glow-clan-landing.md` §2: a `bt-tree` slot **without** an explicit
-/// strategy plays the profile its clan implies — the oracle's `RANDOM` branch
-/// (`aiplayer.cpp:2249-2275`). `The Chosen` is an air clan, so the slot gets the
-/// `Air` settings (and with them `AIRPLT` and the avionics weights), not the
-/// `CombinedArms` default.
+/// The strategy is **not** decided by the slot clan or `settings.jsonc`: the same
+/// clan with a different difficulty produces a different driver settings text, and
+/// the layer starts from that difficulty (`aiplayer.cpp:3765-3880`).
 #[test]
-fn the_bt_tree_slot_derives_its_profile_from_the_clan() {
+fn the_bt_tree_slot_ignores_the_clan_for_its_strategy() {
     let mut universe = world();
     let mut host = DriverHost::new();
     let mut setup = setup_with_driver(1);
@@ -156,52 +147,24 @@ fn the_bt_tree_slot_derives_its_profile_from_the_clan() {
     );
     setup.team_clans[1] = max_core::enums::TeamClan::TheChosen;
 
-    let report = install_local_drivers_with(
-        &mut universe,
-        &mut host,
-        &setup,
-        None,
-        None,
-        crate::settings::BtTreeSettings::default(),
-    );
+    let report = install_local_drivers_with(&mut universe, &mut host, &setup, None, None);
 
     assert_eq!(report.len(), 1);
     assert!(report[0].1.is_ok(), "the fair training driver installs");
 
-    let expected = max_drivers::StrategyProfile::for_clan(max_core::enums::TeamClan::TheChosen);
+    let settings = &host
+        .config(TeamId::GREEN)
+        .expect("the configuration")
+        .settings;
 
-    assert_eq!(expected.strategy, max_core::enums::AiStrategy::Air);
     assert_eq!(
-        host.config(TeamId::GREEN)
-            .expect("the configuration")
-            .settings,
-        expected.settings(),
-        "without an explicit strategy the clan of the slot selects the profile"
+        settings,
+        &max_drivers::StrategySettings::slot_settings(max_core::enums::Opponent::Average),
+        "the clan `The Chosen` does not select the `Air` profile"
     );
-
-    // The explicit strategy still wins the clan, exactly as the oracle's menu
-    // setting overrides the clan-derived strategy.
-    let mut explicit_universe = world();
-    let mut explicit_host = DriverHost::new();
-    let explicit =
-        max_drivers::StrategyProfile::for_strategy(max_core::enums::AiStrategy::TankHorde);
-    let report = install_local_drivers_with(
-        &mut explicit_universe,
-        &mut explicit_host,
-        &setup,
-        None,
-        None,
-        crate::settings::BtTreeSettings::with_profile(explicit),
-    );
-
-    assert_eq!(report.len(), 1);
-    assert_eq!(
-        explicit_host
-            .config(TeamId::GREEN)
-            .expect("the configuration")
-            .settings,
-        explicit.settings(),
-        "an explicit strategy always wins the clan"
+    assert!(
+        !settings.contains("air"),
+        "no strategy token from the clan is passed"
     );
 }
 

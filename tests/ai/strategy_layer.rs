@@ -6,7 +6,8 @@
 //! `docs/ai/strategy-triggers.md` against the real projection path:
 //!
 //! * `PR-A-007` — the utility scores of the ten oracle strategies from a visible map;
-//! * `PR-A-008` — the configured strategy has priority until the first due(N);
+//! * `PR-A-008` — the starting strategy follows the match difficulty until the first
+//!   due(N);
 //! * `PR-A-009` — the `N = 10` cadence and the 10…40 window;
 //! * `PR-A-010` — the hysteresis (`X` = +2, `Y` = 3, cooldown 10, the initial pick
 //!   exempt) and `strategy_age_ticks`;
@@ -14,14 +15,14 @@
 //! * `PR-A-012` — the narrow R3 override (S1 divergence, never `Defensive`);
 //! * `PR-A-016` — the canonical HUD log lines.
 
-use max_core::enums::GameStateType;
+use max_core::enums::{GameStateType, Opponent};
 use max_core::observer::{AiVisibleEvent, AiVisibleEventKind};
 use max_core::team::TeamId;
 use max_core::unit::UnitId;
 use max_core::{Point, UnitType};
 
 use max_drivers::strategy::{
-    apply_directive, choose, configured_strategy, due, evaluation_request, score_strategies, tick,
+    apply_directive, choose, due, evaluation_request, score_strategies, starting_strategy, tick,
     Strategy, StrategyScores, StrategySettings, StrategyTrigger, OVERRIDE_LINE,
 };
 
@@ -44,11 +45,12 @@ fn spotted_event(seq: u64, unit: u16, unit_type: UnitType) -> AiVisibleEvent {
     }
 }
 
-/// `PR-A-007`: the ten utility scores follow the oracle's geography
-/// (`aiplayer.cpp:3845-3880`) and the own-composition proxies of CG-4.
+/// `PR-A-007`: the ten utility scores follow the oracle's geography and the
+/// difficulty gates (`aiplayer.cpp:3765-3880`).
 #[test]
 fn pr_a_007_the_ten_strategies_are_scored_from_the_visible_map() {
-    // One large continent: count = 1, close = 0, isolated = 0.
+    // One large continent: count = 1, close = 0, isolated = 0; the default difficulty
+    // is Average, so the single-continent force sets TankHorde to 1.
     let mut universe = land_universe();
     let mut board = blackboard(7);
 
@@ -71,19 +73,21 @@ fn pr_a_007_the_ten_strategies_are_scored_from_the_visible_map() {
     );
     assert_eq!(scores.score(Strategy::Air), 0);
     assert_eq!(scores.score(Strategy::Sea), 0);
-    assert_eq!(scores.score(Strategy::ScoutHorde), 1);
+    assert_eq!(
+        scores.score(Strategy::ScoutHorde),
+        0,
+        "the TankHorde force suppresses ScoutHorde"
+    );
     assert_eq!(
         scores.score(Strategy::TankHorde),
-        5,
-        "rule 5 sets 4 on a single large continent, rule 8 adds 1"
+        1,
+        "the Average force sets exactly 1 on a single viable continent"
     );
     assert_eq!(scores.score(Strategy::Espionage), 0);
-    assert_eq!(scores.positive().count(), 6);
+    assert_eq!(scores.positive().count(), 5);
 
-    // The own-armor proxy (CG-4): two own tanks are the raw TankHorde input, but on this
-    // single-large-continent map rule 5 assigns the map score and rule 8 reinforces it,
-    // so the map signal dominates. The proxy itself is covered on a two-island map in
-    // `map_aware_strategy.rs`.
+    // The own units no longer feed TankHorde: the score is the difficulty force, not
+    // the CG-4 own-composition proxy.
     spawn(
         &mut universe,
         UnitType::Tank,
@@ -100,7 +104,7 @@ fn pr_a_007_the_ten_strategies_are_scored_from_the_visible_map() {
 
     let scores = score_strategies(&board);
 
-    assert_eq!(scores.score(Strategy::TankHorde), 5);
+    assert_eq!(scores.score(Strategy::TankHorde), 1);
 
     // The CG-2 census nudge: a visible enemy fighter pushes Air/CombinedArms up and
     // Missiles down (A3 §3).
@@ -178,16 +182,19 @@ fn pr_a_007_two_isolated_islands_favour_air_and_sea() {
     assert_eq!(scores.score(Strategy::ScoutHorde), 1, "isolated > 0");
 }
 
-/// `PR-A-008`: at `MatchStart` the layer writes the **configured** baseline (the clan
-/// mapping), never a score, and the configured choice has priority until the first
-/// due(N).
+/// `PR-A-008`: at `MatchStart` the layer writes the **difficulty-gated analysis** as
+/// its starting strategy, never a settings token or the clan mapping, and that start
+/// has priority until the first due(N).
 #[test]
-fn pr_a_008_the_configured_strategy_has_priority_until_the_first_due() {
+fn pr_a_008_the_starting_strategy_follows_the_difficulty() {
     let mut universe = land_universe();
-    let settings = auto_settings();
+    let mut settings = auto_settings();
+    // One viable continent + Expert forces TankHorde to 6 (`aiplayer.cpp:3786-3804`).
+    settings.opponent = Opponent::Expert;
     let mut board = blackboard(11);
 
-    // The Chosen clan resolves to Air (`StrategyProfile::for_clan`).
+    // The Chosen clan would resolve to Air under the old clan rule; the difficulty
+    // must win.
     universe.set_game_state(GameStateType::GameSetup);
     universe.set_turn_counter(0);
     universe.team_mut(TeamId::RED).expect("RED slot").team_clan =
@@ -200,16 +207,16 @@ fn pr_a_008_the_configured_strategy_has_priority_until_the_first_due() {
     let decision = tick(&mut board, &settings).expect("the MatchStart pass runs");
 
     assert_eq!(decision.trigger, StrategyTrigger::MatchStart);
-    assert_eq!(decision.strategy, Strategy::Air);
+    assert_eq!(decision.strategy, Strategy::TankHorde);
     assert_eq!(
         decision.scores,
         StrategyScores::ZERO,
         "MatchStart writes the baseline, not a score"
     );
     assert_eq!(
-        configured_strategy(&board, &settings.raw),
-        Strategy::Air,
-        "the settings' clan mapping is the baseline"
+        starting_strategy(&board, &settings),
+        Strategy::TankHorde,
+        "the difficulty analysis is the baseline, not the clan"
     );
 
     // Before the window the regular cadence does not run.
@@ -489,7 +496,7 @@ fn pr_a_016_a_switch_writes_the_canonical_hud_line() {
 
     at_turn(&mut universe, 1);
     observe(&mut board, &view(&universe));
-    tick(&mut board, &settings).expect("MatchStart writes CombinedArms");
+    tick(&mut board, &settings).expect("MatchStart writes the difficulty baseline");
 
     assert!(
         board.strategy_log().is_empty(),
@@ -497,13 +504,18 @@ fn pr_a_016_a_switch_writes_the_canonical_hud_line() {
     );
     assert_eq!(
         board.current_strategy().map(|directive| directive.strategy),
-        Some(Strategy::CombinedArms)
+        Some(Strategy::Sea),
+        "the wet two-island map makes Sea the strongest difficulty baseline"
     );
 
-    at_turn(&mut universe, 10);
+    // A forced losing incumbent, so the scored cadence pass exercises the switch line:
+    // the baseline itself cannot differ from the turn-20 best on this static map.
+    apply_directive(&mut board, Strategy::CombinedArms);
+
+    at_turn(&mut universe, 20);
     observe(&mut board, &view(&universe));
 
-    let decision = tick(&mut board, &settings).expect("the turn-10 pass");
+    let decision = tick(&mut board, &settings).expect("the turn-20 pass");
 
     assert_eq!(
         decision.strategy,
@@ -517,11 +529,11 @@ fn pr_a_016_a_switch_writes_the_canonical_hud_line() {
         .expect("the switch is logged")
         .clone();
     let expected =
-        max_drivers::strategy::switch_line(Strategy::CombinedArms, Strategy::Sea, 8, 0, 9);
+        max_drivers::strategy::switch_line(Strategy::CombinedArms, Strategy::Sea, 8, 0, 19);
 
     assert_eq!(line, expected);
     assert!(line.starts_with("Strategy changed: "));
-    assert!(line.contains("(score 8.0 vs 0.0, age 9)"));
+    assert!(line.contains("(score 8.0 vs 0.0, age 19)"));
 
     // The trees read the directive: the profile is the one of the chosen strategy.
     let directive = board.current_strategy().expect("the directive is written");
@@ -529,6 +541,6 @@ fn pr_a_016_a_switch_writes_the_canonical_hud_line() {
     assert_eq!(directive.profile.strategy, max_core::enums::AiStrategy::Sea);
     assert_eq!(
         board.last_evaluation().map(|decision| decision.turn),
-        Some(10)
+        Some(20)
     );
 }

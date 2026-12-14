@@ -10,7 +10,6 @@ use max_core::enums::AiStrategy;
 use max_core::observer::AiVisibleEventKind;
 
 use super::*;
-use crate::bt::profile::StrategyProfile;
 use crate::rng::DriverRng;
 
 /// Every strategy converts to the engine enum and back without loss (`D2`).
@@ -92,12 +91,14 @@ fn select_strategy_breaks_ties_by_declaration_order() {
     assert_eq!(select_strategy(&scores), Strategy::Missiles);
 }
 
-/// The settings parser: `"strategy":"auto"` enables the layer with the owner defaults.
+/// The settings parser: `"strategy":"auto"` enables the layer with the owner defaults
+/// and the difficulty in the oracle's `opponent` slot.
 #[test]
 fn the_auto_token_enables_the_owner_defaults() {
-    let settings = StrategySettings::from_settings("{\"strategy\":\"auto\"}");
+    let settings = StrategySettings::from_settings("{\"strategy\":\"auto\",\"opponent\":4}");
 
     assert!(settings.enabled);
+    assert_eq!(settings.opponent, max_core::enums::Opponent::Master);
     assert_eq!(settings.n, 10);
     assert_eq!(settings.min_score_margin, 2);
     assert_eq!(settings.min_stable_turns, 10);
@@ -109,22 +110,38 @@ fn the_auto_token_enables_the_owner_defaults() {
     assert_eq!(settings.sea_water_bonus_cap, SEA_WATER_BONUS_CAP);
     assert_eq!(settings.air_mean_small_cells, AIR_MEAN_SMALL_CELLS);
     assert_eq!(settings.air_many_continents, AIR_MANY_CONTINENTS);
-    assert_eq!(settings.tank_single_large_cells, TANK_SINGLE_LARGE_CELLS);
     assert_eq!(settings.huge_land_cells, HUGE_LAND_CELLS);
-    assert_eq!(settings.tank_single_large_score, TANK_SINGLE_LARGE_SCORE);
+
+    // An absent difficulty is the game default (Average), not a zeroed score gate.
+    let default = StrategySettings::from_settings("{\"strategy\":\"auto\"}");
+    assert_eq!(default.opponent, max_core::enums::Opponent::Average);
 }
 
-/// A plain strategy token keeps the layer off (today's fixed profile) and sets the
-/// baseline.
+/// The slot settings the host passes to a `bt-tree` driver: the layer is on and the
+/// match difficulty is carried verbatim.
+#[test]
+fn the_slot_settings_carry_the_match_difficulty() {
+    assert_eq!(
+        StrategySettings::slot_settings(max_core::enums::Opponent::God),
+        "{\"strategy\":\"auto\",\"opponent\":5}"
+    );
+
+    let parsed = StrategySettings::from_settings(&StrategySettings::slot_settings(
+        max_core::enums::Opponent::Clueless,
+    ));
+
+    assert!(parsed.enabled);
+    assert_eq!(parsed.opponent, max_core::enums::Opponent::Clueless);
+}
+
+/// A plain strategy token keeps the layer off; it does not become the starting
+/// strategy (the difficulty analysis owns the start).
 #[test]
 fn an_explicit_strategy_keeps_the_layer_off() {
     let settings = StrategySettings::from_settings("{\"strategy\":\"air\"}");
 
     assert!(!settings.enabled);
-    assert_eq!(
-        StrategyProfile::requested(&settings.raw).map(|profile| Strategy::from(profile.strategy)),
-        Some(Strategy::Air)
-    );
+    assert_eq!(settings.opponent, max_core::enums::Opponent::Average);
 }
 
 /// The strategic block tunes the cadence and the hysteresis without a token.

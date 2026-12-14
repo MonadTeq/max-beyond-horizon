@@ -49,6 +49,7 @@ impl QaRunner {
             Command::Menu(target) => self.menu(*target),
             Command::Setup(action) => self.setup(*action),
             Command::Players { slot, kind } => self.players(*slot, *kind),
+            Command::BuiltinAi { slot } => self.builtin_ai(*slot),
             Command::Select(x, y) => self.select_point(*x, *y),
             Command::SelectUnit(index) => self.select_unit(*index),
             Command::SelectLast => self.select_last(),

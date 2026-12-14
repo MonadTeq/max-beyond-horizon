@@ -22,6 +22,7 @@
 use std::sync::Arc;
 
 use max_ai_llm::{HttpTransport, LlmDriver, SlotProviders};
+use max_core::enums::Opponent;
 use max_core::game::SlotDriver;
 use max_core::observer::{PlayerView, Visibility};
 use max_core::team::TeamId;
@@ -32,7 +33,6 @@ use max_drivers::{
 };
 
 use crate::local::{LocalSetup, LOCAL_TEAM_COUNT};
-use crate::settings::BtTreeSettings;
 
 /// Builds a driver by its id, or `None` when this build does not know it.
 ///
@@ -97,11 +97,11 @@ pub fn install_local_drivers<D>(
 where
     D: max_core::universe::Dispatcher,
 {
-    install_local_drivers_with(universe, host, setup, None, None, BtTreeSettings::default())
+    install_local_drivers_with(universe, host, setup, None, None)
 }
 
-/// [`install_local_drivers`] with the match-level LLM document, an optional transport
-/// and the training-tree settings.
+/// [`install_local_drivers`] with the match-level LLM document and an optional
+/// transport.
 ///
 /// * `providers` — the `llm` section of `settings.jsonc` (N11). An `llm.<model>` id is
 ///   resolved to its slot settings here; a model the document no longer offers is
@@ -109,20 +109,18 @@ where
 /// * `transport` — the HTTP transport of the LLM adapters. `None` — the built-in TCP
 ///   transport (HTTP always, HTTPS with the `tls` feature). Tests inject a mock, so a
 ///   whole local match runs without a provider.
-/// * `bt_tree` — the `drivers.bt_tree` section of `settings.jsonc` (cycle 6). An
-///   explicit strategy is passed as the driver's settings text, so the tree is
-///   rebuilt from the configuration the `Players` screen showed. Without an explicit
-///   strategy the slot derives its profile from its **clan**
-///   ([`BtTreeSettings::profile_for_clan`], the oracle's `RANDOM` rule of
-///   `aiplayer.cpp:2249-2275`), so a `The Chosen` slot plays `Air`
-///   (`analysis/glow-clan-landing.md` §2).
+///
+/// A `bt-tree` slot receives the match **difficulty** as its driver settings
+/// (`StrategySettings::slot_settings`): the strategic layer starts from the
+/// difficulty-gated map analysis, not from `settings.jsonc` or the slot clan, and then
+/// re-evaluates the same analysis during the match (`docs/ai/
+/// bt-tree-difficulty-strategy-oracle.md` §2).
 pub fn install_local_drivers_with<D>(
     universe: &mut max_core::universe::GameUniverse<D>,
     host: &mut DriverHost,
     setup: &LocalSetup,
     providers: Option<&SlotProviders>,
     transport: Option<Arc<dyn HttpTransport>>,
-    bt_tree: BtTreeSettings,
 ) -> Vec<(TeamId, Result<(), DriverError>)>
 where
     D: max_core::universe::Dispatcher,
@@ -186,15 +184,14 @@ where
         // (`ai-plugin-design.md` §4.6.6) — never from the simulation's RNG.
         config.match_seed = setup.seed;
 
-        // Cycle 6: the training tree's strategy is match configuration
-        // (`drivers.bt_tree.strategy` of settings.jsonc). `BtDriver::configure`
-        // rebuilds the tree from this text, so the profile the `Players` screen
-        // showed is the profile that plays. Without an explicit strategy the
-        // profile comes from the clan of this very slot (the oracle's `RANDOM`
-        // branch, `aiplayer.cpp:2249-2275`) — `The Chosen` plays `Air`.
+        // The training tree's starting posture is the match difficulty's: the layer
+        // reads `opponent` from this text and applies the oracle's score gates
+        // (`aiplayer.cpp:3765-3880`, CG-4 closed). The driver runs the layer for the
+        // whole match and may switch the posture from the same analysis.
         if id.as_str() == BT_DRIVER_ID {
-            let clan = setup.team_clans[usize::from(team.0) % LOCAL_TEAM_COUNT];
-            config = config.with_settings(bt_tree.profile_for_clan(clan).settings());
+            let opponent = Opponent::try_from(setup.opponent).unwrap_or(Opponent::Average);
+
+            config = config.with_settings(max_drivers::StrategySettings::slot_settings(opponent));
         }
 
         match host.install(team, driver, config) {

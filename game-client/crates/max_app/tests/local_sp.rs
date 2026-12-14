@@ -478,6 +478,9 @@ fn players_screen_rejects_a_game_without_opponent() {
         TeamKind::None,
         TeamKind::None,
     ];
+    // The setup paths keep the driver storage in step with the team types; a direct
+    // type write must do the same before `Done` (no Computer slot → no driver).
+    form.setup.assign_bt_tree_drivers();
 
     let done = max_app::setup::PLAYER_BUTTONS[2].0;
     let transition =
@@ -859,7 +862,12 @@ fn local_save_roundtrips_after_a_turn() {
     let bytes = app.local_save_bytes().expect("сохранение локальной партии");
     let save = LocalSave::decode(&bytes).expect("контейнер разбирается");
 
-    assert_eq!(save.setup, setup_vs_one_ai());
+    // The `MXLS` container does not store driver ids; the decoded setup applies the
+    // fixed `bt-tree` policy to the Computer slot.
+    let mut expected = setup_vs_one_ai();
+    expected.assign_bt_tree_drivers();
+
+    assert_eq!(save.setup, expected);
     assert_eq!(save.phase, LocalPhase::PlayerTurn);
     assert_eq!(save.turn_counter, app.state_ref().turn_counter());
     assert!(!save.finished);

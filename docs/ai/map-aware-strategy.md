@@ -250,7 +250,8 @@ All changes are in `max_drivers/src/strategy/` only; the builtin
    - rule 1/2: gate and boost Sea from `geography.water_per_mille()` and
      `isolated_count()`.
    - rule 4: `Air += 1` from `average_continent_size()` / `viable_count()`.
-   - rule 5: `TankHorde = 4` from `viable_count() == 1 && max_continent_size() ≥ 80`.
+   - rule 5: the oracle's TankHorde force (`1/6/12/24` by difficulty on one
+     viable continent; CG-4 closed, see `strategic-layer-gaps.md` §2).
    - rule 8: `+= 1` to TankHorde/FastAttack/CombinedArms from
      `max_continent_size() ≥ 160`.
 
@@ -266,16 +267,14 @@ All changes are in `max_drivers/src/strategy/` only; the builtin
    pub const SEA_WATER_BONUS_CAP: i32 = 4;     // rule 2 cap
    pub const AIR_MEAN_SMALL_CELLS: u32 = 64;   // rule 4: S̄ ≤ this
    pub const AIR_MANY_CONTINENTS: u32 = 4;     // rule 4: N ≥ this
-   pub const TANK_SINGLE_LARGE_CELLS: u32 = 80; // rule 5
    pub const HUGE_LAND_CELLS: u32 = 160;        // rule 8
-   pub const TANK_SINGLE_LARGE_SCORE: i32 = 4;  // rule 5 (CG-4 substitution)
    ```
 
-4. **Document the CG-4 dependency** — rule 5 is a stand-in. A faithful
-   TankHorde force needs the difficulty class; when `CG-4` closes (an
-   `opponent` field in the slot settings, `strategic-layer-gaps.md` §2), replace
-   the constant `TANK_SINGLE_LARGE_SCORE` with the oracle's 1/6/12/24 scaling.
-   Until then, record the substitution (do not fake the difficulty).
+4. **CG-4 is closed** — the driver receives the match difficulty in its slot
+   settings (`{"opponent":N}`), so the TankHorde force is the oracle's
+   `1/6/12/24` scaling (`aiplayer.cpp:3786-3804`), not a fixed substitute.
+   The former `TANK_SINGLE_LARGE_CELLS`/`TANK_SINGLE_LARGE_SCORE` tuners are
+   gone with it.
 
 5. **Tests** — unit tests for the new `Geography` accessors in
    `geography.rs` (`#[cfg(test)]`); score-rule tests for each new rule in the
@@ -290,7 +289,7 @@ All changes are in `max_drivers/src/strategy/` only; the builtin
    harness (R1–R8 / M1–M5) must measure them before the layer ships as the
    default. Until then the layer stays opt-in (default off, per
    `strategic-layer-design.md` §7.1).
-2. **CG-4** — the difficulty class closes rule 5 fully (see §3.3 item 4).
+2. **CG-4** — closed: the difficulty class drives the TankHorde force (see §3.3 item 4).
 3. **`proximity_range` substitution** — the layer already uses
    `DEFAULT_PROXIMITY_RANGE = 14` (`geography.rs:36`); a mission override
    shifts the `close`/`isolated` thresholds and therefore rules 3, 5 and 8.

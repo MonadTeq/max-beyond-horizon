@@ -25,11 +25,11 @@
 use std::path::{Path, PathBuf};
 
 use max_core::enums::{PlayMode, VictoryType};
-use max_core::team::{TeamId, TeamKind};
+use max_core::team::TeamKind;
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
 use max_render::text::{
-    draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_centered_shadowed, draw_text_gnw_outlined,
-    draw_text_gnw_shadowed, GnwFontId,
+    draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_outlined, draw_text_gnw_shadowed,
+    GnwFontId,
 };
 
 use crate::assets::WORLD_ASSETS;
@@ -46,7 +46,6 @@ use crate::menu::{
 mod clan;
 mod clicks;
 mod draw;
-mod drivers;
 mod input;
 mod layout;
 mod options_view;
@@ -72,9 +71,6 @@ pub(crate) use self::draw::draw_wrapped;
 pub use self::draw::load_minimap;
 pub(crate) use self::draw::wrap_text;
 pub use self::layout::player_banner_rect;
-pub use self::layout::player_driver_badge_rect;
-pub use self::layout::player_driver_click_rect;
-pub use self::layout::player_driver_label_rect;
 pub use self::layout::player_type_button_rect;
 pub(crate) use self::options_view::OptionsView;
 pub(crate) use self::rows::draw_clan;
@@ -364,14 +360,6 @@ pub const PLAYER_HEADERS: [(PixelRect, &str); 5] = [
     (PixelRect::new(497, 31, 79, 20), "Clan"),
 ];
 
-/// Width of the badge strip when an **external** driver label is drawn (cycle 6).
-///
-/// The strip may extend into the empty gap between the `Computer` and `None` columns:
-/// rows step by 92 px while a button is 71 px high, so the badge line crosses no art.
-/// The `builtin` badge keeps the 55-px [`player_driver_badge_rect`] geometry, so the
-/// `CHOSPLYR` golden frames (drawn with the default `builtin` slot) do not change.
-pub const DRIVER_BADGE_EXTERNAL_WIDTH: i32 = 110;
-
 /// Bottom row buttons of the team screen (`choose_player_menu_controls[16..19]`).
 pub const PLAYER_BUTTONS: [(PixelRect, &str, usize); 3] = [
     (PixelRect::new(354, 438, 109, 40), "Cancel", 4),
@@ -559,22 +547,6 @@ pub enum SetupTransition {
     Start(Box<LocalSetup>),
 }
 
-/// Driver badge of a `Computer` slot on the `Players` screen (`ai-plugin-design.md`
-/// §6.3).
-///
-/// The driver is port-only state (the oracle has no plugin AI), so the original
-/// `CHOSPLYR` art cannot show it. The badge is drawn under the slot's `Computer`
-/// button, i.e. it is visible without `--debug-text` — the owner sees the result of
-/// the right click at once.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DriverBadge {
-    /// Short label of the driver state: `builtin`, `plugin`, the training profile
-    /// (`bt-tree combined_arms`), or the LLM model name (`deepseek-chat`, §6.3).
-    pub label: String,
-    /// The slot is led from outside (`plugin`/`llm`); the badge is highlighted.
-    pub external: bool,
-}
-
 /// Setup form state (all three screens).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameSetupForm {
@@ -600,20 +572,6 @@ pub struct GameSetupForm {
     pub clan_team: usize,
     /// The clan chosen in `ClanSelectMenu` (applied on Done/Random).
     pub clan_selection: max_core::enums::TeamClan,
-    /// Models the `llm` section of `settings.jsonc` offers (N11), in cycle order.
-    ///
-    /// Empty — no LLM model is configured, so the right click stays
-    /// `builtin` → `plugin` → `bt-tree` → `llm.<model>`. The full provider document
-    /// stays in the application; the
-    /// form keeps only the plain id/model pairs (so `GameSetupForm` stays `Eq`).
-    pub llm_models: Vec<crate::llm::LlmModelOption>,
-    /// Cycle 6: the `drivers.bt_tree` settings of `settings.jsonc`.
-    ///
-    /// The `Players` screen shows the slug on the badge and the match start passes
-    /// the profile of the **slot's clan** (or the explicit strategy) to the driver,
-    /// so the badge is a promise the match keeps
-    /// (`analysis/glow-clan-landing.md` §2).
-    pub bt_tree: crate::settings::BtTreeSettings,
     /// The scenario chosen before these screens (`GameSetupMenu_Menu`, the
     /// `MULTI_PLAYER_SCENARIO` branch of `menu.cpp:2074-2093`).
     ///
@@ -627,7 +585,7 @@ pub struct GameSetupForm {
 
 impl Default for GameSetupForm {
     fn default() -> Self {
-        Self {
+        let mut form = Self {
             screen: SetupScreen::Options,
             setup: LocalSetup::default(),
             hot_seat: false,
@@ -639,10 +597,12 @@ impl Default for GameSetupForm {
             world_dir: PathBuf::from("origins/max-original"),
             clan_team: 0,
             clan_selection: max_core::enums::TeamClan::Random,
-            llm_models: Vec::new(),
-            bt_tree: crate::settings::BtTreeSettings::default(),
             mission: None,
-        }
+        };
+
+        form.sync_ai_drivers();
+
+        form
     }
 }
 
@@ -667,7 +627,18 @@ impl GameSetupForm {
 
         form.setup.hot_seat = true;
         form.setup.team_types = hot_seat_default_teams();
+        form.sync_ai_drivers();
         form
+    }
+
+    /// Every `Computer` slot is always led by `bt-tree`; any other slot carries no
+    /// driver (`docs/analysis/bt-tree-difficulty-strategy-oracle.md` §3).
+    ///
+    /// The owner decision removes the driver choice: `Scripted` and `LLM` are not
+    /// selectable, and the AI slot has one fixed driver. The rule is applied whenever
+    /// the team types change, so a `Computer` slot cannot be left without one.
+    pub(crate) fn sync_ai_drivers(&mut self) {
+        self.setup.assign_bt_tree_drivers();
     }
 
     /// Team screen title: `_(5512)` / `_(55c8)`.
@@ -746,6 +717,7 @@ impl GameSetupForm {
     /// Sets `team_types` (for tests/re-entry).
     pub fn with_team_types(mut self, team_types: [TeamKind; LOCAL_TEAM_COUNT]) -> Self {
         self.setup.team_types = team_types;
+        self.sync_ai_drivers();
         self
     }
 

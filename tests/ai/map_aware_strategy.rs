@@ -7,7 +7,7 @@
 //! * water-dominated map → `Sea` wins and is not gated (rules 1–2, `PR-A-007`);
 //! * waterless map with isolated land → `Sea` is gated to zero (rule 1);
 //! * many small continents → `Air` gains the refinement (rule 4);
-//! * one huge continent → `TankHorde`/`FastAttack`/`CombinedArms` gain (rules 5, 8);
+//! * one huge continent → the TankHorde difficulty force and the rule 8 land bonus;
 //! * the same seed + the same surface → the same choice (`PR-A-014`);
 //! * the map signals are a function of `ViewMap.surface`, never of `GameState`
 //!   (`PR-A-013`).
@@ -137,7 +137,8 @@ fn many_small_continents_favour_air() {
     assert_eq!(evaluate_strategy(&board), Strategy::Air);
 }
 
-/// Rules 5 and 8: one huge continent favours the land postures.
+/// Rules 5 and 8: one huge continent sets the Average TankHorde force and reinforces
+/// the land postures.
 #[test]
 fn one_huge_continent_favours_the_land_postures() {
     let mut universe = land_universe();
@@ -151,8 +152,8 @@ fn one_huge_continent_favours_the_land_postures() {
 
     assert_eq!(
         scores.score(Strategy::TankHorde),
-        5,
-        "rule 5 sets 4, rule 8 adds 1"
+        1,
+        "the Average single-continent force sets 1"
     );
     assert_eq!(
         scores.score(Strategy::FastAttack),
@@ -164,17 +165,13 @@ fn one_huge_continent_favours_the_land_postures() {
         3,
         "2 × (count − close) (2) + rule 8 (1)"
     );
-    assert!(
-        scores.score(Strategy::TankHorde) > scores.score(Strategy::CombinedArms),
-        "the huge single land mass lifts the armor horde"
-    );
-    assert_eq!(evaluate_strategy(&board), Strategy::TankHorde);
+    assert_eq!(evaluate_strategy(&board), Strategy::CombinedArms);
 }
 
-/// `PR-A-007`: where the single-large-continent rule does not fire, the raw CG-4
-/// own-composition proxy still feeds `TankHorde`.
+/// The own-composition proxy is gone: a multi-continent map with own tanks scores no
+/// TankHorde below the single-continent force (`aiplayer.cpp:3765-3804`).
 #[test]
-fn the_own_armor_proxy_survives_where_the_single_large_rule_does_not() {
+fn no_tank_force_without_a_single_viable_continent() {
     let mut universe = islands_universe();
 
     spawn(&mut universe, UnitType::Tank, TeamId::RED, Point::new(8, 8));
@@ -189,8 +186,8 @@ fn the_own_armor_proxy_survives_where_the_single_large_rule_does_not() {
 
     assert_eq!(
         scores.score(Strategy::TankHorde),
-        2,
-        "two islands are not one large continent: the own-armor proxy is the score"
+        0,
+        "two islands are not one large continent: no force, no own-unit proxy"
     );
 }
 

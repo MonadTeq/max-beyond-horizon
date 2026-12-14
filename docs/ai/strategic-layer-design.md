@@ -24,7 +24,7 @@
 |---|---|---|
 | D1 | Layer model | **Variant A** — one pure Rust layer: `evaluate_strategy(&AiBlackboard) -> Strategy` + `apply_directive(&mut AiBlackboard, Strategy)`; the trees read `blackboard.current_strategy` (§2) |
 | D2 | Types | `Strategy` (enum, the ten oracle strategies, layer-owned), `Directive { strategy, profile }`, `StrategyScores { [u16; COUNT] }` — the oracle's `strategy_scores[AI_STRATEGY_MAX]` (`aiplayer.cpp:3725`) (§3.1) |
-| D3 | Contract | `score_strategies`/`select_strategy`/`evaluate_strategy`/`configured_strategy` pure, no side effects; the weighted roll (`roll_strategy`) is separate and consumes only the driver RNG; `apply_directive` is the layer's only mutation (§3.2) |
+| D3 | Contract | `score_strategies`/`select_strategy`/`evaluate_strategy`/`starting_strategy` pure, no side effects; the weighted roll (`roll_strategy`) is separate and consumes only the driver RNG; `apply_directive` is the layer's only mutation (§3.2) |
 | D4 | Triggers | **Both**: a regular re-evaluation (MatchStart always; TurnStart every `N`, `N` — from the Analyst/oracle; the oracle-faithful baseline is once per match) and an event-driven one (a subset of the 14 `AiVisibleEvent` variants — 12 base (§4.6.2) + 2 aggregates (§4.6.4 item 3), coalesced to one evaluation per tick) (§4) |
 | D5 | Fair Play | The layer reads **only** `AiBlackboard` (`PlayerView(FogOfWar)` + the event journal + the driver's own maps); missing data is canon gap **A2** — recorded and closed by an additive `PlayerView` extension (N10), never by granting `GameState` (§5) |
 | D6 | Determinism/CRC | The layer does not participate in the CRC (`EventBus`/`outgoing`/`seq` are untouched); it affects only `Command`s, which are already deterministic; randomness — only the driver RNG seeded from `match_seed` (§4.6.6); the two-run gate (§6) |
@@ -34,10 +34,10 @@
 ## 1. Why a strategic layer: the facts
 
 1. **The driver-side tree has no runtime strategy choice today.** The reference BT
-   driver (`max_drivers/src/bt/driver.rs`, `plugin.bt-tree`) resolves
-   `StrategyProfile` once at `configure`: from the settings token
-   (`StrategyProfile::from_settings`) or from the slot's clan
-   (`StrategyProfile::for_clan`, `profile/strategy.rs:30-45`). The profile —
+   driver (`max_drivers/src/bt/driver.rs`, `plugin.bt-tree`) builds its
+   `StrategyProfile` once, and the starting choice is the difficulty-gated map
+   analysis (`starting_strategy`); the slot clan and `settings.jsonc` no longer
+   select it. The profile —
    weights, plants, upgrades, aggression, defense — is the *whole* match's
    configuration (canon §4.6.8: the strategies are the configuration of the
    main ReactiveSelector + the combat/build/scout/eco/espionage subtrees). A
@@ -185,10 +185,12 @@ pub enum StrategyTrigger {
 
 `Directive::for_strategy(strategy, blackboard)` is a pure mapping:
 `profile = StrategyProfile::for_strategy(strategy.into())`. At `MatchStart`
-no scoring happens: the layer writes the slot's configured choice — the
-§4.2 baseline, which has priority until the first re-evaluation. Dynamic
-refinements (focus, thresholds) are additive fields of `Directive` for later
-cycles — the same additive discipline the driver data already follows (N10).
+the layer writes the **difficulty-gated analysis** ([`starting_strategy`]): the
+match difficulty (`StrategySettings::opponent`) gates the oracle's score table,
+and the deterministic maximum picks the first posture. It has priority until
+the first re-evaluation. Dynamic refinements (focus, thresholds) are additive
+fields of `Directive` for later cycles — the same additive discipline the driver
+data already follows (N10).
 
 ### 3.2 Signatures and purity
 
@@ -210,11 +212,11 @@ pub fn evaluate_strategy(blackboard: &AiBlackboard) -> Strategy;
 /// consumes the driver RNG (§4.6.6). Optional, per settings (`allow_roll`).
 pub fn roll_strategy(rng: &mut DriverRng, scores: &StrategyScores) -> Strategy;
 
-/// The slot's configured strategy — the settings token, then the clan
-/// mapping (`StrategyProfile::requested`/`for_clan`, §1 item 1). Pure; the
-/// §4.2 MatchStart baseline, written before any scoring — which applies
-/// only from the first re-evaluation.
-pub fn configured_strategy(blackboard: &AiBlackboard, settings: &str) -> Strategy;
+/// The slot's **starting** strategy — the difficulty-gated map analysis
+/// (`StrategySettings::opponent`, the oracle's `opponent_class`,
+/// `aiplayer.cpp:3765-3880`). Pure; the §4.2 MatchStart baseline. It is not
+/// a settings token or the team clan: the difficulty owns the start.
+pub fn starting_strategy(blackboard: &AiBlackboard, settings: &StrategySettings) -> Strategy;
 
 /// The layer's ONLY mutation: computes the `Directive` and writes the
 /// decision into the blackboard. Called after every evaluation.
@@ -236,10 +238,10 @@ makes the blackboard unable to name a `GameState` (`bt/blackboard.rs:13-14`,
 // in the driver's tick loop, BEFORE the tree tick:
 if strategy::due(blackboard, &settings) {
     // The first evaluation (MatchStart, last_evaluation == None) writes the
-    // configured baseline of §4.2 — no scoring. Scoring turns on only from
+    // difficulty-gated starting strategy of §4.2. Scoring turns on only from
     // the first re-evaluation.
     let choice = if blackboard.last_evaluation.is_none() {
-        strategy::configured_strategy(blackboard, &settings)
+        strategy::starting_strategy(blackboard, &settings)
     } else {
         let scores = strategy::score_strategies(blackboard);
         if settings.allow_roll {
@@ -302,8 +304,8 @@ The rules that follow directly from the oracle, expressed on visible data:
 From the first re-evaluation the rules guarantee at least one positive
 score on any playable map (land exists → `Missiles` is positive), so
 `select_strategy` never degenerates to `Random` accidentally; at
-`MatchStart` scoring is not consulted at all — the configured baseline of
-§4.2 is written instead. Every rule is a pure function of
+`MatchStart` the difficulty-gated starting strategy of §4.2 is written instead.
+Every rule is a pure function of
 blackboard-derived features; the feature set (continents, continent sizes,
 composition deltas from `ViewHistory`) is computed in the layer module, not
 read from `max_core::ai` (`AiState` never enters the observation, §4.2).
@@ -322,16 +324,14 @@ wall-clock (N9 discipline on the driver side).
 
 ### 4.2 Regular triggers — the cadence `N`
 
-- `MatchStart` — always evaluates, and it writes the **configured
-  baseline, not a score**: the slot's configured strategy — the settings
-  token, then the clan mapping (`StrategyProfile::requested`/`for_clan`,
-  §1 item 1) — has **priority until the first re-evaluation**. Scoring
-  turns on only from the first re-evaluation (the first `due(N)` beyond
-  MatchStart): the `score_strategies`/`select_strategy`/`roll_strategy`
-  branch never runs at MatchStart, so enabling the layer does not change
-  the MatchStart choice. This is the explicit rule that resolves §3.4
-  against this section: §3.4's score rules apply to re-evaluations, never
-  to the initial pick.
+- `MatchStart` — always evaluates, and it writes the **difficulty-gated
+  starting strategy, not a settings token**: the match difficulty
+  (`StrategySettings::opponent`, the oracle's `opponent_class`) gates the score
+  table and `starting_strategy` picks the maximum. Neither `settings.jsonc` nor
+  the slot clan selects the start. That starting choice has **priority until
+  the first re-evaluation**; the score/selection branch of the ticks applies to
+  re-evaluations, so enabling the layer still does not change the initial pick
+  beyond the difficulty.
 - `TurnStart` — re-evaluates every `N` turns (`turn_counter % N == 0`, the
   turn counter of the view's phase block, canon §4.2).
 
@@ -464,7 +464,7 @@ lives in the Analyst's [strategic-layer-gaps.md](strategic-layer-gaps.md)
 3. **Randomness: `match_seed` only.** The layer's only RNG consumer is
    `roll_strategy` over `DriverRng`, seeded
    `hash(match_seed, driver_id, slot, DRIVER_API_VERSION)` (§4.6.6, N10);
-   `score_strategies`/`select_strategy`/`evaluate_strategy`/`configured_strategy`/`apply_directive`
+   `score_strategies`/`select_strategy`/`evaluate_strategy`/`starting_strategy`/`apply_directive`
    are RNG-free (the shared-borrow signature of §3.2 makes the consumption a
    compile error). `thread_rng`, `SystemTime`, `Instant` are forbidden and
    are covered by gate 1 of §5.
@@ -580,7 +580,7 @@ of them.
 | Strategy oscillation (the layer flaps between postures) | medium / medium | hysteresis (margin + min-stable turns, §4.3) — data, measured in the training harness |
 | The layer's scores diverge from the built-in's judgment | medium / low | the driver rules never read `AiState` (§4.2); the built-in is pinned by G1 (N1); the rules are the Analyst's translation of the oracle's score sources (§3.4) |
 | Hidden wall-clock / RNG drift | low / critical | the grep gate (§5 gate 1), the shared-borrow signature, `DriverRng` only (§6) |
-| Enabling the layer moves the pinned BT-tree behavior | low / high | opt-in settings, default off; the MatchStart baseline writes the configured choice (§4.2); the existing `bt_training` pins are not re-pinned |
+| Enabling the layer moves the pinned BT-tree behavior | low / high | the layer is always on for a `bt-tree` slot; the MatchStart baseline writes the difficulty-gated analysis (§4.2), and the `bt_training` profile grids keep constructing the fixed-profile drivers directly |
 | Missing observation data tempts `GameState` access | medium / high | the A2 register + additive extension (N10) + the compile-time boundary (§5) |
 | Trigger floods (event storms) | low / low | coalescing to one evaluation per tick + the bounded journal/resync (§4.3) |
 

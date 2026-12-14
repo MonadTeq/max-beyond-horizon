@@ -62,9 +62,9 @@ pub fn training_driver() -> ReferenceDriver {
 
 /// A fresh training driver of one **strategy profile** (cycle 2).
 ///
-/// The tree is built from `profile` and re-resolved from `DriverConfig::settings` at
-/// install time (`StrategyProfile::from_settings`), so a harness can play the same
-/// driver through the settings text instead of the constructor.
+/// The tree is built from `profile`; the shipped host no longer re-resolves the profile
+/// from `DriverConfig::settings` (the strategic layer selects the starting posture from
+/// the match difficulty), so this constructor is the stable harness entry point.
 pub fn training_driver_for(profile: StrategyProfile) -> ReferenceDriver {
     crate::event::EventDriverHost::new(BtDriver::training_with(profile), training_manifest())
 }

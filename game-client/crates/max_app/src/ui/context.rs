@@ -545,13 +545,6 @@ pub struct UiContext {
     /// The menu layer never writes the application (rule C3); the driver executes
     /// this through [`crate::App::apply_campaign_clamp`] and clears the field.
     pub campaign_clamp: Option<i32>,
-    /// The `llm` section of `settings.jsonc` (`ai-plugin-design.md` §6.3, N11):
-    /// the setup form offers its models after the scripted demo and the training tree.
-    pub llm_providers: Option<max_ai_llm::SlotProviders>,
-    /// Cycle 6: the `drivers.bt_tree` settings (`settings.jsonc`). The setup form
-    /// shows the slot's profile — explicit or derived from its clan — on the
-    /// `bt-tree` badge, and the match start plays it.
-    pub bt_tree: crate::settings::BtTreeSettings,
     /// Application configuration for the live lobby: the handshake `data_hash`
     /// and the game data of a host/join started from the screen.
     pub config: crate::AppConfig,
@@ -597,8 +590,6 @@ impl UiContext {
             gpu_adapter: None,
             missions: None,
             campaign_clamp: None,
-            llm_providers: None,
-            bt_tree: crate::settings::BtTreeSettings::default(),
             config: crate::AppConfig::default(),
             host_address: "127.0.0.1".to_string(),
             host_port: max_net::DEFAULT_HOST_PORT,

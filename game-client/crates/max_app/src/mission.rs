@@ -115,6 +115,10 @@ impl App {
             setup.team_types = crate::setup::hot_seat_default_teams();
         }
 
+        // A direct mission start goes through the same policy as the setup screen:
+        // every `Computer` slot is led by `bt-tree`.
+        setup.assign_bt_tree_drivers();
+
         setup
     }
 

@@ -158,16 +158,6 @@ pub enum SettingsError {
     /// The `llm` section parsed but is unusable (empty URL/model, unknown slot).
     #[error("llm: {0}")]
     Llm(#[from] max_ai_llm::ConfigError),
-    /// `drivers.bt_tree.strategy` names an unknown strategy.
-    #[error(
-        "drivers.bt_tree.strategy: unsupported strategy \"{value}\"; supported tokens are \
-         \"random\", \"defensive\", \"missiles\", \"air\", \"sea\", \"scout_horde\", \
-         \"tank_horde\", \"fast_attack\", \"combined_arms\" and \"espionage\""
-    )]
-    UnsupportedDriverStrategy {
-        /// The rejected value.
-        value: String,
-    },
     /// The CLI multiplier is unsupported (delegated to the presentation switch).
     #[error(transparent)]
     Presentation(#[from] PresentationModeError),

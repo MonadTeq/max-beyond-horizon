@@ -22,25 +22,6 @@ impl<D: Dispatcher> App<D> {
     pub fn slot_providers(&self) -> Option<&max_ai_llm::SlotProviders> {
         self.slot_providers.as_ref()
     }
-    /// Assigns the training-tree settings (`drivers.bt_tree` of `settings.jsonc`,
-    /// cycle 6) for the next local match.
-    ///
-    /// Without an explicit strategy (`BtTreeSettings::explicit == false`) the tree
-    /// derives its profile from the clan of the slot it leads
-    /// ([`settings::BtTreeSettings::profile_for_clan`],
-    /// `analysis/glow-clan-landing.md` §2).
-    pub fn set_bt_tree_settings(&mut self, settings: settings::BtTreeSettings) {
-        self.bt_tree = settings;
-    }
-    /// Assigns an **explicit** training-tree strategy (the named strategy wins the
-    /// clan, as in the oracle).
-    pub fn set_bt_tree_profile(&mut self, profile: max_drivers::StrategyProfile) {
-        self.bt_tree = settings::BtTreeSettings::with_profile(profile);
-    }
-    /// The configured training-tree settings (no explicit strategy by default).
-    pub const fn bt_tree_settings(&self) -> settings::BtTreeSettings {
-        self.bt_tree
-    }
     /// Adapter diagnostics of the driver that leads `team` (tokens, prompt, commands).
     ///
     /// The smoke run (`examples/llm_smoke.rs`) uses it to log a live provider match;
@@ -84,7 +65,6 @@ impl<D: Dispatcher> App<D> {
             match_team_names: std::array::from_fn(|_| String::new()),
             driver_host: max_drivers::DriverHost::new(),
             slot_providers: None,
-            bt_tree: settings::BtTreeSettings::default(),
             build_menu: None,
             build_site: None,
             save_load: None,

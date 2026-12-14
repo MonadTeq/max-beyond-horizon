@@ -847,6 +847,15 @@ In F1 the following is implemented: `team_drivers` + the driver choice by
 `Computer` button a `builtin`/`plugin` badge is drawn — a visible driver choice
 without `--debug-text`, a port addition; details — §7.1 item 5).
 
+**Update 2026-12-14 (owner decision).** The driver choice is removed: a
+`Computer` slot is always led by `plugin.bt-tree`; `Scripted` and `LLM` are not
+selectable in the setup screen, and the badge/badge strip is gone (the original
+`CHOSPLYR` art is back). The builtin no-driver state remains the engine fallback
+(`SlotDriver::Builtin`) and the programmatic/test seam
+(`LocalSetup::team_drivers`). The strategy of the `bt-tree` slot comes from the
+match difficulty, not from `settings.jsonc` or the clan
+(`docs/analysis/bt-tree-difficulty-strategy-oracle.md`).
+
 **The server (Horizon).** The LLM bot is a **separate headless client** that
 follows the path of an ordinary player: WS `join_game` (ticket) → ENet `TP 00` →
 lobby packets 28/29/35/26 → `TeamKind::Remote` in the headless arbiter. The new
@@ -931,13 +940,10 @@ before (N1).
    `max_drivers` has no access to engine mutations.
 5. **The driver choice in the menu is a right-click on the `Computer` button**
    on the `Players` screen: the `CHOSPLYR` art (`CH_TM1_*`, `CH_BTN*`) stays 1:1,
-   the third/fourth slot type is not drawn. The choice is **visible on the
-   screen**: under the slot's `Computer` button a short `builtin`/`plugin` badge
-   is drawn (a port addition, `max_app/src/setup.rs`: `player_driver_badge_rect`/
-   `DriverBadge`), so the state is readable without `--debug-text` and without
-   logs; the chrome status line (`--debug-text`) and the entry in the game log
-   remain as diagnostics. A left click behaves as before. The `MXLS` container
-   and V70 are untouched: after loading a save the slots are driven by `builtin`.
+   the third/fourth slot type is not drawn. **Superseded 2026-12-14:** the
+   choice is removed — every `Computer` slot is `plugin.bt-tree`; see the update
+   in §6.3. The `MXLS` container and V70 are untouched: after loading a save the
+   slots are driven by the built-in AI (`SlotDriver::Builtin`).
 6. **`App` is no longer `Clone`**: the match owns a `DriverHost` with a
    `Box<dyn PlayerDriver>`, and a copy of the state must not duplicate the
    adapter (two drivers per slot). No call in the tree cloned `App`

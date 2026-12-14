@@ -730,4 +730,28 @@ impl QaRunner {
             None => Err("players: форма настройки закрылась".to_string()),
         }
     }
+
+    /// `builtin_ai SLOT` — QA-only: put the built-in AI back on a `Computer` slot.
+    ///
+    /// The setup screen no longer offers a driver choice (every AI slot is
+    /// `plugin.bt-tree`), but the engine fallback (`SlotDriver::Builtin`) is still a
+    /// supported path and several scenarios pin its timing/roster. The command mutates
+    /// the form after `players ... computer`; it is not reachable from the UI.
+    pub(crate) fn builtin_ai(&mut self, slot: u8) -> Result<Flow, String> {
+        if self.setup_screen() != Some(SetupScreen::Players) {
+            return Err(format!(
+                "builtin_ai: the Players screen is required, now {}",
+                self.screen_label()
+            ));
+        }
+
+        let Screen::LocalSetup(form) = &mut self.screen else {
+            return Err("builtin_ai: the setup form closed".to_string());
+        };
+
+        form.setup.set_team_driver(TeamId(slot), None);
+        self.detail = Some(format!("slot {slot}: builtin"));
+
+        Ok(Flow::Continue)
+    }
 }

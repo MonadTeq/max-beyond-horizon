@@ -56,6 +56,10 @@ players 0 human
 players 1 computer
 players 2 none
 players 3 none
+# QA-only: this scenario pins the built-in AI's `endturn` timer; the UI default is
+# `bt-tree` (owner decision 2026-12-14). Must run after the last `players` command,
+# because a type change re-applies the fixed `bt-tree` policy.
+builtin_ai 1
 setup done
 
 # --- Мобилизация и высадка ------------------------------------------------

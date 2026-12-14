@@ -1511,81 +1511,7 @@ fn the_llm_section_is_a_slot_providers_document() {
     assert_eq!(parse(r#"{ "window": { "scale": 0 } }"#).llm, None);
 }
 
-/// Cycle 6: `drivers.bt_tree.strategy` selects the training tree's profile, and an
-/// unknown token is a launch error rather than a silent CombinedArms.
-#[test]
-fn the_drivers_section_selects_the_training_strategy() {
-    // The owner-decided default when the section is absent: CombinedArms.
-    assert_eq!(
-        parse(r#"{ "window": { "scale": 0 } }"#)
-            .drivers
-            .bt_tree
-            .slug(),
-        "combined_arms"
-    );
-
-    let settings = parse(r#"{ "drivers": { "bt_tree": { "strategy": "air" } } }"#);
-    assert_eq!(settings.drivers.bt_tree.slug(), "air");
-    assert_eq!(
-        settings.drivers.bt_tree.profile().strategy,
-        max_core::enums::AiStrategy::Air
-    );
-
-    // The oracle name spelling is accepted too (`Air`, `TankHorde`).
-    let settings = parse(r#"{ "drivers": { "bt_tree": { "strategy": "TankHorde" } } }"#);
-    assert_eq!(settings.drivers.bt_tree.slug(), "tank_horde");
-
-    let error = Settings::parse(r#"{ "drivers": { "bt_tree": { "strategy": "nope" } } }"#)
-        .expect_err("an unknown strategy must be a visible launch error");
-    assert!(
-        matches!(error, SettingsError::UnsupportedDriverStrategy { .. }),
-        "{error}"
-    );
-}
-
-/// `analysis/glow-clan-landing.md` §2.3: an **absent** `strategy` key is not the
-/// CombinedArms decision — the slot then plays the profile its clan implies — so
-/// the parser has to keep the difference between "absent" and "named".
-#[test]
-fn an_absent_training_strategy_keeps_the_clan_rule() {
-    let absent = parse(r#"{ "window": { "scale": 0 } }"#).drivers.bt_tree;
-
-    assert!(!absent.explicit, "no `strategy` key: the clan decides");
-    assert_eq!(
-        absent
-            .profile_for_clan(max_core::enums::TeamClan::TheChosen)
-            .slug(),
-        "air",
-        "an absent strategy lets The Chosen play its air profile"
-    );
-    assert_eq!(
-        absent
-            .profile_for_clan(max_core::enums::TeamClan::Musashi)
-            .slug(),
-        "combined_arms",
-        "the other clans stay on the CombinedArms tables"
-    );
-
-    let named = parse(r#"{ "drivers": { "bt_tree": { "strategy": "tank_horde" } } }"#)
-        .drivers
-        .bt_tree;
-    let named_clan = named.profile_for_clan(max_core::enums::TeamClan::TheChosen);
-
-    assert!(named.explicit);
-    assert_eq!(
-        named_clan.slug(),
-        "tank_horde",
-        "the named strategy wins the clan (the oracle's menu override)"
-    );
-    assert_eq!(
-        named_clan.strategy,
-        max_core::enums::AiStrategy::TankHorde,
-        "the explicit profile plays the named strategy"
-    );
-}
-
-/// The repository `settings.jsonc` itself (the shipped template) parses and carries the
-/// cycle-6 `drivers.bt_tree.strategy` section.
+/// The repository `settings.jsonc` itself (the shipped template) parses.
 #[test]
 fn the_repository_settings_file_parses() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../settings.jsonc");
@@ -1595,9 +1521,8 @@ fn the_repository_settings_file_parses() {
     }
 
     let text = std::fs::read_to_string(&path).expect("read the repository settings");
-    let settings = Settings::parse(&text).expect("the shipped settings.jsonc must parse");
 
-    assert_eq!(settings.drivers.bt_tree.slug(), "combined_arms");
+    Settings::parse(&text).expect("the shipped settings.jsonc must parse");
 }
 
 #[test]

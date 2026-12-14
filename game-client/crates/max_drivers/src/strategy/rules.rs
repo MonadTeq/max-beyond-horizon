@@ -7,19 +7,21 @@
 //!
 //! # The score table
 //!
-//! The oracle's geographic scores are transcribed as is (`aiplayer.cpp:3845-3880`):
+//! The oracle's difficulty-gated scores are transcribed as is
+//! (`aiplayer.cpp:3765-3880`). The match difficulty ([`StrategySettings::opponent`],
+//! the oracle's `opponent_class`) gates which entries exist at all:
 //!
 //! | Strategy | Score | Oracle |
 //! |---|---|---|
 //! | Missiles | `count` | `:3845` |
-//! | Defensive | `count` | `:3847-3849` |
-//! | ScoutHorde | `1` when isolated > 0, else `count` | `:3854-3859` |
+//! | Defensive | `count` | `:3847-3849` (Apprentice+), `:3851-3852` (Average+, no TankHorde force) |
+//! | ScoutHorde | `1` when isolated > 0, else `count`; ×2 Master, ×2 God | `:3854-3867` (Average+, no TankHorde force) |
 //! | Air | `2 × close` | `:3870` |
 //! | Sea | `2 × isolated` | `:3876` |
 //! | FastAttack | `count − close` | `:3878` |
 //! | CombinedArms | `2 × (count − close)` | `:3880` |
-//! | TankHorde | own Tank count | CG-4 degradation, below |
-//! | Espionage | own Infiltrator count | CG-4 degradation, below |
+//! | TankHorde | force `1/6/12/24` Average/Expert/Master/God | `:3765-3804` |
+//! | Espionage | `count` | `:3872-3874` (Expert+) |
 //!
 //! `count` is the number of **viable** continents, `close` the number of small ones
 //! (the bounding-box test) — both recomputed from the public surface
@@ -32,20 +34,17 @@
 //! * a map with less than [`WATER_MIN_PER_MILLE`] water blocks `Sea` and a wetter map
 //!   boosts it on isolated continents;
 //! * many small continents add one point of `Air` (real cell size, not only the bbox);
-//! * a single large continent sets `TankHorde` to [`TANK_SINGLE_LARGE_SCORE`] (the CG-4
-//!   substitution) and a huge one reinforces TankHorde/FastAttack/CombinedArms.
+//! * a huge continent reinforces the land postures (rule 8).
 //!
 //! The tuners are `StrategySettings` fields with the §3.2 defaults; a mission can change
 //! them without a rebuild.
 //!
-//! **CG-4 degradation.** The oracle gates TankHorde on the difficulty class
-//! (`opponent`, `aiplayer.cpp:3765-3804`, the 1/6/12/24 force) and Espionage on
-//! `Expert+` (`:3872-3874`). The difficulty is not part of `DriverConfig`
-//! (`strategic-layer-gaps.md` §2 CG-4, a configuration gap), so the driver substitutes
-//! the own-composition proxy of the same identity (A1 §3.4: Tank ×10, Infiltrator ×4):
-//! a slot that already fields tanks/infiltrators is the one for which the posture is
-//! the natural continuation. Until CG-4 closes, the layer cannot reproduce the
-//! difficulty scaling — recorded, not faked.
+//! **The TankHorde force.** The oracle gates TankHorde on the difficulty class and the
+//! `continent_score` that ends at exactly 1 — one large landmass
+//! (`aiplayer.cpp:3765-3804`). The driver projection exposes one viable continent as
+//! `count == 1`, and the forced score is exactly `1/6/12/24` for
+//! `Average/Expert/Master/God`: the layer reproduces the difficulty scaling instead of
+//! the former own-composition proxy (CG-4 closed).
 //!
 //! **The pressure inputs (A3 §3, `enemy_pressure`).** Two bounded nudges are added to
 //! the base table before selection:
@@ -64,10 +63,9 @@
 //! Both are capped at ±[`PRESSURE_CAP`] per strategy (A3 §3: "capped at ±4"), so a
 //! single event class cannot flip the table.
 
-use max_core::enums::UnitType;
+use max_core::enums::{Opponent, UnitType};
 use max_core::observer::AiVisibleEvent;
 
-use crate::bt::profile::StrategyProfile;
 use crate::bt::AiBlackboard;
 use crate::rng::DriverRng;
 
@@ -105,15 +103,8 @@ pub const AIR_MEAN_SMALL_CELLS: u32 = 64;
 /// Rule 4: at least this many viable continents counts as "many small continents".
 pub const AIR_MANY_CONTINENTS: u32 = 4;
 
-/// Rule 5: the single-continent size gate (cells) of the armor substitution.
-pub const TANK_SINGLE_LARGE_CELLS: u32 = 80;
-
 /// Rule 8: one continent at least this large reinforces the land postures (cells).
 pub const HUGE_LAND_CELLS: u32 = 160;
-
-/// Rule 5: the `TankHorde` score on a single large continent — the CG-4 substitution for
-/// the oracle's 1/6/12/24 difficulty force (`aiplayer.cpp:3786-3804`).
-pub const TANK_SINGLE_LARGE_SCORE: i32 = 4;
 
 /// The oracle's weighted roll (`Randomizer_Generate(total_score) + 1`,
 /// `aiplayer.cpp:3943-3953`), deliberately outside the pure functions.
@@ -203,23 +194,27 @@ pub fn evaluate_strategy_with(blackboard: &AiBlackboard, settings: &StrategySett
     strategy
 }
 
-/// The slot's configured strategy — the settings token, then the clan mapping
-/// (`strategies-oracle.md` §4 item 2: `Random` resolves from the team clan).
+/// The slot's starting strategy — the difficulty-gated analysis of the map.
 ///
-/// This is the `MatchStart` baseline of `strategic-layer-design.md` §4.2: it has
-/// priority until the first re-evaluation, and the scoring branch never runs at
-/// `MatchStart`, so enabling the layer does not change the initial choice.
-pub fn configured_strategy(blackboard: &AiBlackboard, settings: &str) -> Strategy {
-    if let Some(profile) = StrategyProfile::requested(settings) {
-        return Strategy::from(profile.strategy);
-    }
+/// This is the `MatchStart` baseline of `strategic-layer-design.md` §4.2. It is **not**
+/// a settings token or the team clan: the oracle's `SelectStrategy` gates the score
+/// table by the match difficulty (`Opponent`) and then picks a posture
+/// (`aiplayer.cpp:3765-3955`); the layer keeps that shape and uses the deterministic
+/// maximum ([`select_strategy`]) as its reference selection. A zero table (an empty or
+/// malformed view) resolves to [`Strategy::CombinedArms`], the owner default.
+///
+/// Once the match runs, the trigger layer re-evaluates the same scores and may switch
+/// the incumbent within the hysteresis/cooldown of `strategy-triggers.md`; the start is
+/// only the first decision.
+pub fn starting_strategy(blackboard: &AiBlackboard, settings: &StrategySettings) -> Strategy {
+    let scores = score_strategies_with(blackboard, settings);
+    let strategy = select_strategy(&scores);
 
-    if let Some(clan) = blackboard.view().map(|view| view.economy.team_clan) {
-        return Strategy::from(StrategyProfile::for_clan(clan).strategy);
+    if strategy == Strategy::Random {
+        Strategy::CombinedArms
+    } else {
+        strategy
     }
-
-    // The owner-decided default (`bt/profile/strategy.rs:7-12`).
-    Strategy::CombinedArms
 }
 
 /// Pure: per-strategy utility scores (`strategic-layer-design.md` §3.4, A1 §2).
@@ -244,17 +239,56 @@ pub fn score_strategies_with(
 
     let mut raw = [0i32; Strategy::COUNT];
 
+    // The oracle's difficulty gates (`aiplayer.cpp:3765-3880`). `count` is the number
+    // of viable continents, `close` the number of small ones, `isolated` the isolated
+    // ones; every assignment is `=`, exactly like the C++ table.
+    let at_least_apprentice = opponent_at_least(settings.opponent, Opponent::Apprentice);
+    let at_least_average = opponent_at_least(settings.opponent, Opponent::Average);
+    let at_least_expert = opponent_at_least(settings.opponent, Opponent::Expert);
+    let tank_force = if at_least_average && count == 1 {
+        tank_force_score(settings.opponent)
+    } else {
+        0
+    };
+
     raw[Strategy::Missiles.index()] = count;
-    raw[Strategy::Defensive.index()] = count;
+
+    if at_least_apprentice {
+        raw[Strategy::Defensive.index()] = count;
+    }
+
+    // The oracle re-asserts Defensive and scores ScoutHorde only when the difficulty is
+    // Average+ and the TankHorde force did not fire (`:3851-3867`).
+    if at_least_average && tank_force == 0 {
+        raw[Strategy::Defensive.index()] = count;
+        raw[Strategy::ScoutHorde.index()] = if isolated > 0 { 1 } else { count };
+
+        if opponent_at_least(settings.opponent, Opponent::Master) {
+            raw[Strategy::ScoutHorde.index()] *= 2;
+        }
+        if opponent_at_least(settings.opponent, Opponent::God) {
+            raw[Strategy::ScoutHorde.index()] *= 2;
+        }
+    }
+
     raw[Strategy::Air.index()] = close.saturating_mul(2);
+
+    if at_least_expert {
+        raw[Strategy::Espionage.index()] = count;
+    }
+
     raw[Strategy::Sea.index()] = isolated.saturating_mul(2);
     raw[Strategy::FastAttack.index()] = large;
     raw[Strategy::CombinedArms.index()] = large.saturating_mul(2);
-    raw[Strategy::ScoutHorde.index()] = if isolated > 0 { 1 } else { count };
-    raw[Strategy::TankHorde.index()] = own_count(blackboard, UnitType::Tank);
-    raw[Strategy::Espionage.index()] = own_count(blackboard, UnitType::Infiltrator);
+    raw[Strategy::TankHorde.index()] = tank_force;
 
     apply_map_rules(&mut raw, &geography, settings);
+
+    // The map rules may reinforce TankHorde, but the oracle's force is an exact score:
+    // the difficulty scaling wins over the driver-only rule 8 (`:3786-3804`).
+    if tank_force > 0 {
+        raw[Strategy::TankHorde.index()] = tank_force;
+    }
 
     let census = census_pressure(blackboard);
     let events = event_pressure(blackboard);
@@ -281,8 +315,11 @@ pub fn score_strategies_with(
 /// | 1 | `W < WATER_MIN_PER_MILLE` | Sea | `0` — block the posture on a waterless map |
 /// | 2 | `W ≥ WATER_MIN_PER_MILLE && I > 0` | Sea | `+= min((W − min) / divisor, cap)` |
 /// | 4 | `S̄ ≤ AIR_MEAN_SMALL_CELLS` or `N ≥ AIR_MANY_CONTINENTS` | Air | `+= 1` |
-/// | 5 | `N == 1 && Smax ≥ TANK_SINGLE_LARGE_CELLS` | TankHorde | `= TANK_SINGLE_LARGE_SCORE` |
 /// | 8 | `Smax ≥ HUGE_LAND_CELLS` | TankHorde/FastAttack/CombinedArms | `+= 1` |
+///
+/// TankHorde is only reinforced when the difficulty force made it reachable: below
+/// Average the oracle has no TankHorde entry at all (`aiplayer.cpp:3765-3804`), so the
+/// map rule must not create one.
 fn apply_map_rules(
     raw: &mut [i32; Strategy::COUNT],
     geography: &Geography,
@@ -316,22 +353,16 @@ fn apply_map_rules(
         raw[Strategy::Air.index()] = raw[Strategy::Air.index()].saturating_add(1);
     }
 
-    // Rule 5: one big land mass — the CG-4 substitution for the oracle's difficulty
-    // force. Until CG-4 closes it is a fixed score, not the oracle's 1/6/12/24 scaling
-    // (`map-aware-strategy.md` §3.3 item 4).
-    if count == 1 && geography.max_continent_size() >= settings.tank_single_large_cells {
-        raw[Strategy::TankHorde.index()] = settings.tank_single_large_score.max(0);
-    }
-
-    // Rule 8: one huge land mass reinforces land play on top of the force above.
+    // Rule 8: one huge land mass reinforces land play. TankHorde has no oracle entry
+    // outside the difficulty force, so only an already-forced posture is reinforced (the
+    // force re-sets its exact score afterwards).
     if geography.max_continent_size() >= settings.huge_land_cells {
-        for strategy in [
-            Strategy::TankHorde,
-            Strategy::FastAttack,
-            Strategy::CombinedArms,
-        ] {
+        for strategy in [Strategy::FastAttack, Strategy::CombinedArms] {
             let slot = &mut raw[strategy.index()];
             *slot = slot.saturating_add(1);
+        }
+        if raw[Strategy::TankHorde.index()] > 0 {
+            raw[Strategy::TankHorde.index()] = raw[Strategy::TankHorde.index()].saturating_add(1);
         }
     }
 }
@@ -416,16 +447,23 @@ pub(crate) fn apply_directive_scored(
     }
 }
 
-/// The own units of `unit_type` in the last snapshot.
-fn own_count(blackboard: &AiBlackboard, unit_type: UnitType) -> i32 {
-    i32::try_from(
-        blackboard
-            .own_units()
-            .iter()
-            .filter(|unit| unit.unit_type == unit_type)
-            .count(),
-    )
-    .unwrap_or(i32::MAX)
+/// Whether the match difficulty is at least `level` (the oracle compares the enum
+/// values, `aiplayer.cpp:3847-3880`).
+fn opponent_at_least(opponent: Opponent, level: Opponent) -> bool {
+    u8::from(opponent) >= u8::from(level)
+}
+
+/// The oracle's TankHorde force for a single viable continent
+/// (`aiplayer.cpp:3786-3804`): `1/6/12/24` for `Average/Expert/Master/God`, `0` below
+/// Average.
+fn tank_force_score(opponent: Opponent) -> i32 {
+    match opponent {
+        Opponent::Average => 1,
+        Opponent::Expert => 6,
+        Opponent::Master => 12,
+        Opponent::God => 24,
+        Opponent::Clueless | Opponent::Apprentice => 0,
+    }
 }
 
 /// The census nudge of `score_strategies` (A3 §3, the CG-2 hard dependency).
