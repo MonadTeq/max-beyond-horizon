@@ -19,14 +19,9 @@ use std::collections::{HashMap, VecDeque};
 use super::*;
 use max_assets::remaster::SdfField;
 
-/// Key of an uploaded SDF field: `(sprite bank id, frame index)`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct SdfTextureKey {
-    /// Stable sprite id of the bank ([`crate::hd_sprites::HdSpriteBank::id`]).
-    pub sprite: u16,
-    /// Frame index in the bank.
-    pub frame: u16,
-}
+// The key itself is part of the pure sprite-pass contract; re-exported here so
+// the existing `gpu_present::SdfTextureKey` path keeps working.
+pub use crate::gpu_sprites::SdfTextureKey;
 
 /// Bounded cache of uploaded R8 field textures (load-once in VRAM).
 pub struct SdfTextureCache {
@@ -71,6 +66,11 @@ impl SdfTextureCache {
     /// `key` is resident.
     pub fn contains(&self, key: &SdfTextureKey) -> bool {
         self.entries.contains_key(key)
+    }
+
+    /// The resident texture of `key`, if any (render-pass binding).
+    pub fn get(&self, key: &SdfTextureKey) -> Option<&Texture<'static>> {
+        self.entries.get(key).map(|entry| &entry.texture)
     }
 
     /// Uploads `field` once and returns the cached `Texture` (R8_UNORM,

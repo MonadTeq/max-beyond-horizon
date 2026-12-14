@@ -60,6 +60,7 @@ pub mod buffer;
 pub mod frame_scale;
 pub mod gpu_aa;
 pub mod gpu_adapter;
+pub mod gpu_sprites;
 pub mod hd_chrome;
 pub mod hd_sprites;
 pub mod hd_terrain;
@@ -114,6 +115,12 @@ pub use gpu_aa::{
 };
 pub use gpu_adapter::{
     requested_adapter, GpuAdapterClass, GpuAdapterResolution, GpuAdapters, AUTO_ADAPTER,
+};
+pub use gpu_sprites::{
+    instance_bytes, BatchKey, BatchRun, ColorSource, IndexTextureKey, IndexTextureKind,
+    SdfTextureKey, SpriteDraw, SpriteDrawList, SpriteInstance, SpritePrim, SpriteSource,
+    COLOR_INDEX_LUT, COLOR_SILHOUETTE, COLOR_TEXTURE, EDGE_HARD, EDGE_SMOOTH,
+    SPRITE_INSTANCE_BYTES,
 };
 pub use hd_chrome::{
     scaled_pixel_rect, scaled_pixel_rect_by, scaled_rect, scaled_rect_by, stretch_into,
@@ -179,7 +186,7 @@ pub use viewport::{
 pub use window_resolution::{TargetResolution, TargetResolutionError};
 
 #[cfg(feature = "sdl")]
-pub use gpu_present::{GpuPresentError, GpuPresenter, SdfTextureCache, SdfTextureKey};
+pub use gpu_present::{GpuPresentError, GpuPresenter, SdfTextureCache};
 #[cfg(feature = "sdl")]
 pub use sdl_window::{SdlWindow, WindowError, WindowInput, WindowKey};
 

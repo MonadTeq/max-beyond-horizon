@@ -452,9 +452,10 @@ impl<'a> SpriteRenderer<'a> {
 /// destination rectangles of neighbouring frames overlap by at most one pixel
 /// instead of leaving a transparent seam.
 ///
-/// `pub(crate)` so that the HD sprite adapter (`crate::hd_sprites`) reuses the
-/// exact geometry of the original renderer instead of re-deriving it.
-pub(crate) fn scale_pixels(value: i32, zoom: u32) -> i32 {
+/// Public so that the HD sprite adapter (`crate::hd_sprites`) and the GPU
+/// sprite emitter (`max_app`) reuse the exact geometry of the original renderer
+/// instead of re-deriving it.
+pub fn scale_pixels(value: i32, zoom: u32) -> i32 {
     let scaled = i64::from(value) * i64::from(zoom.max(1));
     scaled.div_euclid(64) as i32
 }
@@ -468,7 +469,7 @@ pub(crate) fn scale_pixels(value: i32, zoom: u32) -> i32 {
 /// half-cell zooms (`26 * 16 / 64 = 6.5` floored to 6 instead of 7), so the
 /// pipeline looked torn. Ceiling keeps the neighbouring connector frames
 /// adjacent; the 1:1 `zoom = 64` is unchanged.
-pub(crate) fn scale_length(value: u16, zoom: u32) -> i32 {
+pub fn scale_length(value: u16, zoom: u32) -> i32 {
     let scaled = i64::from(value) * i64::from(zoom.max(1));
     (((scaled + 63) / 64) as i32).max(1)
 }

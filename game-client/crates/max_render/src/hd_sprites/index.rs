@@ -153,6 +153,18 @@ impl HdIndexMap {
     pub fn recolor(&self, lut: &IndexPaletteLut) -> HdSpriteTexture {
         HdSpriteTexture::from_index_map(self, lut)
     }
+
+    /// RGBA8 upload payload of the GPU sprite pass: `R` = payload byte
+    /// (palette index or shadow level), `A` = coverage, `G`/`B` = 0.
+    pub fn to_rgba(&self) -> Vec<u8> {
+        let mut rgba = Vec::with_capacity(self.len() * 4);
+
+        for texel in 0..self.len() {
+            rgba.extend_from_slice(&[self.payload[texel], 0, 0, self.coverage[texel]]);
+        }
+
+        rgba
+    }
 }
 
 /// An HD sprite frame: an index map plus the hot spot (anchor) in HD texels.
