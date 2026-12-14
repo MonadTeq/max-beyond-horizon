@@ -1,7 +1,7 @@
 // Property rows: PR-E-022 (docs/qa/property-registry.md).
 use super::*;
 use crate::classification::UnitTypeClassify;
-use crate::enums::{TeamClan, UnitType};
+use crate::enums::{TeamClan, UnitOrder, UnitOrderState, UnitType};
 use crate::team::TeamUnits;
 
 fn test_state() -> GameState {
@@ -82,6 +82,98 @@ fn connector_units_merge_two_complexes() {
             .buildings,
         5
     );
+}
+
+/// save4.dta: the power station and the gold refinery sit in the low-id complex,
+/// the mines in the linked complex, and the bridge turret already belongs to the
+/// low-id one. `AttachToPrimaryComplex` must detach the bridge first
+/// (`unitinfo.cpp:2057-2060`), otherwise the membership guard in `attach_complex`
+/// swallows the merge and the mines see no power while the tower sees no gold.
+#[test]
+fn reattaching_a_bridge_distributes_power_and_gold_across_the_complex() {
+    let mut state = test_state();
+
+    let station = spawn(&mut state, UnitType::PowerStation, Point::new(10, 10));
+    let fuel = spawn(&mut state, UnitType::FuelStorage, Point::new(12, 10));
+    let refinery = spawn(&mut state, UnitType::GoldRefinery, Point::new(13, 10));
+    let bridge = spawn(&mut state, UnitType::MissileLauncher, Point::new(14, 10));
+    let connector = spawn(&mut state, UnitType::Connector, Point::new(15, 10));
+    let mine = spawn(&mut state, UnitType::MiningStation, Point::new(16, 10));
+
+    let chain_complex = state
+        .unit(station)
+        .unwrap()
+        .complex
+        .expect("station complex");
+    for id in [station, fuel, refinery, bridge, connector, mine] {
+        assert_eq!(
+            state.unit(id).unwrap().complex,
+            Some(chain_complex),
+            "the spawn chain must start as one complex"
+        );
+    }
+
+    // Reproduce the save's split: the power side (including the bridge) takes
+    // the lowest id, the connector and the mine a higher one, while the paired
+    // connector bits still join the bridge to the connector.
+    let high_complex = chain_complex;
+    let low_complex = state.team_units[0].create_complex();
+    assert!(
+        low_complex.0 < high_complex.0,
+        "the split needs the bridge's complex to be the lowest-id target"
+    );
+    for id in [station, fuel, refinery, bridge] {
+        state.unit_mut(id).unwrap().complex = Some(low_complex);
+        complex_grow(&mut state, TeamId::RED, low_complex);
+    }
+    for _ in 0..4 {
+        complex_shrink(&mut state, TeamId::RED, high_complex);
+    }
+    assert_eq!(
+        state.team_units[0]
+            .get_complex(high_complex)
+            .unwrap()
+            .buildings,
+        2
+    );
+
+    // `UnitsManager_UpdateConnectors` on the already attached bridge.
+    update_connectors(&mut state, bridge);
+
+    for id in [station, fuel, refinery, bridge, connector, mine] {
+        assert_eq!(
+            state.unit(id).unwrap().complex,
+            Some(low_complex),
+            "the bridge must pull the linked complex into the lowest-id one"
+        );
+    }
+    assert!(
+        state.team_units[0].get_complex(high_complex).is_none(),
+        "the drained complex is removed"
+    );
+    assert_eq!(
+        state.team_units[0]
+            .get_complex(low_complex)
+            .unwrap()
+            .buildings,
+        6
+    );
+
+    // With one shared pool the station powers the mine and the tower consumes
+    // the gold the mine produces.
+    state.unit_mut(fuel).unwrap().storage = 20;
+    for id in [station, refinery, mine] {
+        let unit = state.unit_mut(id).unwrap();
+        unit.orders = UnitOrder::PowerOn;
+        unit.state = UnitOrderState::ExecutingOrder;
+    }
+    state.unit_mut(mine).unwrap().gold_mining = 9;
+    update_resources_total(&mut state, TeamId::RED, low_complex);
+
+    let complex = state.team_units[0].get_complex(low_complex).unwrap();
+    assert_eq!(complex.fuel, 14, "20 fuel − 6 for the power station");
+    assert_eq!(complex.power, 4, "+6 station − 1 tower − 1 mine");
+    assert_eq!(complex.gold, 4, "+9 mine − 5 tower");
 }
 
 #[test]

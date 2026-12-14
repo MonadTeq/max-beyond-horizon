@@ -237,6 +237,19 @@ pub(crate) fn attach_to_primary_complex(state: &mut GameState, id: UnitId) {
         return;
     }
 
+    // `unitinfo.cpp:2057-2060` detaches before selecting the primary. The scan
+    // looks only at neighbor complexes, so that detach changes the traversal only
+    // when the unit already belongs to the chosen target; otherwise the
+    // `attach_complex` move below already walks the whole connected subgraph.
+    // Detach in that one case: the attachment guard would otherwise return at
+    // once and never reach the neighbors that still live in another complex.
+    if unit.complex == Some(target) {
+        complex_shrink(state, unit.team, target);
+        if let Some(target_unit) = state.unit_mut(id) {
+            target_unit.complex = None;
+        }
+    }
+
     attach_complex(state, id, target);
 }
 

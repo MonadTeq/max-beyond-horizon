@@ -510,17 +510,16 @@ impl<'a> ProductionManager<'a> {
                 crate::access::destroy_utilities(self.state, cell, false, false, false, false);
 
                 if let Some(mut unit) = self.state.unit(spawned).cloned() {
-                    // `SetParent(nullptr)` on the builder side; the connector is a
-                    // finished map unit (oracle passes `complex = nullptr` to
-                    // `DeployUnit`, the complex comes from `UpdateConnectors`).
+                    // `SetParent(nullptr)` on the builder side. The connector keeps
+                    // the complex its constructor gave it; `spawn_unit` already ran
+                    // `UnitsManager_UpdateConnectors` once and merged it, exactly
+                    // like the utility unit that reaches `SpawnNewUnit` in C++.
                     unit.parent_unit = None;
-                    unit.complex = None;
                     unit.orders = UnitOrder::Await;
                     unit.state = UnitOrderState::ExecutingOrder;
                     self.state.write_unit(spawned, unit);
                 }
 
-                crate::complex::update_connectors(self.state, spawned);
                 self.state.update_map_status(spawned, true);
 
                 // The builder is free again: the route continues with

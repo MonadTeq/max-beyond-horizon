@@ -2390,6 +2390,17 @@ fn connector_is_finished_without_an_exit_task() {
     );
     assert_eq!(unit.parent_unit, None, "no parent link");
     assert_eq!(unit.grid, site, "placed on the site cell");
+    let complexes = state.snapshot().team_units()[0].complexes();
+    assert_eq!(
+        complexes.len(),
+        1,
+        "completion must not leak the connector's constructor complex"
+    );
+    assert_eq!(
+        (complexes[0].id, complexes[0].buildings),
+        (unit.complex.expect("complex").0, 1),
+        "the completed connector grows its complex exactly once"
+    );
     assert!(
         state
             .snapshot()
