@@ -25,6 +25,8 @@ pub(crate) struct Options {
     pub(crate) samples: u32,
     /// Requested adapter class.
     pub(crate) adapter: GpuAdapterClass,
+    /// Presentation upscale mode of the SDF colour pass (`none`/`scalefx`).
+    pub(crate) upscale: SpriteUpscale,
 }
 
 const USAGE: &str = "\
@@ -40,6 +42,7 @@ Usage: gpu_sprites [options]
   --dump PATH          write the GPU frame (and its CPU reference) as PPM
   --png-dir DIR        write the fractional A/B PNGs (default: <repo>/qa/out/gpu-sprites-ab)
   --adapter high|low   Vulkan adapter class (default high)
+  --upscale none|scalefx  sprite colour upscaler (default none; P2 gate)
 ";
 
 /// The default directory of the fractional A/B PNGs: the repository's
@@ -72,6 +75,7 @@ impl Options {
         let mut soak = 0_u32;
         let mut samples = 30_u32;
         let mut adapter = GpuAdapterClass::HighPerformance;
+        let mut upscale = SpriteUpscale::None;
         let mut args = args;
 
         while let Some(arg) = args.next() {
@@ -144,6 +148,13 @@ impl Options {
                     adapter = GpuAdapterClass::parse(&value)
                         .ok_or_else(|| format!("--adapter expects high or low, got {value}"))?;
                 }
+                "--upscale" => {
+                    let value = args
+                        .next()
+                        .ok_or_else(|| "--upscale expects none or scalefx".to_string())?;
+                    upscale = SpriteUpscale::parse_flag(&value)
+                        .ok_or_else(|| format!("--upscale expects none or scalefx, got {value}"))?;
+                }
                 other => return Err(format!("unknown option {other}")),
             }
         }
@@ -159,6 +170,7 @@ impl Options {
             soak,
             samples,
             adapter,
+            upscale,
         }))
     }
 }

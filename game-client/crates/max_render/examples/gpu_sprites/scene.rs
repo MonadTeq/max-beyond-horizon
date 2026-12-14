@@ -20,8 +20,8 @@ use max_assets::remaster::{sdf_sprite_tag, RemasterCache, SdfField};
 use max_assets::sprite::{decode_shadow, decode_sprite, ShadowFrame, SpriteFrame};
 use max_render::buffer::{Rgba, RgbaBuffer};
 use max_render::gpu_sprites::{
-    ColorSource, IndexTextureKey, IndexTextureKind, SdfTextureKey, SpriteDraw, SpriteDrawList,
-    SpritePrim, SpriteSource,
+    scalefx_index, ColorSource, IndexTextureKey, IndexTextureKind, SdfTextureKey, SpriteDraw,
+    SpriteDrawList, SpritePrim, SpriteSource, SpriteUpscale,
 };
 use max_render::hd_sprites::{
     scaled_offset, HdIndexFrame, HdIndexMap, HdRecolorState, HdShadowFrame, HdSpriteBank,
@@ -98,11 +98,24 @@ pub struct Scene {
     pub sdf_fields: Vec<Option<SdfField>>,
     /// Units in draw order.
     pub units: Vec<Unit>,
+    /// Presentation upscale mode of the SDF colour pass.
+    pub upscale: SpriteUpscale,
 }
 
 impl Scene {
     /// Builds the scene at presentation scale `scale` and camera `zoom`.
-    pub fn new(scale: RenderScale, zoom: u32, units: usize) -> Result<Self, String> {
+    ///
+    /// With `upscale == ScaleFx` at an integer zoom the CPU reference bank of
+    /// `SDF_FRAME` holds the `scalefx_index` map while the GPU draw binds the
+    /// 1:1 source map (`index_scale == 1`); at a fractional zoom the bank stays
+    /// the nearest ×S map, so the P3 fractional gate compares against the
+    /// ordinary nearest draw.
+    pub fn new(
+        scale: RenderScale,
+        zoom: u32,
+        units: usize,
+        upscale: SpriteUpscale,
+    ) -> Result<Self, String> {
         let factor = scale.scale().max(1);
         let width = LOGICAL_WIDTH * factor;
         let height = LOGICAL_HEIGHT * factor;
@@ -120,7 +133,13 @@ impl Scene {
             .ok_or("the TANK shadow fixture must have a frame")?;
         let mut frames: Vec<Option<HdIndexFrame>> = vec![None; sheet.len()];
         let mut shadows: Vec<Option<HdShadowFrame>> = vec![None; sheet.len()];
-        frames[SDF_FRAME] = Some(upscaled_frame(source_frame, factor));
+        let cpu_scalefx =
+            upscale == SpriteUpscale::ScaleFx && zoom.is_multiple_of(64) && zoom / 64 >= 2;
+        frames[SDF_FRAME] = Some(if cpu_scalefx {
+            scalefx_frame(source_frame, factor)?
+        } else {
+            upscaled_frame(source_frame, factor)
+        });
         frames[QUAD_FRAME] = Some(upscaled_frame(
             sheet.frame(QUAD_FRAME).expect("checked above"),
             factor,
@@ -164,6 +183,7 @@ impl Scene {
             state,
             sdf_fields,
             units: Vec::new(),
+            upscale,
         };
 
         let spacing_x = ((unit_width * 3) / 4).max(8);
@@ -384,7 +404,13 @@ impl Scene {
                     ],
                     sdf: Some((SPRITE_ID, frame_u16)),
                     index: (SPRITE_ID, frame_u16),
-                    index_scale: factor,
+                    // The upscaler targets the 1:1 source index map only;
+                    // the shader ignores it at fractional zoom.
+                    index_scale: if self.upscale == SpriteUpscale::ScaleFx {
+                        1
+                    } else {
+                        factor
+                    },
                     zoom: self.zoom,
                     mode: if self.zoom.is_multiple_of(64) {
                         SdfEdgeMode::Hard
@@ -439,7 +465,19 @@ impl SpriteSource for Scene {
         let frame = usize::from(key.frame);
 
         match key.kind {
-            IndexTextureKind::Frame => self.bank.hd_frame(frame).map(|f| f.map().clone()),
+            IndexTextureKind::Frame => {
+                // ScaleFX reads the 1:1 source map; the CPU reference bank
+                // above already holds the upscaled map for the A/B gate.
+                if self.upscale == SpriteUpscale::ScaleFx && frame == SDF_FRAME {
+                    if let Some(source) = self.bank.source().frame(frame) {
+                        if let Some(map) = source_index_map(source) {
+                            return Some(map);
+                        }
+                    }
+                }
+
+                self.bank.hd_frame(frame).map(|f| f.map().clone())
+            }
             IndexTextureKind::Shadow => self.bank.hd_shadow(frame).map(|s| s.mask().clone()),
         }
     }
@@ -510,6 +548,48 @@ fn upscaled_frame(frame: &SpriteFrame, factor: u32) -> HdIndexFrame {
         scaled_hot(frame.hotx, frame.width, width),
         scaled_hot(frame.hoty, frame.height, height),
     )
+}
+
+/// The 1:1 source frame as an index map (`R` = palette index, `A` = coverage).
+fn source_index_map(frame: &SpriteFrame) -> Option<HdIndexMap> {
+    let mut payload = Vec::with_capacity(frame.pixels.len());
+    let mut coverage = Vec::with_capacity(frame.pixels.len());
+
+    for pixel in &frame.pixels {
+        match pixel {
+            Some(index) => {
+                payload.push(*index);
+                coverage.push(u8::MAX);
+            }
+            None => {
+                payload.push(0);
+                coverage.push(0);
+            }
+        }
+    }
+
+    HdIndexMap::from_indices(
+        u32::from(frame.width),
+        u32::from(frame.height),
+        payload,
+        coverage,
+    )
+}
+
+/// The CPU `scalefx_index` reference frame: the `×factor` index map with the
+/// source hot spot scaled to the new resolution.
+fn scalefx_frame(frame: &SpriteFrame, factor: u32) -> Result<HdIndexFrame, String> {
+    let source = source_index_map(frame).ok_or_else(|| "invalid source index map".to_string())?;
+    let map = scalefx_index(&source, factor)
+        .ok_or_else(|| format!("ScaleFX cannot upscale by x{factor}"))?;
+    let width = u32::from(frame.width) * factor;
+    let height = u32::from(frame.height) * factor;
+
+    Ok(HdIndexFrame::new(
+        map,
+        scaled_hot(frame.hotx, frame.width, width),
+        scaled_hot(frame.hoty, frame.height, height),
+    ))
 }
 
 fn upscaled_shadow(frame: &ShadowFrame, factor: u32) -> HdShadowFrame {

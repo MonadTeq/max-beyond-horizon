@@ -4,6 +4,11 @@
 //! * P5 (default): the integer-zoom A/B — the same unit scene through the CPU
 //!   `HdSpriteRenderer` and the GPU `present_sprites` route, compared
 //!   byte-for-byte (including the shadow formula and the Quad fallback);
+//! * P2 (`--upscale scalefx`): the ScaleFX index-domain gate — the GPU
+//!   upscaled frame equals the CPU `scalefx_index` reference byte-for-byte at
+//!   the integer zoom and the silhouette (`alpha`) equals the ordinary nearest
+//!   reference; the A/B frames land in `qa/out/gpu-sprites-ab/scalefx-s<S>`
+//!   (`ordinary.png`, `scalefx.png`, `diff.png`) unless `--png-dir` overrides;
 //! * P6 (`--fractional`): the fractional-zoom smoothing gate — the GPU SDF
 //!   frame is compared with the ordinary nearest draw and every changed pixel
 //!   must lie in the one-source-texel SDF band, while the interior and the
@@ -18,6 +23,7 @@
 //!
 //! ```sh
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2
+//! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --upscale scalefx
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --fractional --dump sdf.ppm
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --fractional
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --bench --samples 30
@@ -41,6 +47,7 @@ use scene::{Scene, LOGICAL_HEIGHT, LOGICAL_WIDTH};
 use max_render::bloom::BloomSettings;
 use max_render::buffer::{Rgba, RgbaBuffer};
 use max_render::gpu_adapter::GpuAdapterClass;
+use max_render::gpu_sprites::SpriteUpscale;
 use max_render::render_scale::{AaMode, RenderScale};
 
 fn main() {
@@ -71,7 +78,7 @@ fn run(options: &Options) -> Result<(), Box<dyn std::error::Error>> {
         .units
         .unwrap_or(if options.bench { 108 } else { 12 });
     let scale = RenderScale::from_scale(options.scale).expect("the CLI accepts 2 or 4");
-    let scene: Scene = Scene::new(scale, zoom, units)
+    let scene: Scene = Scene::new(scale, zoom, units, options.upscale)
         .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
 
     if options.bench {
