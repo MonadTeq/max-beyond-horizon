@@ -151,8 +151,8 @@ fills both.
 
 ## 5. Golden frames
 
-The committed set is `qa/golden/sdf/`: **40 PNG frames** (four tags × five zooms
-× two draws): `TANK_000`, `COMMTWR_000`, `CONSTRCT_000`, `CNCT_4W_000` at
+The committed set is `qa/golden/sdf/`: **50 PNG frames** (five tags × five zooms
+× two draws): `TANK_000`, `COMMTWR_000`, `CONSTRCT_000`, `CNCT_4W_000`, `BOMBER_000` at
 `×1/×2/×3/×4` and fractional `×2.5`, once through the ordinary binary-coverage
 draw and once through the SDF path. The frame is a flat foreground over a flat
 background: this is a coverage A/B, not a color asset.
@@ -160,9 +160,9 @@ background: this is a coverage A/B, not a color asset.
 The gate (`tests/sdf_golden.rs` and `sdfgen golden`):
 
 - at **integer zoom**, the SDF hard threshold and the ordinary coverage draw are
-  **pixel-identical** — 16/16 pairs; the pixel style and the golden invariant
+  **pixel-identical** — 20/20 pairs; the pixel style and the golden invariant
   hold (the hard threshold reproduces the exact mask at every scale);
-- at **fractional ×2.5**, the smooth mode has partial-coverage pixels (1965 in
+- at **fractional ×2.5**, the smooth mode has partial-coverage pixels (2628 in
   the committed set) and differs from the nearest draw only in the one-source-texel
   edge band — the staircase is anti-aliased, the interior is unchanged. A fully
   covered frame (the solid connector rectangle) has no contour and no partial
@@ -249,7 +249,7 @@ A new class-A frame is supported without editing the loader:
 ## 8. Gates and non-goals
 
 Gates: `sdfgen check` (freeze/derive/transport/inventory), `sdfgen reproduce`
-(byte-identical fresh bank), `sdfgen golden` (40 frames, 16/16 integer pairs
+(byte-identical fresh bank), `sdfgen golden` (50 frames, 20/20 integer pairs
 identical, smooth band present and committed), `cargo test --release` in
 `qa/tools/sdfgen` (field/encode/stage/golden/reproduce), the game-client
 `max_assets`/`max_render`/`max_app` unit and integration tests, and

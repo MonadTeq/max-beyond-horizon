@@ -585,7 +585,7 @@ integration in `tests/`, golden in `qa/`, CI via `cargo nextest`).
 ### 4.2 Golden — `qa/tools/sdfgen/tests/reproduce.rs` (integration)
 
 - A fixed golden set of class-A frames (`TANK`, `COMMTWR`, `CONSTRCT`, a connector
-  frame) re-derived byte-for-byte; the SHA-256 matches the frozen manifest.
+  frame, `BOMBER`) re-derived byte-for-byte; the SHA-256 matches the frozen manifest.
 - **Scale-invariance golden:** the SDF rendered at ×1/×2/×3/×4 (hard threshold at
   texel centres) must reproduce the same binary silhouette the ordinary coverage
   draw produces at each scale — the "SDF vs the ordinary draw" A/B is byte-identical at

@@ -23,8 +23,8 @@ fn the_committed_sdf_goldens_match_a_fresh_render() {
         rendered.hard_pairs, rendered.hard_equal,
         "at integer zoom the SDF hard threshold must equal the ordinary coverage draw"
     );
-    assert_eq!(rendered.hard_pairs, 16, "four tags at x1, x2, x3 and x4");
-    assert_eq!(rendered.smooth_pairs, 4, "four fractional x2.5 pairs");
+    assert_eq!(rendered.hard_pairs, 20, "five tags at x1, x2, x3 and x4");
+    assert_eq!(rendered.smooth_pairs, 5, "five fractional x2.5 pairs");
     assert!(
         rendered.smooth_partial_pixels > 0,
         "the smooth band must produce partial-coverage pixels"
@@ -38,7 +38,7 @@ fn the_committed_sdf_goldens_match_a_fresh_render() {
         summary.issues.join("; ")
     );
     assert_eq!(summary.matched, summary.frames);
-    assert_eq!(summary.frames, 40, "four tags, five zooms, two paths");
+    assert_eq!(summary.frames, 50, "five tags, five zooms, two paths");
 }
 
 #[test]

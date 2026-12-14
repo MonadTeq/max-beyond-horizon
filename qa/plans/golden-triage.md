@@ -1721,4 +1721,26 @@ the committed field bank; `sdfgen golden` (CI stage 5/5) and
 frame, simulation snapshot or CRC pin changed: the field is an additive
 presentation layer and the shipped 1:1/HD draw paths do not sample it.
 
+## 2026-12-14 — SDF golden frames: add the BOMBER
+
+The SDF golden set gains the bomber (`sdf_sprite_BOMBER_000_x1`) — the fifth
+class-A tag, alongside `TANK_000`, `COMMTWR_000`, `CONSTRCT_000` and
+`CNCT_4W_000`. The frames remain a coverage A/B (`ordinary` vs `sdf`) at
+`×1/×2/×3/×4` plus fractional `×2.5`; the set grows from 40 to 50 frames.
+
+| Frame group | Old golden | Now | Delta |
+|---|---|---|---|
+| `BOMBER_000_ordinary_x1..x4.png` | — | new: nearest binary coverage | new |
+| `BOMBER_000_sdf_x1..x4.png` | — | new: SDF hard threshold | **0 px** vs the matching ordinary frame (20/20 pairs pixel-identical overall) |
+| `BOMBER_000_ordinary_x2_5.png` | — | new: nearest fractional coverage (staircase) | new |
+| `BOMBER_000_sdf_x2_5.png` | — | new: SDF smooth band (2628 partial-coverage pixels over the five tags, up from 1965 over four) | new |
+
+`BOMBER` is class-A (`is_class_a` in `src/lib.rs`) and its coverage PNGs and R8
+fields were already in the committed bank, so only the golden tag list
+(`GOLDEN_TAGS`), the tests pinning the set size (`tests/sdf_golden.rs`,
+`tests/reproduce.rs`) and the docs changed. The frames were regenerated with
+`sdfgen golden --update` from the committed sources and bank; `sdfgen golden`
+and the sdfgen test suite pass byte-for-byte. No field, freeze list, oracle or
+simulation pin changed.
+
 

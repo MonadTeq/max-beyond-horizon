@@ -15,12 +15,13 @@ fn layout() -> Layout {
     Layout::new(sdfgen::find_root(&[]).expect("repository root"))
 }
 
-fn golden_tags() -> [&'static str; 4] {
+fn golden_tags() -> [&'static str; 5] {
     [
         "sdf_sprite_TANK_000_x1",
         "sdf_sprite_COMMTWR_000_x1",
         "sdf_sprite_CONSTRCT_000_x1",
         "sdf_sprite_CNCT_4W_000_x1",
+        "sdf_sprite_BOMBER_000_x1",
     ]
 }
 

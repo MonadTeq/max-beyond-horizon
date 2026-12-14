@@ -26,12 +26,13 @@ use max_render::hd_sprites::{sdf_hard_coverage, sdf_sample, sdf_smooth_coverage,
 use crate::encode::{decode_r8, read_coverage_png};
 use crate::{parse_tag, Layout, GOLDEN_DIR};
 
-/// The fixed golden set: hull, building, construction site and a connector.
-pub const GOLDEN_TAGS: [&str; 4] = [
+/// The fixed golden set: hull, building, construction site, connector and an aircraft.
+pub const GOLDEN_TAGS: [&str; 5] = [
     "sdf_sprite_TANK_000_x1",
     "sdf_sprite_COMMTWR_000_x1",
     "sdf_sprite_CONSTRCT_000_x1",
     "sdf_sprite_CNCT_4W_000_x1",
+    "sdf_sprite_BOMBER_000_x1",
 ];
 /// Integer zoom factors of the hard-threshold A/B.
 pub const GOLDEN_ZOOMS: [u32; 4] = [1, 2, 3, 4];
