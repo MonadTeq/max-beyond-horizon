@@ -57,6 +57,9 @@ required-features = ["sdl"]
 
 # Manual gate of the raw-GPU sprite pass (`gpu-sprite-pass-design.md`
 # P5-P7): the integer A/B, the fractional band, the bench and the soak.
+# `sdl-from-source` is required: it builds the vendored SDL3 exactly like the
+# release-ui build and hands the linker the generated `SDL3.lib` search path.
+# The bare `sdl` feature only emits `-lSDL3` and fails to link on Windows.
 [[example]]
 name = "gpu_sprites"
-required-features = ["sdl"]
+required-features = ["sdl-from-source"]
