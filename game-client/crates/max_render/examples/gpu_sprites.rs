@@ -14,6 +14,9 @@
 //!   must lie in the one-source-texel SDF band, while the interior and the
 //!   area are preserved; the A/B frames land in `qa/out/gpu-sprites-ab`
 //!   (`sdf.png`, `ordinary.png`, `diff.png`) unless `--png-dir DIR` overrides;
+//! * P3 (`--fractional --upscale scalefx`): the fractional upscale guard — the
+//!   upscaler is a no-op at a fractional zoom, so the GPU frame must equal the
+//!   same scene rendered with the upscaler off;
 //! * P7 (`--bench`): 100+ units, CPU sprite draw against the GPU sprite pass;
 //! * P7 (`--soak N`): present N frames of the pass and check that the resident
 //!   GPU sprite caches stay bounded.
@@ -24,6 +27,7 @@
 //! ```sh
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --upscale scalefx
+//! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --fractional --upscale scalefx
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --fractional --dump sdf.ppm
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --fractional
 //! cargo run -p max_render --features sdl-from-source --release --example gpu_sprites -- --scale 2 --bench --samples 30

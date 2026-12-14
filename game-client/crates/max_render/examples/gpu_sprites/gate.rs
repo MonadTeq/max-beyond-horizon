@@ -346,6 +346,41 @@ pub(crate) fn run_fractional(
         outside_band,
     );
 
+    // P3 fractional guard: the upscaler must be a no-op at a fractional zoom.
+    // The nearest-sampled colour of the 1:1 source map equals the nearest ×S
+    // map at every fractional destination pixel, so the whole GPU frame must
+    // be byte-identical to the same scene rendered with the upscaler off.
+    if options.upscale != SpriteUpscale::None {
+        let nearest_scene = Scene::new(
+            scene.scale,
+            scene.zoom,
+            scene.units.len(),
+            SpriteUpscale::None,
+        )
+        .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
+        let Some(nearest_gpu) = render_gpu(&nearest_scene, options.adapter)? else {
+            return Err("P3 fractional gate failed: the nearest baseline got no GPU frame".into());
+        };
+        let noop = diff_frames(&gpu, &nearest_gpu);
+        println!(
+            "GPU-SPRITES P3 fractional upscale guard: upscale={} scale={} zoom={} \
+             differing={} noop={}",
+            options.upscale.label(),
+            scene.scale.label(),
+            scene.zoom,
+            noop.pixels,
+            noop.pixels == 0,
+        );
+
+        if let Some((x, y, upscaled_pixel, nearest_pixel)) = noop.first {
+            return Err(format!(
+                "P3 fractional gate failed: the upscaler changed a pixel at ({x}, {y}): \
+                 upscaled {upscaled_pixel:?}, nearest {nearest_pixel:?}"
+            )
+            .into());
+        }
+    }
+
     if let Some(path) = options.dump.as_deref() {
         write_ppm(path, &gpu)?;
         write_ppm(&companion_path(path, "ordinary"), &cpu)?;
