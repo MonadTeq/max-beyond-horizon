@@ -4,6 +4,25 @@
 
 use super::*;
 
+/// Resolves a `Random` clan to a concrete `1..=8` clan.
+///
+/// Oracle: `ResourceManager_InitClanUnitValues` does
+/// `Randomizer_Generate(8) + 1` when the team's clan is `TEAM_CLAN_RANDOM` and
+/// writes the result back into `menu_team_clan_setting[team]`
+/// (`resource_manager.cpp:1285-1290`). The port resolves at the same point in
+/// the sequence: the initial clan loop runs before the match stream is reseeded
+/// (the port's match-seed stand-in for the oracle's menu RNG), and a computer
+/// slot whose strategy is still unresolved rolls from the AI-setup stream.
+fn resolve_clan(clan: TeamClan, rng: &mut Randomizer) -> TeamClan {
+    if clan != TeamClan::Random {
+        return clan;
+    }
+
+    let roll = rng.generate_i32(8) + 1;
+
+    TeamClan::try_from(roll as u8).expect("Randomizer_Generate(8) + 1 is a clan 1..=8")
+}
+
 /// Whether `team` is a **human** slot of the match: an entry of
 /// [`NewGameConfig::human_teams`] (the local player, the peers, hot-seat slots).
 ///
@@ -156,8 +175,18 @@ pub(crate) fn build_world_into<D: Dispatcher>(
     // The call rebuilds base and current values from `SC_ATTRI` and clears the
     // team complexes, exactly like the C++ initialization; the derelict slot
     // (`PLAYER_TEAM_ALIEN`) was already set by `GameState::with_setup`.
+    //
+    // A `Random` clan is resolved here, exactly like the oracle's
+    // `ResourceManager_InitClanUnitValues`: the concrete clan is written to the
+    // team and its trade-offs are applied. The roll happens before the match
+    // stream is reseeded below, like the oracle. The port's deterministic stand-in
+    // for the oracle's menu (wall-clock) RNG is the match seed; the match stream
+    // reseed discards these pre-match draws, so the simulation stream is unchanged.
+    let mut clan_rng = Randomizer::new(config.seed);
+
     for index in 0..PLAYER_TEAM_COUNT {
-        let clan = config.clans.get(index).copied().unwrap_or(TeamClan::Random);
+        let requested = config.clans.get(index).copied().unwrap_or(TeamClan::Random);
+        let clan = resolve_clan(requested, &mut clan_rng);
         let team = TeamId(index as u8);
         state.team_mut(team).expect("team slot").team_clan = clan;
         state
@@ -261,6 +290,24 @@ pub(crate) fn build_world_into<D: Dispatcher>(
         // before; the site is already in `target_location` and steers the next
         // computer slot's proximity check (`is_dangerous_proximity`).
         let _ = state.ai_setup_strategy(team);
+    }
+
+    // A computer slot whose strategy is still unresolved leaves `SelectTeamClan`
+    // with `Random` (the oracle's `default` branch asserts and the subsequent
+    // `InitClanUnitValues` resolves it from the current stream). Do the same here,
+    // so no team ever keeps `Random` after the AI setup stage.
+    for index in 0..PLAYER_TEAM_COUNT {
+        if state.snapshot().teams()[index].team_clan != TeamClan::Random {
+            continue;
+        }
+
+        let team = TeamId(index as u8);
+        let clan = resolve_clan(TeamClan::Random, state.rng_mut());
+        state.team_mut(team).expect("team slot").team_clan = clan;
+        state
+            .team_units_mut(team)
+            .expect("team economy")
+            .init_clan_unit_values(clan);
     }
 
     // The AI's own point is the one `PopulateMapWithResources` must validate and
@@ -445,10 +492,15 @@ pub(crate) fn build_world_into<D: Dispatcher>(
     // made foreign bases visible to everyone without survey.
     state.update_visibility_status(true);
 
+    // The final clans: the `Random` slots were resolved above and the AI setup may
+    // have picked another concrete clan for a computer slot. The caller writes
+    // them back into the match settings (`menu_team_clan_setting`).
+    let clans = std::array::from_fn(|index| state.snapshot().teams()[index].team_clan);
     let report = NewGameReport {
         planet: config.planet,
         seed: config.seed,
         teams: setup.teams.len(),
+        clans,
         aliens: aliens.len(),
         start_units,
         units: state.snapshot().unit_count(),

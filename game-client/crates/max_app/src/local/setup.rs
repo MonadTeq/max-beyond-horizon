@@ -58,6 +58,9 @@ pub struct LocalSetup {
     /// the built-in AI for every computer slot (documented in the design doc).
     pub team_drivers: [Option<max_drivers::DriverId>; LOCAL_TEAM_COUNT],
     /// Clan of each team (`menu_team_clan_setting`); `Random` — 0.
+    ///
+    /// At match start `Random` is resolved to a concrete `1..=8` clan and the
+    /// running match keeps the resolved settings in `LocalGame::setup`.
     pub team_clans: [max_core::enums::TeamClan; LOCAL_TEAM_COUNT],
     /// M-HS: **hot-seat** match (`MISSION_CATEGORY_HOT_SEAT`).
     ///

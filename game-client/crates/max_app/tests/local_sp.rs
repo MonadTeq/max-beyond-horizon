@@ -22,8 +22,9 @@ use max_app::local::{LocalPhase, LocalSave, LocalSetup};
 use max_app::setup::{GameSetupForm, SetupScreen, SetupTransition};
 use max_app::ui::{InputEvent, Key, Screen, Transition, UiContext};
 use max_app::{App, AppConfig};
-use max_core::enums::{PlayMode, UnitType, VictoryType};
+use max_core::enums::{PlayMode, TeamClan, UnitType, VictoryType};
 use max_core::geo::Point;
+use max_core::save::SaveFile;
 use max_core::team::TeamId;
 use max_core::team::TeamKind;
 use max_render::buffer::PixelRect;
@@ -294,10 +295,85 @@ fn local_save_roundtrips_clans() {
 
     let bytes = app.local_save_bytes().expect("контейнер MXLS");
     let save = LocalSave::decode(&bytes).expect("MXLS разбирается");
+    // The match-start resolution replaced every `Random` slot by a concrete clan;
+    // the `MXLS` container records the resolved settings, like the V70 header.
+    let resolved: [TeamClan; 4] =
+        std::array::from_fn(|index| app.state_ref().teams()[index].team_clan);
+    assert!(resolved.iter().all(|clan| *clan != TeamClan::Random));
     assert_eq!(
-        save.setup.team_clans, setup.team_clans,
-        "кланы сохраняются в LocalSetup"
+        save.setup.team_clans, resolved,
+        "the resolved clans are stored in LocalSetup"
     );
+}
+
+/// A `Random` clan resolves to a concrete `1..=8` clan at match start, applies
+/// that clan's trade-offs to the team's unit values, and is written back into the
+/// match settings and the V70 header (`ResourceManager_InitClanUnitValues`).
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn random_clan_resolves_and_applies_its_bonuses() {
+    if original_data::original_data_missing() {
+        return;
+    }
+    let mut setup = setup_vs_one_ai();
+    setup.seed = 0;
+    setup.team_clans = [TeamClan::Random; 4];
+
+    let mut app = local_app().expect(concat!(
+        "test fixture is missing: ",
+        stringify!(local_app())
+    ));
+    app.start_local_game(&setup).expect("local match");
+
+    let state = app.state_ref();
+    let clans: [TeamClan; 4] = std::array::from_fn(|index| state.teams()[index].team_clan);
+    assert!(
+        clans.iter().all(|clan| *clan != TeamClan::Random),
+        "no team may keep Random: {clans:?}"
+    );
+
+    // The human team's unit values are exactly the resolved clan's table, not the
+    // plain base table.
+    let human = clans[0];
+    let expected = max_core::unit_values::team_base_values(human);
+    let actual_base = state.team_units()[0].base_values;
+    let actual_current = state.team_units()[0].current_values;
+    assert_eq!(actual_base, expected, "base unit values of {human:?}");
+    assert_eq!(actual_current, expected, "current unit values of {human:?}");
+    assert_ne!(
+        actual_base,
+        max_core::unit_values::BASE_UNIT_VALUES,
+        "{human:?} must add its trade-offs to the base table"
+    );
+
+    // The V70 header records the resolved clan of every team.
+    let dir = std::env::temp_dir().join(format!(
+        "max_sp_random_clan_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("random-clan.v70");
+    app.save_v70_to(&path, "RandomClan").expect("V70 written");
+    let save = SaveFile::parse(&std::fs::read(&path).expect("V70 file")).expect("V70 parses");
+    for (team, clan) in clans.iter().enumerate() {
+        assert_eq!(
+            save.header.team_clan[team], *clan,
+            "the V70 header records the resolved clan of team {team}"
+        );
+    }
+    assert_eq!(
+        app.local().expect("local match").setup.team_clans,
+        clans,
+        "the match settings keep the resolved clans"
+    );
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -849,9 +925,12 @@ fn local_save_roundtrips_after_a_turn() {
     let save = LocalSave::decode(&bytes).expect("контейнер разбирается");
 
     // The `MXLS` container does not store driver ids; the decoded setup applies the
-    // fixed `bt-tree` policy to the Computer slot.
+    // fixed `bt-tree` policy to the Computer slot. The clans are the resolved ones.
+    let resolved: [TeamClan; 4] =
+        std::array::from_fn(|index| app.state_ref().teams()[index].team_clan);
     let mut expected = setup_vs_one_ai();
     expected.assign_bt_tree_drivers();
+    expected.team_clans = resolved;
 
     assert_eq!(save.setup, expected);
     assert_eq!(save.phase, LocalPhase::PlayerTurn);

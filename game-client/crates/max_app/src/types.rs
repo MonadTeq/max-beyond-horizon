@@ -308,7 +308,9 @@ pub struct NewGameConfig {
     /// Starting positions of the teams (mutated by `FindValidStartingPosition`).
     pub teams: Vec<TeamStart>,
     /// Clan of each of the four game teams (`menu_team_clan_setting`).
-    /// `TeamClan::Random` — C++ will pick a clan at random.
+    /// `TeamClan::Random` is resolved to a concrete clan at match start
+    /// (`ResourceManager_InitClanUnitValues`); the final clans are reported in
+    /// [`NewGameReport::clans`].
     pub clans: [TeamClan; PLAYER_TEAM_COUNT],
     /// Which team is the local player.
     pub player_team: TeamId,
@@ -393,6 +395,12 @@ pub struct NewGameReport {
     pub seed: u32,
     /// How many teams participate.
     pub teams: usize,
+    /// Clan of each of the four game teams after the match-start resolution.
+    ///
+    /// `TeamClan::Random` never appears here: the oracle resolves it to a concrete
+    /// `1..=8` clan inside `ResourceManager_InitClanUnitValues` (the AI setup may
+    /// then choose another concrete clan for a computer slot).
+    pub clans: [TeamClan; PLAYER_TEAM_COUNT],
     /// How many alien debris `setup::generate_map` returned (the
     /// `UnitsManager_DeployUnit` order; all of them are deployed into `GameState` under
     /// `TeamId::ALIEN`).

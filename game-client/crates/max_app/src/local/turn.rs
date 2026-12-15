@@ -58,6 +58,9 @@ impl App {
         let report = self
             .new_game(&config)
             .map_err(|error| format!("local game: {error:#}"))?;
+        // Write the resolved clans back into the match settings.
+        let mut setup = setup.clone();
+        setup.team_clans = report.clans;
 
         let universe = &mut self.universe;
 
@@ -115,7 +118,7 @@ impl App {
         let installations = crate::drivers::install_local_drivers_with(
             universe,
             &mut self.driver_host,
-            setup,
+            &setup,
             providers.as_ref(),
             llm_transport,
         );
@@ -128,7 +131,7 @@ impl App {
                 }
             }
         }
-        let installed_log = crate::drivers::installation_log_line(setup);
+        let installed_log = crate::drivers::installation_log_line(&setup);
 
         // `Ai_Init` + `Ai_SetupStrategy` no longer run here: the world generator does
         // it before the landing (`build_world_into`), because
@@ -155,7 +158,7 @@ impl App {
         // P3: match settings for the V70 write (`SaveFormatHeader`/`IniOptions`),
         // plus the player's current `IniPreferences` (7 × `signed int`).
         let meta =
-            crate::saveload::save_meta_for_local_game_with(setup, &self.preferences.to_ini());
+            crate::saveload::save_meta_for_local_game_with(&setup, &self.preferences.to_ini());
         self.universe.set_save_meta(meta);
         self.hud.clear();
         self.close_unit_menu();
