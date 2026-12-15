@@ -14,7 +14,7 @@
 # Run: powershell -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\ui-test-allocate.ps1
 #
 # A built client is required:
-#   powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -NoPackage
+#   pwsh -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -NoPackage
 param(
     [string]$Out = "",
     [switch]$KeepProcess

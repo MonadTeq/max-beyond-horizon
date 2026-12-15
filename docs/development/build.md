@@ -67,9 +67,11 @@ cargo build --release -p max_app --no-default-features       # headless
 
 ### Windows game build (standard scenario)
 ```powershell
-powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1
 # artifact: bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\maxgame.exe (+SDL3.dll)
 ```
+The script is UTF-8 without BOM and carries Cyrillic user-facing text, so it
+runs under PowerShell 7 (`pwsh`); Windows PowerShell 5.1 fails to parse it.
 
 ### Windows console client build (MSVC, natively)
 ```powershell

@@ -642,8 +642,10 @@ bin/release/max_app-<ver>-windows-x86_64.zip.sha256  the archive's sha256
 
 ### 6.1. The game build: the SDL3 window and sound (Windows host)
 
-The script: `cicd/scripts/build-windows-ui.ps1` (PowerShell 5.1+, no
-admin rights). It finds VS itself via `vswhere`, vcpkg with
+The script: `cicd/scripts/build-windows-ui.ps1` (PowerShell 7, `pwsh`; no
+admin rights). The file is UTF-8 without BOM with Cyrillic user-facing text, so
+Windows PowerShell 5.1 cannot parse it; run it under `pwsh`. It finds VS itself
+via `vswhere`, vcpkg with
 `sdl3:x64-windows`, sets up the `vcvars64` environment and builds
 
 ```sh
@@ -651,9 +653,9 @@ cargo build --release --locked -p max_app --no-default-features --features sdl-v
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1
 # only build, without packaging:
-powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -NoPackage
+pwsh -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -NoPackage
 ```
 
 Artifacts: `bin/release/max_app-1.0.0-windows-x86_64-ui/` (`max-brh.exe`,

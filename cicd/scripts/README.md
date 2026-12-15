@@ -198,8 +198,8 @@ UTF-8: so the help check does not depend on the PowerShell console encoding.
 Native MSVC build of the **UI** variant (SDL3 window + WASAPI sound).
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1
-powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -NoPackage   # build only
+pwsh -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -NoPackage   # build only
 ```
 
 What it does: finds VS via `vswhere` (`-requires

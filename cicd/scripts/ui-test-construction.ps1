@@ -31,7 +31,7 @@
 # Run: powershell -NoProfile -ExecutionPolicy Bypass -File build\scripts\ui-test-construction.ps1
 #
 # A built client is required:
-#   powershell -ExecutionPolicy Bypass -File build\scripts\build-windows-ui.ps1 -NoPackage
+#   pwsh -NoProfile -ExecutionPolicy Bypass -File build\scripts\build-windows-ui.ps1 -NoPackage
 param(
     [string]$Out = "",
     # Path to the exe under test. By default the packaged artifact

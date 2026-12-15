@@ -22,6 +22,10 @@
   The build does not pollute game-client/target (where the Linux/Docker artifacts live):
   it uses CARGO_TARGET_DIR=<repo>\bin\target.
 
+  Run this script with PowerShell 7 (`pwsh`). The file is UTF-8 without BOM
+  (HR-1.2) and carries Cyrillic user-facing text; Windows PowerShell 5.1 reads
+  BOM-less UTF-8 with the ANSI code page and fails to parse it.
+
 .PARAMETER VcpkgRoot
   vcpkg directory. Defaults to $env:VCPKG_ROOT, then D:\dev\toolchain\vcpkg,
   then C:\vcpkg.
@@ -39,10 +43,10 @@
   Only build (and check --help), do not package.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1
+  pwsh -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -NoPackage
+  pwsh -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -NoPackage
 #>
 param(
     [string]$VcpkgRoot = "",
@@ -156,8 +160,11 @@ Write-Host ("exe: {0} ({1:N0} байт), SDL3.dll рядом" -f $exePath, $exeS
 
 # The game build must have the windows subsystem (Subsystem=2), otherwise a double-click
 # opens a console. We check the PE header directly (no dumpbin/vcvars).
+# The helper is UTF-8 without BOM as well: run it with the current PowerShell 7
+# host instead of Windows PowerShell 5.1, which cannot parse its Cyrillic text.
 $peScript = Join-Path $PSScriptRoot "pe-subsystem.ps1"
-& powershell -NoProfile -ExecutionPolicy Bypass -File $peScript -Path $exePath -Expected 2
+$hostExe = (Get-Process -Id $PID).Path
+& $hostExe -NoProfile -ExecutionPolicy Bypass -File $peScript -Path $exePath -Expected 2
 if ($LASTEXITCODE -ne 0) { Fail "PE-подсистема $exePath не GUI (ожидалось Subsystem=2)" }
 
 # The windows subsystem does not attach to a console: `& $exe --help` in PowerShell does not

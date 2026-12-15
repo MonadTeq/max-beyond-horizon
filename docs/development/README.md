@@ -27,7 +27,7 @@ Plans, build, tools, release checklist.
 bash cicd/ci.sh
 
 # Build the Windows game binary (host: MSVC + vcpkg SDL3):
-powershell -File cicd/scripts/build-windows-ui.ps1
+pwsh -NoProfile -File cicd/scripts/build-windows-ui.ps1
 
 # Build the Linux binary:
 bash release.sh

@@ -75,7 +75,7 @@ The short guide — [docs/development/build.md](docs/development/build.md). Main
 ```sh
 bash cicd/ci.sh                              # tests + QA + golden (Docker)
 powershell -File cicd\scripts\build-windows-console.ps1   # Windows console client build (native MSVC, no Docker/mingw)
-powershell -File cicd\scripts\build-windows-ui.ps1   # Windows game build (MSVC+vcpkg)
+pwsh -NoProfile -File cicd\scripts\build-windows-ui.ps1   # Windows game build (MSVC+vcpkg, PowerShell 7)
 bash release.sh                              # Linux build + archive
 ```
 

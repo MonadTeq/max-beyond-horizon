@@ -359,10 +359,15 @@ jobs:
           "VCPKG_ROOT=$vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "VCPKG_DEFAULT_TRIPLET=x64-windows" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      # build-windows-ui.ps1 is UTF-8 without BOM (HR-1.2) and contains Cyrillic
+      # user-facing text. Windows PowerShell 5.1 decodes BOM-less UTF-8 with the
+      # ANSI code page, sees smart quotes in the mojibake and fails to parse the
+      # script; PowerShell 7 (pwsh) reads UTF-8 by default. The runner provides
+      # pwsh, so the Windows build must run under it.
       - name: Build the Windows UI client (MSVC + vcpkg SDL3 + sound)
         shell: pwsh
         run: |
-          & powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -VcpkgRoot $env:VCPKG_ROOT
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\build-windows-ui.ps1 -VcpkgRoot $env:VCPKG_ROOT
           if ($LASTEXITCODE -ne 0) { throw "build-windows-ui.ps1 failed ($LASTEXITCODE)" }
 
       - name: Stage the client package (no original data, no remaster)
