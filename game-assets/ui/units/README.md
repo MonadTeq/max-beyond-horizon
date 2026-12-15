@@ -4,8 +4,8 @@ The complete inventory of the 93 `UnitType` entries of
 *M.A.X.: Beyond Rust Horizon*, packaged as `game-assets/ui/units`. The page is
 split into three sections — **Units** (`UNT.*`), **Buildings & stationary
 structures** (`BLD.*`) and **Effects & decorations** (`EFF.*`). Each entry is
-linked to a portrait frame in `i/<ID>.png`; units and buildings also link the
-first sprite frame in `i/sprite/<ID>.png` (the Sprite column). Effects have
+linked to a portrait frame in `i/<ID>.png`; units and buildings also link a
+canonical sprite frame in `i/sprite/<ID>.png` (the Sprite column). Effects have
 sprites as well, but their table has no Sprite column.
 
 Cross-checked against the **current Rust client**, not the oracle:
@@ -139,13 +139,23 @@ deferred to the next phase.
 ## Sprites
 
 The **Sprite** column of the Units and Buildings tables links
-`i/sprite/<ID>.png` — the first (main) frame of the `SC_UNITS` sprite. The
-files were copied from the per-token sprite frames (2026-12-15):
+`i/sprite/<ID>.png` — a canonical in-game frame of the `SC_UNITS` sprite. Most
+entries copy the first body frame; four entries use a state the main frame does
+not show, composed from the same exported frames (2026-12-15):
 
 | Source | Path | Meaning |
 |---|---|---|
 | unit / building | `game-assets/units/<TOKEN>/sprites/frame_000.png` | first frame of the `SC_UNITS` sprite sheet |
 | effect (not shown) | `game-assets/effects/<TOKEN>/sprites/frame_000.png` | first frame of the effect sprite |
+| `TANK`, `SP_FLAK` | `sprites/frame_000.png` + `turret/frame_008.png` | hull frame 0 with turret frame 0 (same facing); the turret hot spot is shifted by `angle_offsets[0]` |
+| `CLNTRANS` (land), `SUBMARNE` (surfaced) | resource frame 8 | the land / surfaced block (frames 8–15) of the 16-frame resource; `CLNTRANS` is extracted from `MAX.RES` because `D_MOBILE` declares only frames 0–7 |
+
+The turret composition follows the renderer (`render/sprites.rs`): the hull
+and the turret are placed by their own hot spots, and the turret anchor is the
+hull anchor shifted by `angle_offsets[body_angle]`. The land and surfaced
+frames match `UnitInfo::SetSpriteFrameForTerrain`, where `CLNTRANS` uses
+`image_base = 8` on land and `SUBMARNE` uses the second eight-frame block when
+surfaced. Other turreted types still show the first body frame.
 
 The `SC_UNITS` token and the sheet geometry are in [Image sources](#image-sources);
 the extracted sheet is `game-assets/{units,effects}/sprites/<TOKEN>_<W>x<H>_<F>f.png`.
