@@ -58,14 +58,69 @@ fn setup_layout_stops_at_the_preferences_section() {
     let dialog = dialog(PreferencesVariant::Setup);
     let y = |key| dialog.row(key).map(|row| row.y);
 
-    assert_eq!(y(PrefKey::MusicVolumeLabel), Some(60));
-    // Label subtracts 7: the checkbox on the right is drawn at 53.
+    // The owner moved the `Volume:` caption onto the collapsed row (53), sharing
+    // the Y of the `Enhanced graphics` caption.
+    assert_eq!(y(PrefKey::MusicVolumeLabel), Some(53));
     assert_eq!(y(PrefKey::EnhancedGraphics), Some(53));
     assert_eq!(y(PrefKey::HostAddress), Some(173));
     assert_eq!(y(PrefKey::HostPort), Some(193));
     assert_eq!(y(PrefKey::PlayerName), Some(213));
     assert!(dialog.row(PrefKey::Effects).is_none());
     assert_eq!(dialog.rows().len(), 14);
+}
+
+/// Owner layout of `SETUPPIC`: the field boxes share the left edge of `Host
+/// Address`, the FX/Voice sliders share the right edge of `Music`, and the
+/// `Video` slider sits under the `GPU adapter` button.
+#[test]
+fn setup_fields_and_sliders_share_the_requested_edges() {
+    let dialog = dialog(PreferencesVariant::Setup);
+
+    let host = dialog.row(PrefKey::HostAddress).expect("host address");
+    let host_field = host.field.expect("host address field");
+
+    for key in [PrefKey::HostPort, PrefKey::PlayerName] {
+        let row = dialog.row(key).expect("aligned field");
+        let field = row.field.expect("field");
+        assert_eq!(field.ulx, host_field.ulx, "{key:?} field X");
+        assert_eq!(row.label.ulx, host.label.ulx, "{key:?} caption stays");
+    }
+    assert_eq!(dialog.row(PrefKey::HostPort).expect("port").label.ulx, 25);
+    assert_eq!(dialog.row(PrefKey::PlayerName).expect("name").label.ulx, 25);
+
+    let music = dialog.row(PrefKey::MusicLevel).expect("music");
+    let music_right = music.slider.expect("music groove");
+    let music_right = music_right.ulx + music_right.width;
+    for key in [PrefKey::FxSoundLevel, PrefKey::VoiceLevel] {
+        let row = dialog.row(key).expect("aligned slider");
+        let slider = row.slider.expect("groove");
+        assert_eq!(slider.ulx + slider.width, music_right, "{key:?} right");
+        // The click area still wraps the groove with the oracle's 10 px margin.
+        assert_eq!(row.rect.ulx, slider.ulx - 10, "{key:?} click area");
+        assert_eq!(row.label.ulx, 25, "{key:?} caption stays");
+    }
+
+    // The `Volume:` caption and `Enhanced graphics` caption share the row.
+    let volume = dialog.row(PrefKey::MusicVolumeLabel).expect("volume");
+    let enhanced = dialog.row(PrefKey::EnhancedGraphics).expect("enhanced");
+    assert_eq!(volume.y, enhanced.y);
+
+    // `Video` keeps its row roll but is drawn below the `GPU adapter` button.
+    let adapter = video_adapter_rect();
+    let video = dialog.row(PrefKey::MovieLevel).expect("video slider");
+    assert_eq!(video.y, VIDEO_SLIDER_TOP);
+    assert!(
+        video.y >= adapter.uly + adapter.height,
+        "Video slider must be under the adapter button: {} < {}",
+        video.y,
+        adapter.uly + adapter.height
+    );
+    assert!(
+        video.y + 20 <= 383,
+        "the row stays above the dialog buttons"
+    );
+    assert_eq!(dialog.row(PrefKey::AutoSave).expect("auto save").y, 153);
+    assert_eq!(dialog.row(PrefKey::DisableMovie).expect("checkbox").y, 133);
 }
 
 /// The debug section (`invalid`) follows the C++ `Init` exactly: the in-game

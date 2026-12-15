@@ -314,6 +314,9 @@ pub(crate) fn layout(variant: PreferencesVariant, debug: bool) -> Vec<Row> {
         20
     };
     let font_height = LABEL_FONT.height();
+    // The `Video` slider moves under the `GPU adapter` button of `SETUPPIC`; the
+    // roll still advances, so every row below it keeps its oracle position.
+    let mut relocated_video_slider = None;
 
     for def in &DEFS {
         if !is_visible(variant, def.key) {
@@ -353,7 +356,20 @@ pub(crate) fn layout(variant: PreferencesVariant, debug: bool) -> Vec<Row> {
             y += 20;
         }
 
-        let row = build_row(def, y);
+        if variant == PreferencesVariant::Setup && def.key == PrefKey::MovieLevel {
+            relocated_video_slider = Some(build_row(def, VIDEO_SLIDER_TOP));
+            continue;
+        }
+
+        // Owner request: the `Volume:` label of `SETUPPIC` is drawn on the collapsed
+        // row, so its text shares the Y of the `Enhanced graphics` caption.
+        let row_y = if variant == PreferencesVariant::Setup && def.key == PrefKey::MusicVolumeLabel
+        {
+            y - (20 - (font_height + 3))
+        } else {
+            y
+        };
+        let row = build_row(def, row_y);
 
         if def.kind == ControlKind::Label {
             // `window_uly -= 20 - (Text_GetHeight() + 3)`.
@@ -363,7 +379,60 @@ pub(crate) fn layout(variant: PreferencesVariant, debug: bool) -> Vec<Row> {
         rows.push(row);
     }
 
+    if variant == PreferencesVariant::Setup {
+        apply_setup_alignments(&mut rows);
+    }
+
+    if let Some(row) = relocated_video_slider {
+        rows.push(row);
+    }
+
     rows
+}
+
+/// Owner-requested alignments of the `SETUPPIC` fields and sliders.
+///
+/// * the `Host Port:` and `Player Name:` edit fields share the left edge of the
+///   `Host Address:` field (their captions stay on the left column);
+/// * the `FX` and `Voice` sliders share the right edge of the `Music` slider (the
+///   caption labels stay where the oracle put them).
+fn apply_setup_alignments(rows: &mut [Row]) {
+    let field_x = rows
+        .iter()
+        .find(|row| row.key == PrefKey::HostAddress)
+        .and_then(|row| row.field)
+        .map(|field| field.ulx);
+
+    if let Some(field_x) = field_x {
+        for row in rows.iter_mut() {
+            if matches!(row.key, PrefKey::HostPort | PrefKey::PlayerName) {
+                if let Some(field) = row.field.as_mut() {
+                    field.ulx = field_x;
+                    row.rect = *field;
+                }
+            }
+        }
+    }
+
+    let music_right = rows
+        .iter()
+        .find(|row| row.key == PrefKey::MusicLevel)
+        .and_then(|row| row.slider)
+        .map(|slider| slider.ulx + slider.width);
+
+    if let Some(right) = music_right {
+        for row in rows.iter_mut() {
+            if !matches!(row.key, PrefKey::FxSoundLevel | PrefKey::VoiceLevel) {
+                continue;
+            }
+            if let Some(slider) = row.slider.as_mut() {
+                let track_x = right - slider.width;
+                slider.ulx = track_x;
+                // `InitSliderControl`: the click area starts 10 px before the groove.
+                row.rect.ulx = track_x - 10;
+            }
+        }
+    }
 }
 
 pub(crate) fn build_row(def: &Def, y: i32) -> Row {

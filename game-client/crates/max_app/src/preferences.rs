@@ -41,6 +41,10 @@
 //! window chrome is gone and the game keeps exactly one place for the
 //! presentation settings.
 //!
+//! The owner also moved the `Video` slider and its caption (`movie_level`) under
+//! the `GPU adapter` button: it is a `SETUPPIC` row at [`VIDEO_SLIDER_TOP`], not a
+//! presentation choice, and the `Disable Video` checkbox keeps its oracle row.
+//!
 //! * The rows show and set the **running** presentation (`TargetResolution` +
 //!   `PresentationFilter`), the same values the driver's `apply_video`/
 //!   `set_filter` handle. They are not part of `preferences.ini` and never
@@ -55,7 +59,7 @@
 //!   `preferences.ini` values, so `Cancel` does not undo a video choice —
 //!   presentation only, exactly like the removed menu.
 //!
-//! # Layout (verbatim `OptionsMenu::Init`)
+//! # Layout (`OptionsMenu::Init` plus the owner-requested `SETUPPIC` alignments)
 //!
 //! `window_uly` starts at 20; each section gives `+20`, each option with
 //! `ulx == 25` — `+20`; a `LABEL` after drawing subtracts
@@ -64,6 +68,15 @@
 //! the `preferences` section, so the main menu shows only the `SETUP` part
 //! (sound/video/autosave/network/name); for `PREFSPIC` — all sections, the debug
 //! one (`invalid`) included when it is enabled (see below).
+//!
+//! Owner-requested `SETUPPIC` deviations (2026-12-15; `PREFSPIC` stays verbatim):
+//! the `Host Port:` and `Player Name:` edit fields share the left edge of the
+//! `Host Address:` field (the captions stay in the left column); the `FX` and
+//! `Voice` slider grooves share the right edge of the `Music` groove; the
+//! `Volume:` caption is drawn on the collapsed row, sharing the Y of the
+//! `Enhanced graphics` caption; and the `Video` slider with its caption sits below
+//! the `GPU adapter` button ([`VIDEO_SLIDER_TOP`]), while its row still advances
+//! the oracle roll for the rows below it.
 //!
 //! | Section | Controls |
 //! |---|---|
@@ -324,10 +337,11 @@ const NAME_H: i32 = 17;
 //
 // Three rows (`Resolution`, `Filter`, `GPU adapter`), all cyclic buttons at a
 // 32 px step: every row is the standard 200×29 game button (`BLANK_UP/DN`), so
-// the last button ends at `250 + 2·32 + 29 = 343 < 383`. The earlier hint lines
-// of the video rows are gone — their content lives in the comments of
-// `settings.jsonc`. The three `Glow*` rows of `bloom-design.md` §4.2 and the
-// anti-aliasing row were removed from the dialog at the owner's request
+// the last button ends at `250 + 2·32 + 29 = 343 < 383`. The relocated `Video`
+// slider row is at `250 + 3·32 = 346`, 20 px tall, and ends at `366 < 383`. The
+// earlier hint lines of the video rows are gone — their content lives in the
+// comments of `settings.jsonc`. The three `Glow*` rows of `bloom-design.md` §4.2
+// and the anti-aliasing row were removed from the dialog at the owner's request
 // (2026-12-15); the glow and the anti-aliasing stay available through the
 // settings file and the CLI.
 
@@ -343,6 +357,12 @@ pub const VIDEO_BUTTON_HEIGHT: i32 = 29;
 pub const VIDEO_LABEL_X: i32 = 25;
 /// Left edge of the video controls (right of the captions).
 pub const VIDEO_OPTIONS_X: i32 = 130;
+/// Top of the relocated `Video` slider row, below the `GPU adapter` button.
+///
+/// The owner asked for the `Video` slider and its caption to move under the
+/// `GPU adapter` button of `SETUPPIC`; it keeps the 32 px step of the video block
+/// and fits above the `Done`/`Cancel` row.
+pub const VIDEO_SLIDER_TOP: i32 = VIDEO_TOP + VideoRow::ALL.len() as i32 * VIDEO_ROW_STEP;
 
 /// The nine standard window targets, in dialog order (`window-resolutions.md`).
 ///
