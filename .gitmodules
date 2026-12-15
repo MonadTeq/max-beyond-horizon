@@ -7,3 +7,6 @@
 [submodule "max-brh-wiki"]
 	path = wiki
 	url = https://github.com/MonadTeq/max-beyond-horizon.wiki.git
+[submodule "game-website"]
+	path = game-website
+	url = https://github.com/MonadTeq/max-site.git
