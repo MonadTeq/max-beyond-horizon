@@ -81,6 +81,15 @@ LangString BrhDirNote 1049 "Выберите подкаталог каталог
 LangString BrhBadParent 1033 "The chosen folder is not inside the original M.A.X. folder: the parent folder does not contain MAX.RES.$\r$\n$\r$\nChoose a subfolder of the original game folder, for example C:\MAX\BRH."
 LangString BrhBadParent 1049 "Выбранный каталог не находится внутри каталога оригинальной игры: в родительском каталоге нет MAX.RES.$\r$\n$\r$\nВыберите подкаталог каталога оригинальной игры, например C:\MAX\BRH."
 
+LangString BrhMissingFiles 1033 "Some files of the original M.A.X. folder are missing or invalid. The game may start with limited features; the installation is not blocked.$\r$\n$\r$\n"
+LangString BrhMissingFiles 1049 "В каталоге оригинальной игры M.A.X. отсутствуют или повреждены некоторые файлы. Игра может запуститься с ограниченными возможностями; установка не блокируется.$\r$\n$\r$\n"
+LangString BrhCheckMissing 1033 "The original M.A.X. folder is missing or has invalid files the remake reads:$\r$\n$\r$\n"
+LangString BrhCheckMissing 1049 "В каталоге оригинальной игры M.A.X. отсутствуют или повреждены файлы, которые читает ремейк:$\r$\n$\r$\n"
+LangString BrhCheckFailed 1033 "The original-file check could not be run (PowerShell is unavailable or the check failed). The installation continues; verify the original M.A.X. folder manually."
+LangString BrhCheckFailed 1049 "Не удалось выполнить проверку файлов оригинала (PowerShell недоступен или проверка завершилась ошибкой). Установка продолжится; проверьте каталог оригинальной игры вручную."
+LangString BrhCheckFailedCheck 1033 "The original-file check could not be run (PowerShell is unavailable or the check failed). Verify the original M.A.X. folder manually."
+LangString BrhCheckFailedCheck 1049 "Не удалось выполнить проверку файлов оригинала (PowerShell недоступен или проверка завершилась ошибкой). Проверьте каталог оригинальной игры вручную."
+
 LangString BrhFinishText 1033 "${PRODUCT} ${VERSION} has been installed into:$\r$\n$INSTDIR$\r$\n$\r$\nThe original game data is read from the parent folder. Saves, missions and preferences.ini are kept in this install folder."
 LangString BrhFinishText 1049 "${PRODUCT} ${VERSION} установлена в каталог:$\r$\n$INSTDIR$\r$\n$\r$\nДанные оригинальной игры читаются из родительского каталога. Сейвы, миссии и preferences.ini хранятся в этом каталоге установки."
 
@@ -126,6 +135,9 @@ LangString SecShortcutDesc 1049 "Ярлык на рабочем столе со�
 ; --- Global variables
 
 Var OriginalDir
+Var CheckDir
+Var CheckCode
+Var CheckReport
 
 ; --- Sections (declared before the functions that use the section numbers)
 
@@ -222,6 +234,39 @@ SectionEnd
 
 Function .onInit
     SetShellVarContext current
+
+    ; Diagnostic mode: /CHECKORIGINAL checks the folder given with /D as the
+    ; original game folder, shows the report unless silent, installs nothing and
+    ; exits with the checker code (0 all files, 1 required missing, 2 only
+    ; recommended missing, 3 the check could not run). It lets an unattended
+    ; gate verify the packaged checker without driving the wizard pages.
+    StrCpy $0 $CMDLINE
+    StrCpy $1 "/CHECKORIGINAL"
+    Call BrhHasSwitch
+    ${If} $2 == "1"
+        StrCpy $CheckDir "$INSTDIR"
+        Call BrhRunCheck
+
+        ${If} $CheckCode == "1"
+            SetErrorLevel 1
+        ${ElseIf} $CheckCode == "2"
+            SetErrorLevel 2
+        ${ElseIf} $CheckCode == "0"
+            SetErrorLevel 0
+        ${Else}
+            SetErrorLevel 3
+        ${EndIf}
+
+        ${IfNot} ${Silent}
+            ${If} $CheckCode == "1"
+            ${OrIf} $CheckCode == "2"
+                MessageBox MB_ICONEXCLAMATION|MB_OK "$(BrhCheckMissing)$CheckReport"
+            ${ElseIf} $CheckCode != "0"
+                MessageBox MB_ICONEXCLAMATION|MB_OK "$(BrhCheckFailedCheck)"
+            ${EndIf}
+        ${EndIf}
+        Quit
+    ${EndIf}
 
     ; Language selection (RU/EN) before the wizard pages. The portable install
     ; writes no registry, so the choice lives in memory only.
@@ -334,6 +379,12 @@ FunctionEnd
 ; The install folder must be a subfolder of the original M.A.X. folder: its
 ; parent has to contain MAX.RES, otherwise the client cannot find the game data
 ; (the launcher passes no --data-dir, see the file header).
+;
+; After the parent check the folder page runs the original-files checker on the
+; original folder. Missing files only produce a warning: the owner decision is
+; that the installer warns instead of refusing the installation. The hard
+; refusal stays limited to the parent MAX.RES, without which the client cannot
+; resolve its catalog at all.
 Function BrhValidateInstallDir
     ${If} $INSTDIR == ""
         MessageBox MB_ICONEXCLAMATION|MB_OK "$(BrhBadParent)"
@@ -343,6 +394,33 @@ Function BrhValidateInstallDir
         MessageBox MB_ICONEXCLAMATION|MB_OK "$(BrhBadParent)"
         Abort
     ${EndIf}
+
+    StrCpy $CheckDir "$INSTDIR\.."
+    Call BrhRunCheck
+
+    ${If} $CheckCode == "1"
+    ${OrIf} $CheckCode == "2"
+        MessageBox MB_ICONEXCLAMATION|MB_OK "$(BrhMissingFiles)$CheckReport"
+    ${ElseIf} $CheckCode != "0"
+        MessageBox MB_ICONEXCLAMATION|MB_OK "$(BrhCheckFailed)"
+    ${EndIf}
+FunctionEnd
+
+; --- Original-files checker
+
+; Runs installer/scripts/check-original-files.ps1 against the manifest embedded
+; in the setup. $CheckDir is the original game folder; the result is
+; $CheckCode (the checker exit code, or "error"/"timeout" from nsExec) and
+; $CheckReport (the compact missing-file report shown in the warning).
+Function BrhRunCheck
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR"
+    File "${__FILEDIR__}\scripts\check-original-files.ps1"
+    File "${__FILEDIR__}\original-files-manifest.json"
+
+    nsExec::ExecToStack /TIMEOUT=60000 '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\check-original-files.ps1" -OriginalDir "$CheckDir" -Manifest "$PLUGINSDIR\original-files-manifest.json" -Compact'
+    Pop $CheckCode
+    Pop $CheckReport
 FunctionEnd
 
 ; --- Finish page launch

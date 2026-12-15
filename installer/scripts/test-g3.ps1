@@ -5,15 +5,19 @@
 # original game data and no HD remaster - and the game is installed into a
 # subfolder of the original M.A.X. folder, reading the original in place.
 #
-# Checks: the setup size (no data/remaster in the package), a silent install
-# into <original>\<subfolder>, the installed payload and its hashes, the absence
-# of data/ and remaster/ in the install folder, the game launched from the
-# install folder against the original data, the player data (saves, missions,
-# preferences.ini) written into the install folder and never next to the
-# original MAX.RES, the optional desktop shortcut, an upgrade that keeps
-# settings and player data, an uninstall that removes only the client and keeps
-# the player data, a silent install refused when the parent folder has no
-# MAX.RES, no ARP entries and untouched oracles.
+# Checks: the manifest covers every original file of the inventory, the
+# original-files checker (exit codes 0/1/2, compact warning, hash check) and the
+# setup's /CHECKORIGINAL mode, a silent install that still succeeds with
+# missing original files (the warning is not blocking), the setup size (no
+# data/remaster in the package), a silent install into <original>\<subfolder>,
+# the installed payload and its hashes, the absence of data/ and remaster/ in
+# the install folder, the game launched from the install folder against the
+# original data, the player data (saves, missions, preferences.ini) written
+# into the install folder and never next to the original MAX.RES, the optional
+# desktop shortcut, an upgrade that keeps settings and player data, an
+# uninstall that removes only the client and keeps the player data, a silent
+# install refused when the parent folder has no MAX.RES, no ARP entries and
+# untouched oracles.
 #
 # The working root is outside the repository on purpose: the client searches
 # the executable's ancestors for a data marker, and a repository checkout above
@@ -128,6 +132,19 @@ function Invoke-Native([string]$File, [string[]]$Arguments, [string]$WorkingDire
     }
 }
 
+# Runs the original-files checker the installer embeds, with the repository
+# manifest. Returns the same shape as Invoke-Native.
+function Invoke-OriginalCheck([string]$Directory, [switch]$Compact) {
+    $arguments = @(
+        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-File', (Join-Path $RepoRoot 'installer\scripts\check-original-files.ps1'),
+        '-OriginalDir', $Directory,
+        '-Manifest', (Join-Path $RepoRoot 'installer\original-files-manifest.json')
+    )
+    if ($Compact) { $arguments += '-Compact' }
+    return Invoke-Native 'powershell.exe' $arguments $RepoRoot 120
+}
+
 function WaitUntil([scriptblock]$Condition, [int]$TimeoutSeconds = 60) {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
@@ -184,6 +201,122 @@ Copy-Item (Join-Path $RepoRoot 'origins\max-original\*') $original -Recurse -For
 $install1 = Join-Path $original 'BRH'
 $install2 = Join-Path $original 'Gate Shortcut'
 $badTarget = Join-Path $WorkRoot 'not-the-original\BRH'
+
+# --- 0. The original-files manifest and checker ---------------------------------
+
+$manifestPath = Join-Path $RepoRoot 'installer\original-files-manifest.json'
+$manifestData = Get-Content $manifestPath -Raw | ConvertFrom-Json
+$manifestFiles = New-Object System.Collections.Generic.List[string]
+foreach ($group in @($manifestData.groups)) {
+    foreach ($file in @($group.files)) {
+        if ($file -is [string]) { $manifestFiles.Add($file) }
+        else { $manifestFiles.Add([string]$file.name) }
+    }
+}
+$manifestNames = @($manifestFiles | Sort-Object)
+$inventoryOriginal = @($inventory.files |
+    Where-Object { ($_.path -ne 'PATCHES.RES') -and ($_.path -ne 'maxint.json') } |
+    ForEach-Object { $_.path } |
+    Sort-Object)
+$manifestCore = @($manifestData.groups | Where-Object { $_.id -eq 'core' })[0]
+$inventoryMaxRes = InventoryEntry 'MAX.RES'
+$inventoryColorPal = InventoryEntry 'COLOR.PAL'
+
+Check 'the manifest lists every original inventory file except PATCHES.RES and maxint.json' {
+    ($manifestNames.Count -eq 507) -and
+    ($inventoryOriginal.Count -eq 507) -and
+    (@(Compare-Object $inventoryOriginal $manifestNames).Count -eq 0)
+}
+Check 'the manifest marks MAX.RES and COLOR.PAL required with the inventory size and sha256' {
+    ($manifestCore.severity -eq 'required') -and
+    (@($manifestCore.files | Where-Object {
+                ($_.name -eq 'MAX.RES') -and ($_.size -eq $inventoryMaxRes.size) -and
+                ($_.sha256 -eq $inventoryMaxRes.sha256)
+            }).Count -eq 1) -and
+    (@($manifestCore.files | Where-Object {
+                ($_.name -eq 'COLOR.PAL') -and ($_.size -eq $inventoryColorPal.size) -and
+                ($_.sha256 -eq $inventoryColorPal.sha256)
+            }).Count -eq 1)
+}
+
+# Small stand-ins for an original folder with missing files: the checker does
+# not alter the licensed data, so these are built from copies.
+$checkMinimal = Join-Path $WorkRoot 'check-minimal'
+$checkNoPalette = Join-Path $WorkRoot 'check-no-palette'
+$checkCorrupt = Join-Path $WorkRoot 'check-corrupt-palette'
+foreach ($dir in @($checkMinimal, $checkNoPalette, $checkCorrupt)) {
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    Copy-Item (Join-Path $original 'MAX.RES') $dir -Force
+}
+Copy-Item (Join-Path $original 'COLOR.PAL') $checkMinimal -Force
+Set-Content -Path (Join-Path $checkCorrupt 'COLOR.PAL') -Value 'not the palette' -Encoding ascii
+
+$checkFull = Invoke-OriginalCheck $original
+Check 'original-files check reports the complete original as OK (exit 0)' {
+    ($checkFull.exit -eq 0) -and
+    ($checkFull.stdout -match 'Result: OK') -and
+    ($checkFull.stdout -match 'present\s+MAX\.RES') -and
+    ($checkFull.stdout -match 'present\s+COLOR\.PAL')
+}
+
+$checkMinimalRun = Invoke-OriginalCheck $checkMinimal -Compact
+Check 'original-files check returns 2 when only recommended files are missing' {
+    ($checkMinimalRun.exit -eq 2) -and
+    ($checkMinimalRun.stdout -match 'Missing recommended \(505\)')
+}
+Check 'the compact warning lists missing recommended files and counts the rest' {
+    ($checkMinimalRun.stdout -match 'CRATER_1\.WRL') -and
+    ($checkMinimalRun.stdout -match '\+497 more')
+}
+
+$checkNoPaletteRun = Invoke-OriginalCheck $checkNoPalette
+Check 'original-files check returns 1 and reports the missing required file' {
+    ($checkNoPaletteRun.exit -eq 1) -and
+    ($checkNoPaletteRun.stdout -match 'missing\s+COLOR\.PAL') -and
+    ($checkNoPaletteRun.stdout -match 'REQUIRED FILES ARE MISSING')
+}
+
+$checkCorruptRun = Invoke-OriginalCheck $checkCorrupt -Compact
+Check 'original-files check rejects a corrupted key file (size or sha256 mismatch)' {
+    ($checkCorruptRun.exit -eq 1) -and
+    ($checkCorruptRun.stdout -match 'COLOR\.PAL \(invalid\)')
+}
+
+# The compiled setup embeds the checker and the manifest. /CHECKORIGINAL runs
+# the same check on the folder named with /D and installs nothing, so the gate
+# can verify the packaged checker and the warning source deterministically.
+$setupCheckFull = Invoke-Native $Setup @('/S', '/CHECKORIGINAL', "/D=$original") $WorkRoot 180
+Check 'setup /CHECKORIGINAL reports the complete original with exit 0' {
+    $setupCheckFull.exit -eq 0
+}
+$setupCheckMinimal = Invoke-Native $Setup @('/S', '/CHECKORIGINAL', "/D=$checkMinimal") $WorkRoot 180
+Check 'setup /CHECKORIGINAL returns 2 for missing recommended files' {
+    $setupCheckMinimal.exit -eq 2
+}
+$setupCheckNoPalette = Invoke-Native $Setup @('/S', '/CHECKORIGINAL', "/D=$checkNoPalette") $WorkRoot 180
+Check 'setup /CHECKORIGINAL returns 1 for a missing required file' {
+    $setupCheckNoPalette.exit -eq 1
+}
+Check 'setup /CHECKORIGINAL installs nothing' {
+    (-not (Test-Path (Join-Path $checkMinimal 'BRH'))) -and
+    (-not (Test-Path (Join-Path $checkMinimal 'game.exe'))) -and
+    (-not (Test-Path (Join-Path $checkNoPalette 'game.exe')))
+}
+
+# Missing files must not block the installation: a silent install into an
+# original folder that only has MAX.RES and COLOR.PAL still succeeds.
+$minimalInstall = Join-Path $checkMinimal 'BRH'
+$minimalInstallResult = Invoke-Native $Setup @('/S', "/D=$minimalInstall") $WorkRoot
+Check 'silent install succeeds when recommended original files are missing (warning is not blocking)' {
+    $minimalInstallResult.exit -eq 0
+}
+Check 'the payload is installed despite the missing original files' {
+    Test-Path (Join-Path $minimalInstall 'game.exe')
+}
+Start-Uninstaller $minimalInstall
+Check 'the install with missing original files can be uninstalled' {
+    WaitUntil { -not (Test-Path (Join-Path $minimalInstall 'game.exe')) } 90
+}
 
 $desktop = [Environment]::GetFolderPath('Desktop')
 $shortcutLink = Join-Path $desktop 'MAX - Beyond Rust Horizon.lnk'

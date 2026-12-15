@@ -101,7 +101,7 @@ MUI's own screens.
 |---|---|
 | language | RU / EN, MUI's dialog; nothing is written to the registry |
 | welcome | the disclaimer and the install model (text) |
-| folder | the install folder, defaulted to `<original>\BRH` |
+| folder | the install folder, defaulted to `<original>\BRH`; on leave the original-files checker warns about missing files (see "Original-files manifest and check") |
 | components | "Game (required)" + "Desktop shortcut" (opt-in) |
 | install | the stock progress page |
 | finish | the stock page + the "Launch the game" checkbox |
@@ -118,6 +118,78 @@ The uninstaller: greeting → confirmation → removal → finished.
   `missions/`, `preferences.ini`) is kept, so the folder remains and is deleted by hand.
 * No registry entries and no Start Menu entries: the only item outside the install
   folder is the optional desktop shortcut.
+
+## Original-files manifest and check
+
+The installer carries two files in its own resources (they are not part of the
+installed payload):
+
+* `installer/original-files-manifest.json` — the manifest of the original game
+  files the remake reads in place. Every group has a severity (`required` or
+  `recommended`), the name patterns, the explicit file names and, for the key
+  files, the size and SHA-256. The list is the loader-derived
+  `installer/data-inventory.json` without the project assets `PATCHES.RES` and
+  `maxint.json`, which the installer supplies itself.
+* `installer/scripts/check-original-files.ps1` — the checker.
+
+| Severity | Groups | Files |
+|---|---|---|
+| required | core | `MAX.RES`, `COLOR.PAL` |
+| recommended | worlds | 24 `*.WRL` planet maps |
+| recommended | missions | 122 files: `SAVE*` saves, `DESCR*` briefings and `WIN9.CAM` |
+| recommended | video | `MAXINT.MVE`, `MAXMVE1.MVE` and `MAXMVE2.MVE` |
+| recommended | music | 13 `*.MSC` tracks |
+| recommended | portraits | 71 `*.FLC` animations |
+| recommended | sound | 272 `*.SPW` sound effects |
+
+The 507 original files are the ones the loaders read. The `.FON` fonts are
+**not** checked because the client embeds `FONT1.FON`, `FONT2.FON` and
+`FONT5.FON`; `INTRO1.CAM` is cutscene data the remake does not read. The
+manifest records these exclusions under `not_required`.
+
+`MAX.RES` and `COLOR.PAL` are the startup minimum. The remaining groups enable
+the full content: without the planet maps the surface is unavailable (the
+client also tries a map resource inside `MAX.RES`), without the missions the
+mission list is empty or incomplete, and without the videos, music, portraits
+and sounds the named feature is skipped or falls back to a limited mode.
+
+The checker:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File installer\scripts\check-original-files.ps1 -OriginalDir C:\MAX
+```
+
+* matches file names case-insensitively (the retail set mixes upper-case and
+  lower-case names);
+* verifies the size and SHA-256 of entries that carry them (the two required
+  files) and treats a mismatch as invalid;
+* prints every manifest file as present, missing or invalid, and the totals per
+  severity;
+* exits with `0` when every file is present, `1` when a required file is
+  missing or invalid, `2` when only recommended files are missing or invalid,
+  and `3` for a usage or manifest error;
+* accepts `-Compact` (only the missing files, limited by `-MaxList`, default 8)
+  and `-Manifest <path>`.
+
+`-Compact` is the form the installer shows. In the wizard, `BrhValidateInstallDir`
+still refuses a folder whose parent has no `MAX.RES` (the client cannot resolve
+its catalog without it); after that check it runs the checker on the parent
+folder (`$INSTDIR\..`). A result of 1 or 2 opens a warning message box with the
+missing-file report and the installation continues: missing files never block
+the installation. The script and the manifest are embedded in the setup,
+extracted to `$PLUGINSDIR` and run with Windows PowerShell; they are not
+installed.
+
+Silent installs skip the folder page. The `/CHECKORIGINAL` diagnostic switch
+checks the folder named with `/D` as the original game folder, installs nothing
+and returns the checker exit code:
+
+```powershell
+MAXGAME-0.1.28a-setup.exe /S /CHECKORIGINAL /D=C:\MAX
+```
+
+Without `/S` the report is shown in a message box. Exit code `3` means the
+check could not run (for example, PowerShell is unavailable).
 
 ## The build
 
@@ -155,6 +227,16 @@ would shadow the fake original). The gate builds a stand-in for the player's ori
 installation (a copy of `origins/max-original`, which has no `PATCHES.RES` and no
 `maxint.json`) and checks:
 
+* the manifest lists exactly the 507 original files of the inventory (the project
+  assets `PATCHES.RES` and `maxint.json` excluded) and carries the inventory
+  size and SHA-256 of `MAX.RES` and `COLOR.PAL`;
+* the checker exits 0 on the complete original, 2 with missing recommended
+  files, 1 with a missing required file or a corrupted key file, and its
+  compact report names the missing files;
+* the setup's `/CHECKORIGINAL` mode returns the same codes for the same folders
+  and installs nothing;
+* a silent install into an original folder with missing recommended files still
+  succeeds (the warning does not block the installation);
 * the setup is small — no original data and no remaster in the package;
 * a silent install into `<original>\BRH`, the installed payload,
   its hashes against the inventory and the absence of `data/` and `remaster/`;
