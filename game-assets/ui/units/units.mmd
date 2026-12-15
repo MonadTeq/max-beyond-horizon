@@ -1,0 +1,31 @@
+flowchart TB
+    subgraph UNT["Units — UNT.* (38)"]
+        direction TB
+        u_builder["Builders<br/>UNT.0002 Constructor · UNT.0009 Mine Layer<br/>UNT.0014 Engineer · UNT.0015 Bulldozer · UNT.0027 Sea Mine Layer"]
+        u_ground["Ground combat<br/>UNT.0004 Tank · UNT.0005 Assault Gun<br/>UNT.0006 Rocket Launcher · UNT.0007 Missile Crawler · UNT.0008 Mobile Anti-Air"]
+        u_amphib["Amphibious<br/>UNT.0003 Scout · UNT.0010 Surveyor · UNT.0018 Armoured Personnel Carrier"]
+        u_support["Ground support<br/>UNT.0011 Scanner · UNT.0012 Supply Truck · UNT.0013 Gold Truck<br/>UNT.0016 Repair Unit · UNT.0017 Fuel Truck"]
+        u_inf["Infantry<br/>UNT.0019 Infiltrator · UNT.0020 Infantry"]
+        u_sea["Sea<br/>UNT.0021 Escort · UNT.0022 Corvette · UNT.0023 Gunboat · UNT.0024 Submarine<br/>UNT.0025 Sea Transport · UNT.0026 Missile Cruiser · UNT.0028 Cargo Ship"]
+        u_air["Air<br/>UNT.0029 Fighter · UNT.0030 Ground Attack Plane<br/>UNT.0031 Air Transport · UNT.0032 AWAC"]
+        u_alien["Alien<br/>UNT.0033 Juggernaut · UNT.0034 Alien Tank<br/>UNT.0035 Alien Assault Gun · UNT.0036 Alien Plane"]
+        u_story["Story decoration<br/>UNT.0001 Master Builder · UNT.0037 Harvester · UNT.0038 Dead Waldo"]
+    end
+
+    subgraph BLD["Buildings &amp; stationary structures — BLD.* (35)"]
+        direction TB
+        b_bld["Building (2×2)<br/>BLD.0001 Gold Refinery · BLD.0002 Power Station · BLD.0004 Barracks<br/>BLD.0010 Depot · BLD.0011 Hangar · BLD.0012 Dock · BLD.0016 Shipyard<br/>BLD.0017 Light Vehicle Plant · BLD.0018 Heavy Vehicle Plant · BLD.0020 Air Units Plant<br/>BLD.0021 Habitat · BLD.0022 Research Centre · BLD.0023 Eco-Sphere<br/>BLD.0025 Training Hall · BLD.0033 Mining Station"]
+        b_alien["Alien derelict (2×2)<br/>BLD.0005 Monopole Mine · BLD.0019 Support Plant · BLD.0024 Recreation Center"]
+        b_turret["Turret (1×1)<br/>BLD.0027 Gun Turret · BLD.0028 Anti-Air<br/>BLD.0029 Artillery · BLD.0030 Missile Launcher"]
+        b_stat["Stationary (1×1)<br/>BLD.0003 Power Generator · BLD.0006 Radar · BLD.0007 Material Storage<br/>BLD.0008 Fuel Storage · BLD.0009 Gold Vault · BLD.0013 Connector<br/>BLD.0014 Road · BLD.0015 Landing Pad · BLD.0026 Water Platform<br/>BLD.0031 Concrete Block · BLD.0032 Bridge"]
+        b_mine["Mine (stationary unit)<br/>BLD.0034 Land Mine · BLD.0035 Sea Mine"]
+    end
+
+    subgraph EFF["Effects &amp; decorations — EFF.* (20)"]
+        direction TB
+        e_rubble["Rubble<br/>EFF.0001 Large Rubble · EFF.0002 Small Rubble"]
+        e_deco["Decoration (construction site)<br/>EFF.0003 Large Tape · EFF.0004 Small Tape · EFF.0005 Large Slab<br/>EFF.0006 Small Slab · EFF.0007 Large Cones · EFF.0008 Small Cones"]
+        e_expl["Explosion<br/>EFF.0009 Land · EFF.0010 Air · EFF.0011 Sea<br/>EFF.0012 Building · EFF.0013 Hit"]
+        e_proj["Projectile<br/>EFF.0014 Rocket · EFF.0015 Torpedo · EFF.0016 Alien Missile<br/>EFF.0017 Alien Tank Ball · EFF.0018 Alien Artillery Ball"]
+        e_trail["Trail<br/>EFF.0019 Rocket Smoke · EFF.0020 Torpedo Bubble"]
+    end

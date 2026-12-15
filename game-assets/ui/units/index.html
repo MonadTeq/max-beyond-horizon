@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M.A.X. units, buildings &amp; effects inventory</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, Segoe UI, Roboto, sans-serif; margin: 24px auto; max-width: 1080px; padding: 0 16px; color: #dcdcdc; background: #14161a; line-height: 1.5; }
+  h1, h2, h3 { color: #e8e8e8; }
+  h1 { border-bottom: 1px solid #333; padding-bottom: 8px; }
+  h2 { border-bottom: 1px solid #2a2f36; padding-bottom: 6px; margin-top: 36px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border: 1px solid #333; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #1f242b; color: #fff; position: sticky; top: 0; }
+  tr:nth-child(even) td { background: #191d22; }
+  code, pre { font-family: Consolas, "Cascadia Mono", monospace; }
+  pre { background: #101317; border: 1px solid #2a2f36; padding: 12px; overflow: auto; }
+  .id { font-family: Consolas, monospace; white-space: nowrap; }
+  .badge { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .unit     { background: #1f4d2e; color: #a8e6b8; }
+  .building { background: #4d3a1f; color: #f0d9a8; }
+  .effect   { background: #3a1f4d; color: #d9a8f0; }
+  .todo     { background: #4d1f1f; color: #f0a8a8; }
+  .img { max-width: 150px; height: auto; display: block; border: 1px solid #333; cursor: zoom-in; }
+  .img:focus-visible { outline: 2px solid #7fb2e5; outline-offset: 2px; }
+
+  /* Lightbox: a fixed overlay that shows the clicked portrait at its native
+     300x240 (or smaller fallback) size, pixelated. Larger frames scale down
+     only as far as the viewport allows. */
+  .lightbox[hidden] { display: none; }
+  .lightbox { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(6, 8, 10, 0.9); }
+  .lightbox-figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 100%; max-height: 100%; }
+  .lightbox-img { display: block; width: auto; height: auto; max-width: calc(100vw - 96px); max-height: calc(100vh - 128px); object-fit: contain; border: 1px solid #3a4048; background: #000; image-rendering: pixelated; }
+  .lightbox-caption { color: #cfd6de; font-size: 13px; font-family: Consolas, "Cascadia Mono", monospace; }
+  .lightbox-close { position: fixed; top: 16px; right: 20px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid #3a4048; background: #1f242b; color: #e8e8e8; font-size: 22px; line-height: 1; cursor: pointer; }
+  .lightbox-close:hover, .lightbox-close:focus-visible { background: #2c3440; outline: 2px solid #7fb2e5; outline-offset: 2px; }
+  body.lightbox-open { overflow: hidden; }
+  .mermaid { background: #101317; }
+  .counts td, .counts th { text-align: center; }
+  .legend span { margin-right: 16px; }
+  a { color: #7fb2e5; }
+</style>
+</head>
+<body>
+
+<h1>M.A.X. units, buildings &amp; effects — inventory</h1>
+<p>
+  The complete inventory of the 93 <code>UnitType</code> entries of
+  <em>M.A.X.: Beyond Rust Horizon</em>, split into three sections — Units
+  (<code>UNT.*</code>), Buildings &amp; stationary structures
+  (<code>BLD.*</code>) and Effects &amp; decorations (<code>EFF.*</code>).
+  Frames are linked to <code>i/&lt;ID&gt;.png</code> (the 300×240 own-palette
+  portrait, or the fallback first-frame portrait). Sources: the Rust
+  <code>UnitType</code> enum
+  (<code>game-client/crates/max_types/src/enums/unit_type.rs</code>), the
+  <code>game-assets/units/manifest.csv</code> and
+  <code>game-assets/effects/manifest.csv</code>, and the classifier
+  (<code>docs/object-classifier.md</code>). See
+  <a href="README.md">README.md</a> for the ID scheme, the counts and the
+  per-entry image sources.
+</p>
+
+<p class="legend">
+  <span><b>Type:</b></span>
+  <span><span class="badge unit">Unit</span> mobile (Ground / Amphibious / Air / Sea / Infantry / Alien / Story)</span>
+  <span><span class="badge building">Building</span> structure (Building / Turret / Stationary / Mine)</span>
+  <span><span class="badge effect">Effect</span> (Rubble / Decoration / Explosion / Projectile / Trail)</span>
+  <span><span class="badge todo">TODO-i</span> no frame yet</span>
+</p>
+
+<h2>Summary</h2>
+<table class="counts">
+  <tr><th>Total</th><th>Units</th><th>Buildings</th><th>Effects</th><th>With frame</th><th>TODO-i</th></tr>
+  <tr><td>93</td><td>38</td><td>35</td><td>20</td><td>92</td><td>1</td></tr>
+</table>
+<p>
+  Every entry has a portrait frame except <code>UNT.0001</code> (Master
+  Builder), which has no <code>P_*</code> portrait, no sprite and no FLC in the
+  resources — see <a href="README.md#todo-i">TODO-i</a>.
+</p>
+
+<h2>Classification map</h2>
+<pre>UNT.*  Units (mobile + story decorations)                                38
+├─ Builder            UNT.0002 Constructor · UNT.0009 Mine Layer · UNT.0014 Engineer
+│                     UNT.0015 Bulldozer · UNT.0027 Sea Mine Layer
+├─ Ground combat      UNT.0004 Tank · UNT.0005 Assault Gun · UNT.0006 Rocket Launcher
+│                     UNT.0007 Missile Crawler · UNT.0008 Mobile Anti-Air
+├─ Amphibious         UNT.0003 Scout · UNT.0010 Surveyor · UNT.0018 Armoured Personnel Carrier
+├─ Ground support     UNT.0011 Scanner · UNT.0012 Supply Truck · UNT.0013 Gold Truck
+│                     UNT.0016 Repair Unit · UNT.0017 Fuel Truck
+├─ Infantry           UNT.0019 Infiltrator · UNT.0020 Infantry
+├─ Sea                UNT.0021 Escort · UNT.0022 Corvette · UNT.0023 Gunboat · UNT.0024 Submarine
+│                     UNT.0025 Sea Transport · UNT.0026 Missile Cruiser · UNT.0028 Cargo Ship
+├─ Air                UNT.0029 Fighter · UNT.0030 Ground Attack Plane · UNT.0031 Air Transport · UNT.0032 AWAC
+├─ Alien              UNT.0033 Juggernaut · UNT.0034 Alien Tank · UNT.0035 Alien Assault Gun · UNT.0036 Alien Plane
+└─ Story decoration   UNT.0001 Master Builder · UNT.0037 Harvester · UNT.0038 Dead Waldo
+
+BLD.*  Buildings &amp; stationary structures                                 35
+├─ Building (2×2)     BLD.0001 Gold Refinery · BLD.0002 Power Station · BLD.0004 Barracks
+│                     BLD.0010 Depot · BLD.0011 Hangar · BLD.0012 Dock · BLD.0016 Shipyard
+│                     BLD.0017 Light Vehicle Plant · BLD.0018 Heavy Vehicle Plant · BLD.0020 Air Units Plant
+│                     BLD.0021 Habitat · BLD.0022 Research Centre · BLD.0023 Eco-Sphere
+│                     BLD.0025 Training Hall · BLD.0033 Mining Station
+├─ Alien derelict     BLD.0005 Monopole Mine · BLD.0019 Support Plant · BLD.0024 Recreation Center
+├─ Turret (1×1)       BLD.0027 Gun Turret · BLD.0028 Anti-Air · BLD.0029 Artillery · BLD.0030 Missile Launcher
+├─ Stationary (1×1)   BLD.0003 Power Generator · BLD.0006 Radar · BLD.0007 Material Storage
+│                     BLD.0008 Fuel Storage · BLD.0009 Gold Vault · BLD.0013 Connector
+│                     BLD.0014 Road · BLD.0015 Landing Pad · BLD.0026 Water Platform
+│                     BLD.0031 Concrete Block · BLD.0032 Bridge
+└─ Mine               BLD.0034 Land Mine · BLD.0035 Sea Mine
+
+EFF.*  Effects &amp; decorations                                             20
+├─ Rubble             EFF.0001 Large Rubble · EFF.0002 Small Rubble
+├─ Decoration         EFF.0003 Large Tape · EFF.0004 Small Tape · EFF.0005 Large Slab
+│                     EFF.0006 Small Slab · EFF.0007 Large Cones · EFF.0008 Small Cones
+├─ Explosion          EFF.0009 Land · EFF.0010 Air · EFF.0011 Sea · EFF.0012 Building · EFF.0013 Hit
+├─ Projectile         EFF.0014 Rocket · EFF.0015 Torpedo · EFF.0016 Alien Missile
+│                     EFF.0017 Alien Tank Ball · EFF.0018 Alien Artillery Ball
+└─ Trail              EFF.0019 Rocket Smoke · EFF.0020 Torpedo Bubble</pre>
+
+<h2>Units</h2>
+<table>
+<thead>
+<tr><th>ID</th><th>Type</th><th>Image</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td class="id">UNT.0001</td><td><span class="badge todo">TODO-i</span></td><td><span class="badge todo">no frame</span></td><td><strong>Master Builder</strong> (<code>MasterBuilder</code>) — <code>MASTER</code>; story decoration, removed/hidden. No <code>P_*</code> portrait, sprite or FLC in the resources.</td></tr>
+<tr><td class="id">UNT.0002</td><td><span class="badge unit">Amphibious</span></td><td><img class="img" src="i/UNT.0002.png" alt="UNT.0002 Constructor"></td><td><strong>Constructor</strong> (<code>Constructor</code>) — <code>CONSTRCT</code>; large amphibious construction vehicle.</td></tr>
+<tr><td class="id">UNT.0003</td><td><span class="badge unit">Amphibious</span></td><td><img class="img" src="i/UNT.0003.png" alt="UNT.0003 Scout"></td><td><strong>Scout</strong> (<code>Scout</code>) — <code>SCOUT</code>; high-speed amphibious scouting vehicle.</td></tr>
+<tr><td class="id">UNT.0004</td><td><span class="badge unit">Ground</span></td><td><img class="img" src="i/UNT.0004.png" alt="UNT.0004 Tank"></td><td><strong>Tank</strong> (<code>Tank</code>) — <code>TANK</code>; heavily armoured front-line fighting vehicle.</td></tr>
+<tr><td class="id">UNT.0005</td><td><span class="badge unit">Ground</span></td><td><img class="img" src="i/UNT.0005.png" alt="UNT.0005 Assault Gun"></td><td><strong>Assault Gun</strong> (<code>AssaultGun</code>) — <code>ARTILLRY</code>; light, long-range high-explosive gun.</td></tr>
+<tr><td class="id">UNT.0006</td><td><span class="badge unit">Ground</span></td><td><img class="img" src="i/UNT.0006.png" alt="UNT.0006 Rocket Launcher"></td><td><strong>Rocket Launcher</strong> (<code>RocketLauncher</code>) — <code>ROCKTLCH</code>; medium-range area rockets.</td></tr>
+<tr><td class="id">UNT.0007</td><td><span class="badge unit">Ground</span></td><td><img class="img" src="i/UNT.0007.png" alt="UNT.0007 Missile Crawler"></td><td><strong>Missile Crawler</strong> (<code>MissileCrawler</code>) — <code>MISSLLCH</code>; mobile long-range missile launcher.</td></tr>
+<tr><td class="id">UNT.0008</td><td><span class="badge unit">Ground</span></td><td><img class="img" src="i/UNT.0008.png" alt="UNT.0008 Mobile Anti-Air"></td><td><strong>Mobile Anti-Air</strong> (<code>MobileAntiAir</code>) — <code>SP_FLAK</code>; rapid-fire anti-aircraft vehicle.</td></tr>
+<tr><td class="id">UNT.0009</td><td><span class="badge unit">Ground</span></td><td><img class="img" src="i/UNT.0009.png" alt="UNT.0009 Mine Layer"></td><td><strong>Mine Layer</strong> (<code>MineLayer</code>) — <code>MINELAYR</code>; lays, detects and removes mines.</td></tr>
+<tr><td class="id">UNT.0010</td><td><span class="badge unit">Amphibious</span></td><td><img class="img" src="i/UNT.0010.png" alt="UNT.0010 Surveyor"></td><td><strong>Surveyor</strong> (<code>Surveyor</code>) — <code>SURVEYOR</code>; amphibious sensor vehicle for minerals and mines.</td></tr>
+<tr><td class="id">UNT.0011</td><td><span class="badge unit">Ground</span></td><td><img class="img" src="i/UNT.0011.png" alt="UNT.0011 Scanner"></td><td><strong>Scanner</strong> (<code>Scanner</code>) — <code>SCANNER</code>; mobile radar platform.</td></tr>
+<tr><td class="id">UNT.0012</td><td><span class="badge unit">Ground</span></td><td><img class="img" src="i/UNT.0012.png" alt="UNT.0012 Supply Truck"></td><td><strong>Supply Truck</strong> (<code>SupplyTruck</code>) — <code>SPLYTRCK</code>; hauls raw material.</td></tr>
+<tr><td class="id">UNT.0013</td><td><span class="badge unit">Ground</span></td><td><img class="img" src="i/UNT.0013.png" alt="UNT.0013 Gold Truck"></td><td><strong>Gold Truck</strong> (<code>GoldTruck</code>) — <code>GOLDTRCK</code>; moves gold ore.</td></tr>
+<tr><td class="id">UNT.0014</td><td><span class="badge unit">Amphibious</span></td><td><img class="img" src="i/UNT.0014.png" alt="UNT.0014 Engineer"></td><td><strong>Engineer</strong> (<code>Engineer</code>) — <code>ENGINEER</code>; small amphibious construction vehicle.</td></tr>
+<tr><td class="id">UNT.0015</td><td><span class="badge unit">Ground</span></td><td><img class="img" src="i/UNT.0015.png" alt="UNT.0015 Bulldozer"></td><td><strong>Bulldozer</strong> (<code>Bulldozer</code>) — <code>BULLDOZR</code>; clears rubble and demolishes buildings.</td></tr>
+<tr><td class="id">UNT.0016</td><td><span class="badge unit">Ground</span></td><td><img class="img" src="i/UNT.0016.png" alt="UNT.0016 Repair Unit"></td><td><strong>Repair Unit</strong> (<code>RepairUnit</code>) — <code>REPAIR</code>; repairs ground units and buildings.</td></tr>
+<tr><td class="id">UNT.0017</td><td><span class="badge unit">Ground</span></td><td><img class="img" src="i/UNT.0017.png" alt="UNT.0017 Fuel Truck"></td><td><strong>Fuel Truck</strong> (<code>FuelTruck</code>) — <code>FUELTRCK</code>; moves fuel.</td></tr>
+<tr><td class="id">UNT.0018</td><td><span class="badge unit">Amphibious</span></td><td><img class="img" src="i/UNT.0018.png" alt="UNT.0018 Armoured Personnel Carrier"></td><td><strong>Armoured Personnel Carrier</strong> (<code>ArmouredPersonnelCarrier</code>) — <code>CLNTRANS</code>; transports infantry and infiltrators.</td></tr>
+<tr><td class="id">UNT.0019</td><td><span class="badge unit">Infantry</span></td><td><img class="img" src="i/UNT.0019.png" alt="UNT.0019 Infiltrator"></td><td><strong>Infiltrator</strong> (<code>Infiltrator</code>) — <code>COMMANDO</code>; stealth/electronic-warfare commando.</td></tr>
+<tr><td class="id">UNT.0020</td><td><span class="badge unit">Infantry</span></td><td><img class="img" src="i/UNT.0020.png" alt="UNT.0020 Infantry"></td><td><strong>Infantry</strong> (<code>Infantry</code>) — <code>INFANTRY</code>; soldiers with light anti-tank weapons.</td></tr>
+<tr><td class="id">UNT.0021</td><td><span class="badge unit">Sea</span></td><td><img class="img" src="i/UNT.0021.png" alt="UNT.0021 Escort"></td><td><strong>Escort</strong> (<code>Escort</code>) — <code>FASTBOAT</code>; fast anti-aircraft boat with radar.</td></tr>
+<tr><td class="id">UNT.0022</td><td><span class="badge unit">Sea</span></td><td><img class="img" src="i/UNT.0022.png" alt="UNT.0022 Corvette"></td><td><strong>Corvette</strong> (<code>Corvette</code>) — <code>CORVETTE</code>; fast torpedo boat with sonar.</td></tr>
+<tr><td class="id">UNT.0023</td><td><span class="badge unit">Sea</span></td><td><img class="img" src="i/UNT.0023.png" alt="UNT.0023 Gunboat"></td><td><strong>Gunboat</strong> (<code>Gunboat</code>) — <code>BATTLSHP</code>; heavily armoured medium-range cannon ship.</td></tr>
+<tr><td class="id">UNT.0024</td><td><span class="badge unit">Sea</span></td><td><img class="img" src="i/UNT.0024.png" alt="UNT.0024 Submarine"></td><td><strong>Submarine</strong> (<code>Submarine</code>) — <code>SUBMARNE</code>; sneaks close and fires torpedoes.</td></tr>
+<tr><td class="id">UNT.0025</td><td><span class="badge unit">Sea</span></td><td><img class="img" src="i/UNT.0025.png" alt="UNT.0025 Sea Transport"></td><td><strong>Sea Transport</strong> (<code>SeaTransport</code>) — <code>SEATRANS</code>; carries up to six land units.</td></tr>
+<tr><td class="id">UNT.0026</td><td><span class="badge unit">Sea</span></td><td><img class="img" src="i/UNT.0026.png" alt="UNT.0026 Missile Cruiser"></td><td><strong>Missile Cruiser</strong> (<code>MissileCruiser</code>) — <code>MSSLBOAT</code>; ship-mounted missile launcher.</td></tr>
+<tr><td class="id">UNT.0027</td><td><span class="badge unit">Sea</span></td><td><img class="img" src="i/UNT.0027.png" alt="UNT.0027 Sea Mine Layer"></td><td><strong>Sea Mine Layer</strong> (<code>SeaMineLayer</code>) — <code>SEAMNLYR</code>; seaborne minelayer.</td></tr>
+<tr><td class="id">UNT.0028</td><td><span class="badge unit">Sea</span></td><td><img class="img" src="i/UNT.0028.png" alt="UNT.0028 Cargo Ship"></td><td><strong>Cargo Ship</strong> (<code>CargoShip</code>) — <code>CARGOSHP</code>; hauls raw material at sea.</td></tr>
+<tr><td class="id">UNT.0029</td><td><span class="badge unit">Air</span></td><td><img class="img" src="i/UNT.0029.png" alt="UNT.0029 Fighter"></td><td><strong>Fighter</strong> (<code>Fighter</code>) — <code>FIGHTER</code>; fast air-to-air aircraft.</td></tr>
+<tr><td class="id">UNT.0030</td><td><span class="badge unit">Air</span></td><td><img class="img" src="i/UNT.0030.png" alt="UNT.0030 Ground Attack Plane"></td><td><strong>Ground Attack Plane</strong> (<code>Bomber</code>) — <code>BOMBER</code>; heavy air-to-ground missile plane.</td></tr>
+<tr><td class="id">UNT.0031</td><td><span class="badge unit">Air</span></td><td><img class="img" src="i/UNT.0031.png" alt="UNT.0031 Air Transport"></td><td><strong>Air Transport</strong> (<code>AirTransport</code>) — <code>AIRTRANS</code>; carries up to three ground units.</td></tr>
+<tr><td class="id">UNT.0032</td><td><span class="badge unit">Air</span></td><td><img class="img" src="i/UNT.0032.png" alt="UNT.0032 AWAC"></td><td><strong>AWAC</strong> (<code>Awac</code>) — <code>AWAC</code>; airborne radar/command plane.</td></tr>
+<tr><td class="id">UNT.0033</td><td><span class="badge unit">Alien</span></td><td><img class="img" src="i/UNT.0033.png" alt="UNT.0033 Juggernaut"></td><td><strong>Juggernaut</strong> (<code>Juggernaut</code>) — <code>JUGGRNT</code>; alien warship, self-repairing.</td></tr>
+<tr><td class="id">UNT.0034</td><td><span class="badge unit">Alien</span></td><td><img class="img" src="i/UNT.0034.png" alt="UNT.0034 Alien Tank"></td><td><strong>Alien Tank</strong> (<code>AlienTank</code>) — <code>ALNTANK</code>; heavily armoured alien tank.</td></tr>
+<tr><td class="id">UNT.0035</td><td><span class="badge unit">Alien</span></td><td><img class="img" src="i/UNT.0035.png" alt="UNT.0035 Alien Assault Gun"></td><td><strong>Alien Assault Gun</strong> (<code>AlienAssaultGun</code>) — <code>ALNASGUN</code>; fast alien plasma weapon.</td></tr>
+<tr><td class="id">UNT.0036</td><td><span class="badge unit">Alien</span></td><td><img class="img" src="i/UNT.0036.png" alt="UNT.0036 Alien Plane"></td><td><strong>Alien Plane</strong> (<code>AlienPlane</code>) — <code>ALNPLANE</code>; alien fighter-bomber.</td></tr>
+<tr><td class="id">UNT.0037</td><td><span class="badge unit">Story</span></td><td><img class="img" src="i/UNT.0037.png" alt="UNT.0037 Harvester"></td><td><strong>Harvester</strong> (<code>Harvester</code>) — <code>HARVSTER</code>; story decoration, removed/hidden. Fallback portrait (first sprite frame ×4).</td></tr>
+<tr><td class="id">UNT.0038</td><td><span class="badge unit">Story</span></td><td><img class="img" src="i/UNT.0038.png" alt="UNT.0038 Dead Waldo"></td><td><strong>Dead Waldo</strong> (<code>DeadWaldo</code>) — <code>WALDO</code>; story decoration, removed/hidden. Fallback portrait (first sprite frame ×4).</td></tr>
+</tbody>
+</table>
+
+<h2>Buildings &amp; stationary structures</h2>
+<table>
+<thead>
+<tr><th>ID</th><th>Type</th><th>Image</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td class="id">BLD.0001</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0001.png" alt="BLD.0001 Gold Refinery"></td><td><strong>Gold Refinery</strong> (<code>GoldRefinery</code>) — <code>COMMTWR</code>; 2×2, refines gold into credits.</td></tr>
+<tr><td class="id">BLD.0002</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0002.png" alt="BLD.0002 Power Station"></td><td><strong>Power Station</strong> (<code>PowerStation</code>) — <code>POWERSTN</code>; 2×2, 6 fuel → 6 power.</td></tr>
+<tr><td class="id">BLD.0003</td><td><span class="badge building">Stationary</span></td><td><img class="img" src="i/BLD.0003.png" alt="BLD.0003 Power Generator"></td><td><strong>Power Generator</strong> (<code>PowerGenerator</code>) — <code>POWGEN</code>; 1×1, 2 fuel → 1 power.</td></tr>
+<tr><td class="id">BLD.0004</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0004.png" alt="BLD.0004 Barracks"></td><td><strong>Barracks</strong> (<code>Barracks</code>) — <code>BARRACKS</code>; 2×2, holds/repairs infantry and infiltrators.</td></tr>
+<tr><td class="id">BLD.0005</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0005.png" alt="BLD.0005 Monopole Mine"></td><td><strong>Monopole Mine</strong> (<code>MonopoleMine</code>) — <code>SHIELDGN</code>; 2×2 alien derelict, not buildable by the player.</td></tr>
+<tr><td class="id">BLD.0006</td><td><span class="badge building">Stationary</span></td><td><img class="img" src="i/BLD.0006.png" alt="BLD.0006 Radar"></td><td><strong>Radar</strong> (<code>Radar</code>) — <code>RADAR</code>; 1×1 long-range radar.</td></tr>
+<tr><td class="id">BLD.0007</td><td><span class="badge building">Stationary</span></td><td><img class="img" src="i/BLD.0007.png" alt="BLD.0007 Material Storage"></td><td><strong>Material Storage</strong> (<code>MaterialStorage</code>) — <code>ADUMP</code>; 1×1 raw-material storage.</td></tr>
+<tr><td class="id">BLD.0008</td><td><span class="badge building">Stationary</span></td><td><img class="img" src="i/BLD.0008.png" alt="BLD.0008 Fuel Storage"></td><td><strong>Fuel Storage</strong> (<code>FuelStorage</code>) — <code>FDUMP</code>; 1×1 fuel tank.</td></tr>
+<tr><td class="id">BLD.0009</td><td><span class="badge building">Stationary</span></td><td><img class="img" src="i/BLD.0009.png" alt="BLD.0009 Gold Vault"></td><td><strong>Gold Vault</strong> (<code>GoldVault</code>) — <code>GOLDSM</code>; 1×1 gold-ore storage.</td></tr>
+<tr><td class="id">BLD.0010</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0010.png" alt="BLD.0010 Depot"></td><td><strong>Depot</strong> (<code>Depot</code>) — <code>DEPOT</code>; 2×2 ground repair/reload/upgrade shop.</td></tr>
+<tr><td class="id">BLD.0011</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0011.png" alt="BLD.0011 Hangar"></td><td><strong>Hangar</strong> (<code>Hangar</code>) — <code>HANGAR</code>; 2×2 air repair/reload/upgrade shop.</td></tr>
+<tr><td class="id">BLD.0012</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0012.png" alt="BLD.0012 Dock"></td><td><strong>Dock</strong> (<code>Dock</code>) — <code>DOCK</code>; 2×2 sea repair/reload/upgrade shop.</td></tr>
+<tr><td class="id">BLD.0013</td><td><span class="badge building">Stationary</span></td><td><img class="img" src="i/BLD.0013.png" alt="BLD.0013 Connector"></td><td><strong>Connector</strong> (<code>Connector</code>) — <code>CNCT_4W</code>; 1×1 four-way complex connector.</td></tr>
+<tr><td class="id">BLD.0014</td><td><span class="badge building">Stationary</span></td><td><img class="img" src="i/BLD.0014.png" alt="BLD.0014 Road"></td><td><strong>Road</strong> (<code>Road</code>) — <code>ROAD</code>; units move twice as fast over it.</td></tr>
+<tr><td class="id">BLD.0015</td><td><span class="badge building">Stationary</span></td><td><img class="img" src="i/BLD.0015.png" alt="BLD.0015 Landing Pad"></td><td><strong>Landing Pad</strong> (<code>LandingPad</code>) — <code>LANDPAD</code>; 1×1 plane landing facility.</td></tr>
+<tr><td class="id">BLD.0016</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0016.png" alt="BLD.0016 Shipyard"></td><td><strong>Shipyard</strong> (<code>Shipyard</code>) — <code>SHIPYARD</code>; 2×2 ship production plant.</td></tr>
+<tr><td class="id">BLD.0017</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0017.png" alt="BLD.0017 Light Vehicle Plant"></td><td><strong>Light Vehicle Plant</strong> (<code>LightVehiclePlant</code>) — <code>LIGHTPLT</code>; 2×2 light-vehicle production plant.</td></tr>
+<tr><td class="id">BLD.0018</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0018.png" alt="BLD.0018 Heavy Vehicle Plant"></td><td><strong>Heavy Vehicle Plant</strong> (<code>HeavyVehiclePlant</code>) — <code>LANDPLT</code>; 2×2 heavy-vehicle production plant.</td></tr>
+<tr><td class="id">BLD.0019</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0019.png" alt="BLD.0019 Support Plant"></td><td><strong>Support Plant</strong> (<code>SupportPlant</code>) — <code>SUPRTPLT</code>; 2×2 alien derelict, not buildable by the player.</td></tr>
+<tr><td class="id">BLD.0020</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0020.png" alt="BLD.0020 Air Units Plant"></td><td><strong>Air Units Plant</strong> (<code>AirUnitsPlant</code>) — <code>AIRPLT</code>; 2×2 air production plant.</td></tr>
+<tr><td class="id">BLD.0021</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0021.png" alt="BLD.0021 Habitat"></td><td><strong>Habitat</strong> (<code>Habitat</code>) — <code>HABITAT</code>; 2×2, houses colonists (+3 workers).</td></tr>
+<tr><td class="id">BLD.0022</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0022.png" alt="BLD.0022 Research Centre"></td><td><strong>Research Centre</strong> (<code>ResearchCentre</code>) — <code>RESEARCH</code>; 2×2 unit research.</td></tr>
+<tr><td class="id">BLD.0023</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0023.png" alt="BLD.0023 Eco-Sphere"></td><td><strong>Eco-Sphere</strong> (<code>EcoSphere</code>) — <code>GREENHSE</code>; 2×2, domed colony-rating building.</td></tr>
+<tr><td class="id">BLD.0024</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0024.png" alt="BLD.0024 Recreation Center"></td><td><strong>Recreation Center</strong> (<code>RecreationCenter</code>) — <code>RECCENTR</code>; 2×2 alien derelict, not buildable by the player.</td></tr>
+<tr><td class="id">BLD.0025</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0025.png" alt="BLD.0025 Training Hall"></td><td><strong>Training Hall</strong> (<code>TrainingHall</code>) — <code>TRAINHAL</code>; 2×2, trains infantry and infiltrators.</td></tr>
+<tr><td class="id">BLD.0026</td><td><span class="badge building">Stationary</span></td><td><img class="img" src="i/BLD.0026.png" alt="BLD.0026 Water Platform"></td><td><strong>Water Platform</strong> (<code>WaterPlatform</code>) — <code>WTRPLTFM</code>; 1×1 surface for building over water.</td></tr>
+<tr><td class="id">BLD.0027</td><td><span class="badge building">Turret</span></td><td><img class="img" src="i/BLD.0027.png" alt="BLD.0027 Gun Turret"></td><td><strong>Gun Turret</strong> (<code>GunTurret</code>) — <code>GUNTURRT</code>; stationary armoured gun.</td></tr>
+<tr><td class="id">BLD.0028</td><td><span class="badge building">Turret</span></td><td><img class="img" src="i/BLD.0028.png" alt="BLD.0028 Anti-Air"></td><td><strong>Anti-Air</strong> (<code>AntiAir</code>) — <code>ANTIAIR</code>; stationary anti-aircraft cannon.</td></tr>
+<tr><td class="id">BLD.0029</td><td><span class="badge building">Turret</span></td><td><img class="img" src="i/BLD.0029.png" alt="BLD.0029 Artillery"></td><td><strong>Artillery</strong> (<code>Artillery</code>) — <code>ARTYTRRT</code>; stationary high-powered gun.</td></tr>
+<tr><td class="id">BLD.0030</td><td><span class="badge building">Turret</span></td><td><img class="img" src="i/BLD.0030.png" alt="BLD.0030 Missile Launcher"></td><td><strong>Missile Launcher</strong> (<code>MissileLauncher</code>) — <code>ANTIMSSL</code>; stationary long-range missile turret.</td></tr>
+<tr><td class="id">BLD.0031</td><td><span class="badge building">Stationary</span></td><td><img class="img" src="i/BLD.0031.png" alt="BLD.0031 Concrete Block"></td><td><strong>Concrete Block</strong> (<code>ConcreteBlock</code>) — <code>BLOCK</code>; armoured movement-blocking block.</td></tr>
+<tr><td class="id">BLD.0032</td><td><span class="badge building">Stationary</span></td><td><img class="img" src="i/BLD.0032.png" alt="BLD.0032 Bridge"></td><td><strong>Bridge</strong> (<code>Bridge</code>) — <code>BRIDGE</code>; pontoon bridge for crossing water.</td></tr>
+<tr><td class="id">BLD.0033</td><td><span class="badge building">Building</span></td><td><img class="img" src="i/BLD.0033.png" alt="BLD.0033 Mining Station"></td><td><strong>Mining Station</strong> (<code>MiningStation</code>) — <code>MININGST</code>; 2×2, extracts raw/fuel/gold.</td></tr>
+<tr><td class="id">BLD.0034</td><td><span class="badge building">Mine</span></td><td><img class="img" src="i/BLD.0034.png" alt="BLD.0034 Land Mine"></td><td><strong>Land Mine</strong> (<code>LandMine</code>) — <code>LANDMINE</code>; stationary explosive unit.</td></tr>
+<tr><td class="id">BLD.0035</td><td><span class="badge building">Mine</span></td><td><img class="img" src="i/BLD.0035.png" alt="BLD.0035 Sea Mine"></td><td><strong>Sea Mine</strong> (<code>SeaMine</code>) — <code>SEAMINE</code>; stationary explosive unit.</td></tr>
+</tbody>
+</table>
+
+<h2>Effects &amp; decorations</h2>
+<table>
+<thead>
+<tr><th>ID</th><th>Type</th><th>Image</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td class="id">EFF.0001</td><td><span class="badge effect">Rubble</span></td><td><img class="img" src="i/EFF.0001.png" alt="EFF.0001 Large Rubble"></td><td><strong>Large Rubble</strong> (<code>LargeRubble</code>) — <code>LRGRUBLE</code>; large debris.</td></tr>
+<tr><td class="id">EFF.0002</td><td><span class="badge effect">Rubble</span></td><td><img class="img" src="i/EFF.0002.png" alt="EFF.0002 Small Rubble"></td><td><strong>Small Rubble</strong> (<code>SmallRubble</code>) — <code>SMLRUBLE</code>; small debris.</td></tr>
+<tr><td class="id">EFF.0003</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/EFF.0003.png" alt="EFF.0003 Large Tape"></td><td><strong>Large Tape</strong> (<code>LargeTape</code>) — <code>LRGTAPE</code>; construction-site decoration.</td></tr>
+<tr><td class="id">EFF.0004</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/EFF.0004.png" alt="EFF.0004 Small Tape"></td><td><strong>Small Tape</strong> (<code>SmallTape</code>) — <code>SMLTAPE</code>; construction-site decoration.</td></tr>
+<tr><td class="id">EFF.0005</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/EFF.0005.png" alt="EFF.0005 Large Slab"></td><td><strong>Large Slab</strong> (<code>LargeSlab</code>) — <code>LRGSLAB</code>; construction-site decoration.</td></tr>
+<tr><td class="id">EFF.0006</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/EFF.0006.png" alt="EFF.0006 Small Slab"></td><td><strong>Small Slab</strong> (<code>SmallSlab</code>) — <code>SMLSLAB</code>; construction-site decoration.</td></tr>
+<tr><td class="id">EFF.0007</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/EFF.0007.png" alt="EFF.0007 Large Cones"></td><td><strong>Large Cones</strong> (<code>LargeCones</code>) — <code>LRGCONES</code>; construction-site decoration.</td></tr>
+<tr><td class="id">EFF.0008</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/EFF.0008.png" alt="EFF.0008 Small Cones"></td><td><strong>Small Cones</strong> (<code>SmallCones</code>) — <code>SMLCONES</code>; construction-site decoration.</td></tr>
+<tr><td class="id">EFF.0009</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/EFF.0009.png" alt="EFF.0009 Land Explosion"></td><td><strong>Land Explosion</strong> (<code>LandExplosion</code>) — <code>LNDEXPLD</code>; ground explosion effect.</td></tr>
+<tr><td class="id">EFF.0010</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/EFF.0010.png" alt="EFF.0010 Air Explosion"></td><td><strong>Air Explosion</strong> (<code>AirExplosion</code>) — <code>AIREXPLD</code>; air explosion effect.</td></tr>
+<tr><td class="id">EFF.0011</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/EFF.0011.png" alt="EFF.0011 Sea Explosion"></td><td><strong>Sea Explosion</strong> (<code>SeaExplosion</code>) — <code>SEAEXPLD</code>; sea explosion effect.</td></tr>
+<tr><td class="id">EFF.0012</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/EFF.0012.png" alt="EFF.0012 Building Explosion"></td><td><strong>Building Explosion</strong> (<code>BuildingExplosion</code>) — <code>BLDEXPLD</code>; building destruction effect.</td></tr>
+<tr><td class="id">EFF.0013</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/EFF.0013.png" alt="EFF.0013 Hit Explosion"></td><td><strong>Hit Explosion</strong> (<code>HitExplosion</code>) — <code>HITEXPLD</code>; weapon-hit effect.</td></tr>
+<tr><td class="id">EFF.0014</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/EFF.0014.png" alt="EFF.0014 Rocket"></td><td><strong>Rocket</strong> (<code>Rocket</code>) — <code>ROCKET</code>; missile projectile.</td></tr>
+<tr><td class="id">EFF.0015</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/EFF.0015.png" alt="EFF.0015 Torpedo"></td><td><strong>Torpedo</strong> (<code>Torpedo</code>) — <code>TORPEDO</code>; torpedo projectile.</td></tr>
+<tr><td class="id">EFF.0016</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/EFF.0016.png" alt="EFF.0016 Alien Missile"></td><td><strong>Alien Missile</strong> (<code>AlienMissile</code>) — <code>ALNMISSL</code>; alien missile projectile.</td></tr>
+<tr><td class="id">EFF.0017</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/EFF.0017.png" alt="EFF.0017 Alien Tank Ball"></td><td><strong>Alien Tank Ball</strong> (<code>AlienTankBall</code>) — <code>ALNTBALL</code>; tank plasma ball.</td></tr>
+<tr><td class="id">EFF.0018</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/EFF.0018.png" alt="EFF.0018 Alien Artillery Ball"></td><td><strong>Alien Artillery Ball</strong> (<code>AlienArtilleryBall</code>) — <code>ALNABALL</code>; artillery plasma ball.</td></tr>
+<tr><td class="id">EFF.0019</td><td><span class="badge effect">Trail</span></td><td><img class="img" src="i/EFF.0019.png" alt="EFF.0019 Rocket Smoke"></td><td><strong>Rocket Smoke</strong> (<code>RocketSmoke</code>) — <code>RKTSMOKE</code>; smoke trail.</td></tr>
+<tr><td class="id">EFF.0020</td><td><span class="badge effect">Trail</span></td><td><img class="img" src="i/EFF.0020.png" alt="EFF.0020 Torpedo Bubble"></td><td><strong>Torpedo Bubble</strong> (<code>TorpedoBubble</code>) — <code>TRPBUBLE</code>; bubble trail.</td></tr>
+</tbody>
+</table>
+
+<h2>Classification diagram</h2>
+<pre class="mermaid" id="diagram"></pre>
+<details>
+<summary>Mermaid source (also <a href="units.mmd">units.mmd</a>)</summary>
+<pre id="mmd-source"></pre>
+</details>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Frame preview" hidden>
+  <button class="lightbox-close" id="lightbox-close" type="button" aria-label="Close preview">×</button>
+  <figure class="lightbox-figure">
+    <img class="lightbox-img" id="lightbox-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="">
+    <figcaption class="lightbox-caption" id="lightbox-caption"></figcaption>
+  </figure>
+</div>
+
+<script>
+  // Lightbox: clicking a portrait preview in the Image column opens the frame at
+  // its native size (pixelated, not below 300x240 is not enforced here — unit
+  // portraits are 300x240 and effect fallbacks can be smaller). It closes on the
+  // cross, a click outside the image, or Escape.
+  (() => {
+    const overlay = document.getElementById('lightbox');
+    const image = document.getElementById('lightbox-img');
+    const caption = document.getElementById('lightbox-caption');
+    const closeButton = document.getElementById('lightbox-close');
+    // Transparent 1x1 GIF: a valid src for the idle state, never displayed.
+    const placeholder = image.getAttribute('src');
+    let opener = null;
+
+    const openLightbox = (thumb) => {
+      opener = thumb;
+      image.src = thumb.currentSrc || thumb.src;
+      image.alt = thumb.alt;
+      caption.textContent = thumb.alt ? `${thumb.alt} — ${thumb.getAttribute('src')}` : thumb.getAttribute('src');
+      overlay.hidden = false;
+      document.body.classList.add('lightbox-open');
+      closeButton.focus();
+    };
+
+    const closeLightbox = () => {
+      if (overlay.hidden) return;
+      overlay.hidden = true;
+      image.src = placeholder;
+      image.alt = '';
+      caption.textContent = '';
+      document.body.classList.remove('lightbox-open');
+      if (opener && document.contains(opener)) opener.focus();
+      opener = null;
+    };
+
+    document.querySelectorAll('td img.img').forEach((thumb) => {
+      thumb.tabIndex = 0;
+      thumb.setAttribute('role', 'button');
+      thumb.setAttribute('aria-label', `Open ${thumb.alt} in the lightbox`);
+      thumb.addEventListener('click', () => openLightbox(thumb));
+      thumb.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          openLightbox(thumb);
+        }
+      });
+    });
+
+    closeButton.addEventListener('click', closeLightbox);
+    overlay.addEventListener('click', (event) => {
+      // Clicks on the backdrop close; clicks on the image or caption do not.
+      if (event.target === overlay) closeLightbox();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (overlay.hidden) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeLightbox();
+      } else if (event.key === 'Tab') {
+        // The dialog holds a single control, so keep focus on it.
+        event.preventDefault();
+        closeButton.focus();
+      }
+    });
+  })();
+</script>
+
+<script type="module">
+  // Load the standalone Mermaid source verbatim and render it; if the CDN is
+  // unreachable the raw source stays visible under the details block.
+  fetch('units.mmd')
+    .then(r => r.text())
+    .then(src => {
+      document.getElementById('mmd-source').textContent = src;
+      return import('https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs');
+    })
+    .then(m => {
+      m.default.initialize({ startOnLoad: false, theme: 'dark' });
+      const el = document.getElementById('diagram');
+      return fetch('units.mmd').then(r => r.text()).then(src => m.default.render('diagram', src, el));
+    })
+    .catch(() => {
+      // Offline fallback: keep the raw source in the details block.
+      const el = document.getElementById('diagram');
+      el.textContent = 'Mermaid diagram source: see units.mmd or the details block below.';
+    });
+</script>
+
+</body>
+</html>
