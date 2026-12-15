@@ -114,6 +114,14 @@ call site and test sees the original `layout::MAIN_MAP`. The concrete seam:
 - the in-game dialogs — an optional centering area, defaulting to `MAIN_MAP`;
 - `max_app::ui_loop` / `window` — W1 frame selection, the wide HD buffer and
   the centered nearest upscale of native menu frames;
+- `WindowPresentation::sync_widescreen` — re-resolves the wide frame from the
+  launch switch and the window's named target and installs it on the active
+  application. The menu loop runs it after every input batch (a fullscreen
+  transition, session start, resolution change or rebuilt window cannot leave
+  the application on the native frame), the Setup video handler runs it after
+  every choice, and the network session sink runs it on the match application
+  (`App<NetworkDispatcher>` is a fresh application, so the wide frame travels
+  with the settings instead of falling back to 640×480);
 - `max_render::presentation` / `sdl_window` — the window's resolved logical
   frame (`base_size`) is never replaced by a native menu buffer. Pixel-perfect
   menus re-lay the window out for their native 640×480 buffer (`present_size`);
@@ -148,7 +156,10 @@ the golden 1:1 frame are untouched.
 - `settings.jsonc`: `display.filter` — `"nearest"` (default) / `"linear"`.
 - Priority: **CLI > settings.jsonc > default Nearest**. The main-menu `Setup`
   dialog's `Filter` row (a cyclic `nearest`/`linear` button) changes the running
-  filter on the fly; `Cancel` does not undo it (presentation only).
+  filter on the fly; `Cancel` does not undo it (presentation only). A filter-only
+  choice does not rebuild the window: the `Setup` video handler re-applies only
+  when the resolution target changes, so a fullscreen window keeps its state
+  (and the wide `base_size`) while the filter switch changes.
 - `SdlWindow` stores the resolved filter (`set_presentation_filter`) and forwards
   it to a running or lazily created `GpuPresenter`.
 - Validation: `display.filter`/`--filter` values outside the two names are
@@ -200,6 +211,16 @@ the HD + W2 rule remain follow-up work.
   `docs/development/profiling.md` ("Widescreen W1 frame bench").
 - **Settings.** `settings_tests` cover the CLI > file > default resolution and
   the launch errors for `display.filter` and `display.widescreen`.
+- **Session start.** `net_tests::a_network_match_keeps_the_wide_menu_layout`
+  checks that a network match inherits the wide logical frame, the viewport
+  screen and the map rect from the menu application (the fresh
+  `App<NetworkDispatcher>` must not fall back to 640×480).
+- **Live GUI chain.** `cicd/scripts/ui-test-widescreen.ps1` drives the real
+  window through `Setup` (1600×900 + linear) → `Done` → `Alt+Enter` →
+  `Setup` filter-only change while fullscreen → start a local match and captures
+  `qa/out/widescreen-repro/*.png`. It asserts that a filter-only click does not
+  rebuild the fullscreen window and that the session frame is the wide 16:9
+  frame (content width > 90% of the window, aspect > 1.6).
 
 ### Running
 

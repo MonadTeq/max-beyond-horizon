@@ -246,6 +246,9 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
     fn poll_input(&mut self, app: &mut App<NetworkDispatcher>, _dt: f32) -> bool {
         app.update_visual_units(1.0 / 60.0);
         self.begin_match_frame(app);
+        // The network match is a fresh `App<NetworkDispatcher>`: keep the wide
+        // logical frame of the menu/presentation on it.
+        self.presentation.sync_widescreen(app);
 
         // The panel opening/closing animation (`MenuLandingSequence`) on the fixed
         // 1/60 s frame clock of the network session.
@@ -332,6 +335,10 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
             app.ticks(),
             app.state_ref().turn_counter()
         );
+
+        // The match frame is the resolved logical frame (wide in widescreen);
+        // the network sink keeps the same rule as the local menu loop.
+        widescreen_ui::fit_buffer(&mut self.buffer, &self.screen, app, app.config());
 
         let view = ScreenView {
             width: self.buffer.width(),
@@ -484,6 +491,7 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
             }
 
             self.presentation.sync_auto_scale(app.assets());
+            widescreen_ui::fit_buffer(&mut self.buffer, &self.screen, app, app.config());
             self.presentation.begin_ui_capture();
             {
                 let view = ScreenView {

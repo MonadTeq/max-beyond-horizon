@@ -64,3 +64,13 @@ cargo run -p max_app --no-default-features --example qa_run -- ../qa/scripts/sp-
 cargo run -p max_app --no-default-features --example qa_golden_check -- ../qa/out/visual ../qa/golden
 cargo run -p max_app --no-default-features --example qa_golden_check -- ../qa/out/visual ../qa/golden --update
 ```
+
+The live GUI regression of the widescreen chain (`Setup` 1600x900 + filter linear
+-> `Alt+Enter` fullscreen -> start game) is `cicd/scripts/ui-test-widescreen.ps1`.
+It writes the real-window frames to `qa/out/widescreen-repro/` and checks that the
+fullscreen filter-only change does not rebuild the window and that the session
+frame is the wide 16:9 frame:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File cicd\scripts\ui-test-widescreen.ps1
+```

@@ -451,6 +451,11 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
             return Ok(());
         }
 
+        // A fullscreen transition, a session start or a resolution rebuild keeps
+        // the presentation's wide frame installed on the application (the
+        // per-match install resets the application state around the world).
+        presentation.sync_widescreen(&mut app);
+
         // Live P2P host lobby (`NetworkMenu`): the ENet server and the packet-28
         // discovery beacon are driven between frames, and the screen shows the
         // roster/settings the lobby advertises in packet 30. The join list repeats

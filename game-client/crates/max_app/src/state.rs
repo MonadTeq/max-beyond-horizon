@@ -289,9 +289,13 @@ impl<D: Dispatcher> App<D> {
     ///
     /// The interactive client may already have loaded `settings.json` (`--ui`) on
     /// the `App<LocalDispatcher>` that ran the lobby; the match must keep them —
-    /// `enemy_halt` is simulation state, not only a UI preference.
+    /// `enemy_halt` is simulation state, not only a UI preference. The resolved
+    /// wide logical frame is presentation state of the same client and travels
+    /// with it, so a network match does not fall back to the native 640×480
+    /// frame the fresh `App<NetworkDispatcher>` was built with.
     pub(crate) fn adopt_user_settings(&mut self, other: &App<LocalDispatcher>) {
         self.preferences = other.preferences.clone();
+        self.set_wide_layout(*other.wide_layout());
     }
     /// The facade view of the match state (pull model, stage A).
     ///

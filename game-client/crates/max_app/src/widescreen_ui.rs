@@ -141,7 +141,12 @@ pub(crate) fn blit_centered(dst: &mut RgbaBuffer, src: &RgbaBuffer) {
 
 /// Keeps the session buffer on the resolved logical frame: the wide session
 /// frame in widescreen, the native 640×480 screen for every menu/dialog.
-pub(crate) fn fit_buffer(buffer: &mut RgbaBuffer, screen: &Screen, app: &App, config: &AppConfig) {
+pub(crate) fn fit_buffer<D: Dispatcher>(
+    buffer: &mut RgbaBuffer,
+    screen: &Screen,
+    app: &App<D>,
+    config: &AppConfig,
+) {
     let target_size = if matches!(screen, Screen::InSession { .. }) {
         app.viewport().screen()
     } else {

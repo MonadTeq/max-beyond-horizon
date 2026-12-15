@@ -38,6 +38,26 @@ impl WindowPresentation {
         self.widescreen
     }
 
+    /// Re-resolves the wide logical frame from the launch switch and the named
+    /// window target and installs it on `app`.
+    ///
+    /// Presentation only: the frame is part of the running presentation, not of
+    /// the match. A Setup resolution change, a fullscreen transition and a
+    /// session start can all rebuild the window or replace the application; the
+    /// same rule is re-applied after them, so the wide map never falls back to
+    /// the native 640×480 frame while the window runs a selected target. A
+    /// legacy custom `--width/--height` frame with widescreen off is left alone.
+    pub(crate) fn sync_widescreen<D: Dispatcher>(&self, app: &mut App<D>) {
+        let target = self.window.resolution();
+        let setting = self.widescreen();
+
+        if setting == WidescreenSetting::Off && target.is_none() {
+            return;
+        }
+
+        app.apply_widescreen_layout(setting, target);
+    }
+
     /// Switches the filter of the final swapchain blit without reopening the
     /// window (`Setup → Filter`).
     ///
@@ -129,6 +149,10 @@ impl WindowPresentation {
     /// (a 4:3 launch does not keep a narrow frame after a 16:9 choice), and a
     /// resolution change never silently drops widescreen. The caller mirrors the
     /// same layout on the application.
+    ///
+    /// The lower-level reopen already skips an identical presentation, so this
+    /// method is only called for a real target change (the filter/AA/glow
+    /// changes on the same target must not rebuild the window while fullscreen).
     pub(crate) fn apply_video(
         &mut self,
         video: max_app::settings::VideoChoice,
@@ -140,12 +164,6 @@ impl WindowPresentation {
         // A `Setup` choice is explicit: it fixes the target and its `S` and
         // stops the adaptive rule for the rest of the run (`adaptive-scale.md`).
         self.auto_scale = false;
-
-        // The window already presents this target (same point size, same `S`):
-        // only the filter/anti-aliasing mode may differ, and the caller sets it.
-        if self.window.size() == target.size() && self.render_scale == scale {
-            return Ok(());
-        }
 
         let frame = self.widescreen.layout_for(Some(target)).frame_size();
         self.window

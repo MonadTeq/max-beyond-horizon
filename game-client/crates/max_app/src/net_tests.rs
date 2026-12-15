@@ -1609,3 +1609,29 @@ async fn mission_setup_sends_its_record_and_accepts_the_peers() {
         "the peer's landing site is the one the phase received"
     );
 }
+
+/// A network match starts as a fresh `App<NetworkDispatcher>`: the wide frame
+/// resolved by the lobby/presentation must travel with the user settings, or
+/// the match falls back to the native 640×480 layout after the game starts.
+#[test]
+fn a_network_match_keeps_the_wide_menu_layout() {
+    let mut menu = App::new(AppConfig::default());
+    menu.apply_widescreen_layout(
+        crate::settings::WidescreenSetting::Auto,
+        Some(max_render::window_resolution::TargetResolution::R1600x900),
+    );
+    let wide = *menu.wide_layout();
+
+    assert_ne!(wide.frame_size(), (640, 480), "the menu runs a wide frame");
+
+    let mut game = App::<NetworkDispatcher>::new_network(
+        AppConfig::default(),
+        TeamId::RED,
+        PlayMode::TurnBased,
+    );
+    game.adopt_user_settings(&menu);
+
+    assert_eq!(game.wide_layout(), &wide);
+    assert_eq!(game.viewport().screen(), wide.frame_size());
+    assert_eq!(game.map_rect(), wide.map_rect());
+}

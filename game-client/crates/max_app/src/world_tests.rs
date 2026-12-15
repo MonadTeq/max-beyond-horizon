@@ -156,3 +156,23 @@ fn the_wide_map_window_shows_more_tiles() {
     assert_eq!(wide_tiles.height(), native.height());
     assert_eq!(app.viewport().view_size(), (662, 448));
 }
+
+/// A match install replaces the world and resets the per-match application
+/// state; the wide presentation resolved for the window target must survive it
+/// (the session starts from the same application after the game start).
+#[test]
+fn the_wide_layout_survives_a_match_install() {
+    let mut app = App::new(AppConfig::default());
+    app.apply_widescreen_layout(
+        crate::settings::WidescreenSetting::Auto,
+        Some(max_render::window_resolution::TargetResolution::R1600x900),
+    );
+    let wide = WideLayout::for_aspect(1600, 900);
+    assert_eq!(app.wide_layout(), &wide);
+
+    app.adopt_universe(max_core::universe::GameUniverse::default());
+
+    assert_eq!(app.wide_layout(), &wide);
+    assert_eq!(app.viewport().screen(), wide.frame_size());
+    assert_eq!(app.map_rect(), wide.map_rect());
+}

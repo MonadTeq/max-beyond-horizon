@@ -202,17 +202,19 @@ pub(crate) fn handle_window_events(
                 let target = video.resolution;
                 let previous_target = presentation.video_choice().resolution;
 
-                if let Err(error) = presentation.apply_video(video, app.assets()) {
-                    eprintln!("UI: смена разрешения: {error:#}");
-                } else if previous_target != target {
-                    // The wide frame follows the new target: a resolution change
-                    // must not drop widescreen (or keep the launch target's
-                    // 4:3 frame after a 16:9 choice).
-                    app.apply_widescreen_layout(presentation.widescreen(), Some(target));
+                if previous_target != target {
+                    if let Err(error) = presentation.apply_video(video, app.assets()) {
+                        eprintln!("UI: смена разрешения: {error:#}");
+                    }
                 }
                 presentation.set_aa(video.aa);
                 presentation.set_bloom(video.bloom);
                 presentation.set_filter(video.filter);
+                // The wide frame follows the running presentation: re-resolve it
+                // after every video choice (a resolution change, a filter-only
+                // change or a fullscreen launch must not leave the App on the
+                // native 640×480 frame).
+                presentation.sync_widescreen(app);
                 // The dialog keeps showing what the window really runs: a
                 // refused reopen must not leave a lie on screen.
                 ctx.video = presentation.video_choice();
