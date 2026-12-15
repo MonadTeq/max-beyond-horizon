@@ -56,7 +56,8 @@
   Frames are linked to <code>i/&lt;ID&gt;.png</code> (the 300×240 own-palette
   portrait, or the fallback first-frame portrait). Units and buildings also
   link a canonical sprite frame at <code>i/sprite/&lt;ID&gt;.png</code> in the
-  Sprite column; effects have sprites but no Sprite column. Sources: the Rust
+  Sprite column; the Effects table shows the animated GIF
+  <code>i/anim/&lt;ID&gt;.gif</code> in its Image column. Sources: the Rust
   <code>UnitType</code> enum
   (<code>game-client/crates/max_types/src/enums/unit_type.rs</code>), the
   <code>game-assets/units/manifest.csv</code> and
@@ -86,7 +87,8 @@
   shows a canonical sprite frame for the 72 units and buildings that have one;
   the four composed or state-specific previews are listed in
   <a href="README.md#sprites">README.md</a>. The 20 effects have sprites too,
-  but their table omits the Sprite column.
+  but their table omits the Sprite column and shows each effect as an animated
+  GIF (<a href="README.md#effect-animations">README.md</a>).
 </p>
 
 <h2>Classification map</h2>
@@ -225,26 +227,26 @@ EFF.*  Effects &amp; decorations                                             20
 <tr><th>ID</th><th>Type</th><th>Image</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td class="id">EFF.0001</td><td><span class="badge effect">Rubble</span></td><td><img class="img" src="i/EFF.0001.png" alt="EFF.0001 Large Rubble"></td><td><strong>Large Rubble</strong> (<code>LargeRubble</code>) — <code>LRGRUBLE</code>; large debris.</td></tr>
-<tr><td class="id">EFF.0002</td><td><span class="badge effect">Rubble</span></td><td><img class="img" src="i/EFF.0002.png" alt="EFF.0002 Small Rubble"></td><td><strong>Small Rubble</strong> (<code>SmallRubble</code>) — <code>SMLRUBLE</code>; small debris.</td></tr>
-<tr><td class="id">EFF.0003</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/EFF.0003.png" alt="EFF.0003 Large Tape"></td><td><strong>Large Tape</strong> (<code>LargeTape</code>) — <code>LRGTAPE</code>; construction-site decoration.</td></tr>
-<tr><td class="id">EFF.0004</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/EFF.0004.png" alt="EFF.0004 Small Tape"></td><td><strong>Small Tape</strong> (<code>SmallTape</code>) — <code>SMLTAPE</code>; construction-site decoration.</td></tr>
-<tr><td class="id">EFF.0005</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/EFF.0005.png" alt="EFF.0005 Large Slab"></td><td><strong>Large Slab</strong> (<code>LargeSlab</code>) — <code>LRGSLAB</code>; construction-site decoration.</td></tr>
-<tr><td class="id">EFF.0006</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/EFF.0006.png" alt="EFF.0006 Small Slab"></td><td><strong>Small Slab</strong> (<code>SmallSlab</code>) — <code>SMLSLAB</code>; construction-site decoration.</td></tr>
-<tr><td class="id">EFF.0007</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/EFF.0007.png" alt="EFF.0007 Large Cones"></td><td><strong>Large Cones</strong> (<code>LargeCones</code>) — <code>LRGCONES</code>; construction-site decoration.</td></tr>
-<tr><td class="id">EFF.0008</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/EFF.0008.png" alt="EFF.0008 Small Cones"></td><td><strong>Small Cones</strong> (<code>SmallCones</code>) — <code>SMLCONES</code>; construction-site decoration.</td></tr>
-<tr><td class="id">EFF.0009</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/EFF.0009.png" alt="EFF.0009 Land Explosion"></td><td><strong>Land Explosion</strong> (<code>LandExplosion</code>) — <code>LNDEXPLD</code>; ground explosion effect.</td></tr>
-<tr><td class="id">EFF.0010</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/EFF.0010.png" alt="EFF.0010 Air Explosion"></td><td><strong>Air Explosion</strong> (<code>AirExplosion</code>) — <code>AIREXPLD</code>; air explosion effect.</td></tr>
-<tr><td class="id">EFF.0011</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/EFF.0011.png" alt="EFF.0011 Sea Explosion"></td><td><strong>Sea Explosion</strong> (<code>SeaExplosion</code>) — <code>SEAEXPLD</code>; sea explosion effect.</td></tr>
-<tr><td class="id">EFF.0012</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/EFF.0012.png" alt="EFF.0012 Building Explosion"></td><td><strong>Building Explosion</strong> (<code>BuildingExplosion</code>) — <code>BLDEXPLD</code>; building destruction effect.</td></tr>
-<tr><td class="id">EFF.0013</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/EFF.0013.png" alt="EFF.0013 Hit Explosion"></td><td><strong>Hit Explosion</strong> (<code>HitExplosion</code>) — <code>HITEXPLD</code>; weapon-hit effect.</td></tr>
-<tr><td class="id">EFF.0014</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/EFF.0014.png" alt="EFF.0014 Rocket"></td><td><strong>Rocket</strong> (<code>Rocket</code>) — <code>ROCKET</code>; missile projectile.</td></tr>
-<tr><td class="id">EFF.0015</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/EFF.0015.png" alt="EFF.0015 Torpedo"></td><td><strong>Torpedo</strong> (<code>Torpedo</code>) — <code>TORPEDO</code>; torpedo projectile.</td></tr>
-<tr><td class="id">EFF.0016</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/EFF.0016.png" alt="EFF.0016 Alien Missile"></td><td><strong>Alien Missile</strong> (<code>AlienMissile</code>) — <code>ALNMISSL</code>; alien missile projectile.</td></tr>
-<tr><td class="id">EFF.0017</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/EFF.0017.png" alt="EFF.0017 Alien Tank Ball"></td><td><strong>Alien Tank Ball</strong> (<code>AlienTankBall</code>) — <code>ALNTBALL</code>; tank plasma ball.</td></tr>
-<tr><td class="id">EFF.0018</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/EFF.0018.png" alt="EFF.0018 Alien Artillery Ball"></td><td><strong>Alien Artillery Ball</strong> (<code>AlienArtilleryBall</code>) — <code>ALNABALL</code>; artillery plasma ball.</td></tr>
-<tr><td class="id">EFF.0019</td><td><span class="badge effect">Trail</span></td><td><img class="img" src="i/EFF.0019.png" alt="EFF.0019 Rocket Smoke"></td><td><strong>Rocket Smoke</strong> (<code>RocketSmoke</code>) — <code>RKTSMOKE</code>; smoke trail.</td></tr>
-<tr><td class="id">EFF.0020</td><td><span class="badge effect">Trail</span></td><td><img class="img" src="i/EFF.0020.png" alt="EFF.0020 Torpedo Bubble"></td><td><strong>Torpedo Bubble</strong> (<code>TorpedoBubble</code>) — <code>TRPBUBLE</code>; bubble trail.</td></tr>
+<tr><td class="id">EFF.0001</td><td><span class="badge effect">Rubble</span></td><td><img class="img" src="i/anim/EFF.0001.gif" alt="EFF.0001 Large Rubble"></td><td><strong>Large Rubble</strong> (<code>LargeRubble</code>) — <code>LRGRUBLE</code>; large debris.</td></tr>
+<tr><td class="id">EFF.0002</td><td><span class="badge effect">Rubble</span></td><td><img class="img" src="i/anim/EFF.0002.gif" alt="EFF.0002 Small Rubble"></td><td><strong>Small Rubble</strong> (<code>SmallRubble</code>) — <code>SMLRUBLE</code>; small debris.</td></tr>
+<tr><td class="id">EFF.0003</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/anim/EFF.0003.gif" alt="EFF.0003 Large Tape"></td><td><strong>Large Tape</strong> (<code>LargeTape</code>) — <code>LRGTAPE</code>; construction-site decoration.</td></tr>
+<tr><td class="id">EFF.0004</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/anim/EFF.0004.gif" alt="EFF.0004 Small Tape"></td><td><strong>Small Tape</strong> (<code>SmallTape</code>) — <code>SMLTAPE</code>; construction-site decoration.</td></tr>
+<tr><td class="id">EFF.0005</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/anim/EFF.0005.gif" alt="EFF.0005 Large Slab"></td><td><strong>Large Slab</strong> (<code>LargeSlab</code>) — <code>LRGSLAB</code>; construction-site decoration.</td></tr>
+<tr><td class="id">EFF.0006</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/anim/EFF.0006.gif" alt="EFF.0006 Small Slab"></td><td><strong>Small Slab</strong> (<code>SmallSlab</code>) — <code>SMLSLAB</code>; construction-site decoration.</td></tr>
+<tr><td class="id">EFF.0007</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/anim/EFF.0007.gif" alt="EFF.0007 Large Cones"></td><td><strong>Large Cones</strong> (<code>LargeCones</code>) — <code>LRGCONES</code>; construction-site decoration.</td></tr>
+<tr><td class="id">EFF.0008</td><td><span class="badge effect">Decoration</span></td><td><img class="img" src="i/anim/EFF.0008.gif" alt="EFF.0008 Small Cones"></td><td><strong>Small Cones</strong> (<code>SmallCones</code>) — <code>SMLCONES</code>; construction-site decoration.</td></tr>
+<tr><td class="id">EFF.0009</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/anim/EFF.0009.gif" alt="EFF.0009 Land Explosion"></td><td><strong>Land Explosion</strong> (<code>LandExplosion</code>) — <code>LNDEXPLD</code>; ground explosion effect.</td></tr>
+<tr><td class="id">EFF.0010</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/anim/EFF.0010.gif" alt="EFF.0010 Air Explosion"></td><td><strong>Air Explosion</strong> (<code>AirExplosion</code>) — <code>AIREXPLD</code>; air explosion effect.</td></tr>
+<tr><td class="id">EFF.0011</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/anim/EFF.0011.gif" alt="EFF.0011 Sea Explosion"></td><td><strong>Sea Explosion</strong> (<code>SeaExplosion</code>) — <code>SEAEXPLD</code>; sea explosion effect.</td></tr>
+<tr><td class="id">EFF.0012</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/anim/EFF.0012.gif" alt="EFF.0012 Building Explosion"></td><td><strong>Building Explosion</strong> (<code>BuildingExplosion</code>) — <code>BLDEXPLD</code>; building destruction effect.</td></tr>
+<tr><td class="id">EFF.0013</td><td><span class="badge effect">Explosion</span></td><td><img class="img" src="i/anim/EFF.0013.gif" alt="EFF.0013 Hit Explosion"></td><td><strong>Hit Explosion</strong> (<code>HitExplosion</code>) — <code>HITEXPLD</code>; weapon-hit effect.</td></tr>
+<tr><td class="id">EFF.0014</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/anim/EFF.0014.gif" alt="EFF.0014 Rocket"></td><td><strong>Rocket</strong> (<code>Rocket</code>) — <code>ROCKET</code>; missile projectile.</td></tr>
+<tr><td class="id">EFF.0015</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/anim/EFF.0015.gif" alt="EFF.0015 Torpedo"></td><td><strong>Torpedo</strong> (<code>Torpedo</code>) — <code>TORPEDO</code>; torpedo projectile.</td></tr>
+<tr><td class="id">EFF.0016</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/anim/EFF.0016.gif" alt="EFF.0016 Alien Missile"></td><td><strong>Alien Missile</strong> (<code>AlienMissile</code>) — <code>ALNMISSL</code>; alien missile projectile.</td></tr>
+<tr><td class="id">EFF.0017</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/anim/EFF.0017.gif" alt="EFF.0017 Alien Tank Ball"></td><td><strong>Alien Tank Ball</strong> (<code>AlienTankBall</code>) — <code>ALNTBALL</code>; tank plasma ball.</td></tr>
+<tr><td class="id">EFF.0018</td><td><span class="badge effect">Projectile</span></td><td><img class="img" src="i/anim/EFF.0018.gif" alt="EFF.0018 Alien Artillery Ball"></td><td><strong>Alien Artillery Ball</strong> (<code>AlienArtilleryBall</code>) — <code>ALNABALL</code>; artillery plasma ball.</td></tr>
+<tr><td class="id">EFF.0019</td><td><span class="badge effect">Trail</span></td><td><img class="img" src="i/anim/EFF.0019.gif" alt="EFF.0019 Rocket Smoke"></td><td><strong>Rocket Smoke</strong> (<code>RocketSmoke</code>) — <code>RKTSMOKE</code>; smoke trail.</td></tr>
+<tr><td class="id">EFF.0020</td><td><span class="badge effect">Trail</span></td><td><img class="img" src="i/anim/EFF.0020.gif" alt="EFF.0020 Torpedo Bubble"></td><td><strong>Torpedo Bubble</strong> (<code>TorpedoBubble</code>) — <code>TRPBUBLE</code>; bubble trail.</td></tr>
 </tbody>
 </table>
 
@@ -264,9 +266,10 @@ EFF.*  Effects &amp; decorations                                             20
 </div>
 
 <script>
-  // Lightbox: clicking a portrait preview in the Image column or a sprite
-  // preview in the Sprite column opens the frame at its native size (pixelated;
-  // portraits are 300x240, effect fallbacks and sprite frames can be smaller).
+  // Lightbox: clicking a portrait preview or effect GIF in the Image column or
+  // a sprite preview in the Sprite column opens the frame at its native size
+  // (pixelated; portraits are 300x240, effect GIFs and sprite frames can be
+  // smaller). The lightbox copies the img src, so effect GIFs keep animating.
   // It closes on the cross, a click outside the image, or Escape.
   (() => {
     const overlay = document.getElementById('lightbox');

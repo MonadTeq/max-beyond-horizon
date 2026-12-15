@@ -6,7 +6,8 @@ split into three sections — **Units** (`UNT.*`), **Buildings & stationary
 structures** (`BLD.*`) and **Effects & decorations** (`EFF.*`). Each entry is
 linked to a portrait frame in `i/<ID>.png`; units and buildings also link a
 canonical sprite frame in `i/sprite/<ID>.png` (the Sprite column). Effects have
-sprites as well, but their table has no Sprite column.
+sprites as well, but their table has no Sprite column: its Image column shows
+the animated GIF `i/anim/<ID>.gif`.
 
 Cross-checked against the **current Rust client**, not the oracle:
 
@@ -112,6 +113,7 @@ Remarks:
 | Effects & decorations (`EFF.*`) | **20** |
 | With a frame (`i/<ID>.png`) | **92** |
 | With a sprite in the Sprite column (`i/sprite/<ID>.png`) | **72** |
+| With an animated GIF (`i/anim/<ID>.gif`) | **20** |
 | Without a frame (TODO-i) | **1** |
 
 ## Frames
@@ -161,8 +163,61 @@ The `SC_UNITS` token and the sheet geometry are in [Image sources](#image-source
 the extracted sheet is `game-assets/{units,effects}/sprites/<TOKEN>_<W>x<H>_<F>f.png`.
 All 72 units and buildings that have a sprite are covered; `UNT.0001`
 (`MASTER`) has no sprite (`no sprite` badge). The 20 effects also have sprites,
-but the Effects table deliberately omits the Sprite column. Clicking a Sprite
-image opens the same lightbox as the Image column (native size, pixelated).
+but the Effects table deliberately omits the Sprite column and shows the
+animated GIF in its Image column (see [Effect animations](#effect-animations)).
+Clicking a Sprite image opens the same lightbox as the Image column (native
+size, pixelated).
+
+## Effect animations
+
+The Effects table displays each of the 20 effects as an animated GIF,
+`i/anim/EFF.NNNN.gif`. The GIFs are built from the `SC_UNITS` body frames
+`game-assets/effects/<TOKEN>/sprites/frame_*.png`; the generator is
+`game-client/tools/gen_effect_gifs.py`. Every frame is placed on a common
+canvas by its `hotx`/`hoty` hot spot from `sprites/sprite.json`, the same anchor
+the renderer uses, so the animation does not jitter. The projectile frame sets
+(`ROCKET`, `TORPEDO`, `ALNMISSL`) encode the eight facings and their animation
+phases; their GIFs cycle the exported sequence at the same delay as a sprite
+tour.
+
+| Aspect | Value |
+|---|---|
+| Source frames | `game-assets/effects/<TOKEN>/sprites/frame_*.png` (`SC_UNITS` body frames, 170 in total) |
+| Frame alignment | `hotx`/`hoty` hot spot of each frame (`sprites/sprite.json`) |
+| Frame delay | **80 ms** — the oracle advances an effect frame at every second 24 Hz tick (`UnitsManager_ProgressExplosion`, `moved & 0x01`), about 83 ms; GIF delay granularity is 10 ms. The `RKTSMOKE`/`TRPBUBLE` particles use the same clock |
+| Loop | infinite |
+| Palette | exact per-effect palette, no dithering (at most 86 opaque colors per effect) |
+| Background | transparent index 0; the source frames use only 0/255 alpha, so the edges stay crisp on the dark page and in the lightbox |
+| Holds | EFF.0006 Small Slab, EFF.0007 Large Cones and EFF.0008 Small Cones have one source frame; their GIF holds it in two frames so every preview has more than one frame |
+
+| ID | Token | Source frames | GIF frames | Canvas | GIF bytes |
+|---|---|---|---|---|---|
+| `EFF.0001` | `LRGRUBLE` | 2 | 2 | 128×127 | 12,101 |
+| `EFF.0002` | `SMLRUBLE` | 5 | 5 | 63×63 | 8,770 |
+| `EFF.0003` | `LRGTAPE` | 2 | 2 | 127×127 | 3,452 |
+| `EFF.0004` | `SMLTAPE` | 2 | 2 | 64×64 | 2,578 |
+| `EFF.0005` | `LRGSLAB` | 5 | 5 | 127×127 | 21,831 |
+| `EFF.0006` | `SMLSLAB` | 1 | 2 | 63×63 | 3,115 |
+| `EFF.0007` | `LRGCONES` | 1 | 2 | 117×117 | 1,619 |
+| `EFF.0008` | `SMLCONES` | 1 | 2 | 53×53 | 1,239 |
+| `EFF.0009` | `LNDEXPLD` | 14 | 14 | 114×108 | 29,921 |
+| `EFF.0010` | `AIREXPLD` | 14 | 14 | 137×121 | 25,312 |
+| `EFF.0011` | `SEAEXPLD` | 14 | 14 | 114×108 | 27,934 |
+| `EFF.0012` | `BLDEXPLD` | 28 | 28 | 307×194 | 142,075 |
+| `EFF.0013` | `HITEXPLD` | 5 | 5 | 37×33 | 5,045 |
+| `EFF.0014` | `ROCKET` | 16 | 16 | 27×27 | 15,022 |
+| `EFF.0015` | `TORPEDO` | 16 | 16 | 19×19 | 13,989 |
+| `EFF.0016` | `ALNMISSL` | 32 | 32 | 30×30 | 31,000 |
+| `EFF.0017` | `ALNTBALL` | 2 | 2 | 15×15 | 1,806 |
+| `EFF.0018` | `ALNABALL` | 2 | 2 | 21×21 | 1,956 |
+| `EFF.0019` | `RKTSMOKE` | 5 | 5 | 25×22 | 4,760 |
+| `EFF.0020` | `TRPBUBLE` | 3 | 3 | 18×15 | 2,591 |
+
+Total: **20 GIFs**, **173 GIF frames** (170 source frames plus the three held
+frames), **356,116 bytes** (about 348 KiB). The EFF portrait PNGs remain in
+`i/` as the fallback frames; the catalog's Effects Image column points at the
+GIFs. Clicking an effect GIF opens the same lightbox, which copies the `src`
+and therefore keeps the animation running.
 
 ## TODO-i
 
