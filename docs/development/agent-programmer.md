@@ -72,7 +72,7 @@ Docker are not required.
 The full gate that makes a change "ready":
 
 ```sh
-bash ci.sh   # cargo check/test (default/sound/headless), QA, golden, soak
+bash cicd/ci.sh   # cargo check/test (default/sound/headless), QA, golden, soak
 ```
 
 Mandatory checks:

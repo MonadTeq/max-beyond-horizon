@@ -159,7 +159,7 @@ Technical Writer; the sign-off is recorded here.
 |---|---|---|---|
 | 1 | The workspace version | `grep -n 'version = "1.1.0"' game-client/Cargo.toml`; `Cargo.lock` updated by `cargo check` | done: `[workspace.package] version = "1.1.0"`, all 5 crates 1.1.0 |
 | 2 | CHANGELOG | `CHANGELOG.md` | done: `[1.1.0] — 2026-11-16` + the contents since v1.0.0 (modes, visuals, production, saves, network, QA, rename, GUI-default) |
-| 3 | Full CI | `bash ci.sh --smoke --smoke3 --turns 10` (Docker, stages 1–4) | done: P8 — `CI OK за 566 с` (`build/ci-p8.log`): tests 0 failed, QA/golden/soak PASS |
+| 3 | Full CI | `bash cicd/ci.sh --smoke --smoke3 --turns 10` (Docker, stages 1–4) | done: P8 — `CI OK за 566 с` (`build/ci-p8.log`): tests 0 failed, QA/golden/soak PASS |
 | 4 | game-client tests | stage 1/4 (`cargo check && cargo test`; `--features sound`; `--no-default-features`) | done: **0 failed**; added in P8: `researchmenu` 10, `helpmenu` 9, `ui` +3, `qa_driver` +1 (264 lib tests `max_app`, 14 `qa_driver`, 220 `max_core`, 86 `max_net`, 79 `max_render`) |
 | 5 | QA scenarios | `qa_run`: sp-full, hs-2, visual-screens, victory, production, save-load, **upgrade**, **research**, edge-cases, **cargo-full**, **research-help** | done: all PASS; golden drift 0 |
 | 6 | Golden of the new screens | `golden/cargo/`, `golden/upgrade/`, `golden/research/`, `golden/research-help/` (9: Help windows + `research-menu`) | done: 0 differing pixels |
@@ -267,8 +267,8 @@ Legend:
 All commands — via Docker, so as not to depend on the host toolchain:
 
 ```sh
-# 2.1 The base game-client tests. default max_app = ["sdl-from-source"]: SDL3 3.4.20
-# builds from source via CMake, so the X11/Wayland/ALSA/GL/KMSDRM/dbus/udev dev
+# 2.1 The base game-client tests. default max_app = ["sdl-from-source", "sound"]:
+# SDL 3.5.0 builds from source via CMake, so the X11/Wayland/ALSA/GL/KMSDRM/dbus/udev dev
 # headers are needed, and the tests need LD_LIBRARY_PATH pointing at
 # target/debug (where sdl3-sys puts libSDL3.so.0).
 docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm \
@@ -291,7 +291,7 @@ docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm \
 #     (historical, the history — in git).
 
 # 2.5 The full local CI (2.1 + QA scenarios/references; with --smoke adds §3)
-bash ci.sh
+bash cicd/ci.sh
 
 # 2.6 QA layers 2–3 manually (the same as ci.sh stage 3/3; details —
 #     qa/scripts/README.md)
@@ -310,13 +310,13 @@ docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm bash -c
 ```
 
 - [ ] 2.1 `cargo check` and `cargo test` — green, 0 failed (the default
-  features = GUI: SDL3 3.4.20 builds from source via CMake; the tests run
+  features = GUI + sound: SDL 3.5.0 builds from source via CMake; the tests run
   with `LD_LIBRARY_PATH=target/debug`).
   Evidence (the previous run, when SDL was not default): **705 tests,
   0 failed**, `cargo check` — 0 errors and 0 warnings (2026-11-15,
   `rust:1.94.0-bookworm`); M-SP 14 in `tests/local_sp.rs`, start phases 10 in
   `tests/start_phases.rs`, M-HS 13 in `tests/hot_seat.rs`, M-NET 7 in
-  `net.rs`. The rerun with default `sdl-from-source`: ______________________
+  `net.rs`. The rerun with the default features: ____________________________
 - [ ] 2.2 `--features sound` — `check` and `test` are green. The test
       `max_assets::wav::tests::parses_real_kbuy0_spw` passes on the real
       `KBUY0.SPW`; `all_real_spw_files_are_pcm16_22050_mono` checks all 272
@@ -324,15 +324,17 @@ docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm bash -c
   Evidence: ______________________
 - [x] 2.3 The headless path (`--no-default-features`) — green `cargo test`
   (the build with SDL, now default, is checked in 2.1, the window — §4).
-  Evidence: SDL3 3.4.20 builds from source without system SDL3 and vcpkg —
+  Evidence: SDL3 3.4.20 (the `sdl3-src` package version at the time) builds
+  from source without system SDL3 and vcpkg —
   0 errors (Linux, the full X11/ALSA dev set, 2026-11-15, `max_app` with
   `frame_scale`/`SdlWindow::new_scaled`/`window_to_frame`); the log
   `build/cargo-docker-ef-sdl-final.log` (at the time
-  `--features sdl-from-source` was checked — now it is default).
+  `--features sdl-from-source` was checked — now both `sdl-from-source` and
+  `sound` are default).
 - [ ] 2.4 ~~Horizon: `cargo test --workspace` — green~~ N/A: the server is
       suspended (2026-12-05), the code is removed from the tree.
   Evidence: ______________________
-- [ ] 2.5 `bash ci.sh` — `CI OK` in reasonable time.
+- [ ] 2.5 `bash cicd/ci.sh` — `CI OK` in reasonable time.
   Evidence: ______________________
 - [x] 2.6 QA layers 2–3 (`qa/scripts/`): the `sp-full`, `hs-2`,
       `visual-screens`, `victory` scenarios — PASS, golden frames without
@@ -408,7 +410,7 @@ headless + two Rust clients in a shared network namespace).~~
 ```sh
 # historical (the script was removed together with the server):
 # MSYS_NO_PATHCONV=1 bash cicd/scripts/live-smoke.sh 10
-# bash ci.sh --smoke --turns 10
+# bash cicd/ci.sh --smoke --turns 10
 ```
 
 The script does **not** pass `--handshake-patches`: the client itself tries
@@ -955,7 +957,7 @@ git push origin v1.0.0              # the tag publication (per the release manag
       after the release.
 - [ ] Open an issue for the limitations from `CHANGELOG.md`
       §"Limitations 1.0.0".
-- [ ] Check that `main` after the tag builds with `bash ci.sh`.
+- [ ] Check that `main` after the tag builds with `bash cicd/ci.sh`.
 - [ ] The post-release fix that went into the Windows UI build and **not
       yet** into the Linux artifact: `max_render/src/text.rs` — bit 0 = the
       left pixel (the text was mirrored across the whole UI). Needed: a
@@ -969,7 +971,7 @@ git push origin v1.0.0              # the tag publication (per the release manag
 ## Appendix A. Quick run (the minimal release gate)
 
 ```sh
-bash ci.sh                                  # 2.1 + 2.4
+bash cicd/ci.sh                             # 2.1 + 2.4
 bash cicd/scripts/live-smoke.sh 10         # §3
 powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-console.ps1  # §6, the Windows console client build: a build run + --help/--demo + zip
 bash release.sh --dry-run                   # §5, the plan check

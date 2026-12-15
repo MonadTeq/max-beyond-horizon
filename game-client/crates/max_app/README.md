@@ -3,8 +3,9 @@
 The M.A.X. client in Rust: **`max_core`** (simulation) + **`max_net`**
 (Horizon gRPC / ENet) + **`max_assets`** (RES/WRL/sprites) + **`max_render`**
 (palette/map/sprites) wired into one game loop. **The default build is GUI**:
-`cargo run -p max_app` opens the game (`default = ["sdl-from-source"]`, SDL3
-3.4.20 is built from source through CMake). The headless modes (`--demo`,
+`cargo run -p max_app` opens the game (`default = ["sdl-from-source", "sound"]`,
+SDL 3.5.0 is built from the vendored `vendor/SDL` through CMake, sound is
+enabled). The headless modes (`--demo`,
 `--new-game`, `--connect` without `--sdl`), tests, QA and CI run without a window and without
 SDL — they are built with `--no-default-features`.
 
@@ -14,7 +15,7 @@ max_app (lib)  ── App::tick / apply / render_frame / digest
    ├── max_net    HorizonClient, SessionHandle, LobbyPacket, BarrierTracker
    ├── max_assets ResArchive, WrlMap, SpriteSheet/ShadowSheet
    └── max_render RgbaBuffer, Viewport, render_map_into, SpriteRenderer
-max_app (bin)  ── CLI + an SDL3 window (the `sdl` feature, in default — `sdl-from-source`)
+max_app (bin)  ── CLI + an SDL3 window (the `sdl` feature, in default — `sdl-from-source` and `sound`)
 ```
 
 ## Library
@@ -62,8 +63,8 @@ explicitly instead of "silently" changing the digest.
 ```sh
 # from game-client/; the default paths are relative to the repository root
 # without flags (or with --ui) — GUI: menus, create/pick a game, a game session.
-# SDL3 is in default (the sdl-from-source feature) — it is built from source
-# through CMake, no system SDL3/vcpkg is needed.
+# SDL3 is in default (the sdl-from-source feature) and sound too (the sound
+# feature) — SDL3 is built from source through CMake, no system SDL3/vcpkg is needed.
 cargo run -p max_app
 
 # headless: a V70 save → N ticks → digest (SDL is not pulled in at all)
@@ -80,7 +81,7 @@ Modes:
 
 | Flag | Behavior |
 |---|---|
-| *(no flags)* | GUI by default: an interactive menu in an SDL3 window — create a game / pick a game from the lobby / a session. The `sdl` feature is in `default = ["sdl-from-source"]`, so `cargo run -p max_app` opens the game right away |
+| *(no flags)* | GUI by default: an interactive menu in an SDL3 window — create a game / pick a game from the lobby / a session. The `sdl` feature is in `default = ["sdl-from-source", "sound"]`, so `cargo run -p max_app` opens the game right away |
 | `--demo <save> [--turns N]` | headless: load a V70 save, spin N ticks (default 5), print the digest |
 | `--new-game` | `setup::generate_map` per the P2 parameters (`--seed`, `--raw/--fuel/--gold/--derelicts`, `--world`), printing the report and the frame size; `--out` writes a PPM |
 | `--connect <host[:port]> --join <game> [--sdl]` | Horizon gRPC (default `127.0.0.1:8082`) → ENet → lobby → the game loop; without `--sdl` — headless, with `--sdl` — a window |
@@ -117,9 +118,11 @@ The directory and the log path are printed at launch; the full instruction is
 ### The SDL3 window
 
 **GUI is the default mode**: `max_app` is built with
-`default = ["sdl-from-source"]`, i.e. `cargo run -p max_app` (and an ordinary
-`cargo build`) opens the game: SDL3 3.4.20 comes from the vendored `sdl3-src` and
-is built by CMake from source — neither system SDL3 nor vcpkg is needed.
+`default = ["sdl-from-source", "sound"]`, i.e. `cargo run -p max_app` (and an
+ordinary `cargo build`) opens the game with sound: SDL 3.5.0 comes from the
+vendored `vendor/SDL` and is built by CMake from source (the `sdl3-src` package
+version is 3.4.20 for `sdl3-sys` compatibility) — neither system SDL3 nor vcpkg
+is needed.
 Only a C compiler and `cmake` are required (on Windows — MSVC + CMake from
 Visual Studio, more convenient from the Developer PowerShell).
 
@@ -127,15 +130,15 @@ Visual Studio, more convenient from the Developer PowerShell).
 # GUI: SDL3 from source (default)
 cargo run -p max_app
 
-# + sound (the sound feature — NOT default: pulls rodio/cpal → ALSA/WASAPI)
-cargo run -p max_app --features sound
+# without sound (the `sound` feature is default: it pulls rodio/cpal → ALSA/WASAPI)
+cargo run -p max_app --no-default-features --features sdl-from-source
 
 # headless: the SDL features are needed neither at build time nor at runtime
 cargo run -p max_app --no-default-features -- --demo ../origins/max-original/SAVE1.CAM --turns 5
 ```
 
 Other ways to get SDL3 (explicit features = `--no-default-features`, otherwise
-the default `sdl-from-source` is added to them):
+the default features (`sdl-from-source`, `sound`) are added to them):
 
 ```sh
 # system SDL3 (Linux: libsdl3-dev; Windows: vcpkg)
@@ -153,8 +156,8 @@ through `max_render::SdlWindow`.
 
 #### Windows: no console window
 
-The GUI builds (`sdl` — the same as default `sdl-from-source`, `sdl-vcpkg`; all include
-`sdl`) are built with
+The GUI builds (`sdl` — the same SDL route as the default `sdl-from-source`, `sdl-vcpkg`;
+all include `sdl`) are built with
 `#![cfg_attr(feature = "sdl", windows_subsystem = "windows")]` in `src/main.rs`:
 `maxgame.exe` has the **windows** subsystem (PE Subsystem=2), so a double click
 opens only the SDL3 window — no cmd window appears. The flip side: this
@@ -338,7 +341,7 @@ The UI tests need no network and no SDL: `MenuClient` is replaced with a mock cl
 The SDL part is checked by compilation:
 
 ```sh
-# the default features include sdl-from-source (a window) — checked by compilation;
+# the default features include sdl-from-source and sound — checked by compilation;
 # the console client build (without SDL) — separately:
 cargo check -p max_app
 cargo check -p max_app --no-default-features
@@ -423,7 +426,7 @@ run with a mock connector (`net::tests::disconnect_retry_*`,
 ## Tests
 
 ```sh
-# from game-client/; default = GUI (SDL3 from source through CMake) — for Docker
+# from game-client/; default = GUI + sound (SDL3 from source through CMake) — for Docker
 # the X11/Wayland/ALSA/GL dev headers are needed, see docs/development/release-checklist.md §2.3;
 # libSDL3.so.0 is placed into target/debug, the tests need LD_LIBRARY_PATH.
 docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/game-client \

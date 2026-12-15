@@ -314,7 +314,7 @@ Norms (new, summary):
 - [C] The soak repro (`max_app::soak`) — in the `QA-SOAK-CLOSE-HANG`
   quarantine, not part of nightly; the release soak gate — `ci.sh` stage 4/4
   (`qa-backlog.md`).
-- [C] Full local gate: `bash ci.sh` (stages 0–4: gates → client →
+- [C] Full local gate: `bash cicd/ci.sh` (stages 0–4: gates → client →
   Horizon → QA/golden → soak) plus `--smoke` when needed; the judge is
   `ci.yml` (§0.3).
 

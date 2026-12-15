@@ -57,7 +57,7 @@ a compatible alias), and the client writes your actions into a ready `.qa` scena
 exit.
 
 ```sh
-# from game-client/; GUI — default: SDL3 3.4.20 is built from source (cmake)
+# from game-client/; GUI — default: SDL 3.5.0 is built from source (cmake)
 cargo run -p max_app -- \
   --record ../qa/scripts/my-run.qa
 

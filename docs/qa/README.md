@@ -32,8 +32,9 @@ cargo run -p max_app --no-default-features --example qa_run -- ../qa/scripts/sp-
 cargo run -p max_app --no-default-features --example qa_golden_check -- ../qa/out/visual ../qa/golden
 ```
 
-`--no-default-features` — `max_app`'s default features include GUI (`sdl-from-source`,
-SDL3 through CMake); the QA driver works without SDL, so it is built without them.
+`--no-default-features` — `max_app`'s default features include the GUI and sound
+(`sdl-from-source`, `sound`; SDL3 through CMake); the QA driver works without SDL,
+so it is built without them.
 
 Recording a scenario manually: `maxgame.exe --record my.qa` — the GUI opens without
 flags, the actions are written into the script (see `qa/drivers/README.md`).

@@ -1248,7 +1248,7 @@ drift**, the other frames did not change (`join-list`/`landing`/`main-menu`/
 `production/*`, `cargo/*` — 0 pixels). `soak-100.qa` and
 `soak_headless --turns 120` — PASS.
 
-**The full gate and the artifacts.** `bash ci.sh` (Docker,
+**The full gate and the artifacts.** `bash cicd/ci.sh` (Docker,
 `rust:1.94.0-bookworm`) — **CI OK in 577 s**: `cargo check/test` default +
 `sound` + `--no-default-features`, `max-brh-server` (108 tests), all 10 QA
 scenarios PASS, golden without drift, soak PASS (RSS +172 KiB). The artifacts
@@ -2959,7 +2959,7 @@ blinking is done by the **palette cycles**, and the mine's "particle" and
   `unit-menu` (4), `upgrade`/`research` (2), `research-help` (5) were updated —
   a 0.21–0.42 % pixel change (the beacons + the `POWGEN` pipes + the fixed
   palette of the slots 2–31), below the 1 % threshold, but re-shot deliberately.
-  The docker gate `bash ci.sh` — **CI OK in 871 s**, all 4 stages PASS; in the
+  The docker gate `bash cicd/ci.sh` — **CI OK in 871 s**, all 4 stages PASS; in the
   container `qa_golden_check` gives **0 pixels** on all sets (the re-shot
   reproduces on Linux byte for byte), the soak `soak-100`/`soak_headless` (120
   turns) — PASS, the RSS stable (+156 KiB).
@@ -3236,7 +3236,7 @@ frames) and `soak_headless --turns 120` — PASS.
   `743364ffeff523f986cc81c7de25ac2e95111bd7b7213fb068cb7b2e2b38e1f3`
   (PE32+ x64, Subsystem=3 console; the build
   `cicd/scripts/build-windows.sh --no-wine`).
-* The CI gate `bash ci.sh` — **successful** (799 s): the steps 1/4 (cargo
+* The CI gate `bash cicd/ci.sh` — **successful** (799 s): the steps 1/4 (cargo
   check+test: default/sound/no-default), 2/4 (Horizon), 3/4 (15 QA scripts + 9
   golden checks), 4/4 (soak-100 + soak_headless). No live interactive window run
   in this session (the agent's headless session: `CopyFromScreen` gives a black
@@ -3323,7 +3323,7 @@ stays as the §30 historical record.** `ProductionManager_OptimizeProduction`
 this does not affect the warehouse limits, which were the task's subject.
 
 **The artifacts and gates (2026-11-19, X-FER + warehouses).**
-* The CI gate `bash ci.sh` — **successful** (889 s): the steps 1/4 (`cargo
+* The CI gate `bash cicd/ci.sh` — **successful** (889 s): the steps 1/4 (`cargo
   check`+`test` default/sound/no-default; 343 `max_app` UNIT tests, 243
   `max_core`), 2/4 (Horizon), 3/4 (16 QA scripts, including `xfer.qa` — PASS
   1332 frames; 11 golden checks, including `golden/xfer` — 0 drift), 4/4
@@ -3491,7 +3491,7 @@ draw counter: the port's frame rate is not 30 Hz, at `dt = 0` the frame is
 static (the goldens are deterministic).
 
 **The artifacts and gates (2026-11-20, A1–A3).**
-* The CI gate `bash ci.sh` — **successful** (1625 s; a cold cargo cache: the
+* The CI gate `bash cicd/ci.sh` — **successful** (1625 s; a cold cargo cache: the
   crates were re-downloaded and SDL3 built from source): the step 1/4 (`cargo
   check`+`test` default/sound/no-default), 2/4 (Horizon `cargo test
   --workspace`), 3/4 — **17 QA scripts** (`sp-full`, `hs-2`, `visual-screens`,
@@ -3880,7 +3880,7 @@ version at the same screen point returns `LargeCones`, the new one —
 `Constructor`. `hud::tests::ground_cover_slab_under_a_building_does_not_steal_the_click`
 stays green (the building is still prior to the slab).
 
-**The gates.** `bash ci.sh` — **successful** (1111 s): the step 1/4 (`cargo
+**The gates.** `bash cicd/ci.sh` — **successful** (1111 s): the step 1/4 (`cargo
 check`+`test` default/sound/no-default, including the 4 new tests), 2/4
 Horizon, 3/4 — 17 QA scripts PASS (`production.qa` 5835 frames) and **12 golden
 checks, drift 0** (the drawing did not change), 4/4 soak (`soak-100` 49488
@@ -3993,7 +3993,7 @@ failed with `Rocket: Move/ExecutingOrder` on the launch cell and `counter = 0`
 * Soak: `SoakOptions::play_mode` (default `TurnBased`), `soak_headless
   --mode tb`; `soak-100.qa` is already Turn Based.
 
-**The gates.** `bash ci.sh` — **successful** (1258 s): the step 1/4 (`cargo
+**The gates.** `bash cicd/ci.sh` — **successful** (1258 s): the step 1/4 (`cargo
 check`+`test` default/sound/no-default, including the new tests), 2/4 Horizon,
 3/4 — **19** QA scripts PASS (including `sp-tb.qa` 2719 frames and
 `combat-tb.qa` 193 frames) and **14** golden checks (2 new: `sp-tb/`,
@@ -4117,7 +4117,7 @@ projectile. (3) At the shot a tank/gun did not show the flame frame
   selected tank (unlike `combat-tb-tank-restored.png`, where the frame is
   regular); `combat-tb-trail.png` — the `RKTSMOKE` puff behind the missile;
   `build-cancel-moved.png` — the site removed, the builder ordered.
-* **The full docker gate** `bash ci.sh` — **successful, 1230 s**:
+* **The full docker gate** `bash cicd/ci.sh` — **successful, 1230 s**:
   * 1/4 `cargo check`+`test` (default SDL3-from-source, `--features sound`,
     `--no-default-features`) — 372 max_app unit tests and all the integration
     ones, including `build_lifecycle_interactive` (5), `unit_sprites` (6),
@@ -4381,7 +4381,7 @@ showed the regular arrow.
 
 ### 38.7 The full gate and artifacts
 
-* **The full docker gate** `bash ci.sh` — **successful** (1284 s the first run,
+* **The full docker gate** `bash cicd/ci.sh` — **successful** (1284 s the first run,
   843 s the final one on the warm cache):
   * 1/4 `cargo check` + `cargo test` (default SDL3-from-source, `--features
     sound`, `--no-default-features`) — 377 max_app lib tests and all the
@@ -4569,7 +4569,7 @@ meaning the mapping is equivalent.
 
 ### 39.6 The full gate and artifacts
 
-* **The full docker gate** `bash ci.sh` — **successful**, `CI_EXIT=0` (921 s on
+* **The full docker gate** `bash cicd/ci.sh` — **successful**, `CI_EXIT=0` (921 s on
   the final tree; 833/1203 s — the previous runs):
   * 1/4 `cargo check` + `cargo test` (default GUI/SDL3-from-source, `--features
     sound`, `--no-default-features`): `max_app` 377 lib tests + 33 integration
@@ -4784,7 +4784,7 @@ click on a nearby cell issues `ORDER_ACTIVATE`/`IN_TRANSITION`. The plant
 
 ### 40.6 The gate and artifacts
 
-* **The full docker gate** `bash ci.sh` — **successful**, `CI_EXIT=0`, 925 s
+* **The full docker gate** `bash cicd/ci.sh` — **successful**, `CI_EXIT=0`, 925 s
   (the final tree; the first run — 1276 s):
   * 1/4 `cargo check` + `cargo test` (default GUI/SDL3-from-source, `--features
     sound`, `--no-default-features`): `max_core` 249 lib + 14 sets (including
@@ -5064,7 +5064,7 @@ fills the frame queue. `audio.rs`: `play_gain_forwards_the_unit_volume_to_the_ba
   `state_digest=0x733D`, `state_checksum=0x408A`, `replay_crc=0x5561`,
   `snapshot=788740B` (the save digest did not change — the new sound events and
   `unit_sounds` are not in the snapshot).
-* the full docker gate `bash ci.sh` — **PASS** (1277 s: `cargo check/test`
+* the full docker gate `bash cicd/ci.sh` — **PASS** (1277 s: `cargo check/test`
   default+sound+headless, Horizon, 22 QA scenarios + 17 golden sets, the soak
   100/120).
 
@@ -5226,7 +5226,7 @@ was filled only by the builder hint.
 
 ### 42.5 The gate and artifacts
 
-* the full docker gate `bash ci.sh` — **PASS** (944 s):
+* the full docker gate `bash cicd/ci.sh` — **PASS** (944 s):
   * `cargo check`/`cargo test` game-client in three configurations (default =
     GUI/SDL3 from source, `--features sound`, `--no-default-features`);
   * `cargo test --workspace` Horizon;

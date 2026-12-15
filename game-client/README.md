@@ -45,9 +45,10 @@ server under Horizon.
   `resrch`, `x-fer`, mines, `Done`…). The entries whose mechanics are not ported
   (`attack`, `load`, `activate`, …) are visible but disabled —
   see `../docs/analysis/visual-1to1-status.md` §18.
-- **GUI is the default mode**: `default = ["sdl-from-source"]` in `max_app` —
-  `cargo run -p max_app` opens the game (SDL3 3.4.20 is built from source
-  through CMake), no flags needed; headless builds use `--no-default-features`.
+- **GUI is the default mode**: `default = ["sdl-from-source", "sound"]` in
+  `max_app` — `cargo run -p max_app` opens the game (SDL 3.5.0 is built from
+  the vendored `vendor/SDL` through CMake, sound is enabled), no flags needed;
+  headless builds use `--no-default-features`.
 - The release checklist (gates, 2×10 live-smoke, the M4 human scenario,
   Linux/Windows builds, the tag) — `../docs/development/release-checklist.md`; the history —
   `../CHANGELOG.md`.
@@ -72,7 +73,7 @@ default GUI build: menu clicks and unit effects are part of the original
 presentation. Headless builds, tests and Docker run without ALSA/CPAL:
 
 ```sh
-# GUI — default: SDL3 3.4.20 is built from source through CMake, sound is enabled
+# GUI — default: SDL 3.5.0 is built from source through CMake, sound is enabled
 # (Linux: apt install pkg-config libasound2-dev)
 cargo run -p max_app
 
@@ -89,12 +90,12 @@ Menu clicks (`ui.rs`) are voiced; unit/shot sounds are still only decoded.
 
 ## CI and deployment
 
-- Local CI (M6.3): `bash ci.sh` from the repository root — `cargo check` +
-  `cargo test` of the whole `game-client` (default = GUI: SDL3 from source through CMake;
+- Local CI (M6.3): `bash cicd/ci.sh` from the repository root — `cargo check` +
+  `cargo test` of the whole `game-client` (default = GUI + sound: SDL3 from source through CMake;
   installs X11/Wayland/ALSA/GL dev headers, `cargo test` — with
   `LD_LIBRARY_PATH=target/debug`), `--features sound`, `--no-default-features`
   (headless) and `cargo test --workspace` of Horizon in `rust:1.94.0-bookworm`;
-  `bash ci.sh --smoke` adds the live `cicd/scripts/live-smoke.sh`
+  `bash cicd/ci.sh --smoke` adds the live `cicd/scripts/live-smoke.sh`
   (2 clients × N turns). The GitHub equivalent — `../.github/workflows/ci.yml`.
 - Release (M6.4): `bash ../release.sh` builds the Linux build with
   `--no-default-features --features sdl-from-source,sound`, packages
@@ -117,8 +118,9 @@ Menu clicks (`ui.rs`) are voiced; unit/shot sounds are still only decoded.
   `bin/release/max_app-<ver>-windows-x86_64-ui.zip` (`maxgame.exe` + `SDL3.dll`).
   The subsystem is **windows** (Subsystem=2): a double click opens an SDL3 window without
   a console; this build's `--help`/`--demo` are visible only with redirection
-  (`maxgame.exe --help > help.txt`). Verified on MSVC 14.51 + SDL3 3.4.20:
-  the window `M.A.X. — Rust client (M4.2 HUD) v0.1.28a` opens, the sound is `rodio/cpal`
+  (`maxgame.exe --help > help.txt`). Verified on MSVC 14.51 + SDL3 3.4.20
+  (vcpkg package): the window `M.A.X. — Rust client (M4.2 HUD) v0.1.28a` opens,
+  the sound is `rodio/cpal`
   (WASAPI, no separate DLLs). The toolchain requirements —
   `../docs/development/release-checklist.md` §6.1, the pitfalls walkthrough —
   `../cicd/scripts/README.md`.

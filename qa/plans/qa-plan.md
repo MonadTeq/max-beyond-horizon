@@ -184,7 +184,7 @@ cargo run -p max_app -- \
 
 ## The run playbook (for manual QA)
 
-1. `bash ci.sh` — everything automatic (tests + QA scenarios + golden).
+1. `bash cicd/ci.sh` — everything automatic (tests + QA scenarios + golden).
 2. A manual windowed run: `powershell -File cicd/scripts/ui-test-sp.ps1` (the real
    binary, the mouse, screenshots) — before a release.
 3. A live smoke: `bash cicd/scripts/live-smoke.sh 10`.

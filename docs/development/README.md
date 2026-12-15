@@ -24,7 +24,7 @@ Plans, build, tools, release checklist.
 
 ```sh
 # All tests + QA + build (Docker):
-bash ci.sh
+bash cicd/ci.sh
 
 # Build the Windows game binary (host: MSVC + vcpkg SDL3):
 powershell -File cicd/scripts/build-windows-ui.ps1

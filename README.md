@@ -76,7 +76,7 @@ The original and M.A.X. Port are used as **references** (canonical logic and vis
 The short guide — [docs/development/build.md](docs/development/build.md). Main commands:
 
 ```sh
-bash ci.sh                                   # tests + QA + golden (Docker)
+bash cicd/ci.sh                              # tests + QA + golden (Docker)
 powershell -File cicd\scripts\build-windows-console.ps1   # Windows console client build (native MSVC, no Docker/mingw)
 powershell -File cicd\scripts\build-windows-ui.ps1   # Windows game build (MSVC+vcpkg)
 bash release.sh                              # Linux build + archive

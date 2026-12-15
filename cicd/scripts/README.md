@@ -193,8 +193,8 @@ cargo build --release --locked -p max_app --no-default-features
 ```
 
 The target is the Windows-rustup default `x86_64-pc-windows-msvc` (native, no
-`--target`). `--no-default-features` = headless: the `max_app` default feature
-(`sdl-from-source` → SDL3 3.4.20 via CMake) is off, so the SDL3 window and
+`--target`). `--no-default-features` = headless: the `max_app` default features
+(`sdl-from-source` → SDL 3.5.0 via CMake; `sound`) are off, so the SDL3 window and
 `sound` (rodio/cpal → WASAPI) are not included, and **vcpkg/SDL3 are not needed
 at all**. The vendored ENet 1.3.18 (`max_net/build.rs`) is compiled by `cc`
 through `cl.exe` from vcvars.

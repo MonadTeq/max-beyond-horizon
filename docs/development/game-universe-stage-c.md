@@ -194,7 +194,7 @@ Remove `universe()`/`universe_mut()`/the bridge `submit_remote`/`apply`/`enqueue
   gate** (§6, decision 2026-11-24; the condition for running — before every release).
 - The bridge is removed: `rg '\b(universe|universe_mut)\(' crates/max_app/src` → empty;
   `App` never mentions `LocalDispatcher` in `impl<D: Dispatcher>`.
-- The full check: `bash ci.sh` (natively; without `--smoke`, which goes to the release gate).
+- The full check: `bash cicd/ci.sh` (natively; without `--smoke`, which goes to the release gate).
 
 ---
 

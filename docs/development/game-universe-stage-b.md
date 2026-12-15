@@ -450,7 +450,7 @@ neither in `App` nor in the facade; `into_state` is absent.
 > `submit_remote`/`drain_outgoing`), which does not mention `GameState` and does not violate the DoD.
 
 **Full check** (as in [`../build.md`](../build.md)):
-`bash ci.sh` (`cicd/ci.sh`). Quick iteration —
+`bash cicd/ci.sh`. Quick iteration —
 `cargo test -p max_core` / `cargo test -p max_app`.
 
 ## 10. Step 7 (OPTIONAL, "on demand") — field-level `StateDelta` diff

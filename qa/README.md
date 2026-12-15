@@ -53,7 +53,7 @@ test (`cargo test`), a live smoke (`cicd/scripts/live-smoke.sh`), a windowed run
 
 ```sh
 # all qa scripts + golden (in docker):
-bash ci.sh
+bash cicd/ci.sh
 
 cd game-client   # the examples are built in the game-client workspace
 

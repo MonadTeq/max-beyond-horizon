@@ -264,8 +264,8 @@ When moving `TurnBarrierFsm` from `net.rs` (header 16-30) into `NetworkDispatche
 - Determinism is not violated: the golden `snapshot_bytes`/`replay_digest` have not changed
   (except for the documented shift closed by gate 3).
 
-**The full check** (as in [`../build.md`](../build.md)): `bash ci.sh`
-(`cicd/ci.sh`). Quick iteration — `cargo test -p max_core`.
+**The full check** (as in [`../build.md`](../build.md)): `bash cicd/ci.sh`.
+Quick iteration — `cargo test -p max_core`.
 
 ---
 

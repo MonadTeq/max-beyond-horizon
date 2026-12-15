@@ -13,7 +13,7 @@ The documentation uses a single set of terms; `headless`, `UI` and `Console` are
 | **native MSVC build** | the build on a Windows host with the MSVC toolchain (`vswhere` → `vcvars64`), target `x86_64-pc-windows-msvc`; Docker, mingw-w64 and wine are not involved |
 | **cross build** | a build for a foreign platform; not used in the current instructions — only in historical records (`x86_64-pc-windows-gnu`, mingw) and for Linux/Docker builds |
 | **binary** | the `maxgame.exe` file (`maxgame` on Linux); a directory and an archive — "build"/"artifact", the process — "build" |
-| **GUI mode** | the client's default behavior (`default = ["sdl-from-source"]`): an SDL3 window; not to be confused with a "UI build" — that is an artifact for Windows with `SDL3.dll` |
+| **GUI mode** | the client's default behavior (`default = ["sdl-from-source", "sound"]`): an SDL3 window with sound; not to be confused with a "UI build" — that is an artifact for Windows with `SDL3.dll` |
 | **Subsystem=3 / 2** | the PE `Subsystem` field: 3 = Console (stdout to the terminal), 2 = Windows GUI (no console, `--help` is visible only when redirected) |
 
 ## Required tools
@@ -23,7 +23,7 @@ The documentation uses a single set of terms; `headless`, `UI` and `Console` are
 |---|---|---|
 | Rust (rustup) | 1.94.0 | building game-client |
 | MSVC (VS Build Tools 2022+/VS 2026) + Windows SDK + CMake | — | the Windows build of SDL3 (default `sdl-from-source`: `cargo run -p max_app` builds SDL3 from source via CMake) |
-| vcpkg + `sdl3:x64-windows` | SDL3 3.4.20 | optional: a window on Windows without a CMake build of SDL3 (`--features sdl-vcpkg --no-default-features`); required for `build-windows-ui.ps1` |
+| vcpkg + `sdl3:x64-windows` | SDL3 3.4.20 (vcpkg package) | optional: a window on Windows without a CMake build of SDL3 (`--features sdl-vcpkg --no-default-features`); required for `build-windows-ui.ps1` |
 | Docker (Desktop) | — | Linux builds, CI |
 | Python 3 | — | reference parsers/utilities |
 | Git | — | the repository |
@@ -40,7 +40,7 @@ The documentation uses a single set of terms; `headless`, `UI` and `Console` are
 
 ### Rust client (all crates + tests)
 ```sh
-# in Docker (without a local toolchain): default max_app = ["sdl-from-source"],
+# in Docker (without a local toolchain): default max_app = ["sdl-from-source", "sound"],
 # so install the SDL3 dev headers (X11/Wayland/ALSA/GL) and build SDL3 from
 # source via CMake; libSDL3.so.0 lands in target/debug, the tests need
 # LD_LIBRARY_PATH.
@@ -57,8 +57,9 @@ docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/game-client rust:1.94.0-
 # on the host (Windows, MSVC + CMake in PATH — easiest from the VS Developer
 # PowerShell; see §"Running without flags" below):
 cd game-client
-cargo build --release -p max_app              # GUI: SDL3 from source (default)
-cargo build --release -p max_app --features sound            # + sound
+cargo build --release -p max_app              # GUI: SDL3 from source + sound (default)
+cargo build --release -p max_app --no-default-features --features sdl-from-source
+                                              # GUI without sound
 cargo build --release -p max_app --features sdl-vcpkg,sound --no-default-features
                                              # Windows: SDL3 from vcpkg instead of a build
 cargo build --release -p max_app --no-default-features       # headless
@@ -104,11 +105,11 @@ docker run --rm -v "D:/dev/max-port-debug:/src" -w /src max-port-build:latest \
 
 ### Single player / hot-seat (window)
 ```sh
-# from source: default features — GUI, SDL3 is built from source (cmake)
+# from source: default features — GUI with sound, SDL3 is built from source (cmake)
 cd game-client
 cargo run -p max_app
-# with sound:
-cargo run -p max_app --features sound
+# GUI without sound:
+cargo run -p max_app --no-default-features --features sdl-from-source
 ```
 `cargo run -p max_app` **without flags** opens the game window: menu → New Game /
 Multiplayer Game → Hot Seat. `--ui` is a compatible alias. For the window to
@@ -201,16 +202,17 @@ looked up from the repository root.
 
 | Feature | What it enables | By default |
 |---|---|---|
-| `sdl-from-source` | an SDL3 window; SDL3 3.4.20 is built from the vendored `sdl3-src` via CMake (a C compiler + cmake are required) | **yes** |
+| `sdl-from-source` | an SDL3 window; SDL 3.5.0 is built from the vendored `vendor/SDL` via CMake (the `sdl3-src` package version is 3.4.20 for `sdl3-sys` compatibility; a C compiler + cmake are required) | **yes** |
 | `sdl` | a window with the system SDL3 (`libsdl3-dev` / vcpkg) — the base for the other sdl features | no (enabled by them) |
 | `sdl-vcpkg` | a window with SDL3 from vcpkg | no |
-| `sound` | sound (rodio/cpal → ALSA on Linux, WASAPI on Windows) | no |
+| `sound` | sound (rodio/cpal → ALSA on Linux, WASAPI on Windows) | **yes** |
 | `tls` | TLS for the LLM HTTPS provider (historically — Horizon) | no |
 
-`default = ["sdl-from-source"]`, therefore `cargo run -p max_app` opens the game.
+`default = ["sdl-from-source", "sound"]`, therefore `cargo run -p max_app` opens the game.
 Explicit features are combined with `--no-default-features`
 (`cargo run -p max_app --no-default-features --features sdl-vcpkg`), otherwise
-`sdl-from-source` is added to them as well. Headless builds — `--no-default-features`.
+the default features (`sdl-from-source`, `sound`) are added to them as well.
+Headless builds — `--no-default-features`.
 
 ## Libraries (the stack)
 
@@ -221,13 +223,13 @@ Explicit features are combined with `--no-default-features`
 | Simulation (max_core) | no external dependencies (its own Xoshiro128** RNG, determinism) |
 | Network (max_net) | tonic+prost (gRPC), vendored ENet 1.3.18 (UDP), sha2 |
 | Assets (max_assets) | its own parsers (RES/WRL/sprites/WAV) |
-| Render (max_render) | pure software rendering + SDL3 (`sdl`/`sdl-vcpkg`/`sdl-from-source` features; in `max_app` **default — `sdl-from-source`**, i.e. SDL3 3.4.20 is built from source via CMake), rodio/cpal (sound behind the `sound` feature, not in default) |
+| Render (max_render) | pure software rendering + SDL3 (`sdl`/`sdl-vcpkg`/`sdl-from-source` features; in `max_app` **default — `sdl-from-source` + `sound`**, i.e. SDL 3.5.0 is built from source via CMake), rodio/cpal (behind the `sound` feature, in default) |
 | Horizon server (suspended) | historically: tokio, tonic, the Horizon stack; the code is removed from the tree (2026-12-05) |
 | C++ headless | C++20 (MSVC/GCC), SDL3, ENet — from our `src/` |
 
 ## QA
 
-`bash ci.sh` — tests + QA scenarios + golden. Details: `qa/README.md`.
+`bash cicd/ci.sh` — tests + QA scenarios + golden. Details: `qa/README.md`.
 
 ### C++ vectors (formula references)
 
