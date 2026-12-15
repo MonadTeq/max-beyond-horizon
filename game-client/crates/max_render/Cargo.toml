@@ -36,8 +36,9 @@ profile-tracy = ["max_core/profile-tracy"]
 # timing code runs; forwarded from `max_app/telemetry`.
 telemetry = []
 # The same, but SDL3 is built from source (cmake needed) — the path for CI/docker and
-# default `max_app`. Self-contained: `sdl3-sys` builds vendored SDL3 3.4.20
-# (`sdl3-src`) via CMake, system SDL3 and vcpkg are not needed. The `sdl3` crate
+# the default `max_app` feature set. Self-contained: `sdl3-sys` builds the vendored
+# SDL 3.5.0 (`vendor/SDL`; the `sdl3-src` crate version is 3.4.20 for compatibility)
+# via CMake, system SDL3 and vcpkg are not needed. The `sdl3` crate
 # also pulls sdl3-sys with its own default features (`use-pkg-config`/`use-vcpkg`),
 # but with `build-from-source` enabled build.rs uses the CMake branch ONLY —
 # pkg-config/vcpkg are not invoked at all.

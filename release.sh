@@ -56,7 +56,7 @@ usage() {
   --dry-run        показать план сборки/упаковки и выйти (Docker не запускается)
   --tag            после успешной упаковки создать git-тег v<version>
                    (только на чистом рабочем дереве; тег не пушится)
-  --features LIST  features max_app (по умолчанию sdl-from-source,sound;
+  --features LIST  features max_app (по умолчанию sdl-from-source,sound,tls;
                    пустая строка — консольная сборка клиента: --features '')
   --out DIR        каталог артефактов (по умолчанию <repo>/bin/release)
   -h, --help       эта справка
@@ -137,9 +137,10 @@ for required in "$ROOT/LICENSE" "$ROOT/CHANGELOG.md" "$ROOT/docs/development/rel
     }
 done
 
-# default max_app = ["sdl-from-source"], so we set the feature set explicitly and
-# disable the default features: otherwise `--features sdl-vcpkg` would also add
-# sdl-from-source, and the headless release (`--features ''`) would unexpectedly get a window.
+# default max_app = ["sdl-from-source", "sound"], so we set the feature set explicitly
+# and disable the default features: otherwise `--features sdl-vcpkg` would also add
+# sdl-from-source (and `sound`), and the headless release (`--features ''`) would
+# unexpectedly get a window and audio.
 if [ -n "$FEATURES" ]; then
     BUILD_CMD="cargo build --release -p max_app --no-default-features --features $FEATURES"
 else

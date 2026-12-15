@@ -42,6 +42,6 @@ step "3/4 QA tools: art-bank + remaster-encode + sdfgen (release)"
 (cd "$ROOT/qa/tools/sdfgen" && cargo test --release)
 
 # The soak defect is tracked as QA-SOAK-CLOSE-HANG (qa/plans/qa-backlog.md).
-# Until it is fixed the release soak gate is `bash ci.sh` stage 4/5
+# Until it is fixed the release soak gate is `bash cicd/ci.sh` stage 4/5
 # (soak-100.qa + soak_headless --turns 120), not this lane.
 step "NIGHTLY OK"

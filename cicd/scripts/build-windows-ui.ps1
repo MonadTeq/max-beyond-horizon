@@ -230,11 +230,13 @@ max_app-$version-windows-x86_64.zip; при необходимости выво�
 Если рядом с exe есть каталоги origins\max-original\ и assets\, клиент поднимется до
 них сам (как в дереве репозитория).
 
-Сервер
-------
-Для партии нужен Horizon (gRPC, порт 8082) и headless-сервер сессии:
-  docker compose up -d --build
-Меню "Create game" создаёт игру и входит в неё.
+Сеть
+----
+Horizon (выделенный сервер) приостановлен (решение владельца 2026-12-05);
+его docker compose из дерева удалён. Сетевые партии — нативный host-режим:
+  maxgame.exe --host                 # хост
+  maxgame.exe --connect HOST:PORT    # гость
+Меню "Multiplayer Game" → Host/Join Network Game.
 
 Headless-вариант (без SDL/звука) — отдельный артефакт
 bin/release/max_app-$version-windows-x86_64.zip.

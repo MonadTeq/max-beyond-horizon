@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # M6.3: local CI (the same as .github/workflows/ci.yml) in Docker.
 #
-#   bash ci.sh                 # cargo check + nextest game-client (PR-fast lane)
+#   bash cicd/ci.sh            # cargo check + nextest game-client (PR-fast lane)
 #                              # + QA: qa_run (sp-full/…/soak-100/edge-cases) and golden
 #                              # + SOAK: soak_headless 120 turns
 #                              # + SDF: sdfgen check/reproduce/golden
@@ -33,7 +33,7 @@ RUST_IMAGE="${RUST_IMAGE:-rust:1.94.0-bookworm}"
 
 usage() {
     cat <<'EOF'
-Использование: bash ci.sh
+Использование: bash cicd/ci.sh
 
   -h, --help      эта справка
 
@@ -123,8 +123,9 @@ step "1/5 game-client: cargo check + nextest (PR-fast lane; sound/headless featu
 # (qa/plans/test-optimization.md §4.5/§6.1). The heavy AI grids, the full
 # `.qa`/HD scenario bank and the soak reproducers are the nightly lane's job
 # (cicd/scripts/nightly.sh).
-# default max_app = ["sdl-from-source"]: SDL3 3.4.20 is built from source
-# via CMake (vendored sdl3-src) — no system SDL3/vcpkg needed. On Linux
+# default max_app = ["sdl-from-source", "sound"]: SDL 3.5.0 is built from source
+# via CMake (the vendored `vendor/SDL` fork; the `sdl3-src` crate version 3.4.20 is for
+# `sdl3-sys` compatibility) — no system SDL3/vcpkg needed. On Linux
 # CMake builds SDL3 with those drivers whose dev headers it can see, so we install
 # the full set from docs/development/release-checklist.md §2.3: X11
 # (x11/xext/xrender/xcursor/xi/xrandr/xinerama/xss/xtst/xfixes), Wayland
@@ -267,7 +268,7 @@ docker run --rm \
 step "CI OK за $(( $(date +%s) - started )) с"
 
 # Garbage cleanup after the runs (stopped containers, dangling images,
-# build cache). Disabled with: DOCKER_CLEAN=0 bash ci.sh
+# build cache). Disabled with: DOCKER_CLEAN=0 bash cicd/ci.sh
 if [ "${DOCKER_CLEAN:-1}" = "1" ]; then
     step "DOCKER-CLEAN: cicd/scripts/docker-clean.sh"
     bash "$ROOT/cicd/scripts/docker-clean.sh"

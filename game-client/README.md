@@ -124,8 +124,9 @@ Menu clicks (`ui.rs`) are voiced; unit/shot sounds are still only decoded.
   (WASAPI, no separate DLLs). The toolchain requirements —
   `../docs/development/release-checklist.md` §6.1, the pitfalls walkthrough —
   `../cicd/scripts/README.md`.
-- Horizon + the C++ headless in Docker (M5.3): `docker compose up --build` from the root;
-  details — `../max-brh-server/README.Docker.md`.
+- Horizon (the dedicated server) is suspended (owner decision 2026-12-05); the docker
+  compose setup is removed from the tree. The native host mode (`--host`/`--connect`) —
+  `../cicd/scripts/host-smoke.sh`.
 - Reconnect (an M6.1 scaffold): `--reconnect-attempts`/`--reconnect-timeout`,
   recovery of the ENet+`TP 00` transport only; full game recovery —
   the M6.1 final, see `crates/max_app/README.md` and `docs/architecture/client/protocol.md` §9.

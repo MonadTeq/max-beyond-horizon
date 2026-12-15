@@ -92,8 +92,8 @@ jobs:
           fi
 
       - name: Install build deps (gcc/cmake for vendored SDL3/ENet, X11/Wayland/ALSA/GL for GUI default)
-        # default max_app = ["sdl-from-source"]: SDL3 3.4.20 is built from
-        # source via CMake; the dev headers enable the real drivers
+        # default max_app = ["sdl-from-source", "sound"]: the vendored SDL 3.5.0
+        # (the `vendor/SDL` fork) is built from source via CMake; the dev headers enable the real drivers
         # (X11, Wayland, KMSDRM, ALSA) — without them SDL3 is built with dummy.
         # The set matches docs/development/release-checklist.md §2.3.
         run: |
