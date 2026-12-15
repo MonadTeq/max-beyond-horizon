@@ -246,79 +246,37 @@ the 640×480 frame and `Multiplayer Menu`.
   (`CLAN_TRADEOFFS`, the order of `ClanSelectMenu::DrawClanUpgrades`).
 * The full V70 write for hot-seat has not appeared (a shared M-SP item).
 
-### M-NET — Network game (Horizon) — works; the refinements **implemented (v1.3)**
+### M-NET — Network game (native host mode) — **implemented**
 
-Already working: 2 clients × 10 headless turns (`live-smoke.sh`) and a match in a window
-(6 turns, orders `38`, chat `18`, barriers `45/52/53/54` without timeouts).
-The M-NET refinements (v1.3) removed two UX workarounds without which Create did not reach
-the game stage:
+Network play uses the **native host mode** (the original's host mode): one of
+the players is the host — the session authority and relay (`--host`) — and the
+others connect directly (`--connect`). The step-by-step spec is
+`../../development/PLAN-host-mode.md`; the session protocol — `protocol.md`; the
+barriers — `barrier-flow.md`; the UI path —
+`../../analysis/network-screens-oracle.md` §5.1.
 
-**1. A retry of the first connection (`Create game → Join → SessionHandle::start`).**
-A headless session takes 10–15 s to start, and the first `ENet connect` ended with
-`connect timed out after 10s`. Now `max_app/src/net.rs`:
-`JoinRetryPolicy { attempts, timeout, budget }` and `retry_join` — the same
-principles as in `ReconnectPolicy` (transport + resume-54, see
-`protocol.md` §9), but **for the first** connection:
-
-* the delays `1, 2, 3, 5, 8, 11` s (`JOIN_RETRY_BACKOFF`), a window of 30 s;
-* the timeout of one attempt — 4 s (ENet connect + `TP 00`), by default
-  6 attempts; `--join-retry-attempts N` / `--join-retry-timeout S`
-  (only `--connect`/`--ui`; `0` attempts = one attempt without retries);
-* the status in the window: `Session warming up — attempt N/M` via
-  `FrameSink::join_status`; in the log — the line `join: сессия разогревается — попытка N` (quoted log, RU);
-* `CreateForm`: `create_game` → immediately `InSession` with a retry, it does not
-  return to the list of games; `Horizon JoinGame` is repeated too if the server has not
-  registered the game yet (`join_horizon_with_retry`).
-
-**2. `data_hash` by default (without `--handshake-patches`).**
-A server without `PATCHES.RES` in `game_data` computes the hash as
-`SHA256(MAX.RES) + ""` (64 hex). A client without the explicit flag
-(`handshake_data_hashes`) tries in order:
-
-1. the full hash `SHA256(MAX.RES) ‖ SHA256(PATCHES.RES)` (128 hex);
-2. after `TP 03 reason=GameData` — it reconnects once with the hash of `MAX.RES`
-   only (64 hex), **the ticket is the same** (there is no repeated `JoinGame` —
-   `start_with_hash_fallback`);
-3. a repeated `GameData` refusal or a refusal for another reason (`Version`,
-   `SessionTicket`, `Unknown`) — an error; for `GameData` with the hint
-   `--handshake-patches <PATCHES.RES of the server>`, without a fallback.
-
-The explicit `--handshake-patches` keeps the previous behavior: exactly one hash
-variant, the fallback switched off.
-
-**Tests** (`max_app/src/net.rs`, 7 unit tests + a UI test):
-
-* `join_backoff_is_one_two_three_five_eight_eleven` — the schedule and `0`;
-* `join_retry_succeeds_on_the_second_attempt_after_backoff` — a mock connector:
-  the 1st attempt ends with an error, the 2nd passes; `start_paused` records exactly 1 s of
-  backoff;
-* `join_retry_attempt_timeout_is_bounded_by_the_policy` — a time control:
-  2 attempts of 2 s + 1 s of backoff = 5 s, without hanging;
-* `game_data_reject_falls_back_to_the_max_only_hash` — the mock rejects the full
-  hash, accepts MAX-only; the session starts, the MAX part is the same;
-* `version_reject_is_neither_retried_nor_fallen_back` — another `TP 03` does not
-  trigger the fallback;
-* `handshake_hashes_try_full_then_max_only_by_default` — the hash variants,
-  the explicit flag and a missing local `PATCHES.RES`;
-* `join_progress_status_names_the_attempt_and_the_fallback` — the status line;
-* UI: `ui::tests::create_form_creates_a_game_and_enters_the_session_with_mock_client`
-  — Create immediately `InSession`, `CreateGame` once, `ListGames` not
-  repeated.
-
-**A live smoke** — `bash cicd/scripts/live-smoke.sh 10` **without**
-`--handshake-patches`: both clients get `TP 03 GameData`, reconnect
-with the 64-character hash and pass 10 turns; the script checks
-`data_hash=<hex>(64)` and the absence of `Session failed` in `a.log`/`b.log`.
+* **Topology** — a host-client star over ENet/UDP, not a mesh: the host accepts
+  the peers, relays the packets in arrival order and plays for its own team.
+* **Lobby** — Host/Join Network Game in the Multiplayer Menu: the host binds the
+  live `HostLobby` and broadcasts the packet-28 beacon; the join list discovers
+  it (28/44), the join runs 28/29/30 and shows the host's packet-30 party; both
+  sides READY → `Start` enters the ordinary lockstep loop.
+* **Host migration** — the successor is `min(player_node)`, with the monotonic
+  `host_epoch`; `quorum = floor(N_active/2) + 1`; a partition pauses the
+  session; a guest resumes with `TP 00` + resume-54.
+* **Smoke** — `bash cicd/scripts/host-smoke.sh all 10`: native headless clients
+  on 127.0.0.1 (one `--host` and N−1 `--connect`), 2 and 3 clients, 0 desyncs,
+  equal digests at all clients. The plan and gates —
+  `../../development/PLAN-host-mode.md` §5.
 
 Open questions: the spectator (there is no `TEAM_TYPE_SPECTATOR`/snapshot) and a full
 SNAP for a reconnect — see `protocol.md` §9.2/§12. A reconnect into an ongoing match
 is implemented via ENet+`TP 00`, the continuation of lockstep and resume-54 (without SNAP:
-54 covers the units/economy of one's own team). `--handshake-patches` remains
-an emergency override. Three clients have been checked by `live-smoke-3.sh`.
+54 covers the units/economy of one's own team).
 
 ## Order
 
-M-SP — implemented → M-HS — implemented → the M-NET refinements — implemented. Each stage: a commit + tests +
+M-SP — implemented → M-HS — implemented → M-NET (native host mode) — implemented. Each stage: a commit + tests +
 a screenshot as evidence.
 
 ## Common to all modes

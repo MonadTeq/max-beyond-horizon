@@ -26,7 +26,7 @@
 | `Player-Controls` | Keyboard and mouse controls, hotkeys, and what the port restores or omits. | CG-1; interim: `analysis/gap-report-2026-12-05.md` §2.1 (the keyboard/control catalogue); `development/save-load.md` | Analyst | T + R (draft) |
 | `Player-Economy` | Resources, production, research and upgrades as the player meets them. | `architecture/client/game-mechanics.md`; `docs/glossary.md` §6; `domain-map.md`; `unit-properties.md` | Analyst | T + Q |
 | `Player-Combat` | Orders, combat resolution, grouping and victory conditions. | `architecture/client/game-mechanics.md`; `development/simulation-invariants.md`; `analysis/unit-name-group-select.md` | Analyst | T + Q |
-| `Player-Network` | Joining a session: lobby, tickets, barriers and current availability. | `architecture/client/protocol.md`; `architecture/client/barrier-flow.md`; `architecture/server/lobby-ui.md`; `docs/PLAN.md` §3.2 | Architect | T + R |
+| `Player-Network` | Joining a session in the native host mode: the barriers and current availability. | `architecture/client/protocol.md`; `architecture/client/barrier-flow.md`; `docs/PLAN.md` §2 | Architect | T + R |
 | `Player-Troubleshooting` | Data files, options, logs, known defects and how to report one. | `docs/PLAN.md` §8; `qa/plans/qa-backlog.md`; `development/build.md`; `settings.jsonc` | QA | T + R |
 
 The campaign has an entrance through `Player-Game-Modes` (AR-2): the page states which
@@ -44,7 +44,7 @@ campaign gains a player-facing canon layer.
 | `Dev-Domain-Model` | The domain language: DSL, object classification, unit properties and names. | `domain-map.md`; `object-classifier.md`; `unit-properties.md`; `unit-name-review.md` | Analyst | T + Q |
 | `Dev-Engine` | The simulation core: state, turn machine, orders, the facade and saves. | `architecture/client/state-model.md`; `architecture/client/game-universe-facade.md`; `development/game-universe-stage-a.md`, `development/game-universe-stage-b.md`, `development/game-universe-stage-c.md`; `development/save-load.md`; `docs/PLAN.md` §7 | Developer | T + Q |
 | `Dev-Determinism` | Snapshot, CRC, replay, re-pins, the seeded RNG and the oracle priority. | `analysis/ai-port-status.md`; `development/simulation-invariants.md`; `development/diff-testing-headless.md`; `development/test-organization.md`; `qa/plans/golden-triage.md`; `docs/glossary.md` §7; `development/hard-requirements.md` HR-3.2, HR-3.4; `conventions.md` §2.4 | Architect | T + Q |
-| `Dev-Network` | The session protocol, the barriers, Horizon and the host mode. | `architecture/client/protocol.md`; `architecture/client/packets-quickref.md`; `architecture/client/barrier-flow.md`; `architecture/server/protocol-grpc.md`; `architecture/server/dedicated-server-plan.md`; `development/PLAN-host-mode.md` | Architect | T + Q |
+| `Dev-Network` | The session protocol, the barriers and the native host mode. | `architecture/client/protocol.md`; `architecture/client/packets-quickref.md`; `architecture/client/barrier-flow.md`; `development/PLAN-host-mode.md` | Architect | T + Q |
 | `Dev-AI` | AI as an order source: drivers, observation, the LLM path and Fair Play. | `architecture/ai-plugin-design.md`; `analysis/ai-port-status.md`; `development/scripted-ai-training.md`; `development/hard-requirements.md` HR-3.3 | Architect | T + Q |
 | `Dev-Remaster` | HD as a presentation layer: modes, pipeline, art bank and gates. | `development/remaster-hd.md`; `development/hd-art-production.md`; `development/asset-storage.md`; `development/gpu-aa-design.md`; `development/scaling-quality.md`; `development/bloom-design.md` | Graphics Programmer | T + Q |
 | `Dev-Build` | Toolchain, features, the build matrix and the local CI. | `development/build.md`; `development/distro-installers.md`; `cicd/ci.sh`; `rust-toolchain.toml`; `conventions.md` §0.3 | Release Engineer | T + R |
@@ -87,7 +87,7 @@ root cause of the drift found in the current tree:
 | Evidence | Where | Why it happened |
 |---|---|---|
 | `build/release-ui.bat` is described as the tracked release script; the file is not in the tree (it lives in `cicd/scripts/release-ui.bat` after the restructuring) | `Developer-Almanac` §3, `Almanac-AI` §9, `Almanac-Release` §3.1/§6 (seven mentions in three pages) | a copied path, no link to check |
-| `max-brh-server` is listed as "our code" and as CI stage 2/4 | `Developer-Almanac` §3, `Almanac-Testing` §2.1 | the server was suspended (2026-12-05) and removed; the retelling kept the table |
+| A stale component row in the wiki's code table | `Developer-Almanac` §3, `Almanac-Testing` §2.1 | the component was retired and removed; the retelling kept the table |
 | "`ci.sh` is the single source of truth" | `Developer-Almanac` §2.4, `Almanac-Testing` §2.1 | contradicts `conventions.md` §0.3 ("CI is the only judge; `ci.sh` is a local convenience") |
 | Version `0.1.28a` and artifact names are pinned in prose | `Home` (intro), `Almanac-Release` | every version bump invalidates the text |
 | Three placeholder pages from the GitHub wiki template | `wiki/docs/*.md` | never used, unreachable, not in the sidebar |

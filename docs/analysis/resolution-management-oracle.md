@@ -56,7 +56,7 @@ The `OptionsMenu` table (`optionsmenu.hpp:70-107`) exposes **no** resolution,
 screen-mode, scale-quality or display-index row. The only graphics-adjacent
 control is the `enhanced_graphics` checkbox (`optionsmenu.hpp:73`), which is a
 tile-fidelity toggle, not a resolution. `IsControlVisible` confirms the three
-non-game controls are `enhanced_graphics`, `host_address`, `host_port`
+non-game controls are `enhanced_graphics` and the network address and port fields
 (`optionsmenu.cpp:391-400`). So **there is no UI to pick a resolution in Klei**.
 
 ### 1.3 Runtime fullscreen toggle — `Alt+Enter` only

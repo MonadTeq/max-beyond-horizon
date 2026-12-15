@@ -28,7 +28,7 @@ may be assigned to the Developer:
 | 1 | **Property** | what behavior is claimed, **not** which tool proves it | a testable statement ("starting from the registry is equivalent to starting from `snapshot_bytes`") | [`../development/test-organization.md`](../development/test-organization.md#L52) (A2) |
 | 2 | **Category** | the test kind | `unit` / `integration` / `golden-crc` / `property` / `qa-scenario` / `manual` / `flaky-timing` | §3 below |
 | 3 | **Where** | the exact location | `src/foo_tests.rs` (unit), `tests/foo.rs` (integration), `qa/scripts/*.qa` + `qa/golden/<name>` (golden/CRC), `qa/suite/*.md` (manual) | [`../development/test-organization.md`](../development/test-organization.md#L14) |
-| 4 | **Tool** | how it runs in CI | the Developer's choice: `cargo nextest`, `qa_run`/`qa_golden_check` examples, `live-smoke.sh`, a windowed run | [`../development/test-organization.md`](../development/test-organization.md#L111) |
+| 4 | **Tool** | how it runs in CI | the Developer's choice: `cargo nextest`, `qa_run`/`qa_golden_check` examples, `host-smoke.sh`, a windowed run | [`../development/test-organization.md`](../development/test-organization.md#L111) |
 | 5 | **Acceptance criterion** | what proves the property and how a regression fails | "test X proves property Y; on regression it fails with message Z" | [`../development/test-organization.md`](../development/test-organization.md#L52) (A3) |
 | 6 | **Telemetry checks** | which metric/span/log the test must assert, if the touched layer is instrumented | metric/span names from [`telemetry-catalog.md`](telemetry-catalog.md#L91) §6, or `—` when the layer is not instrumented | A8/A9 |
 
@@ -88,7 +88,7 @@ The marker vocabulary of the manual catalog (QA:/UNIT/SMOKE/WINDOW/MANUAL) —
 | 01 Menus, 02 Setup | [`../../qa/suite/01-common-and-menus.md`](../../qa/suite/01-common-and-menus.md#L1), [`../../qa/suite/02-game-setup.md`](../../qa/suite/02-game-setup.md#L1) | `max_app` menu/setup tests (`setup_tests.rs`, `menu_tests.rs`, `preferences_tests.rs`), `max_core/tests/phase1_setup.rs` | `PR-I-001`, `PR-I-003` |
 | 03 Single-player | [`../../qa/suite/03-single-player.md`](../../qa/suite/03-single-player.md#L1) | `max_core/tests/phase1_*`, `phase2_*`, `phase3_*`, `ai_*`, `mission_*` | `PR-U-001`, `PR-U-003` |
 | 04 Hot-seat | [`../../qa/suite/04-hot-seat.md`](../../qa/suite/04-hot-seat.md#L1) | `max_app` `hotseat_tests.rs`, `tests/hot_seat.rs` | `PR-I-002` |
-| 05 Network | [`../../qa/suite/05-network.md`](../../qa/suite/05-network.md#L1) | `max_net` (session/host/wire), `max_app/src/net/*`, `tests/net`, `tests/channel_equivalence.rs`, `live-smoke.sh` | `PR-N-001`, `PR-N-002`, `PR-N-003`, `PR-N-006` |
+| 05 Network | [`../../qa/suite/05-network.md`](../../qa/suite/05-network.md#L1) | `max_net` (session/host/wire), `max_app/src/net/*`, `tests/net`, `tests/channel_equivalence.rs`, `host-smoke.sh` | `PR-N-001`, `PR-N-002`, `PR-N-003`, `PR-N-006` |
 | 06 Input | [`../../qa/suite/06-in-game-input.md`](../../qa/suite/06-in-game-input.md#L1) | `max_app` input/order tests (`press_tests.rs`, `unit_menu_actions.rs`, `mouse_input_regressions.rs`) | `PR-I-003` |
 | 07 Save/load | [`../../qa/suite/07-save-load.md`](../../qa/suite/07-save-load.md#L1) | `max_core` `phase4_save*`, `v70_save.rs`, `save_tests.rs`, `max_app/tests/save_load.rs` | `PR-C-001` |
 | 08 Victory | [`../../qa/suite/08-victory-defeat.md`](../../qa/suite/08-victory-defeat.md#L1) | `max_core/tests/phase1_victory.rs`, `victory_tests.rs` | `PR-U-005` |

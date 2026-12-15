@@ -4,7 +4,7 @@ Goal (owner): «return the network-game screens per the original». This documen
 the analyst's cross-check of three sources: the Klei oracle
 (`origins/max-cpp-port/src/`), the Rust port (`game-client/crates/max_app/src/`) and
 the plan documents (`docs/architecture/client/plan-modes.md`,
-`docs/architecture/server/lobby-ui.md`, `docs/development/PLAN-host-mode.md`).
+`docs/development/PLAN-host-mode.md`).
 
 It records, screen by screen, (1) what the original draws and does with
 `file:line` references, (2) what the port already has, and (3) the gap. The
@@ -162,17 +162,10 @@ the desync audit (23/24/49) and, on a real mismatch, `DesyncMenu`.
 window, the four jars, the chat bars and the join host list, driven by
 `LobbyInfo`/`HostLobby` (§5 below).
 
-**In-game lobby (headless)** — `net/lobby.rs:94-257` runs the
-28 → 44 → 29 → 30 → 36 → 35 → 32 → 05 → 34 sequence against the Horizon/ENet
+**In-game lobby** — `net/lobby.rs:94-257` runs the
+28 → 44 → 29 → 30 → 36 → 35 → 32 → 05 → 34 sequence against the ENet
 session and returns `LobbyInfo` (`net/lobby.rs:14-28`). This is the transport
 lobby, not a UI screen.
-
-**Horizon create/join UI** — `Screen::CreateForm` (`ui/context.rs:338`,
-`ui/screen_input.rs:496`) and `Screen::JoinList` (`ui/context.rs:331`,
-`ui/screen_input.rs:350-495`, drawn in `menu/screens.rs`). They were the
-Horizon-oriented replacement of the original host/join screens; since the
-`NetworkMenu` port they are no longer menu destinations (the screens themselves stay,
-their bindings are their own — `docs/development/control-reference.md` §3.6).
 
 **P2P host mode (headless)** — `host.rs` (`HostLobby` state machine, H2) plus
 `host/run.rs`, `host/handlers.rs`, `host/session.rs` and the `max_net::host` ENet
@@ -257,12 +250,12 @@ is to the network flow.
    P0; `Map` cycles the 24 worlds in place, `Options` is ported (§7),
    `Load`/`Scenarios` report a status line.
 
-> Cross-cutting note: the port's primary network path is the Horizon dedicated
-> server (`lobby-ui.md`), while the original is P2P host/client. The screens
-> themselves are transport-agnostic; the restoration above targets the original
-> visuals wired to the existing `run_lobby`/`HostLobby` state, so it does not force
-> a transport change. `PLAN-host-mode.md` §5 H5 already defers the host/join UI "to
-> the very last moment" — this document is that deferred task's scope.
+> Cross-cutting note: the port's primary network path is the native host mode
+> (one player is the host, the rest connect directly), as in the original P2P
+> host/client. The screens themselves are transport-agnostic; the restoration
+> above targets the original visuals wired to the existing `run_lobby`/`HostLobby`
+> state, so it does not force a transport change. `PLAN-host-mode.md` §5 H5
+> records the host/join UI; this document is its scope.
 
 ---
 
@@ -281,9 +274,7 @@ the join mode (`DrawJoinScreen`), with `Start`/`Ready` gated by
   guest's `LobbyInfo`/packet-30 `LobbyGameSettings`; the party values the screen prints
   are the very `ini_*` fields the original reads from the INI.
 * **Menu wiring.** `Host Network Game` and `Join Network Game` open it
-  (`ui/pre_game.rs`); the Horizon `CreateForm`/`JoinList` pair is no longer a menu
-  destination (the screens stay in the code, `golden/join-list.png` is retired —
-  `qa/plans/golden-triage.md`, "2026-12-08").
+  (`ui/pre_game.rs`).
 * **Remaining (P4 of §4)** — the `Map`/`Load`/`Scenarios`/`Options` sub-screens
   (`PlanetSelectMenu`, `SaveLoadMenu(MULTI)`, `GameSetupMenu(MULTI_PLAYER_SCENARIO)`,
   `OptionsMenu`): the buttons are present and 1:1, `Map` cycles the 24 worlds in place,
@@ -299,7 +290,7 @@ this section records that landing.
 * **Host.** Entering the host screen creates a real host lobby (since 2026-12-09,
   §7; before that `Start` created it): `max_app::host::LiveHostLobby` binds
   `max_net::host::HostHandle`, starts the
-  server lobby (`HostLobby`, manual start), and answers the packet-28 discovery
+  host lobby (`HostLobby`, manual start), and answers the packet-28 discovery
   beacon (`max_net::discovery`). The UI loop pumps the lobby between frames and
   projects `HostLobby::roster`/settings onto the screen
   (`NetworkMenuForm::from_host_lobby`). `Start` on the live lobby is
@@ -312,7 +303,7 @@ this section records that landing.
   28/29/30 on a throw-away ENet session (`crate::net::probe_p2p_host`), so the
   host's packet-30 party — settings, jars, names — replaces the list before
   `Ready`. `Ready` runs the full `28 → 34` lobby and enters the match.
-  The Horizon `ListGames` table stays as the discovery fallback, and the
+  The packet-28 discovery list stays as the fallback, and the
   `qa/scripts/network-menu.qa` join frames keep the deterministic
   `QaMenuClient` rows (the QA driver disables the live beacon).
 * **Gate.** `IsAllowedToStartGame` now checks the oracle's

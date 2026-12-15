@@ -82,8 +82,8 @@ The following `src/*_tests.rs` modules carry integration markers
 | Module | Lines | Tests | Marker | Classification |
 |---|---:|---:|---|---|
 | `max_app/src/host_tests.rs` | 340 | 8 | `max_net::` | host lobby FSM; likely unit by D1 — Architect confirmation needed |
-| `max_app/src/menu_tests.rs` | 454 | 10 | `max_net::` | Horizon/menu state; likely unit by D1 |
-| `max_app/src/ui_tests.rs` | 931 | 20 | `max_net::` | UI routing/Horizon menu; likely unit by D1 |
+| `max_app/src/menu_tests.rs` | 454 | 10 | `max_net::` | network/menu state; likely unit by D1 |
+| `max_app/src/ui_tests.rs` | 931 | 20 | `max_net::` | UI routing/network menu; likely unit by D1 |
 
 `max_app/src/qa/*_tests.rs` (4 files, 1 276 lines, 39 tests) drive the QA runner
 but carry no integration marker, so they are outside both lists. The table is

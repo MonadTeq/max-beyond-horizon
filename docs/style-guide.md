@@ -28,8 +28,7 @@ README files of crates/tools).
 - Verbs in the infinitive or the indicative: "to check", "builds".
 - Headings — nouns: "Windows build", "Artifact checks".
 - Uniform spelling: `M.A.X. : Beyond Rust Horizon`, `game-client/` (the directory),
-  `maxgame` (the binary), `M.A.X. Port`,
-  `Horizon`, `ENet`, `gRPC`, `lockstep`, `golden`.
+  `maxgame` (the binary), `M.A.X. Port`, `ENet`, `lockstep`, `golden`.
 
 ## What not to touch
 

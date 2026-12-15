@@ -80,7 +80,7 @@ The InSession pixel path is one.
 ### 2.4 Screen transitions
 
 Screens are already **data** — a `Screen` enum (`ui/context.rs:337`) with variants
-`MainMenu`, `JoinList`, `CreateForm`, `NewGameMenu`, `MissionSelect`,
+`MainMenu`, `NewGameMenu`, `MissionSelect`,
 `MultiplayerMenu`, `NetworkMenu`, `NetworkOptions`, `ClanSelect`, `Introduction`,
 `Credits`, `LocalSetup`, `Preferences`, `PreGame`, `GameOver`, `MissionStory`,
 `Help`, `InSession`. Input is a pure `Screen::handle_input → Transition`

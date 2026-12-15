@@ -12,10 +12,7 @@
 >
 > Sources: `game-client/crates/max_core/src/{game,events,universe,ai/*}.rs`,
 > `game-client/crates/max_types/src/input.rs`, `game-client/crates/max_net/src/{session.rs,
-> wire/command.rs}`, `game-client/crates/max_app/src/{local,net,unitmenu}.rs`,
-> `max-brh-server/crates/max_session/src/{settings,config}.rs` (historical: the
-> server was suspended 2026-12-05, the files were removed from the tree; see the
-> git history), the oracle
+> wire/command.rs}`, `game-client/crates/max_app/src/{local,net,unitmenu}.rs`, the oracle
 > `origins/max-cpp-port/src/{units_manager,remote,aiplayer,task*.cpp}`, the canon
 > `architecture/client/protocol.md`, `architecture/client/state-model.md`,
 > `architecture/client/game-universe-facade.md`, `analysis/ai-port-status.md`.
@@ -65,9 +62,9 @@ Layers:
                         └───────────────┬───────────────────────────────────────┘
                                         │  Command ⇄ bytes (max_net::wire), ENet
                         ┌───────────────▼───────────────────────────────────────┐
-   NETWORK / SERVER     │  max_net (UDP session, barriers 00/52/45/54)          │
-                        │  Horizon + headless arbiter: the LLM bot connects     │
-                        │  as an ordinary remote player (TeamKind::Remote)      │
+   NETWORK               │  max_net (UDP session, barriers 00/52/45/54)          │
+                        │  the native host mode: the LLM bot connects as an     │
+                        │  ordinary remote player (TeamKind::Remote)            │
                         └───────────────────────────────────────────────────────┘
 ```
 
@@ -124,11 +121,10 @@ Key decisions (rationale — in the sections):
    (`end_turn_retry_counter > 120`), the RT turn — by the `endturn` timer
    (min 15 s) or the forced timeout `LOCAL_AI_TICK_LIMIT` (`local.rs:1632-1743`).
 
-5. **The server (Horizon).** `max_session/settings.rs:111-124` writes into
-   `settings.json`: the first `min_players` slots are open (`0` = NONE → REMOTE
-   when a client takes it), the rest are `2` = COMPUTER (the built-in AI,
-   headless). All peers simulate the whole world (lockstep); orders travel only
-   over ENet (`protocol.md` §1, §8.1).
+5. **The network session.** In the native host mode the host is a player and
+   the session authority; the guests connect directly (`--host`/`--connect`).
+   All peers simulate the whole world (lockstep); orders travel only over ENet
+   (`protocol.md` §1, §8.1).
 
 **Conclusion:** in the port the «human» order path (the Command channel) and
 the «AI» path (direct mutation inside the engine) have diverged; in the oracle
@@ -152,7 +148,7 @@ port's determinism.
   without modifying the engine: the built-in AI port, a script plugin, a WASM
   plugin, a network player, an LLM agent (DeepSeek et al.).
 - **C2. LLM as a player.** A full match of a human against an LLM: local (M-SP)
-  and network on a dedicated server.
+  and network in the native host mode.
 - **C3. Hybrid.** The LLM is the strategy, a deterministic script is the
   micromanagement (without LLM latency on every unit).
 
@@ -191,14 +187,14 @@ to the state, a custom «AI↔engine» protocol) are rejected:
 2. **Determinism for free.** Lockstep already compares only the input
    (`protocol.md` §4, §8.1). Any driver response is a legal input; the bitwise
    convergence of the peers does not depend on who the source is.
-3. **Network for free.** A driver connected as Remote automatically passes the
-   same barriers 00/52/45/54, timeouts and audit 23/54 as a human; the headless
-   arbiter knows nothing about the LLM.
-4. **Server for free.** An LLM bot on a dedicated server = an ordinary client:
-   the same WS lobby + ENet session (`max_net`), no new server protocols.
-5. **Validation for free.** «The server decides legality» — the existing
-   `apply_command` check (unknown unit, malformed payload, phase) applies to
-   driver orders as to human ones.
+3. **Network play for free.** A driver connected as Remote automatically passes
+   the same barriers 00/52/45/54, timeouts and audit 23/54 as a human; the host
+   knows nothing about the LLM.
+4. **A host session for free.** An LLM bot in the native host mode = an ordinary
+   guest: the same ENet session (`max_net`), no new protocol.
+5. **Validation for free.** «The session authority decides legality» — the
+   existing `apply_command` check (unknown unit, malformed payload, phase)
+   applies to driver orders as to human ones.
 6. **Conformance to the oracle.** In C++ this is exactly how it works (§1.3):
    the menus and the AI send the same `Remote_SendNetPacket_*`. The port does
    not invent a new layer but restores the original form.
@@ -221,7 +217,6 @@ max_core::game             ── seam TurnEvent::Driver + slot map (the only en
 max_app                    ── local driver host: LocalPhase::DriverTurn,
                               slot configuration, fallback UI, reports
 max_net                    ── unchanged: the same Command codec for the bot client
-max-brh-server             ── the max_bots plugin (bot client spawn, slot reserve)
 ```
 
 Direction rules: the engine does not know plugins (only «the slot is driven
@@ -856,23 +851,19 @@ selectable in the setup screen, and the badge/badge strip is gone (the original
 match difficulty, not from `settings.jsonc` or the clan
 (`docs/analysis/bt-tree-difficulty-strategy-oracle.md`).
 
-**The server (Horizon).** The LLM bot is a **separate headless client** that
-follows the path of an ordinary player: WS `join_game` (ticket) → ENet `TP 00` →
-lobby packets 28/29/35/26 → `TeamKind::Remote` in the headless arbiter. The new
-things are only:
+**The network session (native host mode).** The LLM bot is a **separate headless
+client** that follows the path of an ordinary guest: ENet `TP 00` → lobby packets
+28/29/35/26 → `TeamKind::Remote` at the host. The new things are only:
 
-- the `max_bots` plugin in `max-brh-server`: per the session configuration
-  (`max_lobby:create_game` + `bots: [{team, driver: "llm:deepseek-chat", config}]`)
-  it spawns bot client processes and issues tickets to them; bot slots count as
-  occupied when computing `min_players`;
 - the bot client = a thin binary on `max_net` + `GameUniverse<NetworkDispatcher>`
   (the same combination as `max_app` in network mode) + a `DriverHost` with the
-  LLM adapter; instead of UI input — the driver's `poll()` in `session_orders`.
+  LLM adapter; instead of UI input — the driver's `poll()` in `session_orders`;
+- the host's lobby accounts for the bot slot (it is an ordinary remote player).
 
-The engine, `max_net`, the headless arbiter and the protocol **do not change**
-(D7): for them the bot is a remote player, fairness is the bot's observation
-filter, the barriers/CRC are the standard ones. The same `PlayerDriver` works
-both locally (in-process) and on the server (in the bot client).
+The engine, `max_net`, the host and the protocol **do not change** (D7): for
+them the bot is a remote player, fairness is the bot's observation filter, the
+barriers/CRC are the standard ones. The same `PlayerDriver` works both locally
+(in-process) and in the bot client.
 
 ---
 
@@ -882,7 +873,7 @@ both locally (in-process) and on the server (in the bot client).
 |---|---|---|---|
 | **F1. Contract and seam** | `SlotDriver` + `TurnEvent::Driver` (§3.3); `max_core::observer::PlayerView` (FogOfWar); the `max_drivers` crate (the trait, the ownership filter, `DriverHost` with timeouts/fallback, the manifest); a scripted demo driver; `LocalSetup.team_drivers` + the menu choice; `ai_select_starting_position` raised from `#[cfg(test)]` | — (independent of the LLM) | all the existing tests and the phase 5 CRC pins are **not re-pinned** (default = builtin); a new gate: two runs of the scripted driver with one seed → identical `snapshot_bytes`/`state_checksum`/`replay_digest_crc`; the FogOfWar gate: no hidden units in `PlayerView`; the filter gate: a foreign order is dropped |
 | **F2. LLM locally + the event stream** | the `max_ai_llm` crate: the prompt compactor (§5.1), tool-calls/JSON validation → `Command` (§5.2), budgets/retry (§5.3); the TB batch and the RT stream in `LocalPhase::DriverTurn`; the LLM+script hybrid (§5.4); the `AiVisibleEvent` event stream (§4.6) and the reference BT driver (§4.6.8) | F1 | a manual run: a human↔LLM match to victory/defeat; QA scenarios: timeout → fallback, API failure → fallback, rate limit; cost measurement (tokens/turn); a replay of a match with an LLM is played back without the LLM; the event stream gates: **Fair Play** (events ⊆ PlayerView; 0 accesses to GameState from the driver thread), **non-blocking** (try_recv/try_send; overflow → drop-oldest + resync), **RNG determinism** (two runs with one `match_seed` → identical bytes), **watchdog** (a hung thread → fallback); the CRC pins are not re-pinned (G1) |
-| **F3. Server/bot** | the bot client (headless: `max_net` + `GameUniverse<NetworkDispatcher>` + the driver); the `max_bots` plugin (spawn, tickets, accounting in `min_players`); a network human↔LLM match on a dedicated server | F1, F2 | soak: the barriers 00/52/45/54 converge, no desync; a bot disconnect → `ELIMINATED`/the standard handling; the lobby shows the slot as occupied by a bot |
+| **F3. Network/bot** | the bot client (headless: `max_net` + `GameUniverse<NetworkDispatcher>` + the driver); a network human↔LLM match in the native host mode | F1, F2 | soak: the barriers 00/52/45/54 converge, no desync; a bot disconnect → `ELIMINATED`/the standard handling; the host's lobby shows the slot as occupied by a bot |
 | **F4. Third-party plugins (WASM)** | a wasmtime host with host functions (`llm_chat`, `log`, `config`); a plugin directory, manifests (§6.2); a resource sandbox | F1 (F2/F3 not required) | a «malicious» plugin does not obtain hidden state; a CPU/memory limit; an ABI check at load |
 
 The order is motivated: F1 provides the whole swappability mechanism without
@@ -1572,9 +1563,9 @@ not exclude it forever either.**
 
 **Reconsideration triggers:**
 
-1. **A network server with AI slots without a client** in a new form: builtin must
-   drive a slot outside the server process (a dedicated AI peer broadcasts
-   commands as Remote) — then the command channel becomes mandatory for builtin.
+1. **A remote AI slot without a UI** in a new form: builtin must drive a slot
+   outside the client process (a remote AI peer broadcasts commands as Remote) —
+   then the command channel becomes mandatory for builtin.
 2. **The need for a single command log** for the AI: debugging/replay tools,
    capturing traces of intents (including for comparison with the LLM or for
    training).

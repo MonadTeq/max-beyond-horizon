@@ -10,7 +10,7 @@
 > Phase 1**; `AGENTS.md` — in Phase 2 (step 2.1), and the rule is in force
 > since the moment it was fixed.
 >
-> Audit snapshot: the tree at commit `1dd50047` ("suspend dedicated server…"),
+> Audit snapshot: the tree at commit `1dd50047`,
 > the working tree clean (`git status --porcelain` empty), snapshot date —
 > 2026-12-05. The audit compared the tree against the proposed conventions
 > compendium `conventions.md`; canon sources — AGENTS.md, PLAN.md, glossary.md,
@@ -35,13 +35,13 @@ itself is a historical audit fact and does not change.
 |---|---|---|---|---|
 | 1 | **544 violations** of "comments not in English" in **829** scanned files (the script exited with code 1): Russian comments, double-encoding garbage (mojibake `РІР‚вЂќ` — an em dash, e.g. `max_app/src/render.rs`), Cyrillic gate/phase markers (now `G1`/`G2` in `art-bank`, `F1`/`F2` in `max_drivers`/`max_ai_llm`). The ci.sh stage 0/4 gate is currently **red** | comment language | yes | low (comments only) |
 | 2 | `.github/workflows/ci.yml` has no `cargo fmt --check`/`clippy` gates (the requirement of Rust rule 7); the gates live only in `ci.sh` (local/Docker) | CI | yes | low |
-| 3 | Leftovers of the suspended server: `max-brh-server/Cargo.lock`, `config.toml`, `horizon-smoke.log` are tracked; untracked `plugins/*.so` lie nearby. The code was removed by commit `1dd50047`, doc decisions — the server is suspended (2026-12-05) | structure | yes (3 files) | none |
+| 3 | Retired-component leftovers: a lockfile, a config and a smoke log are tracked; untracked plugin binaries lie nearby. The code was removed by commit `1dd50047`; the component is retired (2026-12-05) | structure | yes (3 files) | none |
 | 4 | A nested garbage directory `game-client/crates/max_assets/crates/max_assets/tests/snapshots/` with two `*.snap.new` (insta artifacts; `*.snap.new` is already in .gitignore, but the nested path itself is a structural error) | structure | no | none |
 | 5 | Two QA run output directories: `game-client/qa-out/` and `qa/out/` (both untracked) with overlapping content (duplicate runs of sp-full, panels, etc.) | structure | no | none |
 | 6 | Root `preferences.ini` is **tracked** — a client runtime file (written next to the saves); it has no place in the repo root (.gitignore ignores only `origins/max-original/preferences.ini`) | structure | yes | none |
 | 7 | `settings.jsonc` (tracked) — a client window config template with **Russian** comments; formally violates rule 6, but it is a user-facing file shipped with the game | comment language | yes | resolved (final rule, variant 1): `settings.jsonc` comments — EN; Cyrillic only in `settings.local.jsonc` (local, gitignored) |
 | 8 | Integration tests in `src/` (clusters from PLAN.md §8, the "on touch" policy): `max_core/src/universe/scenario_tests/`, `max_app/src/net.rs` + `src/net/{p2p,dispatcher,audit}.rs`, `max_net/src/{host,session,wire}.rs`, `max_app/src/lib.rs`, UI menus | tests | yes | medium (during migration) |
-| 9 | Docs outdated after the server suspension: `agent-programmer.md` §1 (server — "a separate project"), `build.md` §Horizon (server build), `README.md` ("docker compose up", the table of server rows), `release-checklist.md` (server stages/artifacts), the `ai-plugin-design.md` header (sources `max-brh-server/crates/max_session/*` — do not exist) | docs | yes | none |
+| 9 | Docs outdated after the component retirement: `agent-programmer.md` §1 (the retired component — "a separate project"), `build.md` §Build of the retired component, `README.md` (its setup command, the table rows), `release-checklist.md` (its stages/artifacts), the `ai-plugin-design.md` header (sources that do not exist) | docs | yes | none |
 | 10 | A project doc inside a crate: `game-client/crates/max_core/DESIGN.md` (the docs canon — `docs/development/`) | docs | yes | none |
 | 11 | The version is scattered: README/bin — `0.1.28-alpha`, tag/installer/PLAN — `0.1.28a`, `bin/release` artifacts — `max_app-1.1.0-*`; no single source of version | release | — | resolved: `[workspace.package] version`; consistency — F4 (fork 9) |
 | 12 | `qa/tools/*` — 5 standalone Cargo projects with their own `Cargo.lock`/`target/` (the norm was not recorded); in `max-resources-viewer` artifacts lie next to the sources (`dist/*.exe`, `report.txt`) | structure | partially | none |
@@ -82,13 +82,13 @@ minimum; for any code edits — the three configurations (default / `sound` /
 |---|---|---|---|
 | 1.1 | Comments → EN (№ 1, decision 2): rewrite the 544 violations, **including the Cyrillic gate/phase markers now `G1/G2`, `F1/F2`**. Mojibake (`РІР‚вЂќ`) → ASCII (`-`/`--`); Cyrillic stays only in UI/localization strings and `settings.local.jsonc` (final rule, variant 1); the tracked `settings.jsonc` template comments — also EN (№ 7). **Only comments** are edited, code is untouched | low (large volume, zero code) | `check_comments_language.py` = 0; `cargo check` in all configurations |
 | 1.2 | `.gitignore` → UTF-8 without BOM, EN comments; remove the `game-client/qa-out/` line (№ 16, decisions 2/5) | none | the file validates as UTF-8; `git check-ignore` probes |
-| 1.3 | Remove the tracked server leftovers `max-brh-server/{Cargo.lock,config.toml,horizon-smoke.log}` (`git rm`) and the untracked `plugins/*.so` (№ 3, decision 4); the compendium entry already exists (`conventions.md` §1) | none (the server is suspended; history is in git; schemas — `game-client/proto/`) | `git status`; references to these paths in docs — step 1.9 |
+| 1.3 | Remove the tracked leftovers of the retired component (`Cargo.lock`, `config.toml`, the smoke log) (`git rm`) and the untracked plugin binaries (№ 3, decision 4); the compendium entry already exists (`conventions.md` §1) | none (the component is retired; history is in git) | `git status`; references to these paths in docs — step 1.9 |
 | 1.4 | Remove the nested `game-client/crates/max_assets/crates/max_assets/` and all `*.snap.new` (№ 4) | none | the tree is clean, snapshots in `tests/snapshots/` intact |
 | 1.5 | Remove root `preferences.ini` from the tree + a `/preferences.ini` line in .gitignore (№ 6) | none (a runtime file; stays locally with the owner) | `git ls-files preferences.ini` empty |
 | 1.6 | `git mv build/release-ui.bat → cicd/scripts/` + update references to it (№ 17) | low (a UI build script; check the mentions) | `grep -r release-ui.bat` — only the new paths |
 | 1.7 | Single QA output directory = **`qa/out/`** (№ 5, decision 5): remove the untracked `game-client/qa-out/`; update `qa/README.md`, command examples, `ci.sh`, `.gitignore` (with 1.2) | none (the directories are untracked) | one `.qa` run writes to `qa/out/` |
 | 1.8 | Gates in `ci.yml` (№ 2, decision 3; compendium §0.3): `cargo fmt --check`, `cargo clippy` (default lints), `check_comments_language.py`, **the UTF-8/BOM gate** (decision 2), **the grep gate for new integration tests in `src/`** (baseline of the known clusters, PLAN §8; it narrows as the migration proceeds; decision 9). `ci.sh` stays a local convenience | low (clippy may surface accumulated warnings — triage needed) | `ci.yml` green; `ci.sh` stage 0/4 green |
-| 1.9 | Update the server docs (№ 9): `agent-programmer.md` §1, `build.md`, `README.md`, `release-checklist.md`, the `ai-plugin-design.md` header — "suspended/historical" marks | none | cross-references do not lead to nonexistent paths |
+| 1.9 | Update the docs of the retired component (№ 9): `agent-programmer.md` §1, `build.md`, `README.md`, `release-checklist.md`, the `ai-plugin-design.md` header | none | cross-references do not lead to nonexistent paths |
 | 1.10 | `CHANGELOG.md` `[Unreleased]`: a restructuring entry (compendium + phases) | none | — |
 | 1.11 | `rust-toolchain.toml` in the root — rust **1.94.0** (decision 7); rustfmt/clippy — defaults without configs (no files exist, do not create) | none (ci.yml already pins 1.94.0) | build locally and in CI on 1.94.0; fmt/clippy without configs |
 
@@ -157,7 +157,7 @@ rule already applies.
 | 1 | Role of the compendium | a reference index beside the living detailed docs; all docs — EN, UTF-8 without BOM (rule in force since fixation 2026-12-05; `conventions.md`/`restructuring-plan.md` translated pre-F1; the rest — F2 steps 2.1/2.2) |
 | 2 | Language policy (final, variant 1) | everything in the repository — EN, UTF-8 without BOM: source, comments, docs `*.md`, CI scripts, configs (except `settings.local.jsonc`, local and not in git); Cyrillic — only user-facing strings (UI/localization); Chinese — forbidden; reasons: AI generation artifacts, token economy, language stability for agents; the gate/phase markers `G1/G2`, `F1/F2`; CI gate for non-UTF-8/BOM (step 1.8) |
 | 3 | CI strictness | `fmt --check`/`clippy`/comments — gates in `ci.yml` (step 1.8); `ci.sh` — local convenience, not a substitute |
-| 4 | `max-brh-server` leftovers | remove in F1 (step 1.3); entry in the compendium |
+| 4 | Retired component leftovers | remove in F1 (step 1.3); entry in the compendium |
 | 5 | QA output directory | single `qa/out/` (step 1.7); `.gitignore` — UTF-8 (step 1.2) |
 | 6 | ENet vendor | stays in `max_net/vendor/` (network stability); SDL — in `vendor/`; no move is performed |
 | 7 | Toolchain | rust 1.94.0 in `rust-toolchain.toml` (step 1.11); rustfmt/clippy — defaults without configs |

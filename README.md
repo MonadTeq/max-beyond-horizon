@@ -1,8 +1,7 @@
 # M.A.X. : Beyond Rust Horizon
 
 **M.A.X. : Beyond Rust Horizon** — a remake of the game **M.A.X.: Mechanized Assault & Exploration**
-(Interplay, 1996), rewritten in **Rust**, with the **Horizon** server infrastructure
-(**suspended** — owner decision 2026-12-05) and **1:1 visual parity with the original**.
+(Interplay, 1996), rewritten in **Rust**, with **1:1 visual parity with the original**.
 
 The remake is based on two **references** that are **not modified** during development
 and serve for cross-checking the game mechanics:
@@ -32,14 +31,13 @@ client:
 |---|---|---|
 | Client language | C++ (a port of the original code) | **Rust**, a clean modular architecture |
 | Architecture | the port's monolith | `max_core` (simulation) / `max_net` / `max_assets` / `max_render` / `max_app` — strict boundaries |
-| Network | P2P mesh, ENet | **a host-client star**: the native host mode (`--host`/`--connect`); the Horizon server (gRPC lobby, packet relay, signed tickets) is **suspended** (owner decision 2026-12-05) |
-| Server infrastructure | — | **Horizon** (Rust): lobby and administration, sessions, scaling — **suspended** (owner decision 2026-12-05), the code is removed from the tree |
+| Network | P2P mesh, ENet | **a host-client star**: the native host mode (`--host`/`--connect`) |
 | Consistency | lockstep in its original form | lockstep with **bit-for-bit verification** (RNG vectors, CRC barriers, C++ reference outputs) |
 | Quality | manual | **QA infrastructure**: Test-Suite (179 TC), a scripted driver, golden frames, CI, manual scenario recording |
 | RE base | the author's private IDA base | an in-house RE base (`origins/max-original-dasm/`) + the C++ oracles |
 
 The original and M.A.X. Port are used as **references** (canonical logic and visuals) and
-**are not modified**; the headless arbiter for network sessions is built from `origins/max-cpp-port` (the `--server` mode).
+**are not modified**.
 
 ## Fundamentally new
 
@@ -47,8 +45,8 @@ The original and M.A.X. Port are used as **references** (canonical logic and vis
    combat, paths, AI with 44 task classes, victory/defeat) is ported bit-for-bit from
    C++ (RNG Xoshiro128\*\* 1:1, CRC16 barriers, a mini-replay matched byte-for-byte).
 2. **Three game modes**: single-player against the AI, 2–4 player hot-seat on one PC,
-   networked in the native host mode (Horizon is suspended).
-3. **Binary protocols**: protobuf/gRPC for Horizon, flat LE packets for a session.
+   networked in the native host mode.
+3. **Binary protocol**: flat little-endian packets for a session.
 4. **1:1 visual parity**: map tiles, sprites, the FRAMEPIC window, panels,
    the original GNW fonts, cursors, menus — from the original resources.
 5. **Automated QA**: 780+ tests, scripted UI scenarios (including
@@ -59,7 +57,6 @@ The original and M.A.X. Port are used as **references** (canonical logic and vis
 | Directory | Purpose |
 |---|---|
 | `game-client/` | the Rust client (workspace: core/net/assets/render/app) |
-| ~~`max-brh-server/`~~ | the dedicated server is **suspended** (owner decision 2026-12-05: focus on the client; gRPC schemas — `game-client/proto/`, docs — `docs/architecture/server/`) |
 | `docs/` | project documentation: `architecture/`, `analysis/`, `qa/`, `development/` |
 | `qa/` | QA: Test-Suite, scenarios, golden, drivers |
 | `qa/tools/` | QA utilities: `max-resources-viewer`, `max-resources-exporter` |
@@ -80,8 +77,6 @@ bash cicd/ci.sh                              # tests + QA + golden (Docker)
 powershell -File cicd\scripts\build-windows-console.ps1   # Windows console client build (native MSVC, no Docker/mingw)
 powershell -File cicd\scripts\build-windows-ui.ps1   # Windows game build (MSVC+vcpkg)
 bash release.sh                              # Linux build + archive
-# Horizon server (docker compose up -d --build): suspended (owner decision 2026-12-05);
-# the server and its compose files are removed from the tree.
 ```
 
 Docker is not required for the Windows builds: both builds are performed by a native MSVC build
@@ -90,7 +85,7 @@ on the host (the console client build —
 `…-windows-x86_64-ui.zip`).
 
 The required tools and libraries are listed there as well (Rust 1.94, MSVC+vcpkg/SDL3, Docker,
-Python 3; stack: tonic/prost, vendored ENet 1.3.18, SDL3, rodio).
+Python 3; stack: vendored ENet 1.3.18, SDL3, rodio).
 
 ## Run (how to play)
 
@@ -107,8 +102,7 @@ bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\maxgame.exe
 #   The ?/Help buttons in the menu and mobilization open help windows (OPTIONS_SETUP,
 #   PLANET_SETUP, NEW_GAME_SETUP, CARGO_SETUP).
 
-# networked: use Host/Join Network Game in the menu (the native host mode); the Horizon
-# server and its docker compose setup are suspended (owner decision 2026-12-05).
+# networked: use Host/Join Network Game in the menu (the native host mode).
 ```
 
 The game build (`bin\release\max_app-*-windows-x86_64-ui\maxgame.exe`) — the Windows

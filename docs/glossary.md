@@ -21,13 +21,12 @@ The client workspace directory is `game-client/`. The client binary is named `ma
 (`maxgame(.exe)`): the binary and the release artifacts (`maxgame-<ver>-linux.*`,
 `MAXGAME-<ver>-x86_64.AppImage`, `MAXGAME-<ver>-setup.exe`) are the product's identity,
 while `game-client` names the repository directory. The `max-brh-*` spelling survives
-only in historical names (the suspended `max-brh-server`, the former `max-brh-assets/`,
-now `game-assets/`) and in historical records.
+only in historical names (the former `max-brh-assets/`, now `game-assets/`) and in
+historical records.
 
 | Name | Purpose |
 |---|---|
 | `game-client/` | the game client (the Rust workspace: `max_core`/`max_net`/`max_assets`/`max_render`/`max_app`) |
-| ~~`max-brh-server/`~~ | the dedicated server (Horizon) — **suspended** (owner decision 2026-12-05); gRPC schemas — `game-client/proto/` |
 | `docs/` | project documentation |
 | `qa/` | the test suite (scenarios, golden, suite, plans) |
 | `qa/tools/` | QA tools (`max-resources-viewer`, `max-resources-exporter`) |
@@ -51,16 +50,17 @@ Outside the client workspace (third-party/original artifacts, not our code):
 | **console client build** | the windowless client (`--no-default-features`), `max_app-<ver>-windows-x86_64` (PE Subsystem=3): `--demo`/`--new-game`/`--connect`. A test/smoke artifact, not a release. |
 | **native MSVC build** | the Windows build method: MSVC on the host (`vswhere`→`vcvars64`), `x86_64-pc-windows-msvc`; no Docker/mingw/wine. |
 | **binary** | only the `maxgame(.exe)` file; a directory/archive — "build"/"artifact". |
-| **headless** | **server context only** (no UI by definition): `max-brh-server`, the C++ arbiter `max-port --server`. Does not apply to the game client. |
+| **headless** | no UI (the console client build and the QA driver): the `--host`/`--connect` network mode and the automated runs. Does not apply to the game build. |
 
-## 4. Server-side terms
+## 4. Network terms
 
 | Term | Meaning |
 |---|---|
-| **Horizon** | the dedicated server's protocol/infrastructure (gRPC + WS, protobuf) |
-| **UI lobby** | a separate server surface (game lobby + admin console), **not the game** — see [architecture/server/lobby-ui.md](architecture/server/lobby-ui.md) |
-| **arbiter** | the C++ headless `max-port --server`: the game authority, packet relay and CRC barriers — see [architecture/server/dedicated-server-plan.md](architecture/server/dedicated-server-plan.md) |
-| **ticket** | the key/address issued by `JoinGame` for a client to enter an ENet session |
+| **host** | the player that runs the session authority in the native host mode (`--host`) and relays the packets in the host-client star |
+| **guest** | a client that connects directly to a host (`--connect`) |
+| **host migration** | the deterministic succession to the next host (the smallest `player_node`) after a host loss, with the `host_epoch` counter |
+| **quorum** | the minimum number of reachable players for the session to continue (`floor(N_active/2) + 1`) |
+| **relay** | the host's deterministic copy-forward of packets, without interpretation or reordering |
 
 ## 5. Other terms
 

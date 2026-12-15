@@ -59,7 +59,7 @@ diff `StateDelta`, any changes to `snapshot_bytes`/CRC.
 3. **§4 (the network surface + the driver switch)** — `App<NetworkDispatcher>`,
    moving the `net.rs` driver to the facade path; gates (a)/(b) here.
 4. **§5 (removal of the bridge)** — only after gates (a)/(b).
-5. **§6 (gate (c) live-smoke + (d) determinism)** — the full check.
+5. **§6 (gate (c) host smoke + (d) determinism)** — the full check.
 
 ### 0.2 Architect decisions (A1–A6)
 
@@ -166,15 +166,15 @@ Remove `universe()`/`universe_mut()`/the bridge `submit_remote`/`apply`/`enqueue
   on the same scenarios; timeouts/resume-54 green; only after that — remove the bridge.
 - **(b) Broadcast transmission:** `submit(Broadcast)` → `drain_outgoing` → to the peers;
   `Local`/`Drop` are not broadcast; `outgoing` accumulates.
-- **(c) live-smoke + net tests:** `cargo test -p max_app` — all net/FSM tests green.
-  **Owner decision (2026-11-24):** `ci.sh --smoke`/`--smoke3` (Horizon/Docker) —
-  **moved into the owner's release gate** (qa-plan.md layer 4), and not into the acceptance of stage C.
+- **(c) host smoke + net tests:** `cargo test -p max_app` — all net/FSM tests green.
+  **Owner decision (2026-11-24):** the network smoke — **moved into the owner's
+  release gate** (qa-plan.md layer 4), and not into the acceptance of stage C.
   Rationale: the `NetworkDispatcher` logic (the barrier FSM, `Broadcast`/`Local`/`Drop`,
   timeouts/resume-54) is proven by the native gates (a)/(b)/(d) + 24 net tests;
-  Horizon-smoke checks the **integration** with the real transport (enet/QUIC) and
-  the C++ oracle, not the NetworkDispatcher logic. **The condition for running the release gate:**
+  the host smoke checks the **integration** with the real transport (ENet), not the
+  NetworkDispatcher logic. **The condition for running the release gate:**
   before every release (release-checklist.md), not less often than before a merge into main.
-  `live-smoke.sh`/the Docker infrastructure remain.
+  `cicd/scripts/host-smoke.sh` remains.
 - **(d) determinism/golden unchanged.**
 
 ## 7. Guardrails
@@ -190,7 +190,7 @@ Remove `universe()`/`universe_mut()`/the bridge `submit_remote`/`apply`/`enqueue
 ## 8. Acceptance criteria (DoD)
 
 - `cargo check`/`cargo test` (all crates) — green.
-- Gates (a)/(b)/(d) passed natively; gate (c) Horizon-smoke — **moved into the owner's release
+- Gates (a)/(b)/(d) passed natively; gate (c) host smoke — **moved into the owner's release
   gate** (§6, decision 2026-11-24; the condition for running — before every release).
 - The bridge is removed: `rg '\b(universe|universe_mut)\(' crates/max_app/src` → empty;
   `App` never mentions `LocalDispatcher` in `impl<D: Dispatcher>`.

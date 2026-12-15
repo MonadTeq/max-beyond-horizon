@@ -693,7 +693,7 @@ These structures are present in the V70 file but are not carried into the client
 | Structure | What it is | Decision for max_core |
 |---|---|---|
 | 5 `UnitInfoList` lists (ground_cover / mobile_land_sea / stationary / mobile_air / particles) | the organization of units by render and logic layer | for the client — a flat `Vec<UnitInfo>`; the split into layers is derived from `flags` (`GROUND_COVER`, `MOBILE_AIR_UNIT`, …) |
-| `Hash_UnitInfo` / `Hash_MapHash` | hash tables id→unit and tile→units | server infrastructure; on the client — `HashMap<UnitId, usize>` / rebuilding by positions |
+| `Hash_UnitInfo` / `Hash_MapHash` | hash tables id→unit and tile→units | on the client — `HashMap<UnitId, usize>` / rebuilding by positions |
 | `Path` / `PathStep` | the path (air/builder/ground) | `Vec<Point>` in the snapshot |
 | `TeamHeatMaps` (×4) | 3 maps 112×112: `heatmap_complete`, `heatmap_stealth_sea`, `heatmap_stealth_land` (the fog of war for the minimap) | see 7.5: either server-side (filter the snapshot by team) or the client recomputes from `visible_to_team` |
 | `MessageLogList` (×4) | the message log (`text`, `unit`, `coordinates`, `is_alert_message`, `resource_id`) | not a snapshot; a separate event stream (messages/alerts) |
@@ -887,11 +887,9 @@ The full layout is in the table of §3.9. The essence:
 
 1. **Snapshot encoding.** The shape of the state is fixed here; the specific
    encoding of the messages (`snapshot`/`delta`/`welcome`) is in
-   [`protocol.md`](protocol.md) (still a skeleton table) and in the implementation
-   of the headless server [`src/server.cpp`](../src/server.cpp)
-   (+ [`dedicated-server-plan.md`](../server/dedicated-server-plan.md)). It must be decided:
-   binary vs JSON/MessagePack, full snapshot vs delta, the frequency (turn/frame),
-   the format of `Path` and of the unit references.
+   [`protocol.md`](protocol.md). It must be decided: binary vs JSON/MessagePack,
+   full snapshot vs delta, the frequency (turn/frame), the format of `Path` and
+   of the unit references.
 2. **Reconciliation with the max_core skeleton.** Replace `unit::UnitKind` with the full
    `UnitType` (§2.11); `map::Map.resources: Vec<Option<ResourceKind>>` — with
    `ResourceMapEntry` carrying the amount and visibility (§3.10); add

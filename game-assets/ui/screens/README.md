@@ -108,10 +108,6 @@ Remarks:
 * `Exit` (main menu) is an application action, not a screen, so it has no ID.
 * The attract demo (`play_attract_demo`, `menu.cpp:2571`) replays a recorded
   match on the `In-session` screen; it is not a separate screen.
-* `Screen::JoinList` (`SCR.0000.007`) and `Screen::CreateForm` (`SCR.0000.008`)
-  are the Horizon-transport lobby; the Horizon server is on hold (owner
-  decision 2026-12-05), so both are **suspended** and out of the active map —
-  see [Suspended](#suspended-out-of-the-active-map).
   The P2P path reaches the same join/create role through the `NetworkMenu`
   (`SCR.0000.003.001`).
 * The main-menu `Load Game` button is **not ported**: `MAIN_ACTIONS`
@@ -143,17 +139,12 @@ Remarks:
 | `POPUP` | **14** |
 | With a frame | **41** |
 | Sub-view frames (deeper IDs) | **18** |
-| Out of the active map (suspended) | **2** |
 
 Every active **screen/dialog** entry has a frame. Sub-views that are not
 separate entries — the `MissionSelect` category titles, the `Reports`
 `Units`/`Casualties`/`Score` tabs, the repair-shop holds, the DOCK pair and the
 Upgrade menu list rows — carry deeper frame IDs under the parent's canonical
-ID, see [Sub-view frames](#sub-view-frames). The two entries out of the active
-map — the suspended Horizon lobby screens (`SCR.0000.007` Join List,
-`SCR.0000.008` Create Form) — are documented separately and are not counted in
-the active map; with them the full inventory holds 43 typed entries.
-
+ID, see [Sub-view frames](#sub-view-frames).
 ## Frames
 
 A real frame lives in `i/<ID>.png` and is a 640×480 `qa_run` capture. Every
@@ -505,39 +496,6 @@ It stands a `DOCK` on the SNOW_1 lake east of the landing site at `(37,22)`
 the empty slot list (`repair-shop-dock-empty`), then fills the hold through the
 player's own `load` path and opens it again (`repair-shop-dock-loaded`). Two
 runs give byte-identical PNGs.
-
-## Suspended (out of the active map)
-
-The Horizon lobby pair is documented but out of the active map: the two screens
-are suspended with the Horizon server. Their `Screen` state and draw paths still
-exist in the client, so the entries stay here with their code references; they
-are not counted in the active map.
-
-### Horizon lobby (server on hold)
-
-The Horizon lobby is out of the active map: the Horizon server is on hold
-(owner decision 2026-12-05). The two screens stay documented because their
-`Screen` variants, draw paths and transport wiring exist in the client — only
-the Horizon game-list and game-creation service is suspended, so a normal build
-cannot reach them and they carry no frames.
-
-| ID | Screen | Type | Code | Status |
-|---|---|---|---|---|
-| `SCR.0000.007` | Join List | `Screen` | `Screen::JoinList`; `list_games` game table on the `MULTGAME` join rows (Refresh/Join/Back), `ui/menu/screens.rs` | suspended |
-| `SCR.0000.008` | Create Form | `Screen` | `Screen::CreateForm(CreateForm::default())`; creation fields and the 8×3 planet picker on `PLANETSE`, `draw_create_form` | suspended |
-
-* **Reachability** — `JoinList` joins by game id through `SessionRequest`;
-  `CreateForm` posts the `CreateGameParams` and enters the created game. Both
-  are full-frame menu screens drawn on the `MULTGAME`/`PLANETSE` backgrounds.
-  The P2P path provides the same join/create role through the `NetworkMenu`
-  (`SCR.0000.003.001`), which stays active.
-* **Capture plan (when the transport resumes)** — the QA driver already knows
-  the screen names (`expect screen=JoinList` / `expect screen=CreateForm`) and
-  ships a deterministic `QaMenuClient` whose `list_games` returns a fixed
-  table, so the frames remain reproducible. What is missing is the navigation
-  step: a QA `menu joinlist` (or a `shot join-list` that builds the list via
-  `list_games`), then a `shot create-form` that opens the form from the join
-  list (`Action::Create`).
 
 ## Porting notes
 

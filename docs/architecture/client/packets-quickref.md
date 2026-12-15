@@ -5,43 +5,42 @@ direction, purpose and codec entry point. The normative description is
 [protocol.md](protocol.md); the barrier state machine and the exchange diagrams —
 [barrier-flow.md](barrier-flow.md).
 
-**Deterministic lockstep, no snapshots.** The headless server and every client
-simulate the whole world from the same seed and the same data files; only
-orders, input events and barriers travel over the network. The protocol has no
-snapshot, delta or `SNAP` packet: packet 54 is the authoritative state of one
-team's units, published on every desync check, and packet 23 is the audit
-snapshot of a single unit (§4, §8.1, §9).
+**Deterministic lockstep, no snapshots.** The host and every guest simulate
+the whole world from the same seed and the same data files; only orders, input
+events and barriers travel over the network. The protocol has no snapshot,
+delta or `SNAP` packet: packet 54 is the authoritative state of one team's
+units, published on every desync check, and packet 23 is the audit snapshot of
+a single unit (§4, §8.1, §9).
 
-**Two planes, two channels.** Horizon is a WS JSON control plane — lobby
-sessions, tickets, admin events, no game data (§3.1–3.2, §5). The game itself
-runs over ENet/UDP to the headless server in a star: channel 0 carries the `TP`
-handshake (00 hello, 03 reject), channel 1 carries `APPL` packets whose first
-byte is `0x50 + number`. Fields are a little-endian raw dump with no length
-prefix; every packet is RELIABLE and ordered, the ceiling is 1440 bytes (§8.1,
-§11).
+**Two channels.** The session runs over ENet/UDP between the host and the
+guests in a host-client star: channel 0 carries the `TP` handshake (00 hello,
+03 reject), channel 1 carries `APPL` packets whose first byte is `0x50 +
+number`. Fields are a little-endian raw dump with no length prefix; every
+packet is RELIABLE and ordered, the ceiling is 1440 bytes (§8.1, §11).
 
 **Audit and CRC.** At every turn end a team sends barrier 52 and then the CRC
-barrier 45 with a 16-bit CRC of its own units; the server compares it with its
+barrier 45 with a 16-bit CRC of its own units; the session authority compares it with its
 own simulation and answers 51 on a mismatch. Packet 23 audits one unit against
 the owner's copy (24 acknowledges, 49 closes), packet 54 re-synchronises the
 owner's units and economy. Barriers 00/45/52/54 repeat every 3 s, the per-frame
 barrier 01 goes out every tick, and a wait times out after 30 s, after which the
 team is marked `ELIMINATED` (§8.5, §8.6).
 
-Legend: `C` — client, `S` — headless server, `P2P` — host mode without a
-dedicated server. `→ peers` means the server relays the packet to every other
-verified peer and does not echo it to the sender. `TP` rows use channel 0, all
-other rows channel 1 with type byte `0x50 + number`. In the last column the
+Legend: `C` — client, `S` — the session authority (the host in the native host
+mode), `P2P` — the host-mode transport extensions. `→ peers` means the host
+relays the packet to every other verified peer and does not echo it to the
+sender. `TP` rows use channel 0, all other rows channel 1 with type byte `0x50
++ number`. In the last column the
 first link is the protocol section and the second reference is the codec entry
 point, relative to `game-client/crates/max_net/src/`.
 
 | # | Name | Direction | Purpose | Layout |
 |---|---|---|---|---|
-| TP 00 | Version/ticket handshake | C→S and S→C | Game, ENet and protocol versions, ticket, data hash | [§7](protocol.md#7-udp-handshake-enet) · `handshake.rs:264` |
-| TP 03 | Handshake rejection | S→C and C→S | Rejection reason (version, ticket, game data), then a disconnect | [§7](protocol.md#7-udp-handshake-enet) · `handshake.rs:351` |
+| TP 00 | Version/session-field handshake | C→S and S→C | Game, ENet and protocol versions, session field, data hash | [§7](protocol.md#7-udp-handshake-enet) · `handshake.rs:264` |
+| TP 03 | Handshake rejection | S→C and C→S | Rejection reason (version, session field, game data), then a disconnect | [§7](protocol.md#7-udp-handshake-enet) · `handshake.rs:351` |
 | 00 | Turn-start barrier | C→S → peers | Blocks the turn start until every team confirms the same counter | [§8.6](protocol.md#86-barriers--summary) · `wire/command/barriers.rs:11` |
 | 01 | Per-frame barrier | C→S → peers | Paces the real-time tick; every team confirms a 6-bit counter each frame | [§8.6](protocol.md#86-barriers--summary) · `wire/command/barriers.rs:18` |
-| 05 | Setup acknowledgement | C→S | Confirms setup packet 32; the server starts after all of them | [§8.2](protocol.md#82-in-game-lobby-after-the-udp-handshake) · `wire/lobby.rs:500` |
+| 05 | Setup acknowledgement | C→S | Confirms setup packet 32; the host starts after all of them | [§8.2](protocol.md#82-in-game-lobby-after-the-udp-handshake) · `wire/lobby.rs:500` |
 | 06 | Turn finished | C→S → peers | Marks the team's turn as finished before the 52 barrier | [§8.4](protocol.md#84-input-orders-to-units-to-complexes-upgrades-turn-end-chat) · `wire/command/barriers.rs:25` |
 | 07 | Leave request | C→S → peers | Asks to leave the game; the recipient answers with 48 | [§8.4](protocol.md#84-input-orders-to-units-to-complexes-upgrades-turn-end-chat) · `wire/mod.rs:244` |
 | 08 | Unit order | C→S → peers | Applies one order to one unit; the payload grows through P1–P5 | [§8.4](protocol.md#84-input-orders-to-units-to-complexes-upgrades-turn-end-chat) · `wire/command/orders.rs:169` |
@@ -62,7 +61,7 @@ point, relative to `game-client/crates/max_net/src/`.
 | 29 | Host registration | C→S | Unicast registration at the host node learned from 44 | [§8.2](protocol.md#82-in-game-lobby-after-the-udp-handshake) · `wire/lobby.rs:429` |
 | 30 | Session welcome | S→C | Node ids, team nodes and names, the node list and game settings | [§8.2](protocol.md#82-in-game-lobby-after-the-udp-handshake) · `wire/lobby.rs:441` |
 | 31 | Host left the lobby | C→S → peers | The human host is gone; clients reset the session | [§8.2](protocol.md#82-in-game-lobby-after-the-udp-handshake) · `wire/lobby.rs:494` |
-| 32 | Setup / start announcement | S→C all | The server announces the setup; every client answers 05 | [§8.2](protocol.md#82-in-game-lobby-after-the-udp-handshake) · `wire/lobby.rs:497` |
+| 32 | Setup / start announcement | S→C all | The host announces the setup; every client answers 05 | [§8.2](protocol.md#82-in-game-lobby-after-the-udp-handshake) · `wire/lobby.rs:497` |
 | 33 | Lobby chat | C→S → peers | Lobby chat line in the form `name: text` | [§8.2](protocol.md#82-in-game-lobby-after-the-udp-handshake) · `wire/lobby.rs:481` |
 | 34 | Game start confirmation | S→C all | Confirms the game start after every 05 acknowledgement | [§8.2](protocol.md#82-in-game-lobby-after-the-udp-handshake) · `wire/lobby.rs:503` |
 | 35 | Team slot / READY | C→S → peers | Takes a team slot 0–3, sets READY and the team name | [§8.2](protocol.md#82-in-game-lobby-after-the-udp-handshake) · `wire/lobby.rs:474` |
@@ -81,13 +80,13 @@ point, relative to `game-client/crates/max_net/src/`.
 | 48 | Leave acknowledgement | C→S → peers | Answers the leave request 07 | [§8.4](protocol.md#84-input-orders-to-units-to-complexes-upgrades-turn-end-chat) · `wire/mod.rs:249` |
 | 49 | Audit finished | S→C all | The audit of the team's units is complete | [§8.5](protocol.md#85-state-audit-and-synchronization-a-snapshot-analogue) · `wire/mod.rs:223` |
 | 50 | Emergency stop | C→S → peers | Stops one unit immediately | [§8.4](protocol.md#84-input-orders-to-units-to-complexes-upgrades-turn-end-chat) · `wire/command/barriers.rs:39` |
-| 51 | Desync detected | S→C all | The server reports a CRC mismatch for a team | [§8.6](protocol.md#86-barriers--summary) · `wire/mod.rs:239` |
+| 51 | Desync detected | S→C all | The session authority reports a CRC mismatch for a team | [§8.6](protocol.md#86-barriers--summary) · `wire/mod.rs:239` |
 | 52 | Turn-end barrier | C→S → peers | A team confirms the turn end; waits for the same counter from all | [§8.6](protocol.md#86-barriers--summary) · `wire/command/barriers.rs:45` |
 | 53 | Complex totals | C→S → peers | Turn-start complex totals replicated to the peers | [§8.4](protocol.md#84-input-orders-to-units-to-complexes-upgrades-turn-end-chat) · `wire/command/teams.rs:84` |
 | 54 | State synchronization | C→S → peers | Authoritative state of one team's units in 32-unit chunks plus the economy tail | [§8.5](protocol.md#85-state-audit-and-synchronization-a-snapshot-analogue) · `wire/state.rs:274` |
-| 55 | Host heartbeat | P2P | Transport heartbeat with the session policy (BRH extension) | [§3.4](protocol.md#34-udp-enet-game-channel-1-appl-the-first-byte-is-the-type) · `host/heartbeat.rs:113` |
-| 56 | Host takeover | P2P | Takeover offer, accept or reject with epoch, turn and roster (BRH extension) | [§3.4](protocol.md#34-udp-enet-game-channel-1-appl-the-first-byte-is-the-type) · `host/takeover.rs:102` |
-| 57 | Group selection | C→S → peers | Frame, Shift, make-leader or reset group selection as an input event (BRH extension) | [§3.4](protocol.md#34-udp-enet-game-channel-1-appl-the-first-byte-is-the-type) · `wire/command/control.rs:126` |
+| 55 | Host heartbeat | P2P | Transport heartbeat with the session policy (BRH extension) | [§3.2](protocol.md#32-udp-enet-game-channel-1-appl-the-first-byte-is-the-type) · `host/heartbeat.rs:113` |
+| 56 | Host takeover | P2P | Takeover offer, accept or reject with epoch, turn and roster (BRH extension) | [§3.2](protocol.md#32-udp-enet-game-channel-1-appl-the-first-byte-is-the-type) · `host/takeover.rs:102` |
+| 57 | Group selection | C→S → peers | Frame, Shift, make-leader or reset group selection as an input event (BRH extension) | [§3.2](protocol.md#32-udp-enet-game-channel-1-appl-the-first-byte-is-the-type) · `wire/command/control.rs:126` |
 
 ## Notes on the number space
 
@@ -96,8 +95,6 @@ point, relative to `game-client/crates/max_net/src/`.
   extensions absent from the original.
 - **Strings.** `std::string` is a `u32` length without NUL (packets 33/35/36/44);
   `SmartString` is a `u16` length including NUL (09/16/18/43).
-- **Horizon WS messages** (`hello`, `max_lobby:*`, `max_admin:*`, `system:ping`)
-  are JSON request/reply without packet numbers — see §3.1–3.2 and §5.3–5.5.
 
 ## Full layouts
 

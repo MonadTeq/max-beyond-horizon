@@ -33,27 +33,27 @@ directory.
 | 1. A playable Rust version | in progress | `plan-modes.md` |
 | 1.1. Human versus AI (1–3 AIs) | in progress | `plan-modes.md` — M-SP |
 | 1.2. Hot-seat (2–4 humans) + AI | in progress | `plan-modes.md` — M-HS |
-| 2. Network play in host mode | not implemented | — |
-| 2.1. Connecting to someone else's network game | not implemented | — |
+| 2. Network play in host mode | implemented | `../../development/PLAN-host-mode.md` |
+| 2.1. Connecting to someone else's network game | implemented | `../../development/PLAN-host-mode.md` |
 | 3. Preservation of the visuals and mechanics 1:1 | in progress | `game-mechanics.md`, `analysis/visual-1to1-status.md` |
 | 3.1. Fixing the original's known bugs | in progress | `analysis/visual-1to1-status.md` (deliberate divergences) |
 
 ## Current state of the network
 
-Network play is currently implemented through the **dedicated server**
-(Horizon + the C++ headless arbiter) — see `../server/`. The original's
-**host** mode (one of the players is the host, the rest connect directly over
-TCP/IP, Peer-to-Peer) **has not been ported** — goals 2 and 2.1.
+Network play is implemented in the **native host mode** (the original's host
+mode): one of the players runs the host — the session authority and relay —
+while the others connect directly over ENet/UDP (a host-client star). The plan
+and step-by-step spec — `../../development/PLAN-host-mode.md`; the UI path —
+`../../analysis/network-screens-oracle.md` §5.1.
 
-The order of closing goal 2 (the detailed plan —
-`../../development/PLAN-host-mode.md`):
+The host mode covers:
 
 1. local host mode: one of the client's teams takes the role of the session
-   server (like the `ENet server role` of the first peer in the original);
+   authority (like the `ENet server role` of the first peer in the original);
 2. connecting to someone else's game: the guest client enters the host's
    address and connects;
-3. reconciliation with the existing lockstep stack (`barrier-flow.md`) without
-   the dedicated server's participation.
+3. reconciliation with the existing lockstep stack (`barrier-flow.md`): host
+   migration by `sequence number`, quorum and split-brain protection.
 
 ## Client documentation structure
 
@@ -63,5 +63,5 @@ The order of closing goal 2 (the detailed plan —
 | [game-mechanics.md](game-mechanics.md) | Game mechanics — the contract for cross-checking against the original |
 | [state-model.md](state-model.md) | The state model of a game session |
 | [barrier-flow.md](barrier-flow.md) | Lockstep barriers and the relay |
-| [protocol.md](protocol.md) | The session network protocol (ENet + WS to Horizon) |
+| [protocol.md](protocol.md) | The session network protocol (ENet, native host mode) |
 | [packets-quickref.md](packets-quickref.md) | One-page packet table: number, direction, purpose, codec entry point |

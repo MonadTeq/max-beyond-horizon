@@ -40,7 +40,7 @@ integration tests (two export-endpoint checks, `PR-T-004`, `PR-T-007`–
 | `max_assets` | 100 | 37 | 137 | `flic_*`, `wrl_*`, `res_*`, `mve_*`, `sprite`, mission/inventory registries |
 | `max_drivers` | 34 | 86 | 120 | BT driver (`bt_driver.rs`, `bt_training.rs`), `event_adapter_gates.rs`, `event_stream.rs`, `ai_vs_ai.rs`, `scripted_driver.rs` |
 | `max_ai_llm` | 98 | 19 | 117 | `prompt`, `tools`, `config`, `http`/`client`, `replay`, `llm_fallback` |
-| `max_net` | 100 | 0 | 100 | wire codec (`wire/*`), `session`, `host`/`takeover`/`heartbeat`, `handshake`, `horizon` |
+| `max_net` | 100 | 0 | 100 | wire codec (`wire/*`), `session`, `host`/`takeover`/`heartbeat`, `handshake` |
 | `max_types` | 32 | 0 | 32 | `enums`, `geo`, `input`, `map`, `team`, `unit` |
 | **Total** | **1970** | **1312** | **3282** | |
 
@@ -61,7 +61,7 @@ Cluster summaries (what the existing tests already claim, per area):
   (`tests/soak.rs#L44`).
 - **max_net**: codec round-trips (`wire/*`), the barrier tracker
   (`session_tests.rs`), the host mode and takeover (`host_tests.rs`,
-  `host/takeover.rs`), handshake and horizon.
+  `host/takeover.rs`) and handshake.
 - **max_render / max_assets**: HD/1× render paths, sprite atlases, palettes,
   FLC/WRL/RES/MVE decoders against synthetic vectors (the real-data tests are
   `#[ignore]`d by the build scripts, `max_assets/build.rs#L5`).

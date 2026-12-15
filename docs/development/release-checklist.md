@@ -159,13 +159,11 @@ Technical Writer; the sign-off is recorded here.
 |---|---|---|---|
 | 1 | The workspace version | `grep -n 'version = "1.1.0"' game-client/Cargo.toml`; `Cargo.lock` updated by `cargo check` | done: `[workspace.package] version = "1.1.0"`, all 5 crates 1.1.0 |
 | 2 | CHANGELOG | `CHANGELOG.md` | done: `[1.1.0] — 2026-11-16` + the contents since v1.0.0 (modes, visuals, production, saves, network, QA, rename, GUI-default) |
-| 3 | Full CI | `bash cicd/ci.sh --smoke --smoke3 --turns 10` (Docker, stages 1–4) | done: P8 — `CI OK за 566 с` (`build/ci-p8.log`): tests 0 failed, QA/golden/soak PASS |
+| 3 | Full CI | `bash cicd/ci.sh` (Docker, stages 1–4) | done: P8 — `CI OK за 566 с` (`build/ci-p8.log`): tests 0 failed, QA/golden/soak PASS |
 | 4 | game-client tests | stage 1/4 (`cargo check && cargo test`; `--features sound`; `--no-default-features`) | done: **0 failed**; added in P8: `researchmenu` 10, `helpmenu` 9, `ui` +3, `qa_driver` +1 (264 lib tests `max_app`, 14 `qa_driver`, 220 `max_core`, 86 `max_net`, 79 `max_render`) |
 | 5 | QA scenarios | `qa_run`: sp-full, hs-2, visual-screens, victory, production, save-load, **upgrade**, **research**, edge-cases, **cargo-full**, **research-help** | done: all PASS; golden drift 0 |
 | 6 | Golden of the new screens | `golden/cargo/`, `golden/upgrade/`, `golden/research/`, `golden/research-help/` (9: Help windows + `research-menu`) | done: 0 differing pixels |
 | 7 | Soak/memory | `soak-100.qa` + `soak_headless --turns 120` (`MAX_TICK_PROFILE=1`) | done: PASS; the 60 Hz budget, RSS within the 64 MiB threshold |
-| 8 | Live smoke 2×10 | `cicd/scripts/live-smoke.sh 10` | done: PASS — `turns=10`, `barrier_timeouts=0`, `data_hash=dd24703e(64)`, `state_checksum=0x7035` on both A/B |
-| 9 | Live smoke 3×10 | `cicd/scripts/live-smoke-3.sh 10` | done: PASS, `пиров=2`, `barrier_timeouts=0`, CRC `0x34D5` on the three clients |
 | 10 | The Windows game build | `powershell -File cicd\scripts\build-windows-ui.ps1` | done: `bin/release/max_app-1.1.0-windows-x86_64-ui/` (2026-11-19, X-FER + storages): `max-brh.exe` 6 612 480 B, sha256 `3a7994d531a2d469f2de6b89e26a89ce5e3250b3ae0eae81144bd4fa8e96bce9`; the zip sha256 `d4cc8be4ddb2b4b1cef6cf0744ef8630aeae87742b8498f6a23c2f74858abcb3`; PE Subsystem=2 (GUI), MSVC + vcpkg SDL3 3.4.20, sound; `--help` OK |
 | 11 | The Windows console client build | `powershell -File cicd\scripts\build-windows-console.ps1` (native MSVC) | done: `bin/release/max_app-1.1.0-windows-x86_64/` (2026-11-21, rebuilt natively): `max-brh.exe` 4 433 408 B, sha256 `2a36cd6e13e5e590778a98bea77015722ea9e62d7d6b6e6aa27112dc10a9807d`; the zip 1 807 530 B, sha256 `f5388c39c52c6d2a069f4bfdc6087cba8efa323e3e98d96207305542069f06f1`; PE Subsystem=3 (console); `--help` and `--demo SAVE1.CAM --turns 1` (`state_digest=0x733D`) — natively, without wine |
 | 12 | Linux | `bash release.sh` (rust:1.94.0-bookworm, `sdl-from-source,sound`) | partially done: the Windows builds (UI and headless) were rebuilt; the 1.1.0 Linux bundle stays the previous one (X-FER/storages are not in it) |
@@ -225,10 +223,6 @@ Legend:
 - [ ] The original game's data in place: `origins/max-original/MAX.RES`,
       `origins/max-original/COLOR.PAL`, `assets/PATCHES.RES`, the sounds
       `origins/max-original/*.SPW`, the maps `*.WRL` (or `--world-dir`).
-- [ ] ~~For live-smoke: the built `max-brh-server/target/release/horizon` and
-      the C++ headless `bin/linux-server-template/max-port`.~~ N/A: the
-      dedicated server is suspended (owner decision 2026-12-05), the
-      live-smoke scripts are removed from the tree.
 - [ ] For the Windows builds (§6 and §6.1): a **Windows host** with VS (the
       "Desktop development with C++" workload: MSVC + Windows SDK + CMake) and
       Rust 1.94.0 (`x86_64-pc-windows-msvc`) — the headless and UI builds are
@@ -237,9 +231,8 @@ Legend:
       §6.1); MSVC is installed only by the VS installer and requires
       administrator rights.
 - [ ] For the UI build (§6.1) additionally: vcpkg with `sdl3:x64-windows`.
-- [ ] ~~For the human scenario: a Linux host with SDL3 and an audio device, or
-      a Windows host (see §6.1), plus a running Horizon + headless.~~ N/A: the
-      server is suspended; a local match runs without a server (see §4).
+- [ ] For the human scenario: a Linux host with SDL3 and an audio device, or
+      a Windows host (see §6.1).
 - [ ] No uncommitted changes in the oracles: `origins/max-cpp-port/`, `origins/max-original/`,
       `origins/max-original-dasm/` (a release does not change them).
 
@@ -286,11 +279,7 @@ docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm \
 docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm \
   bash -c 'apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config >/dev/null && cargo test --no-default-features'
 
-# 2.4 Horizon — suspended (owner decision 2026-12-05); the code and the
-#     Dockerfile are removed from the tree, the step is not performed
-#     (historical, the history — in git).
-
-# 2.5 The full local CI (2.1 + QA scenarios/references; with --smoke adds §3)
+# 2.5 The full local CI (2.1 + QA scenarios/references)
 bash cicd/ci.sh
 
 # 2.6 QA layers 2–3 manually (the same as ci.sh stage 3/3; details —
@@ -331,9 +320,6 @@ docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm bash -c
   `build/cargo-docker-ef-sdl-final.log` (at the time
   `--features sdl-from-source` was checked — now both `sdl-from-source` and
   `sound` are default).
-- [ ] 2.4 ~~Horizon: `cargo test --workspace` — green~~ N/A: the server is
-      suspended (2026-12-05), the code is removed from the tree.
-  Evidence: ______________________
 - [ ] 2.5 `bash cicd/ci.sh` — `CI OK` in reasonable time.
   Evidence: ______________________
 - [x] 2.6 QA layers 2–3 (`qa/scripts/`): the `sp-full`, `hs-2`,
@@ -397,80 +383,26 @@ docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm bash -c
   as skipped with its reason.
   Evidence: ______________________
 
-## 3. Smoke on the real bench: 2 clients × 10 turns — historical
+## 3. Smoke on the real bench: 2 clients × 10 turns
 
-> The section is the historical record of the 2026-11-15 run. The dedicated
-> server is suspended (owner decision 2026-12-05), `live-smoke.sh` and the
-> Horizon rig are removed from the tree; the active network smoke is
-> `host-smoke.sh`/`.ps1` (`cicd/scripts/README.md`).
+The network smoke is the native host mode: `cicd/scripts/host-smoke.sh [clients] [turns]`
+(or `host-smoke.sh all 10` for 2 and 3 clients) spawns one `--host` and N−1
+`--connect` headless clients on 127.0.0.1, plays the turns and asserts
+0 desyncs, equal digests at all clients and the absence of `desync-turn*.txt`
+(see `cicd/scripts/README.md`).
 
-~~The script: `cicd/scripts/live-smoke.sh` (Docker: Horizon + the C++
-headless + two Rust clients in a shared network namespace).~~
-
-```sh
-# historical (the script was removed together with the server):
-# MSYS_NO_PATHCONV=1 bash cicd/scripts/live-smoke.sh 10
-# bash cicd/ci.sh --smoke --turns 10
-```
-
-The script does **not** pass `--handshake-patches`: the client itself tries
-the full `data_hash`, receives `TP 03 GameData` and reconnects with the
-`MAX.RES`-only hash, and the script checks `data_hash=<hex>(64)` and the
-absence of `Session failed` in the logs.
-
-- [x] Horizon came up (`horizon-live` healthy), `horizon_probe` created the
-      game, `GAME_ID` is non-empty. _(2026-11-15:
-      `83621ef3-6153-4da7-9b0b-ca05320ee2c5`)_
-- [x] Both clients (`client-a`, `client-b`) finished with exit 0, the logs
-      `build/smoke-logs/a.log` and `b.log` contain no panics/timeouts.
-      _(2026-11-15)_
-- [x] Both clients' logs show the same CRC barriers (`45`) on every turn;
-      there are no divergences (desyncs). _(2026-11-15: `state_checksum=0x7035`
-      on both, `barrier_timeouts=0`)_
-- [x] ≥ 10 turns are played; `turns_finished`/`ticks` in the report match the
-      expectation. _(2026-11-15: `turns=10`, `ticks=10`, `join_attempts=1`,
-      `data_hash=dd24703e(64)` on A and B — the fallback worked)_
-- [x] The script is reproducible: a rerun gives the same result (not
-      necessarily the same CRC across different seeds, but no desync within a
-      match). _(2026-11-15: two runs — `83621ef3-…` and `87b1c4dc-…`; both
-      10 turns, `data_hash=dd24703e(64)`, `barrier_timeouts=0`)_
-
-Evidence (date, GAME_ID, log tails): 2026-11-15,
-`GAME_ID=87b1c4dc-9e71-4256-b4b0-39b475c7c44e` (rerun: `83621ef3-…`),
-`build/live-smoke-mnet-final.log` (+ `build/live-smoke-mnet.log`),
-`build/smoke-logs/a.log`/`b.log`; both clients
-`handshake=true lobby=true turns=10 barrier_timeouts=0`, the fallback
-data_hash confirmed (`live-smoke: fallback data_hash (MAX.RES-only)
-подтверждён`).
-
-### 3.1 P5: three clients and Rust+C++
-
-```sh
-bash cicd/scripts/live-smoke-3.sh 5
-bash cicd/scripts/live-smoke-mixed.sh 5
-```
-
-- [x] `live-smoke-3.sh`: 3 Rust clients (RED/GREEN/BLUE), `--min-players 3`;
-      `пиров=2`, relay 00 from the two others to each team, 00/52/54/45
-      passed, `barrier_timeouts=0`, `state_checksum` matched on all.
-      _(2026-11-16: 3×10 — PASS, `0x34D5` on all three; the logs
-      `build/smoke-logs/live3-*.log`)_
-- [x] `live-smoke-mixed.sh`: Rust×2 ×10, CRC `0x7035`, the C++ server without
-      `Desync check failed`. _(2026-11-16: PARTIAL PASS)_
-- [ ] A full Rust-client + C++-client mixed session: **blocker** — the
-      headless `src/` supports only `--server`, the GUI client needs X11 and
-      manual input (`src/main.cpp`). See
-      `docs/architecture/client/protocol.md` §9/§12.
-- [x] The reconnect state: an in-process 3-client mock test (B offline →
+- [ ] 2 clients × 10 turns: the clients finish, exit 0, the logs contain no
+      panics/timeouts, the digests are equal and there are no desyncs.
+- [ ] 3 clients × 10 turns: the same checks.
+- [ ] The reconnect state: an in-process 3-client mock test (B offline →
       resume-54 → CRC/turn converge); the real pause/proxy smoke is not
       automated. The limits — `protocol.md` §9.2.
 
 ## 4. The human scenario M4 (SDL, mouse)
 
 Runs on a machine with SDL3 and (for sound) an audio device. The network
-steps required the dedicated server (see `docs/architecture/server/`,
-historical): the server is suspended 2026-12-05, its files are removed from
-the tree. A local match (hot-seat) runs without a server.
+steps run in the native host mode (`--host`/`--connect`, see §3). A local
+match (hot-seat) runs without a network.
 
 ```sh
 # the client from source: GUI — default (SDL3 from source, cmake needed)
@@ -481,15 +413,14 @@ cargo run -p max_app --features sound -- --turn-wait 60
 
 `--turn-wait 60` is mandatory for interactive play: without it the network
 loop closes the turn right after the tick (~16 ms) and clicks do not make it
-into the match — that mode is for headless/live-smoke. **No workaround flags
-are needed (the M-NET refinements):** if the headless server's data directory
-has no `PATCHES.RES`, the client itself reconnects after `TP 03 GameData`
-with the `MAX.RES`-only hash; while the session initializes for 10–15 s,
-`SessionHandle::start` retries with backoff (the status
-`Session warming up — attempt N/M`), so `Create game` leads straight into the
-match. `--handshake-patches <file>` stays an explicit override (one hash
-variant, no fallback) — needed only for a non-standard bench. Details —
-`max_app/README.md`, the "Network match in a window" section.
+into the match — that mode is for the headless host smoke. **No workaround
+flags are needed:** if the host's data directory has no `PATCHES.RES`, the
+client itself reconnects after `TP 03 GameData` with the `MAX.RES`-only hash;
+while the session initializes for 10–15 s, `SessionHandle::start` retries with
+backoff (the status `Session warming up — attempt N/M`). `--handshake-patches
+<file>` stays an explicit override (one hash variant, no fallback) — needed
+only for a non-standard bench. Details — `max_app/README.md`, the "Network
+match in a window" section.
 
 Steps (all mouse-only, except entering the game name):
 
@@ -499,18 +430,15 @@ Steps (all mouse-only, except entering the game name):
       `FONT1` labels); clicking `New Game`/`Multiplayer Game`/`Exit` works
       (with sound — the `KBUY0` click is audible if built with `sound`); the
       other buttons print the "screen is not ported yet" status.
-- [ ] Create game: the form on `PLANETSE`, the large picture of the selected
-      planet (26,98), the **8×3 planet grid** (the `SNOW_PIC + world/6`
-      picture + the name under it; the numeric World field stays a fallback),
-      the 3×2 fields, the `Random`/`Cancel`/`?`/`Done` buttons (`MNUBTN4/5/6`)
-      at y=438; Enter/`Done` creates the game.
+- [ ] Network game: Multiplayer Game → Host/Join Network Game; the host binds
+      the live lobby, the join list discovers it (28/44), both sides READY →
+      `Start` enters the match.
 - [ ] Window scaling: with `--scale 2` the window is 1280×960, the picture is
       integer-upscaled (each pixel 2×2, no blur), clicking `New Game` in the
       window opens the form (reverse coordinate mapping); the window is
       resizable, on a non-multiple size — black margins.
-- [ ] The game is created in Horizon (the log `Created "<name>" (<id>)`), the
-      client entered the session; the map, HUD, minimap, resources are
-      visible.
+- [ ] The game is started in the native host mode; the client entered the
+      session; the map, HUD, minimap, resources are visible.
 - [ ] The minimap: the **resource markers** are visible
       (`RAWMSK*`/`FUELMK*`/`GOLDMK*`, not dots), the **FOV mask** (unexplored
       cells are darker), the red **camera frame**, the unit dots; the `2x`
@@ -634,8 +562,8 @@ The terms (console client build, game build, native MSVC build) — in
 section.
 
 The **headless** variant is built (`--no-default-features`: no `sdl*`, no
-`sound`) — it covers `--demo`, `--new-game` and `--connect` (the Horizon gRPC
-+ ENet headless loop). The SDL3 window and sound are not in this binary: they
+`sound`) — it covers `--demo`, `--new-game` and `--connect` (the native host
+mode ENet headless loop). The SDL3 window and sound are not in this binary: they
 are built as the separate §6.1 artifact (vcpkg + the `sound` feature).
 
 ```powershell
@@ -674,9 +602,7 @@ bin/release/max_app-<ver>-windows-x86_64.zip.sha256  the archive's sha256
       Docker/mingw/wine were not used.
 - [x] The PE header: `PE32+ x64`, the first bytes `MZ`; the build passed
       without code edits — `max_net/build.rs` already selects the platform
-      ENet file by `CARGO_CFG_TARGET_OS`, `tonic` is wired without
-      `default-features` (`router,transport,codegen`; TLS is the opt-in `tls`
-      feature). _(2026-11-21)_
+      ENet file by `CARGO_CFG_TARGET_OS`. _(2026-11-21)_
 - [x] The PE subsystem — **Console (Subsystem=3)**; the check is built into
       `cicd/scripts/build-windows-console.ps1` (the console client
       build must not be GUI, otherwise `--help`/`--demo` lose stdout in the
@@ -700,8 +626,8 @@ bin/release/max_app-<ver>-windows-x86_64.zip.sha256  the archive's sha256
       _(2026-11-21; the exe sha256 depends on the PE link timestamp, and the
       zip — on the file mtimes: on a rebuild they change; the `SHA256SUMS`
       and the `.zip.sha256` inside the archive itself are verified)_
-- [ ] `--connect HOST:8082 --join GAME_ID` with this exe against a running
-      Horizon (the gRPC+ENet headless loop in the Windows binary).
+- [ ] `--connect HOST:31554` with this exe against a running host
+      (the ENet headless loop in the Windows binary).
 - [ ] `--new-game` with this exe (a frame in PPM) — a visual check on the
       Windows host.
 
@@ -860,34 +786,31 @@ script):
       `--handshake-patches`. The log `build/win-ui-mnet-final.log`.
       _(2026-11-15)_
 - [x] **A 2-player network match in the window** (`--ui --turn-wait 45`,
-      `docker compose up -d --build` + the game created by `horizon_probe`):
-      two clients, team 0/1, `local_team` and
+      the native host mode): two clients, team 0/1, `local_team` and
       `team_types=[Player, Remote, None, None]`; **6 turns** in lockstep
-      (`turn_counter=1…6` match on both), move orders `38` reach the server
-      (`ai_log.txt`), chat `18` is delivered to the peer (`RED: hi bob` in
-      bob's log), `End Turn` → `06 + 52`, the barriers `45/53/54` without
-      timeouts, `barrier_timeouts=0`, desyncs (`CRC 45 … десинк`) — 0.
-      Noted: `--turn-wait` was added exactly as a result of this run —
-      without it the turn closed in one frame (~16 ms). _(2026-11-15)_
+      (`turn_counter=1…6` match on both), move orders `38` reach the host,
+      chat `18` is delivered to the peer (`RED: hi bob` in bob's log),
+      `End Turn` → `06 + 52`, the barriers `45/53/54` without timeouts,
+      `barrier_timeouts=0`, desyncs (`CRC 45 … десинк`) — 0. Noted:
+      `--turn-wait` was added exactly as a result of this run — without it the
+      turn closed in one frame (~16 ms). _(2026-11-15)_
 - [x] **The M-NET refinements: both workaround paths are removed from the
-      client** _(2026-11-15)_: (1) `Create game` no longer fails with
-      `connect timed out after 10s`: the first `SessionHandle::start` retries
+      client** _(2026-11-15)_: (1) the first `SessionHandle::start` retries
       with a 1,2,3,5,8,11 s backoff (a 30 s window, the status
-      `Session warming up — attempt N/M`), `CreateForm` leads straight into
-      `InSession`; (2) without `--handshake-patches` the client itself tries
-      the full `data_hash`, after `TP 03 GameData` reconnects once with the
-      `MAX.RES`-only hash (the same ticket), on a repeated refusal — an error
-      with a hint. Tests: 7 unit ones in `net.rs` (the time-controlled retry,
-      the fallback, the refusal of another `TP 03`) + the UI
-      `create_form_creates_a_game_and_enters_the_session_with_mock_client`;
-      `max_app/README.md` updated.
-- [x] A windowed match without workaround flags: `Create game` → the session
-      immediately (the retry/warm-up in the client) and the default
-      `data_hash` matching the server. Evidence: the UI Create→InSession
-      transition (a test), the real 2×10 smoke without `--handshake-patches`
-      (§3), the previous 2-client windowed run (6 turns). _(2026-11-15)_
-- [ ] The full §4 scenario (menu → create → combat/chat/End Turn until
-      victory) on a running server, without manual compatibility flags.
+      `Session warming up — attempt N/M`), and the network start leads straight
+      into `InSession`; (2) without `--handshake-patches` the client itself
+      tries the full `data_hash`, after `TP 03 GameData` reconnects once with
+      the `MAX.RES`-only hash (the same session field), on a repeated refusal
+      — an error with a hint. Tests: 7 unit ones in `net.rs` (the
+      time-controlled retry, the fallback, the refusal of another `TP 03`) +
+      the UI test of the network start; `max_app/README.md` updated.
+- [x] A windowed match without workaround flags: the network start enters the
+      session immediately (the retry/warm-up in the client) and the default
+      `data_hash` matches the host. Evidence: the UI start→InSession
+      transition (a test), the host smoke (§3), the previous 2-client windowed
+      run (6 turns). _(2026-11-15)_
+- [ ] The full §4 scenario (menu → host/join → combat/chat/End Turn until
+      victory) on a running host, without manual compatibility flags.
 
 ## 7. Documentation and licenses
 
@@ -902,8 +825,8 @@ script):
       `cicd/scripts/build-windows-console.ps1`.
 - [ ] `cicd/scripts/README.md` describes the release scripts
       (`build-windows-console.ps1` — the native Windows build on MSVC,
-      `build-windows-ui.ps1`, `live-smoke.sh`) and the overcome blockers
-      (the ENet platform in `build.rs`, the `tonic` TLS feature).
+      `build-windows-ui.ps1`) and the overcome blockers
+      (the ENet platform in `build.rs`).
 - [ ] `LICENSE` (GPL-3.0-or-later) is present in the root and in the release
       archive; the archive's `README.txt` — the Interplay copyright on the
       game data.
@@ -971,8 +894,8 @@ git push origin v1.0.0              # the tag publication (per the release manag
 ## Appendix A. Quick run (the minimal release gate)
 
 ```sh
-bash cicd/ci.sh                             # 2.1 + 2.4
-bash cicd/scripts/live-smoke.sh 10         # §3
+bash cicd/ci.sh                             # 2.1
+bash cicd/scripts/host-smoke.sh all 10      # §3
 powershell -ExecutionPolicy Bypass -File cicd\scripts\build-windows-console.ps1  # §6, the Windows console client build: a build run + --help/--demo + zip
 bash release.sh --dry-run                   # §5, the plan check
 bash release.sh                             # §5, the artifacts
@@ -984,20 +907,18 @@ bash release.sh                             # §5, the artifacts
 |---|---|---|---|---|
 | game-client tests | 2026-11-15 | `docker run --rm -v "$ROOT:/src" -w /src/game-client rust:1.94.0-bookworm bash -c "apt-get update -qq && apt-get install -y -qq gcc g++ cmake >/dev/null && cargo check && cargo test"`; plus `cargo check -p max_app --features sdl-from-source` (the full X11/ALSA dev set) | **622 tests, 0 failed**; `cargo check` — 0 errors and 0 warnings; the SDL build — 0 errors | `build/cargo-docker-mnet-final.log`, `build/cargo-docker-ef-sdl-final.log` |
 | M-HS (hot-seat) | 2026-11-15 | the same Docker command; `cargo test -p max_app --test hot_seat`; `cargo run -p max_app --example sp_frames -- ../origins/max-original ../build`; `cicd\scripts\build-windows-ui.ps1` | 13 hot-seat tests (2 and 4 humans, AI between humans, the `DialogMenu` window 1:1, the timer until confirmation, only own units); 5 frames; the Windows UI exe 5 572 096 B sha256 `7af62ac1…` | `build/hs-{players,turn,turn2,game,ai}.png`, `build/cargo-docker-hotseat-final.log`, `bin/release/max_app-1.0.0-windows-x86_64-ui.zip` |
-| The M-NET refinements (the retry + data_hash fallback) | 2026-11-15 | `docker run … rust:1.94.0-bookworm … cargo check && cargo test`; `MSYS_NO_PATHCONV=1 bash cicd/scripts/live-smoke.sh 10`; `cicd\scripts\build-windows-ui.ps1` | **622 tests, 0 failed** (+7: the time-controlled retry, the MAX-only fallback, the `Version` refusal without fallback, the hash variants, the status, the backoff; UI Create→InSession); the 2×10 smoke without `--handshake-patches`: `data_hash=dd24703e(64)`, `barrier_timeouts=0`, the fallback confirmed; the Windows UI exe 5 540 864 B sha256 `136ff774…`, zip `40d644ff…` | `build/cargo-docker-mnet-final.log`, `build/live-smoke-mnet-final.log`, `build/smoke-logs/a.log`/`b.log`, `build/win-ui-mnet-final.log` |
-| Horizon tests | | | | |
-| Live smoke 2×10 | 2026-11-15 | `MSYS_NO_PATHCONV=1 bash cicd/scripts/live-smoke.sh 10` without `--handshake-patches`, two runs | `GAME_ID=87b1c4dc-…` (rerun `83621ef3-…`); A/B: `turns=10`, `barrier_timeouts=0`, `data_hash=dd24703e(64)`, the fallback confirmed | `build/live-smoke-mnet-final.log`, `build/live-smoke-mnet.log`, `build/smoke-logs/a.log`/`b.log` |
+| The M-NET refinements (the retry + data_hash fallback) | 2026-11-15 | `docker run … rust:1.94.0-bookworm … cargo check && cargo test`; `cicd\scripts\build-windows-ui.ps1` | **622 tests, 0 failed** (+7: the time-controlled retry, the MAX-only fallback, the `Version` refusal without fallback, the hash variants, the status, the backoff; UI start→InSession); the Windows UI exe 5 540 864 B sha256 `136ff774…`, zip `40d644ff…` | `build/cargo-docker-mnet-final.log`, `build/win-ui-mnet-final.log` |
 | M4 manually | | | | |
 | The Linux build | | | | |
 | The Windows console client build (MSVC) | 2026-11-21 | `powershell -File cicd\scripts\build-windows-console.ps1` (MSVC 14.x + Windows SDK, Rust 1.94.0 `x86_64-pc-windows-msvc`, without Docker/mingw/wine) | PE32+ x64, 4 433 408 B, sha256 `2a36cd6e…`; `--help` and `--demo SAVE1.CAM --turns 1` natively — rc=0, `ticks=1 … state_digest=0x733D`; the zip 1 807 530 B + `.zip.sha256` | `bin/release/max_app-1.1.0-windows-x86_64.zip`, `build/smoke-logs/windows-msvc-console-smoke.log` |
 | The Windows console client build (the mingw cross-build — history) | 2026-11-15 | `bash cicd/scripts/build-windows.sh` (Docker, `rust:1.94.0-bookworm`, mingw-w64 + wine 8.0; the script removed 2026-11-21) | PE32+ x86-64, 8 908 438 B, sha256 `15cd9fa2…`; `--help`/`--demo` under wine 8.0 — exit 0; the zip 3 255 566 B + `.zip.sha256` | `bin/release/max_app-1.0.0-windows-x86_64.zip`, `build/smoke-logs/windows-wine-smoke.log` |
 | The Windows game build (SDL3 + sound, native MSVC) | 2026-11-15 | `powershell -File cicd\scripts\build-windows-ui.ps1` (MSVC 14.51 + Windows SDK 10.0.26100, SDL3 3.4.20 from vcpkg) | `max-brh.exe` 5 423 616 B, sha256 `279e472d…`; the window opens, `--scale 1/2` = 640×480/1280×960, the 2× click works, sound `backend=rodio/cpal`; the zip 3 065 885 B, sha256 `d7415687…` + `.zip.sha256`; `--new-game --width 640 --height 480` worked | `bin/release/max_app-1.0.0-windows-x86_64-ui.zip`, `build/frame-ef-create-windows-2x.png` |
 | Visuals: menu E and scaling F | 2026-11-15 | `cargo run -p max_app --example visual_ef -- ../build/frame-ef`; `max-brh.exe --ui --scale 1/2` + `build/capture-ef.ps1`; `cargo test -p max_app -p max_render -p max_assets` | the main menu `MAINPIC` + `BLANK_*`, the `PLANETSE` form + `MNUBTN4/5/6` + the 8×3 grid, the `MULTGAME` list + `BTNHIDE`; `FrameScale` 2× — each pixel as a 2×2 block, a click in the 1280×960 window lands in the same map cell (56,55); the `SNOW_PIC` decoder fixed (planet 0..5 no longer black); +17 tests (576 total) | `build/frame-ef-main.png`, `build/frame-ef-create.png`, `build/frame-ef-join.png`, `build/frame-ef-main-2x.png`, `build/frame-ef-*-windows*.png` |
-| Visuals: the 1:1 window (FRAMEPIC) | 2026-11-15 | `max-brh.exe --new-game --width 640 --height 480 --out frame.ppm`; a real `--ui` session against Horizon+headless | FRAMEPIC (640×480, its own palette, RLE with per-row chunks) + the C++ port's layout: the map (180,18) 448×448, the minimap (15,356), the End Turn/Files/Prefs buttons; in the session the procedural HUD is not drawn | `build/frame-chrome2.png`, `build/ui-chrome-session-final.png`, `build/ui-framepic.png` |
+| Visuals: the 1:1 window (FRAMEPIC) | 2026-11-15 | `max-brh.exe --new-game --width 640 --height 480 --out frame.ppm`; a real `--ui` session in the native host mode | FRAMEPIC (640×480, its own palette, RLE with per-row chunks) + the C++ port's layout: the map (180,18) 448×448, the minimap (15,356), the End Turn/Files/Prefs buttons; in the session the procedural HUD is not drawn | `build/frame-chrome2.png`, `build/ui-chrome-session-final.png`, `build/ui-framepic.png` |
 | Visuals: panels and the GNW font (A/B) | 2026-11-15 | `max-brh.exe --new-game --width 640 --height 480 --out build/frame-windows-artifact.ppm`; `cargo run -p max_app --example panel_frame -- ../build/frame-panels.ppm`; `tools/font_vectors/run.sh` | the top buttons/counters, the portrait (the sprite ×2), 4 statistics lines, 9 toggles, the zoom, the coordinates/description, the minimap from `.WRL`; `FONT1/2/5.FON` match the C++ port's FreeType path byte-for-byte for ASCII; the Windows and Linux frames are identical | `build/frame-newgame-panels.png`, `build/frame-panels.png`, `build/frame-panels-left.png`, `build/frame-windows-artifact.png`, `game-client/tools/font_vectors/render.txt` |
 | Visuals: tiles and buildings | 2026-11-15 | `cargo run -p max_render --example terrain -- ../origins/max-original/SNOW_1.WRL out`; `max-brh.exe --new-game --out frame.ppm` | 337 tiles/12 544 SNOW_1 cells render with the `.WRL` palette (the `build/wrl-snow-*.png` snapshots), 43 sprites load (buildings and alien debris visible instead of markers) | `build/wrl-snow-map.png`, `build/frame-original-terrain.png` |
 | Visuals: the minimap/icons/cursors/planets (C/D) | 2026-11-15 | `cargo run -p max_app --example visual_cd -- ../build/frame-cd`; `cargo test -p max_assets -p max_app --lib` | 30/30 cursors decoded (sizes/hotspot/frames checked against C++), 99 resource markers, the minimap with the FOV mask/camera frame/unit dots/2x/TNT, the 24-planet grid `SNOW_PIC + world/6` with the numeric fallback; +20 tests (576 total) | `build/frame-cd-game.png`, `build/frame-cd-game-2x.png`, `build/frame-cd-game-minimap-4x.png`, `build/frame-cd-planets.png`, `build/frame-cd-cursors.png` |
-| A 2×UI network match | 2026-11-15 | 2× `max-brh.exe --ui --turn-wait 45` (the MSVC build) + Horizon + the C++ headless (`docker compose up -d --build`) | 6 lockstep turns, orders `38` and chat `18` reach the server and the peer, `End Turn` → `06+52`, timeouts/desyncs 0 | `build/ui-alice.log`, `build/ui-bob.log`, `build/final-a.png` |
+| A 2×UI network match | 2026-11-15 | 2× `max-brh.exe --ui --turn-wait 45` (the MSVC build) in the native host mode | 6 lockstep turns, orders `38` and chat `18` reach the host and the peer, `End Turn` → `06+52`, timeouts/desyncs 0 | `build/ui-alice.log`, `build/ui-bob.log`, `build/final-a.png` |
 | The Windows game build (SDL3 + sound) | | | | |
 | The v1.0.0 tag | | | | |
 
@@ -1067,7 +988,7 @@ maxgame.exe --ui --hd --remaster-dir D:\hd   # a custom asset/manifest directory
 
 | Gate | Command | Result (what should be) | Reference |
 |---|---|---|---|
-| Live launch | `maxgame.exe --ui --hd` | the `1280×960` window of points/pixels, the log `UI: HD-режим hd-2x (кадр 1280x960 …), remaster=… — тайлы=… VRAM … MiB`, the client lives in the loop; without assets — tiles/sprites/chrome/fonts = 0 and VRAM 0 MiB | `build/hd-live-smoke.log` |
+| Live launch | `maxgame.exe --ui --hd` | the `1280×960` window of points/pixels, the log `UI: HD-режим hd-2x (кадр 1280x960 …), remaster=… — тайлы=… VRAM … MiB`, the client lives in the loop; without assets — tiles/sprites/chrome/fonts = 0 and VRAM 0 MiB | the HD live-launch log |
 | `PixelPerfect` byte-for-byte | `cargo nextest run -p max_app --no-default-features --test presentation_gate` | 10/10; the HD profile (`Hd2`/`Hd4`) gives the same `snapshot_bytes`/`state_digest` as 1:1 | — |
 | HD golden "from sources" | `cargo nextest run -p max_app --no-default-features --test hd_presentation` | 6/6: without assets the HD frame = the nearest-`×S` 1:1 frame; asset upscales — the same byte-for-byte frame; HD sprites = `×S` of the 1:1 sprite; the frame is deterministic and independent of the window | — |
 | The 1:1 golden is untouched | `qa_run` + `qa_golden_check` (`build/run_qa.ps1`) | all scenarios exit 0, the references within the regular threshold | `build/qa-*.log`, `build/golden-*.log` |

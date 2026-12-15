@@ -115,8 +115,7 @@ not behavior-neutral.
   (path-stable);
 * `qa/tools` — `art-bank` and `max-resources-exporter` consume only
   `max_core::enums` (art data), not the wire;
-* external — none: the host-mode server is `max_net::host` (same workspace);
-  the Horizon server is external and speaks gRPC from its own proto contract.
+* external — none: the host-mode server is `max_net::host` (same workspace).
 
 ### 3.4 Isolation value vs cost
 
@@ -146,7 +145,7 @@ the value column is empty today.
    Option B relocates it and splits the state codec in half; it does not
    eliminate it.
 4. **Zero consumers outside the workspace.** The host-mode server lives in
-   `max_net::host`; QA tools consume enums; the external server uses gRPC.
+   `max_net::host`; QA tools consume enums.
    Extraction now is speculative generality (YAGNI) at real CRC risk and
    real churn cost.
 5. **Naming.** `backbone` mislabels a leaf protocol crate. If it is ever

@@ -51,9 +51,8 @@ the compendium with refinements and new norms.
 
 | Directory | What it holds | Source/novelty |
 |---|---|---|
-| `game-client/` | the client Rust workspace: `crates/{max_types, max_assets, max_net, max_core, max_render, max_drivers, max_ai_llm, max_app}`, `proto/` (Horizon gRPC schemas), `tools/` (data generators + C++ reference-vector generators `*_vectors/`), `build-support/`, `.config/nextest.toml`; `qa-out/` — **removed in F1** (decision 5) | [C] glossary.md, README.md; [O] fork 5 |
+| `game-client/` | the client Rust workspace: `crates/{max_types, max_assets, max_net, max_core, max_render, max_drivers, max_ai_llm, max_app}`, `tools/` (data generators + C++ reference-vector generators `*_vectors/`), `build-support/`, `.config/nextest.toml`; `qa-out/` — **removed in F1** (decision 5) | [C] glossary.md, README.md; [O] fork 5 |
 | `game-client/crates/…/vendor/` | vendored third-party C code inside a crate: **ENet stays in `max_net/vendor/`** (network stability, risk 0); SDL — in `vendor/` | [C] fact; [O] fork 6 |
-| `max-brh-server/` | the dedicated Horizon server — **suspended** (owner decision 2026-12-05); the code was removed; **the leftovers (`Cargo.lock`, `config.toml`, `horizon-smoke.log`, `plugins/*.so`) are removed in F1** (decision 4); gRPC schemas — `game-client/proto/`, docs — `architecture/server/` (historical) | [C] glossary.md, PLAN.md §3; [O] fork 4 |
 | `docs/` | project documentation; subdirectories: `architecture/` (designs/ADR/protocols), `analysis/` (behavior analysis reports with oracle references), `development/` (role rules, build, tests, remaster), `qa/` (the QA process) | [C] PLAN.md §6 |
 | `qa/` | QA: `golden/` (references, **committed**), `scripts/` (`.qa`), `suite/` (TC), `plans/`, `drivers/`, `out/` — **the single run-output directory** (decision 5), **untracked** | [C] qa/README.md; [O] fork 5 |
 | `qa/tools/` | 5 standalone Cargo projects (`art-bank`, `remaster-encode`, `r0-measure`, `max-resources-exporter`, `max-resources-viewer`), each with its own `Cargo.lock`/`target/`; **not part** of the `game-client` workspace | [C] fact; the "standalone projects" norm — [N] |
@@ -315,7 +314,7 @@ Norms (new, summary):
   quarantine, not part of nightly; the release soak gate — `ci.sh` stage 4/4
   (`qa-backlog.md`).
 - [C] Full local gate: `bash cicd/ci.sh` (stages 0–4: gates → client →
-  Horizon → QA/golden → soak) plus `--smoke` when needed; the judge is
+  QA/golden → soak) plus `--smoke` when needed; the judge is
   `ci.yml` (§0.3).
 
 ### 3.3 Golden/CRC: re-pinning and acceptance
@@ -414,8 +413,8 @@ Norms (new, summary):
   Author-role` block, a sources section; statuses: "draft", "accepted",
   "implemented", "historical".
 - [N] An outdated document is marked "historical" in its header with a link
-  to the current one; renaming with the `.hist` suffix (example —
-  `architecture/server/README.Docker.md.hist`) is allowed as an exception.
+  to the current one; renaming with the `.hist` suffix is allowed as an
+  exception.
 - [N] One fact — one source: the wiki (`wiki/`, Almanac-*)
   contains **navigation guides with links** to the canon in `docs/`, not
   copies; on wiki/canon divergence the wiki is fixed per the canon. The term
@@ -547,7 +546,7 @@ Norms (new, summary):
 | 1 | Role of the compendium | a reference index beside the living detailed docs; all docs — EN, UTF-8 without BOM (rule in force since fixation 2026-12-05; `conventions.md`/`restructuring-plan.md` translated pre-F1; the rest — F2 steps 2.1/2.2) |
 | 2 | Language (final, variant 1) | everything in the repository — EN, UTF-8 without BOM: source, comments, docs `*.md`, CI scripts, configs (except `settings.local.jsonc`, local and not in git); Cyrillic — only user-facing strings (UI/localization); Chinese — forbidden; reasons: AI generation artifacts, token economy, language stability for agents; markers `G1/G2`; CI gate for non-UTF-8/BOM |
 | 3 | CI strictness | `fmt`/`clippy`/comments — gates in `ci.yml`; `ci.sh` — local convenience, not a substitute |
-| 4 | `max-brh-server` leftovers | removed in F1; entry in the compendium (§1) |
+| 4 | Retired component leftovers | removed in F1; entry in the compendium (§1) |
 | 5 | QA output directory | single `qa/out/`; `.gitignore` — UTF-8 |
 | 6 | ENet vendor | stays in `max_net/vendor/` (network stability); SDL — in `vendor/` |
 | 7 | Toolchain | rust 1.94.0 in `rust-toolchain.toml`; rustfmt/clippy — defaults without configs |

@@ -87,13 +87,6 @@ natively, then packages the directory + `.zip` + `.zip.sha256`.
 bash release.sh          # bin/release/max_app-0.1.28-alpha-linux-x86_64.tar.gz
 ```
 
-### Horizon (server) — suspended
-> The dedicated server is suspended (owner decision 2026-12-05: focus on the
-> client). The code, the Dockerfile and the compose files are removed from the
-> tree; the history is in git. gRPC schemas — `game-client/proto/`, documents —
-> `docs/architecture/server/` (historical). There are no build commands
-> for the server any more.
-
 ### C++ headless (our fork, Linux)
 ```sh
 docker run --rm -v "D:/dev/max-port-debug:/src" -w /src max-port-build:latest \
@@ -167,10 +160,8 @@ A local match is written as a **real V70 save** (`GameState::to_save_bytes`,
   the network is forbidden in the original as well).
 
 ### Network game
-> The dedicated server (Horizon) is suspended (2026-12-05); the commands
-> `docker compose up -d --build` and `live-smoke.sh` belong to the historical
-> server setup and are removed from the tree. The native host mode (host client +
-> clients via `--host`/`--connect`) — `cicd/scripts/host-smoke.sh`.
+The native host mode (host client + clients via `--host`/`--connect`) —
+`cicd/scripts/host-smoke.sh`.
 ```sh
 # clients (in the menu: Multiplayer Game → Host/Join Network Game):
 bin\release\max_app-0.1.28-alpha-windows-x86_64-ui\maxgame.exe
@@ -183,7 +174,7 @@ needed neither at build time nor at runtime:
 cd game-client
 cargo run -p max_app --no-default-features -- --demo ../origins/max-original/SAVE1.CAM --turns 5
 cargo run -p max_app --no-default-features -- --new-game --world 12 --seed 42 --out frame.ppm
-cargo run -p max_app --no-default-features -- --connect 127.0.0.1:8082 --join <GAME_ID> --turns 10
+cargo run -p max_app --no-default-features -- --connect 127.0.0.1:31554 --turns 10
 ```
 A ready console client build (Windows, MSVC): `bin\release\max_app-0.1.28-alpha-windows-x86_64\maxgame.exe`
 (`--demo`, `--new-game`, `--connect`; it has no window).
@@ -206,7 +197,7 @@ looked up from the repository root.
 | `sdl` | a window with the system SDL3 (`libsdl3-dev` / vcpkg) — the base for the other sdl features | no (enabled by them) |
 | `sdl-vcpkg` | a window with SDL3 from vcpkg | no |
 | `sound` | sound (rodio/cpal → ALSA on Linux, WASAPI on Windows) | **yes** |
-| `tls` | TLS for the LLM HTTPS provider (historically — Horizon) | no |
+| `tls` | TLS for the LLM HTTPS provider | no |
 
 `default = ["sdl-from-source", "sound"]`, therefore `cargo run -p max_app` opens the game.
 Explicit features are combined with `--no-default-features`
@@ -221,10 +212,9 @@ Headless builds — `--no-default-features`.
 |---|---|
 | Language | Rust 1.94 (edition 2021) |
 | Simulation (max_core) | no external dependencies (its own Xoshiro128** RNG, determinism) |
-| Network (max_net) | tonic+prost (gRPC), vendored ENet 1.3.18 (UDP), sha2 |
+| Network (max_net) | vendored ENet 1.3.18 (UDP), sha2 |
 | Assets (max_assets) | its own parsers (RES/WRL/sprites/WAV) |
 | Render (max_render) | pure software rendering + SDL3 (`sdl`/`sdl-vcpkg`/`sdl-from-source` features; in `max_app` **default — `sdl-from-source` + `sound`**, i.e. SDL 3.5.0 is built from source via CMake), rodio/cpal (behind the `sound` feature, in default) |
-| Horizon server (suspended) | historically: tokio, tonic, the Horizon stack; the code is removed from the tree (2026-12-05) |
 | C++ headless | C++20 (MSVC/GCC), SDL3, ENet — from our `src/` |
 
 ## QA

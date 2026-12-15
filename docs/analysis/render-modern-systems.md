@@ -238,7 +238,7 @@ Logs: `build/task142-ui-release.log`, `build/task142-ui-release-err.log`,
    recomputes the geometry, but moving the window between monitors was not
    performed manually.
 5. **Alt-tab in a live network match.** The shared `session_step` and the
-   existing barrier tests were checked; a live Horizon stand with alt-tab was
+   existing barrier tests were checked; a live host-mode stand with alt-tab was
    not started in this session. Risk: on Windows dragging/minimizing a window
    can block the message loop — that is an OS limitation, not the barrier
    logic.
@@ -282,6 +282,6 @@ python cicd/scripts/check_comments_language.py
   `focus_minimize_and_occlusion_change_drawing_only`).
 * `host-smoke.ps1 -Clients 2 -Turns 5` — **PASS**, `barrier_timeouts=0`,
   `desyncs=0`, `crc45=0xCB34`, `snapshot=747276B` at the host and the guest
-  (native Rust P2P, without Horizon/Docker).
+  (native Rust P2P).
 * Live UI run: logs `build/task142-ui-release*.log`, `build/task142-scale-*.log`,
   screenshot `build/task142-window-2x.png` (see §4.1).

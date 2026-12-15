@@ -22,10 +22,9 @@ bugs may be fixed with documented justification + owner approval.
 
 1. **A playable Rust client** with the full deterministic 1:1 simulation
    (single-player, hot-seat, network).
-2. **Network play**: the dedicated server (Horizon + the headless arbiter) —
-   works; the original's host mode (P2P) — not implemented (**a separate
-   task** after the GameUniverse facade: host migration by `sequence number`,
-   quorum, split-brain).
+2. **Network play**: the native host mode (`--host`/`--connect`, host-client
+   star, host migration by `sequence number`, quorum, split-brain) — implemented;
+   see `development/PLAN-host-mode.md`.
 3. **Absolute preservation of the original's visuals and mechanics** + fixing
    the original's known bugs (deliberate divergences — separately).
 
@@ -142,13 +141,6 @@ bugs may be fixed with documented justification + owner approval.
     rate), `FramePacer`, `--fps` (the 16.67 ms budget), the snapshot_bytes gate
     at 60/144 Hz and 100/150 % DPI.
 
-### 2. The M.A.X. : Beyond Rust Horizon server (Dedicated Server)
-
-- **Status.** **Suspended** (owner decision 2026-12-05: focus on the client).
-  The code is removed from the working tree (the history — in git), the gRPC
-  schemas — `game-client/proto/`, the docs — `architecture/server/` (historical).
-  Return — via git history.
-
 ## 4. Agent responsibilities (summary)
 
 | Agent | Roadmap responsibility zone |
@@ -177,7 +169,7 @@ bugs may be fixed with documented justification + owner approval.
 | Terms/style/oracles | [`glossary.md`](glossary.md) (§7 — the oracles), [`style-guide.md`](style-guide.md) |
 | Domain/classification | [`domain-map.md`](domain-map.md), [`object-classifier.md`](object-classifier.md), [`unit-properties.md`](unit-properties.md), [`unit-name-review.md`](unit-name-review.md) |
 | Client (goals/modes) | [`architecture/client/README.md`](architecture/client/README.md), [`architecture/client/plan-modes.md`](architecture/client/plan-modes.md) |
-| Network/protocol | [`architecture/client/protocol.md`](architecture/client/protocol.md), [`architecture/client/barrier-flow.md`](architecture/client/barrier-flow.md), [`architecture/server/`](architecture/server/) |
+| Network/protocol | [`architecture/client/protocol.md`](architecture/client/protocol.md), [`architecture/client/barrier-flow.md`](architecture/client/barrier-flow.md) |
 | 1:1 visuals | [`analysis/visual-1to1-status.md`](analysis/visual-1to1-status.md), [`analysis/visual-1to1-plan.md`](analysis/visual-1to1-plan.md) |
 | RE of the original | [`analysis/reverse-engineering.md`](analysis/reverse-engineering.md), `origins/max-original-dasm/` |
 | Build/CI/release | [`development/build.md`](development/build.md), [`development/release-checklist.md`](development/release-checklist.md), `cicd/` |
@@ -186,8 +178,7 @@ bugs may be fixed with documented justification + owner approval.
 
 - The `max_core` simulation (the P0–P7 porting stages) — deterministic 1:1, V70
   byte-for-byte, CRC16.
-- The M-SP / M-HS / M-NET (via Horizon) modes are implemented.
-- The dedicated server (Horizon + headless) — 0 desyncs.
+- The M-SP / M-HS / M-NET (native host mode) modes are implemented.
 - 1:1 gameplay (production/economy/complexes/combat/research/saves).
 - 1:1 visuals (A1–A9, B1–B5, D1/D3, E1).
 - The F0–F5.3 refactoring (enum classification, `max_types`, layers,
@@ -218,9 +209,9 @@ bugs may be fixed with documented justification + owner approval.
   facade over `GameState` → full encapsulation (`GameState` = `pub(crate)`) →
   network integration (`App<D: Dispatcher>`, `NetworkDispatcher` in the
   network path). The specs: `development/game-universe-stage-{a,b,c}.md`.
-  **Horizon-smoke (Docker) — the owner's release gate** (qa-plan.md layer 4),
-  the launch condition — before every release, no less often than before a
-  merge into main.
+  **The native host-mode smoke (`host-smoke.sh`) — the owner's release gate**
+  (qa-plan.md layer 4), the launch condition — before every release, no less
+  often than before a merge into main.
 
 ## 8. Backlog (non-blockers, with a review condition)
 
@@ -242,7 +233,7 @@ bugs may be fixed with documented justification + owner approval.
   polishing — per the plan.
 
 - **Release candidate 1.1.0-rc1** (2026-11-24): the SDL/UI facade finished
-  (A→B→C1/C2→D→C3), packet 09 compatible, the enet fix, **Horizon-smoke green**
+  (A→B→C1/C2→D→C3), packet 09 compatible, the enet fix, **network smoke green**
   (2 clients × 10 turns, 0 desyncs, CRC 45 converges), golden 132/132, ~1848
   tests. Backlog — §8.
 - **Synthetic animations (the C1/C2 extension):** an optional extension after
@@ -252,7 +243,7 @@ bugs may be fixed with documented justification + owner approval.
 
 - **Release candidate 1.1.0-rc2** (2026-11-24): 1.4.1 closed (B6
   debug-Preferences, C1/C2 oracle-true, C3/C4 MVE + D2 music, the fallback
-  visible, not in CRC). Horizon-smoke green, packet 09 compatible, the enet
+  visible, not in CRC). Network smoke green, packet 09 compatible, the enet
   fix, golden 132/132, ~1654 tests.
 - **Test audit (integration tests in src/):** the rule is fixed (AGENTS.md
   item 7 + test-organization.md). The clusters to move to tests/ (on touch of

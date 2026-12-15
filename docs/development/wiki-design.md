@@ -278,9 +278,9 @@ that repeats the list follows it. The earlier draft named `Start-Quick-Start` an
 `Player-Getting-Started`; that draft is superseded and is not a second whitelist. Form:
 
 ```
-> **Snapshot as of 0.1.28a** (2026-12-06): pre-alpha; single-player and hot-seat
-> playable; network play through Horizon; the dedicated server is suspended.
-> Canon: [PLAN §1](…/docs/PLAN.md) §1, [PLAN §3.2](…/docs/PLAN.md) §3.2.
+> **Snapshot as of 0.1.28a** (2026-12-06): pre-alpha; single-player, hot-seat and
+> network play in the native host mode.
+> Canon: [PLAN §1](…/docs/PLAN.md) §1, [PLAN §2](…/docs/PLAN.md) §2.
 ```
 
 It is refreshed at every release gate (migration §7.3), and it is the **only** place on

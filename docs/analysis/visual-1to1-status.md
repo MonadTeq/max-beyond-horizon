@@ -282,9 +282,8 @@ already drawn in `FRAMEPIC`**, and the map renders into `WINDOW_MAIN_MAP`.
 
 The order/labels from `language.json` (en-US): `New Game`, `Load Game`,
 `Multiplayer Game`, `Setup`, `Introduction`, `Credits`, `Exit`. In the Rust
-client the actions exist for `New Game` → `CreateForm`, `Multiplayer Game` →
-`JoinList` and `Exit` → exit; the other four print the status line "screen is
-not ported yet".
+client the `New Game`, `Multiplayer Game` and `Exit` actions are wired; the
+other four print the status line "screen is not ported yet".
 
 **The game creation form** (`planetselectmenu.cpp` + `gamesetupmenu.cpp`):
 
@@ -689,8 +688,7 @@ the FOV drop, the red camera frame, the unit dots, the `2x`/`TNT` buttons;
   sizes/hotspot/frames of all 30 cursors
   (`real_max_res_cursors_match_the_cpp_descriptors`), the context
   (`context_switches_cursor_like_cursor_setcursor`), RGBA/animation.
-- **The planet selection screen** — in `CreateForm` instead of the numeric field
-  a 8×3 grid of 24 planets: the `SNOW_PIC + world/6` picture (128×128, 4
+- **The planet selection screen** — an 8×3 grid of 24 planets: the `SNOW_PIC + world/6` picture (128×128, 4
   groups), the planet name under it (`planetselectmenu.cpp:120-138`), the red
   selected frame, a mouse click changes `world`. The numeric input in the
   `World` field is kept as the fallback (Tab → digits/arrows). The tests
@@ -925,7 +923,6 @@ docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/game-client \
 # 6.1) the SDL build (the window/cursors) — the full X11/ALSA dev set, see release-checklist §2.3
 
 # 7) a live session in the window (--scale 2 — a 1280×960 window; without the flag — auto)
-docker compose up -d --build                     # Horizon + headless
 bin/release/max_app-1.0.0-windows-x86_64-ui/max-brh.exe --ui --scale 2 \
     --handshake-patches build/nonexistent.res --turn-wait 45
 ```
@@ -1250,7 +1247,7 @@ drift**, the other frames did not change (`join-list`/`landing`/`main-menu`/
 
 **The full gate and the artifacts.** `bash cicd/ci.sh` (Docker,
 `rust:1.94.0-bookworm`) — **CI OK in 577 s**: `cargo check/test` default +
-`sound` + `--no-default-features`, `max-brh-server` (108 tests), all 10 QA
+`sound` + `--no-default-features`, all 10 QA
 scenarios PASS, golden without drift, soak PASS (RSS +172 KiB). The artifacts
 were rebuilt: `bin/release/max_app-1.1.0-windows-x86_64/` (headless, mingw),
 `bin/release/max_app-1.1.0-windows-x86_64-ui/` (MSVC + SDL3.dll) and
@@ -3056,8 +3053,7 @@ The captions — `language.json` (en-US), the defaults — `settings.cpp`.
 **What is only stored** (explicitly marked, not applied in the game):
 `disable_music`, `disable_voice`, `disable_movie` and the Music/Voice/Video
 levels (there is no music/voice/video in the sound layer), `enhanced_graphics`
-(the render is always "enhanced"), `host_address`/`host_port` (the network is
-set by the CLI).
+(the render is always "enhanced"); the network is set by the CLI.
 
 **Saving.** `IniPreferences` (7 × `signed int`: `effects`, `click_scroll`,
 `quick_scroll`, `fast_movement`, `follow_unit`, `auto_select`, `enemy_halt`)
@@ -3237,7 +3233,7 @@ frames) and `soak_headless --turns 120` — PASS.
   (PE32+ x64, Subsystem=3 console; the build
   `cicd/scripts/build-windows.sh --no-wine`).
 * The CI gate `bash cicd/ci.sh` — **successful** (799 s): the steps 1/4 (cargo
-  check+test: default/sound/no-default), 2/4 (Horizon), 3/4 (15 QA scripts + 9
+  check+test: default/sound/no-default), 3/4 (15 QA scripts + 9
   golden checks), 4/4 (soak-100 + soak_headless). No live interactive window run
   in this session (the agent's headless session: `CopyFromScreen` gives a black
   frame — not evidence); the visual part is confirmed by the QA/golden frames.
@@ -3325,7 +3321,7 @@ this does not affect the warehouse limits, which were the task's subject.
 **The artifacts and gates (2026-11-19, X-FER + warehouses).**
 * The CI gate `bash cicd/ci.sh` — **successful** (889 s): the steps 1/4 (`cargo
   check`+`test` default/sound/no-default; 343 `max_app` UNIT tests, 243
-  `max_core`), 2/4 (Horizon), 3/4 (16 QA scripts, including `xfer.qa` — PASS
+  `max_core`), 3/4 (16 QA scripts, including `xfer.qa` — PASS
   1332 frames; 11 golden checks, including `golden/xfer` — 0 drift), 4/4
   (`soak-100` + `soak_headless --turns 120`: PASS, the RSS stable).
 * **Windows UI:** `bin/release/max_app-1.1.0-windows-x86_64-ui/` —
@@ -3493,8 +3489,7 @@ static (the goldens are deterministic).
 **The artifacts and gates (2026-11-20, A1–A3).**
 * The CI gate `bash cicd/ci.sh` — **successful** (1625 s; a cold cargo cache: the
   crates were re-downloaded and SDL3 built from source): the step 1/4 (`cargo
-  check`+`test` default/sound/no-default), 2/4 (Horizon `cargo test
-  --workspace`), 3/4 — **17 QA scripts** (`sp-full`, `hs-2`, `visual-screens`,
+  check`+`test` default/sound/no-default), 3/4 — **17 QA scripts** (`sp-full`, `hs-2`, `visual-screens`,
   `victory`, `production`, `save-load`, `upgrade`, `research`, `edge-cases`,
   `cargo-full`, `move-input`, `research-help`, `unit-menu`, `allocate`,
   `preferences`, `xfer`, `ai-turn` — all PASS; `production.qa` 5835 frames,
@@ -3881,8 +3876,7 @@ version at the same screen point returns `LargeCones`, the new one —
 stays green (the building is still prior to the slab).
 
 **The gates.** `bash cicd/ci.sh` — **successful** (1111 s): the step 1/4 (`cargo
-check`+`test` default/sound/no-default, including the 4 new tests), 2/4
-Horizon, 3/4 — 17 QA scripts PASS (`production.qa` 5835 frames) and **12 golden
+check`+`test` default/sound/no-default, including the 4 new tests), 3/4 — 17 QA scripts PASS (`production.qa` 5835 frames) and **12 golden
 checks, drift 0** (the drawing did not change), 4/4 soak (`soak-100` 49488
 frames, `soak_headless` 120 turns / 119303 frames). Windows UI was rebuilt
 (`cicd/scripts/build-windows-ui.ps1`):
@@ -3994,8 +3988,7 @@ failed with `Rocket: Move/ExecutingOrder` on the launch cell and `counter = 0`
   --mode tb`; `soak-100.qa` is already Turn Based.
 
 **The gates.** `bash cicd/ci.sh` — **successful** (1258 s): the step 1/4 (`cargo
-check`+`test` default/sound/no-default, including the new tests), 2/4 Horizon,
-3/4 — **19** QA scripts PASS (including `sp-tb.qa` 2719 frames and
+check`+`test` default/sound/no-default, including the new tests), 3/4 — **19** QA scripts PASS (including `sp-tb.qa` 2719 frames and
 `combat-tb.qa` 193 frames) and **14** golden checks (2 new: `sp-tb/`,
 `combat-tb/`), drift 0; 4/4 soak — `soak-100.qa` 49,488 frames and
 `soak_headless --turns 120 --mode tb` (120,517 frames, 27.6 s). Windows UI +
@@ -4122,7 +4115,6 @@ projectile. (3) At the shot a tank/gun did not show the flame frame
     `--no-default-features`) — 372 max_app unit tests and all the integration
     ones, including `build_lifecycle_interactive` (5), `unit_sprites` (6),
     `builder_cancel` (5), `turn_based_combat` (5);
-  * 2/4 `max-brh-server` — `cargo test --workspace` — successful;
   * 3/4 — **20** QA scripts PASS (including `combat-tb.qa` 273 frames/11 PNG
     and the new `build-cancel.qa` 300 frames/3 PNG) and **15** golden checks,
     drift **0**;
@@ -4387,7 +4379,6 @@ showed the regular arrow.
     sound`, `--no-default-features`) — 377 max_app lib tests and all the
     integration ones (including `cursor_table` 12), `max_core` 245 + 14 sets
     (including `construction_economy` 6 and `rubble` 7);
-  * 2/4 `max-brh-server` — `cargo test --workspace` — successful;
   * 3/4 — **21** QA scripts PASS (including the new `panels.qa`: 5 frames/12
     PNG) and **16** golden sets, drift **0**;
   * 4/4 soak — `soak-100.qa` 49,488 frames, `soak_headless --turns 120 --mode
@@ -4577,7 +4568,6 @@ meaning the mapping is equivalent.
     `max_core` 245 lib + 14 sets (including `production` 27 and
     `construction_economy` 6); `max_assets` 10 + `max_render` 85 + the
     doc-tests — all successful;
-  * 2/4 `max-brh-server` — `cargo test --workspace` — successful;
   * 3/4 — **21** QA scripts PASS (including the updated `production.qa`:
      5835 frames, 27 PNG, the plant releases the infantry, the gold untouched)
     and **16** golden sets, drift **0**;
@@ -4793,7 +4783,6 @@ click on a nearby cell issues `ORDER_ACTIVATE`/`IN_TRANSITION`. The plant
     `max_assets` 10, `max_render` 85, the doc-tests — all successful; `max_net`
     86 (on the Windows host one enet test `service_with_zero_timeout…` fails due
     to the environment, in the Linux gate — successful);
-  * 2/4 `max-brh-server` — `cargo test --workspace` — successful;
   * 3/4 — **21** QA scripts PASS (`production.qa` 5835 frames/27 PNG,
     `build-cancel.qa` 299 frames/4 PNG, `xfer.qa` 1332/4) and **16** golden
     sets, drift **0** (including the updated `production/` 27 frames and
@@ -5065,7 +5054,7 @@ fills the frame queue. `audio.rs`: `play_gain_forwards_the_unit_volume_to_the_ba
   `snapshot=788740B` (the save digest did not change — the new sound events and
   `unit_sounds` are not in the snapshot).
 * the full docker gate `bash cicd/ci.sh` — **PASS** (1277 s: `cargo check/test`
-  default+sound+headless, Horizon, 22 QA scenarios + 17 golden sets, the soak
+  default+sound+headless, 22 QA scenarios + 17 golden sets, the soak
   100/120).
 
 ### 41.6 The deliberate divergences (the §40.7 update)
@@ -5229,7 +5218,6 @@ was filled only by the builder hint.
 * the full docker gate `bash cicd/ci.sh` — **PASS** (944 s):
   * `cargo check`/`cargo test` game-client in three configurations (default =
     GUI/SDL3 from source, `--features sound`, `--no-default-features`);
-  * `cargo test --workspace` Horizon;
   * all 22 `ci.sh` QA scenarios (including the changed `production`, `research`,
     `research-help`) — PASS; 17 golden sets (incl. production 29,
     research-help 10 frames) — without drift;

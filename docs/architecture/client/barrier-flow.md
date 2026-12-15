@@ -33,7 +33,7 @@ Rust client A ──┐                                   ┌── Rust client 
 - Packets of client A addressed to «all» are delivered **only to the server**;
   after that the server relays them (`TransportUdpDefault_RelayApplPacket`,
   `transport_udp_default.cpp`): a copy goes to all verified peers except the
-  sender; lobby packets are not relayed. Verified by `live-smoke-3.sh`.
+  sender; lobby packets are not relayed. Verified by `host-smoke.sh`.
 - Addressing by content: `Remote_GetSenderTeam()` determines the sender by the
   source address (`remote.cpp:1237-1249`), but **the barrier handlers 00/01/45/52
   do not check the source at all** — the team is read from the `team u16` field
@@ -242,7 +242,7 @@ Canon: `max_app` sends only **00, 01, 52** (`game-client/crates/max_app/src/net.
 | 10 | `net.rs:417-427` | 01 is sent once per tick (20 ms), C++ — once per ~2 ms; Rust peers do not wait for foreign 01 | for Rust-only and the headless arbiter this is enough; if C++ clients join the session — raise the cadence to ~2 ms and wait for `frame_sync_counter2[all R] == (own−1)&0x3F` |
 | 11 | `session.rs:267-271` | the comment «the server does not echo barriers» is true, but a wrong conclusion was drawn from it: the barrier is completed not by the server's echo, but by **packets of other clients through the relay** | wait for the peers' values (see FSM §3); apply the own packet locally (already done, `net.rs:454`) |
 
-## 7. live-smoke diagnosis
+## 7. Headless smoke diagnosis
 
 1. **The relay is absent.** `TransportUdpDefault_ProcessApplPacket`
    (`transport_udp_default.cpp:778-817`) on the server only puts the packet into
@@ -264,7 +264,7 @@ Canon: `max_app` sends only **00, 01, 52** (`game-client/crates/max_app/src/net.
 
 ### 8.1 Headless (C++ `src/`)
 
-1. **Relay on the server** — `src/transport_udp_default.cpp`,
+1. **Relay on the session authority** — `src/transport_udp_default.cpp`,
    `TransportUdpDefault_ProcessApplPacket`: after putting the packet into
    `RxPackets` (the `TRANSPORT_SERVER` role), put a copy of the payload into
    `TxPackets` with an address table of all **remaining** verified peers
@@ -272,19 +272,19 @@ Canon: `max_app` sends only **00, 01, 52** (`game-client/crates/max_app/src/net.
 
    ```cpp
    if (context->NetRole == TRANSPORT_SERVER) {
-       NetPacket relay;
-       relay.Write(enet_packet->data, enet_packet->dataLength);
+       NetPacket forwarded;
+       forwarded.Write(enet_packet->data, enet_packet->dataLength);
        for (uint32_t i = 0; i < context->Peers.GetCount(); ++i) {
            ENetPeer* const other = *context->Peers[i];
            if (other == peer || !TransportUdpDefault_IsPeerVerified(other)) continue;
            NetAddress target;
            target.host = other->address.host;
            target.port = other->address.port;
-           relay.AddAddress(target);
+           forwarded.AddAddress(target);
        }
-       if (relay.GetAddressCount() > 0) {
+       if (forwarded.GetAddressCount() > 0) {
            TransportUdpDefault_LockQueue(context);
-           context->TxPackets.push_back(std::move(relay)); /* with a queue limit */
+           context->TxPackets.push_back(std::move(forwarded)); /* with a queue limit */
            TransportUdpDefault_UnlockQueue(context);
        }
    }

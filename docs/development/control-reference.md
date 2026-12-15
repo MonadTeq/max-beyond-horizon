@@ -299,25 +299,10 @@ there (`APP setup/input.rs:119-128`); the planet is chosen by a click.
 | `Enter` | Cargo screen: done; landing screen: confirm the point | implemented | `APP mobilize/input.rs:329`; `APP ui/pre_game.rs:149` |
 | `←`/`→`/`↑`/`↓` | Landing screen: move the landing cursor | implemented | `APP ui/pre_game.rs:150-153` |
 
-### 3.6 The game list, the create form and the title screens
-
-The Horizon game table (`Screen::JoinList`) is no longer a menu destination:
-`Join Network Game` opens the Multiplayer Setup Menu (`§3.7`), whose join mode lists
-the hosts. The bindings below are the screen's own (unit/integration tests drive
-them); the create form is in the same position.
+### 3.6 The title screens
 
 | Key | The action | Status | Source |
 |---|---|---|---|
-| `↑`/`↓` | Game list: select a row | implemented | `APP ui/screen_input.rs:431-438` |
-| `Enter` | Game list: join the selected game | implemented | `APP ui/screen_input.rs:439` |
-| `R` | Game list: refresh | implemented | `APP ui/screen_input.rs:441` |
-| `C` | Game list: open the network game creation form | implemented | `APP ui/screen_input.rs:444` |
-| `Esc` | Game list: back to the main menu | implemented | `APP ui/screen_input.rs:440` |
-| `Enter` | Create form: create the game | implemented | `APP ui/screen_input.rs:595` |
-| `Esc` | Create form: back | implemented | `APP ui/screen_input.rs:594` |
-| `Tab`/`↓`/`↑` | Create form: next/previous field | implemented | `APP ui/screen_input.rs:596-597` |
-| `←`/`→` | Create form: change a numeric field | implemented | `APP ui/screen_input.rs:599-600` |
-| printable characters, `Backspace` | Create form: edit the focused field | implemented | `APP ui/screen_input.rs:598,601` |
 | `+`/`=` and `-`/`_` | Credits: faster/slower; any other key or a click closes the screen | implemented | `APP ui/pre_game.rs:49-54`; `ORACLE menu.cpp:1641-1651` |
 | any key | Introduction: interrupt the movie and return to the main menu | implemented | `APP ui/screen_input.rs:161-176`; `ORACLE movie.cpp:64-72` |
 

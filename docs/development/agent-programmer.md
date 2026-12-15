@@ -12,7 +12,6 @@ M.A.X. game and the M.A.X. Port port.
 | Directory | Purpose |
 |---|---|
 | `game-client/` | the game client (the Rust workspace: `max_core`/`max_net`/`max_assets`/`max_render`/`max_app`) |
-| `max-brh-server/` | the dedicated game server — **suspended** (owner decision 2026-12-05); the code is removed from the tree, history in git, gRPC schemas — `game-client/proto/` |
 | `docs/` | documentation (architecture, analysis, development, qa, glossary, style-guide) |
 | `qa/` | the test suite; `qa/tools/` — QA tools |
 | `cicd/` | CI/CD: `ci.sh` + `scripts/` |

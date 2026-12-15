@@ -24,7 +24,7 @@ the barrier FSM**, the host relay is **deterministic** (do not change/reorder pa
 - **Host = player + session authority**: `App<NetworkDispatcher>` (plays for its own
   team) + `max_app::host` (driver composition: lobby authority + relay +
   quorum/migration) + `max_net::host::HostSession` (ENet server, accept/TP/relay).
-- **Guest = the same client as today**, only without Horizon: `SessionHandle` to
+- **Guest = the same client**, connected directly: `SessionHandle` to
   `--connect <host-ip:port>` directly.
 - **Boundary principle:** `max_net::host` — pure transport (accept/TP/relay/
   heartbeat), does not know `GameState`/`Dispatcher`; all game policy — in
@@ -80,8 +80,8 @@ UNIT tests: 2–3 ENet peers (accept, TP, relay to all but the source, FIFO, dro
 unverified one).
 **Gate H1:** `cargo test -p max_net` green; `NetworkDispatcher`/`max_app` untouched.
 
-### H2 — host server lobby (28…34) + `--host/--listen` CLI
-Port of the server lobby (28→44; 29→entity_id by join order + 47+30;
+### H2 — host lobby (28…34) + `--host/--listen` CLI
+Port of the lobby (28→44; 29→entity_id by join order + 47+30;
 36/35/26→team_nodes; READY≥min_players→32; 05→34). Flags
 `--host`/`--listen`/`--host-port`/`--min-players`/`--host-policy`.
 Guest: `--connect <host-ip:port>` without `--join`.
@@ -114,8 +114,7 @@ eliminate a player **on the same tick** (otherwise `EliminateAfter` is unsuitabl
    `Start` → the ordinary lockstep loop with the UI sink. See
    `docs/analysis/network-screens-oracle.md` §5.1 and `host/live.rs`.
 4. **Native smoke** `host-smoke.sh` (+ `.ps1`): spawns N native `game-client` (headless)
-   on 127.0.0.1, `--turns 10`, 2 and 3 clients; assert 0 desyncs + equal digests. Without
-   Horizon/Docker/`live-smoke.sh`.
+   on 127.0.0.1, `--turns 10`, 2 and 3 clients; assert 0 desyncs + equal digests.
 5. Parity with C++ — optional (histograms/barrier order per
    protocol.md/barrier-flow.md).
 
@@ -126,8 +125,7 @@ eliminate a player **on the same tick** (otherwise `EliminateAfter` is unsuitabl
 
 **Decisions (before H1 starts):**
 
-1. **Elimination vs pause.** Pause by default (determinism, alignment with the dedicated
-   server). `SessionPolicy::EliminateAfter { ticks: u32 }` — a session option for
+1. **Elimination vs pause.** Pause by default (determinism). `SessionPolicy::EliminateAfter { ticks: u32 }` — a session option for
    competitive modes; elimination **by ticks, not by seconds** (seconds are
    non-deterministic). The policy is serialized and passed to guests; elimination
    emits a deterministic `PlayerEliminated{team, sequence}`.
@@ -148,7 +146,7 @@ otherwise the policy is unsuitable.
 - NAT/UPnP — LAN/localhost only in the MVP.
 
 > **P2P/host (H1–H5) — a separate track**: does not affect acceptance of stage C
-> (NetworkDispatcher) or the Horizon-smoke release gate. Three parallel lines; do not
+> (NetworkDispatcher) or the native host smoke release gate. Three parallel lines; do not
 > mix acceptance.
 
 ## 7. Reference summary

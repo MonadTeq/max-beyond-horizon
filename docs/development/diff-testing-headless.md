@@ -28,30 +28,16 @@ modified.
 |---|---|---|---|
 | 1 | Does the headless accept `load <save> + N ticks`? | **No.** The only recognized argument is `--server`; neither a save nor a tick count is accepted, the configuration is `settings.json` | `main()` (4478caa) iterates over `argv` and compares only against `--server`; extra arguments are ignored (runs below) |
 | 2 | Is it deterministic (two runs → the same digest)? | **In that formulation — no.** There is no save loading, no tick counter, no digest dump; the seed = the host's `time(nullptr)` (packet 13), so two independent launches are different matches. With the same seed, map generation is reproduced bit-for-bit | `networkmenu.cpp` (4478caa):197-201 and `game_manager.cpp`:3098-3103; `randomizer.cpp`:34-54; experiments with `faketime`: RNG checkpoints matched in three runs with the same time and diverged with another |
-| 3 | Does the C++ digest match Rust on a deployed scenario? | **Digest — no:** the C++-headless does not emit `state_digest`/`replay_digest` (`hex_digest` in the binary is the SHA256 of the game data). **CRC — yes:** packet 45 (`GameManager_GetUnitListChecksum` = Rust `state_checksum`) is verified by the arbiter every turn; on a live scenario 2×Rust + C++ CRC matched over 5 and 50 turns, no desync | `game_manager.cpp` (4478caa):2442–2530; `crc.rs`:174–198; runs of `live-smoke-mixed.sh` 5/50 |
+| 3 | Does the C++ digest match Rust on a deployed scenario? | **Digest — no:** the C++-headless does not emit `state_digest`/`replay_digest` (`hex_digest` in the binary is the SHA256 of the game data). **CRC — yes:** packet 45 (`GameManager_GetUnitListChecksum` = Rust `state_checksum`) is verified by the arbiter every turn; on a live scenario 2×Rust + C++ CRC matched over 5 and 50 turns, no desync | `game_manager.cpp` (4478caa):2442–2530; `crc.rs`:174–198; mixed runs 5/50 |
 | 4 | If it does not match — what is the divergence, is it localized? | Localization exists by turn number and unit snapshot (`desync-turn{N}.txt`, all CRC fields + `order`/`order_state`) and by RNG checkpoints of the map generation phases. The economy and the AI's internal state are not part of the CRC — only indirectly, through the unit state | `game_manager.cpp` (4478caa):2387–2440; `randomizer.cpp`:52–58; `remote.cpp` (4478caa):2207–2231 |
 
 ## 1. Question 1 — the headless interface
 
 ### 1.1. How the object is launched in the project
 
-`cicd/scripts/live-smoke.sh` does not launch `max-port` itself: it brings up Horizon
-with `max-brh-server/smoke_config.toml`, and in the `[max]` section of this config it specifies
-`executable = "/src/bin/linux-server-template/max-port"`, `template_dir`, `session_root`,
-`game_data` and the UDP port range. Horizon, via the `max_session` crate, creates a separate
-session directory for each game and launches the process as follows
-(`max-brh-server/crates/max_session/src/manager.rs:273-301`):
-
-```text
-Command::new(<session_dir>/max-port)
-    .arg("--server")
-    .current_dir(<session_dir>)
-    .env("LD_LIBRARY_PATH", <session_dir>)
-```
-
-That is, **the only argument is `--server`**, and the whole configuration lives in
-`settings.json` of the session directory. Direct launches in the repository:
-`cicd/scripts/verify-linux-template.sh` and
+The process is launched with the single argument `--server`; the whole
+configuration lives in `settings.json` of the session directory. Direct
+launches in the repository: `cicd/scripts/verify-linux-template.sh` and
 `cicd/scripts/run-linux-server-with-data.sh` — both execute
 `timeout ... env LD_LIBRARY_PATH=. ./max-port --server`.
 
@@ -102,16 +88,13 @@ positional save argument, nor `--turns`; extra arguments are silently ignored.
 | | `start_gold`, `victory_type`, `victory_limit` | economy and victory condition |
 | | `raw_resource`, `fuel_resource`, `gold_resource`, `alien_derelicts` | resource levels |
 | `TEAMS` | `*_team_player` | team type: 0 NONE, 1 PLAYER, 2 COMPUTER, 3 REMOTE |
-| `NETWORK_SETTINGS` | `host_address`, `host_port`, `server_session_ticket` | ENet address and session ticket |
 | `DEBUG` | `server_mode` | enables server mode (`remote.cpp`:794) |
 | | `server_min_players` | how many slots to wait for before the start (default 2, `settings.cpp`:46) |
 | | `server_desync_test` | artificial desync test hook (default 0, `settings.cpp`:47) |
 | | `auto_save` | autosave of slot 10 on every team turn |
 
-`max_session` rewrites `settings.json` for the specific session
-(`max-brh-server/crates/max_session/src/settings.rs`): the first `min_players` slots are
-open (`team_player=0`, after a client joins they become `REMOTE=3`), the rest are
-`COMPUTER=2`.
+The first `min_players` slots are open in the session template (`team_player=0`;
+after a client joins they become `REMOTE=3`), the rest are `COMPUTER=2`.
 
 ### 1.4. Exact launch commands
 
@@ -131,18 +114,6 @@ and editing `SETUP.game_data`):
 ```bash
 cd /tmp/max-server && LD_LIBRARY_PATH=. ./max-port --server
 ```
-
-Via Horizon (the production session path; this is how live-smoke launches):
-
-```bash
-docker run -d --name horizon-live -v "D:/dev/max-port-debug:/src" -w /src/max-brh-server \
-  -p 8082:8082 -p 8080:8080 ubuntu:24.04 bash -c \
-  "apt-get update -qq && apt-get install -y -qq libssl3t64 libgcc-s1 libstdc++6 >/dev/null && \
-   ./target/release/horizon --config smoke_config.toml"
-```
-
-After that, `max_session` itself launches `max-port --server` in the directory
-`/tmp/horizon-sessions/<game_id>/`.
 
 ### 1.5. What the server can do without clients
 
@@ -237,7 +208,7 @@ deterministic**; the difference between ordinary launches is produced precisely 
 - State comparison is possible only in a live session: the arbiter computes the packet 45 CRC
   every turn and compares it with the clients' CRC; when they are equal, the unit state matches
   (within the CRC fields, §4).
-- The live run of `live-smoke-mixed.sh` (2 Rust clients + a C++ arbiter server, planet 0,
+- A live mixed run (2 Rust clients + a C++ arbiter server, planet 0,
   `min_players=2`, 2 AI teams) passed 5 and 50 turns: `barrier_timeouts=0`,
   `desyncs=0`, there is no `Desync check failed` in the server's `ai_log.txt`; CRC 45 is the
   same for both clients (`0x7035`) on all turns.
@@ -308,11 +279,7 @@ stationary], shots, [storage with cargo type], ammo` (`game_manager.cpp` (4478ca
 ### 3.4. Live comparison on a deployed scenario
 
 Scenario: a new network match (planet 0), 2 Rust clients (`--turns 5` and `--turns 50`)
-and a C++ arbiter server that simulates the same 2 AI teams. Command:
-
-```bash
-bash cicd/scripts/live-smoke-mixed.sh 50
-```
+and a C++ arbiter server that simulates the same 2 AI teams.
 
 Results (logs `build/smoke-logs/mixed-a.log`, `mixed-b.log`, `mixed-ai_log.txt`):
 
@@ -388,8 +355,7 @@ of the first mobile unit and prints
 **the arbiter's own CRC** (`local`) next to the clients' CRC and to get
 `desync-turn<N>.txt` on a live scenario. In the reconnaissance the hook was not run (it requires
 editing the session template's `settings.json`); the path was verified against the source.
-`max_session` does not currently expose this key — it can be set only in the `settings.json`
-template.
+The key is set in the `settings.json` template.
 
 ### 4.4. RNG checkpoints — localization of map generation
 
@@ -422,8 +388,8 @@ changes they cause.**
 
 1. **A differential C++↔Rust test is possible only as a live session** (a C++ arbiter server
    + Rust clients) and only by the packet 45 CRC; "save + N ticks → digest" does not exist
-   in the C++-headless. For a regular run, `live-smoke-mixed.sh` is suitable (5/50 turns
-   pass, the CRC matches, there is no desync).
+   in the C++-headless. The mixed run (5/50 turns)
+   passes, the CRC matches, there is no desync.
 2. **The scenario needs to be strengthened with orders** (movement/combat/construction from
    Rust clients): the current run on 14 units does not change the CRC and does not exercise
    the combat/economic branches.
@@ -437,7 +403,7 @@ changes they cause.**
    autosaves are not read by Rust, and the C++ server does not load a save through the interface.
 5. **`server_desync_test=1`** — a ready way to check the localization branch
    (`desync-turn{N}.txt`, `local/peers` CRC, `save.dbg`, a restart from the autosave); the key
-   should be passed through `max_session` so that it can be enabled without editing the template.
+   is set in the `settings.json` template.
 
 ## Appendix A. Reconnaissance commands
 
@@ -464,9 +430,6 @@ docker run --rm \
 # 4. Rust digest on the saves
 bin\target-headless\release\maxgame.exe --demo origins\max-original\SAVE1.CAM --turns 50
 
-# 5. Live mixed session (Rust×2 + C++ arbiter)
-bash cicd/scripts/live-smoke-mixed.sh 50
-
 # 6. Attempt to load the C++ autosave into Rust (V71 expected)
 bin\target-headless\release\maxgame.exe --demo build\headless-probe\det\same-s2.mlt --turns 0
 ```
@@ -477,7 +440,6 @@ bin\target-headless\release\maxgame.exe --demo build\headless-probe\det\same-s2.
 |---|---|
 | `build/smoke-logs/mixed-a.log`, `mixed-b.log` | Rust clients: `network: ... turns=50 ... desyncs=0`, `digest: ... state_digest=... state_checksum=0x7035` |
 | `build/smoke-logs/mixed-ai_log.txt` | `ai_log.txt` of the C++ session (network, packets 45/54, without `Desync check failed`) |
-| `build/smoke-logs/mixed-horizon.log` | Horizon: `session process started session=<uuid>` |
 | `build/headless-probe/det/same-s2.mlt` | C++ autosave (V71), not readable by Rust |
 | `build/headless-probe/det/seed-r*.txt` | RNG checkpoints of four runs (`DBG rng cp`) |
 | `build/headless-probe/det/stdout-*.txt` | the server's stdout (markers, RNG checkpoints) |
@@ -490,7 +452,7 @@ the tracked tree); they are not included in the commit.
 
 A diff corpus through the headless "load save + N ticks + dump" is IMPOSSIBLE: the headless is
 a server (--server), it does not load a save, there is no digest. The alternative and the current
-release layer is **CRC-45 (state_checksum) in live multi-client runs** (Horizon-smoke,
+release layer is **CRC-45 (state_checksum) in live multi-client runs** (the mixed run,
 0 desync); localization — desync-turn<N>.txt + RNG checkpoints. Coverage expansion — through
 live runs with economy/combat, NOT through the headless load+ticks.
 
