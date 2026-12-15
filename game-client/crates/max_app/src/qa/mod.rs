@@ -36,9 +36,36 @@ pub mod script;
 
 pub use png::{compare, FrameDiff, Image};
 pub use recorder::{RecordContext, Recorder, DEFAULT_PAUSE_CAP};
-pub use runner::{QaConfig, QaMenuClient, QaReport, QaRunner};
+pub use runner::{QaConfig, QaReport, QaRunner};
 pub use saves::{SaveFacts, SaveFixture, SavesManifest};
 pub use script::{
     parse_script, Assertion, Cmp, Command, MenuTarget, PhaseName, ScreenName, SetupAction, Step,
     UpgradeCommand, FRAME_HEIGHT, FRAME_WIDTH,
 };
+
+/// Deterministic join-list roster of the transport-free QA/golden driver.
+pub(crate) fn fixture_hosts() -> Vec<crate::networkmenu::LobbyHost> {
+    use crate::net::DirectEndpoint;
+    use crate::networkmenu::LobbyHost;
+
+    vec![
+        LobbyHost::fixture(
+            "QA Skirmish",
+            1,
+            2,
+            DirectEndpoint {
+                host: "127.0.0.1".to_string(),
+                port: 31_554,
+            },
+        ),
+        LobbyHost::fixture(
+            "QA Duel",
+            2,
+            2,
+            DirectEndpoint {
+                host: "127.0.0.1".to_string(),
+                port: 31_555,
+            },
+        ),
+    ]
+}

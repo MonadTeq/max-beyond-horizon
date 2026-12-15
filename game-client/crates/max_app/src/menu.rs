@@ -9,12 +9,8 @@
 //!   `BGRSCRNL`/`BGRSCRNR` frames (6,173)/(166,173), six `BLANK_UP` 200×29 buttons at
 //!   x=385 with a step of 35 from y=175 and `Exit` `SBLNK_UP` 100×30 at (435,420),
 //!   the copyright at the bottom;
-//! * **setup/planet selection menu** (`gamesetupmenu.cpp`,
-//!   `planetselectmenu.cpp`) — `PLANETSE`/`MAINPIC` background, `MNUBTN4U`/
-//!   `MNUBTN5U`/`MNUBTN6U` 109×40/48×40 buttons in the bottom row y=438;
-//! * **game list** (`networkmenu.cpp`) — `MULTGAME` background, host rows
-//!   (359,28) 209×160, 20 px each, `COLOR_GREEN` separators, `MNUBTN3U`/
-//!   `MNUBTN4U`/`MNUBTN5U`/`MNUBTN6U` buttons at (243/354/465/514, 438).
+//! * **multiplayer menu** (`menu.cpp::menu_multiplayer_menu_loop`) — `MAINPIC`,
+//!   title, portrait and the `Host/Join/Hot Seat/…/Cancel` buttons.
 //!
 //! Button labels — `GNW_TEXT_FONT_1`, the colors `Fonts_GoldColor (165,175,199)` and
 //! `Fonts_DarkOrageColor (5,56,199)`; simple images are indexed by the system
@@ -30,23 +26,16 @@
 //! * Mouse hover does **not** switch the button to `*D`: the pressed picture
 //!   remains only for the selected radio/toggle buttons (like `Button::SetRestState`
 //!   in C++); for regular buttons `*D` — only while actually pressed.
-//! * The 8×3 planet grid is kept from the Rust client (the original has 3×2 on the
-//!   `PLANETSE` screen), but is fitted into the 3×2 slot area of `PLANETSE` (192,51) 388×249.
-//! * `BTNHIDE` is not used in the C++ port (checked with `grep`); here it is
-//!   the "hide list" button in the top-right corner of the game list frame.
 
 use max_assets::image::{BigImage, SimpleImage};
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
 use max_render::hd_ui::{record_big, record_simple};
 use max_render::text::{
-    draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_centered_shadowed, draw_text_gnw_shadowed,
-    GnwFontId,
+    draw_text_gnw, draw_text_gnw_centered, draw_text_gnw_centered_shadowed, GnwFontId,
 };
 use max_render::ui::Rect;
 
 use crate::panels::UiPalette;
-use crate::ui::{planet_name, CreateField, CreateForm, PLANET_COUNT};
-use crate::Assets;
 
 // The `menu` body is split by concern into private child
 // modules (HR-2.2); their items are re-exported below, so the
@@ -58,13 +47,11 @@ mod screens;
 
 // Re-exports of the moved items keep the crate paths unchanged.
 pub use self::assets::MenuAssets;
-pub(crate) use self::draw::blit_big_scaled;
 pub use self::draw::blit_simple;
 pub use self::draw::blit_simple_anchored;
 pub use self::draw::clean_status;
 pub use self::draw::draw_big_image;
 pub use self::draw::draw_big_image_at;
-pub(crate) use self::draw::draw_border;
 pub use self::draw::draw_image_button;
 pub use self::draw::draw_image_button_with_font;
 pub(crate) use self::draw::draw_menu_portrait;
@@ -72,24 +59,13 @@ pub(crate) use self::draw::draw_menu_portrait_frame;
 pub use self::draw::draw_title;
 pub use self::draw::truncate_to_width;
 pub use self::draw::wrap_gnw_text;
-pub use self::hit::create_button_at;
-pub use self::hit::create_field_at;
-pub use self::hit::join_button_at;
-pub use self::hit::join_row_at;
-pub use self::hit::join_row_rect;
-pub use self::hit::join_scroll;
 pub use self::hit::main_menu_at;
 pub use self::hit::main_menu_rect;
 pub use self::hit::multiplayer_button_at;
 pub(crate) use self::hit::planet_for_world;
 pub use self::screens::copyright_line;
-pub use self::screens::draw_create_form;
-pub use self::screens::draw_join_list;
 pub use self::screens::draw_main_menu;
 pub use self::screens::draw_multiplayer_menu;
-pub use self::screens::planet_cell;
-pub use self::screens::planet_grid_rect;
-pub use self::screens::planet_picture_crop;
 
 /// Menu logical size (the original window).
 pub const MENU_WIDTH: i32 = 640;
@@ -304,140 +280,6 @@ pub const MULTIPLAYER_BUTTONS: [MultiplayerButton; 6] = [
         big: false,
     },
 ];
-
-/// Bottom row button of the setup/planets menu.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MenuButtonAction {
-    /// Random planet.
-    Random,
-    /// Back/cancel.
-    Cancel,
-    /// Help (screen not ported).
-    Help,
-    /// Done/create.
-    Done,
-}
-
-/// Bottom row button in screen coordinates.
-#[derive(Debug, Clone, Copy)]
-pub struct ActionButton {
-    /// Rectangle.
-    pub rect: PixelRect,
-    /// Label.
-    pub label: &'static str,
-    /// Action.
-    pub action: MenuButtonAction,
-    /// `MNUBTNnU` resource number (1..=6).
-    pub resource: usize,
-}
-
-/// `PlanetSelectMenu` buttons (`planetselectmenu.hpp`, y=438).
-pub const PLANET_BUTTONS: [ActionButton; 4] = [
-    ActionButton {
-        rect: PixelRect::new(243, 438, 109, 40),
-        label: "Random",
-        action: MenuButtonAction::Random,
-        resource: 4,
-    },
-    ActionButton {
-        rect: PixelRect::new(354, 438, 109, 40),
-        label: "Cancel",
-        action: MenuButtonAction::Cancel,
-        resource: 4,
-    },
-    ActionButton {
-        rect: PixelRect::new(465, 438, 48, 40),
-        label: "?",
-        action: MenuButtonAction::Help,
-        resource: 5,
-    },
-    ActionButton {
-        rect: PixelRect::new(514, 438, 109, 40),
-        label: "Done",
-        action: MenuButtonAction::Done,
-        resource: 6,
-    },
-];
-
-/// Planet screen title (`_(f7c8)` = "Planet Select Menu").
-pub const PLANET_TITLE: PixelRect = PixelRect::new(230, 6, 180, 20);
-/// Selected planet name (16,61) 149×19.
-pub const PLANET_NAME: PixelRect = PixelRect::new(16, 61, 149, 19);
-/// `PLANETSE` 3×2 slot area the 8×3 grid is fitted into.
-pub const PLANET_GRID: PixelRect = PixelRect::new(192, 51, 388, 249);
-/// Description/form fields (41,350) 559×59.
-pub const PLANET_DESCRIPTION: PixelRect = PixelRect::new(41, 350, 559, 59);
-/// Form status line.
-pub const PLANET_STATUS: PixelRect = PixelRect::new(41, 412, 559, 12);
-
-/// Rectangles of the six form fields (3×2 inside the `PLANETSE` description).
-pub const CREATE_FIELD_RECTS: [(CreateField, PixelRect); 6] = [
-    (CreateField::Name, PixelRect::new(48, 352, 180, 24)),
-    (CreateField::Timer, PixelRect::new(237, 352, 180, 24)),
-    (CreateField::EndTurn, PixelRect::new(426, 352, 174, 24)),
-    (CreateField::Opponent, PixelRect::new(48, 378, 180, 24)),
-    (CreateField::Password, PixelRect::new(237, 378, 180, 24)),
-    (CreateField::World, PixelRect::new(426, 378, 174, 24)),
-];
-
-/// Game list button.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JoinButton {
-    /// Refresh the list (`Options` in C++).
-    Refresh,
-    /// Back (`Cancel`).
-    Back,
-    /// Help (not ported).
-    Help,
-    /// Enter (`Ready`).
-    Join,
-    /// Hide the list (`BTNHIDE`).
-    Hide,
-}
-
-/// `NetworkMenu` buttons (243/354/465/514, 438).
-pub const JOIN_BUTTONS: [ActionButton; 4] = [
-    ActionButton {
-        rect: PixelRect::new(243, 438, 109, 40),
-        label: "Options",
-        action: MenuButtonAction::Random,
-        resource: 3,
-    },
-    ActionButton {
-        rect: PixelRect::new(354, 438, 109, 40),
-        label: "Cancel",
-        action: MenuButtonAction::Cancel,
-        resource: 4,
-    },
-    ActionButton {
-        rect: PixelRect::new(465, 438, 48, 40),
-        label: "?",
-        action: MenuButtonAction::Help,
-        resource: 5,
-    },
-    ActionButton {
-        rect: PixelRect::new(514, 438, 109, 40),
-        label: "Ready",
-        action: MenuButtonAction::Done,
-        resource: 6,
-    },
-];
-
-/// Game list frame/area (`MENU_ITEM_JOIN_TEXT_WINDOW`, (359,28) 209×160).
-pub const JOIN_LIST: PixelRect = PixelRect::new(359, 28, 209, 160);
-/// List row height (20 px).
-pub const JOIN_ROW_HEIGHT: i32 = 20;
-/// Panel under the list (4 px wider — the "frame").
-pub const JOIN_PANEL: PixelRect = PixelRect::new(355, 24, 217, 168);
-/// `BTNHIDE` button in the top-right corner of the list.
-pub const JOIN_HIDE: PixelRect = PixelRect::new(528, 4, 38, 21);
-/// Game list title.
-pub const JOIN_TITLE: PixelRect = PixelRect::new(359, 4, 190, 16);
-/// List status line.
-pub const JOIN_STATUS: PixelRect = PixelRect::new(150, 400, 462, 15);
-
-/// How many list rows are visible at once.
-pub const JOIN_VISIBLE_ROWS: usize = 8;
 
 #[cfg(test)]
 #[path = "menu_tests.rs"]

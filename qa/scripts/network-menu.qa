@@ -9,8 +9,8 @@
 #   cargo run -p max_app --no-default-features --example qa_golden_check -- \
 #       ../qa/out/network-menu ../qa/golden/network-menu
 #
-# The lobby client is the QA stub (`QaMenuClient`): two deterministic hosts in the
-# join list, no live transport and no `CreateGame`.
+# The transport-free QA driver seeds two deterministic hosts into the join list,
+# with no live discovery and no network transport.
 
 # --- Host lobby -----------------------------------------------------------
 # `Multiplayer Game` -> `Multiplayer Menu` -> `Host Network Game`

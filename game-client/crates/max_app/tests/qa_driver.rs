@@ -22,8 +22,8 @@ use std::path::{Path, PathBuf};
 use max_app::hud;
 use max_app::menu;
 use max_app::qa::{
-    parse_script, png, Assertion, Cmp, Command, QaConfig, QaMenuClient, QaRunner, RecordContext,
-    Recorder, ScreenName, Step,
+    parse_script, png, Assertion, Cmp, Command, QaConfig, QaRunner, RecordContext, Recorder,
+    ScreenName, Step,
 };
 use max_app::setup;
 use max_app::ui::{
@@ -738,7 +738,7 @@ impl ManualPlay {
         let mut app = App::new(config);
         app.init_assets().expect("ассеты для ручной игры");
 
-        let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
+        let mut ctx = UiContext::new(640, 480);
         ctx.player_name = "Commander".to_string();
         ctx.preferences.player_name = "Commander".to_string();
         ctx.world_dir = repo_root().join("origins/max-original");
@@ -829,11 +829,7 @@ impl ManualPlay {
             Transition::StartLocal(setup) => {
                 self.app.start_local_game(&setup).expect("локальная партия");
                 self.screen = Screen::InSession {
-                    request: SessionRequest {
-                        game_id: "local".to_string(),
-                        password: None,
-                        endpoint: None,
-                    },
+                    request: SessionRequest { endpoint: None },
                 };
                 self.ctx.status = String::new();
             }

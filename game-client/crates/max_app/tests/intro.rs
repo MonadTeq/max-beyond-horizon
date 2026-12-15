@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use max_app::assets::Assets;
 use max_app::intro::IntroScreen;
-use max_app::qa::QaMenuClient;
+
 use max_app::subtitles::SubtitleTrack;
 use max_app::ui::{Screen, Transition, UiContext};
 use max_app::{AppConfig, InputEvent, Key};
@@ -142,7 +142,7 @@ fn intro_advances_by_real_time_and_esc_closes() {
     );
 
     // Esc on the Introduction screen — back to MainMenu (like `mve_cb_ctl`).
-    let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
+    let mut ctx = UiContext::new(640, 480);
     let mut state = Screen::Introduction(screen);
     let transition = state.handle_input(&mut ctx, InputEvent::Key(Key::Escape));
 

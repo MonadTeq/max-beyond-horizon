@@ -9,8 +9,7 @@
 #      heavy AI grids (`--profile nightly --run-ignored all`). The soak
 #      reproducers stay excluded until BLOCKER QA-SOAK-CLOSE-HANG is fixed;
 #   2. game-client doctests (nextest does not run them);
-#   3. max-brh-server (workspace);
-#   4. the QA art-bank, remaster-encode and sdfgen test workspaces.
+#   3. the QA art-bank, remaster-encode and sdfgen test workspaces.
 #
 # Requirements: Rust 1.94+, cargo-nextest, and the licensed `origins/max-original/`
 # data plus the `origins/max-cpp-port` submodule for the data gates. Without them those
@@ -27,16 +26,13 @@ if [ ! -f "$ROOT/origins/max-original/MAX.RES" ]; then
     echo "WARN: origins/max-original/MAX.RES is missing - the data gates will skip; seed the licensed data."
 fi
 
-step "1/4 game-client: nextest --profile nightly --run-ignored all (heavy AI grids)"
+step "1/3 game-client: nextest --profile nightly --run-ignored all (heavy AI grids)"
 (cd "$ROOT/game-client" && cargo nextest run --profile nightly --run-ignored all -E 'not binary(soak)')
 
-step "2/4 game-client: doctests (nextest does not run them)"
+step "2/3 game-client: doctests (nextest does not run them)"
 (cd "$ROOT/game-client" && cargo test --doc)
 
-# The dedicated server workspace (max-brh-server) is suspended by the owner
-# (2026-12-05); its stage is removed from the nightly lane.
-
-step "3/4 QA tools: art-bank + remaster-encode + sdfgen (release)"
+step "3/3 QA tools: art-bank + remaster-encode + sdfgen (release)"
 (cd "$ROOT/qa/tools/art-bank" && cargo test --release)
 (cd "$ROOT/qa/tools/remaster-encode" && cargo test --release)
 (cd "$ROOT/qa/tools/sdfgen" && cargo test --release)

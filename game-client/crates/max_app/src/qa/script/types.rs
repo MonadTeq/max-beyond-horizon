@@ -46,10 +46,6 @@ impl Cmp {
 pub enum ScreenName {
     /// `Screen::MainMenu`.
     MainMenu,
-    /// `Screen::JoinList`.
-    JoinList,
-    /// `Screen::CreateForm`.
-    CreateForm,
     /// `Screen::MultiplayerMenu`.
     MultiplayerMenu,
     /// `Screen::NetworkMenu` — the Multiplayer Setup Menu (`MULTGAME`).
@@ -97,8 +93,6 @@ impl ScreenName {
     pub fn parse(text: &str) -> Option<Self> {
         match text.trim().to_ascii_lowercase().as_str() {
             "mainmenu" | "main_menu" | "main" => Some(Self::MainMenu),
-            "joinlist" | "join_list" | "join" => Some(Self::JoinList),
-            "createform" | "create_form" | "create" => Some(Self::CreateForm),
             "multiplayermenu" | "multiplayer_menu" | "multiplayer" => Some(Self::MultiplayerMenu),
             "networkmenu" | "network_menu" | "lobby" | "network" => Some(Self::NetworkMenu),
             "newgamemenu" | "new_game_menu" | "newgame" | "new_game" => Some(Self::NewGameMenu),
@@ -130,8 +124,6 @@ impl ScreenName {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::MainMenu => "MainMenu",
-            Self::JoinList => "JoinList",
-            Self::CreateForm => "CreateForm",
             Self::MultiplayerMenu => "MultiplayerMenu",
             Self::NetworkMenu => "NetworkMenu",
             Self::NewGameMenu => "NewGameMenu",

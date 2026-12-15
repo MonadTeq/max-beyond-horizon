@@ -10,9 +10,8 @@
 //! * `--new-game` — a local match on the planet map + a frame in PPM (`--out`);
 //! * `--host [--listen <ip>] [--host-port <port>]` — P2P host: the ENet server
 //!   and the server-side lobby 28…34 (`PLAN-host-mode.md` §5 H2, headless);
-//! * `--connect <host:port>` (without `--join`) — the direct guest of that host;
-//! * `--connect <horizon> --join <game> [--sdl]` — Horizon + ENet session;
-//!   without `--sdl` the loop is headless, with `--sdl` — an SDL3 window (feature `sdl`).
+//! * `--connect <host:port>` — the direct guest of that host; without `--sdl`
+//!   the loop is headless, with `--sdl` — an SDL3 window (feature `sdl`);
 //!
 //! All game logic is in the library (`max_app`); here there is only argument
 //! parsing and the SDL glue. Examples — in the crate's `README.md`.
@@ -59,8 +58,8 @@ use max_app::story::{StoryContinuation, StoryKind, StoryScreen};
 use max_app::subtitles::{SubtitleTrack, DEFAULT_LANGUAGE};
 #[cfg(feature = "sdl")]
 use max_app::ui::{
-    handle_session_input, HorizonMenuClient, InputEvent, Key, Screen, ScreenView, SessionRequest,
-    Transition, UiContext,
+    handle_session_input, InputEvent, Key, Screen, ScreenView, SessionRequest, Transition,
+    UiContext,
 };
 use max_app::{write_ppm, App, AppConfig, AppMode, NewGameConfig, NewGameReport};
 use max_core::enums::{Planet, TeamClan};
@@ -121,8 +120,6 @@ pub(crate) use self::cli::Mode;
 #[cfg(feature = "sdl")]
 pub(crate) use self::hd_setup::bloom_regions_for;
 #[cfg(feature = "sdl")]
-pub(crate) use self::hd_setup::bloom_regions_for_session;
-#[cfg(feature = "sdl")]
 pub(crate) use self::hd_setup::build_ui_runtime;
 #[cfg(feature = "sdl")]
 pub(crate) use self::hd_setup::choose_auto_scale;
@@ -140,10 +137,7 @@ pub(crate) use self::parse_util::debug_trace_env_enabled;
 #[cfg(feature = "sdl")]
 pub(crate) use self::parse_util::input_event;
 pub(crate) use self::parse_util::log_level;
-#[cfg(feature = "sdl")]
-pub(crate) use self::parse_util::normalized_window_scale;
 pub(crate) use self::parse_util::parse_direct_endpoint;
-pub(crate) use self::parse_util::parse_endpoint;
 pub(crate) use self::parse_util::parse_level;
 pub(crate) use self::parse_util::parse_u32;
 pub(crate) use self::parse_util::parse_u8;
@@ -177,14 +171,11 @@ pub(crate) use self::session_ops::start_story_music;
 pub(crate) use self::session_ops::update_window_cursor;
 #[cfg(feature = "sdl")]
 pub(crate) use self::sinks::UiSessionSink;
-#[cfg(feature = "sdl")]
-pub(crate) use self::sinks::WindowSink;
 pub(crate) use self::ui_loop::run_ui;
 #[cfg(feature = "sdl")]
 pub(crate) use self::window::WindowPresentation;
 
 const DEFAULT_SAVE: &str = "origins/max-original/SAVE1.CAM";
-const DEFAULT_GRPC_PORT: u16 = 8082;
 
 /// Parsed CLI arguments.
 #[derive(Debug)]
@@ -193,13 +184,11 @@ struct Cli {
     config: AppConfig,
     save: Option<PathBuf>,
     turns: Option<u32>,
-    game_id: Option<String>,
-    password: Option<String>,
     /// `--host` was given (even if another mode flag came after it).
     host: bool,
-    /// Raw `--connect` value: Horizon (with `--join`) or a direct host endpoint.
+    /// Raw `--connect` value: a direct host endpoint.
     connect: Option<String>,
-    /// Direct P2P endpoint (`--connect` without `--join`).
+    /// Direct P2P endpoint (`--connect <host[:port]>`).
     endpoint: Option<DirectEndpoint>,
     /// `--listen` address of the host ENet server.
     listen: Option<Ipv4Addr>,
@@ -213,7 +202,6 @@ struct Cli {
     host_timeout: Option<Duration>,
     /// `--host-heartbeat-ms` publishing period of numbered heartbeats (H4).
     host_heartbeat_ms: Option<u32>,
-    sdl: bool,
     out: Option<PathBuf>,
     seed: Option<u32>,
     raw: Option<u8>,
@@ -415,61 +403,6 @@ fn start_telemetry(cli: &Cli) -> TelemetrySession {
     TelemetrySession {
         guard,
         runtime: Some(runtime),
-    }
-}
-
-/// Launch of `--connect --sdl`: the network loop draws frames into the window.
-async fn connect_interactive(
-    app: &mut App,
-    options: &NetworkOptions,
-    config: &AppConfig,
-    scale: Option<u32>,
-    fullscreen: bool,
-) -> Result<NetworkReport> {
-    #[cfg(feature = "sdl")]
-    {
-        let mut window = max_render::SdlWindow::new_scaled(
-            &format!(
-                "M.A.X. — max_app (R2.4) v{}",
-                max_app::version::DISPLAY_VERSION
-            ),
-            config.screen_width,
-            config.screen_height,
-            normalized_window_scale(scale),
-        )
-        .map_err(|error| anyhow!("{error}"))?;
-
-        if fullscreen {
-            if let Err(error) = window.set_fullscreen(true) {
-                eprintln!("SDL: полноэкранный режим недоступен ({error})");
-            }
-        }
-
-        println!(
-            "SDL: кадр {}x{}, окно {}x{} точек / {}x{} пикселей (DPI×{:.2}, масштаб {}, \
-             fullscreen={}); Esc/закрытие — выход",
-            config.screen_width,
-            config.screen_height,
-            window.size().0,
-            window.size().1,
-            window.output_size().0,
-            window.output_size().1,
-            window.dpi_scale(),
-            window.frame_scale().scale(),
-            window.is_fullscreen()
-        );
-        let mut sink = WindowSink { window };
-
-        run_network_with_sink(app, options, Some(&mut sink)).await
-    }
-
-    #[cfg(not(feature = "sdl"))]
-    {
-        let _ = (app, options, config, scale, fullscreen);
-        bail!(
-            "--sdl требует сборки с feature sdl (входит в default-features): \
-             cargo run -p max_app -- --connect ... --join ... --sdl"
-        )
     }
 }
 

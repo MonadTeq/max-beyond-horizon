@@ -2,35 +2,25 @@
 //!
 //! The module is a **pure core** over [`max_render::ui`]:
 //!
-//! * [`Screen`] — screen state: main menu, game list, game creation form
-//!   and the active session;
+//! * [`Screen`] — screen state: main menu, multiplayer menu, local setup,
+//!   the live lobby and the active session;
 //! * [`InputEvent`] — what the SDL layer turns into a key/click;
-//! * [`Screen::handle_input`] — the transition machine: `MainMenu → CreateForm`,
-//!   `MainMenu → JoinList` (via `list_games`), `CreateForm → create_game →
-//!   InSession`, `JoinList → InSession`;
-//! * [`UiContext`] — screen size, mouse position, status line, the Horizon client
-//!   behind the [`MenuClient`] trait and [`AudioPlayer`] for clicks (M6.2);
+//! * [`Screen::handle_input`] — the transition machine: `MainMenu → MultiplayerMenu`,
+//!   `MultiplayerMenu → NetworkMenu` (host/join), `MainMenu → NewGameMenu`;
+//! * [`UiContext`] — screen size, mouse position, status line and [`AudioPlayer`]
+//!   for clicks (M6.2);
 //! * [`Screen::render`] — the frame without SDL: `render_ui` for menus and the map
 //!   (`App::render_frame` → `max_render::map_render`) + the status line for
 //!   [`Screen::InSession`].
 //!
-//! # Testability without the network
-//!
-//! The network is hidden behind the [`MenuClient`] trait. Tests pass a mock client with
-//! predefined [`GameInfo`] and check the transitions; the real client —
-//! [`HorizonMenuClient`] — is a synchronous wrapper over the asynchronous
-//! [`max_net::HorizonClient`] (each call brings up a short-lived
-//! `tokio` runtime). Entering the game — [`Transition::StartSession`]: the network
-//! loop execution remains in `main.rs` and reuses
-//! [`crate::run_network`].
+//! Entering the game — [`Transition::StartSession`]: the network loop execution
+//! remains in `main.rs` and reuses [`crate::run_network`] (the native host mode).
 //!
 //! # Keys
 //!
 //! | Screen | Controls |
 //! |---|---|
-//! | MainMenu | Up/Down/Tab, Enter, mouse; `c`/`j`/`i`/`r`/`q`; Esc — exit |
-//! | JoinList | Up/Down, Enter — join, `r` — refresh, Esc — back, mouse |
-//! | CreateForm | Tab/Up/Down — field, input, Left/Right — numbers, Enter — create, Esc — back |
+//! | MainMenu | Up/Down/Tab, Enter, mouse; `c`/`l`/`j`/`s`/`i`/`r`/`q`; Esc — exit |
 //! | NetworkMenu | the 24 `networkmenu.hpp` controls by click; Enter — `Start`/`Ready`, Esc — `Cancel`, `?` — Help, text entry in the name/chat fields |
 //! | ClanSelect | the eight clan cards by click; Random/Cancel/`?`/Done; Enter — `Done`, Esc — `Cancel`, `?` — Help |
 //! | InSession | LMB — select a unit, a repeated LMB — its command menu (with the menu open — the next unit of the cell stack), LMB on a cell — move (also onto a bridge/water platform/road and onto a landing pad), LMB on an enemy — attack; RMB — select/inspect or cancel the order modes; Enter/T — chat (packet 18), End Turn/Menu, Esc — cancel (twice — exit) |
@@ -58,12 +48,10 @@ use max_core::input::{Command, Packet18Chat};
 use max_core::unit::{UnitId, UnitInfo};
 use max_core::universe::{Dispatcher, LocalDispatcher};
 use max_core::victory::MissionCategory;
-use max_net::{CreateGameParams, GameInfo, HorizonClient, CLIENT_NAME, HORIZON_PROTOCOL_VERSION};
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer, BYTES_PER_PIXEL};
-use max_render::text::{draw_text_gnw, draw_text_line, GnwFontId, GLYPH_HEIGHT};
+use max_render::text::{draw_text_line, GLYPH_HEIGHT};
 use max_render::ui::{
-    hit_test, layout, render_ui, Button, Label, ListBox, Point, Rect, TextBox, UiState, UiTheme,
-    Widget,
+    hit_test, layout, render_ui, Button, Label, Point, Rect, UiState, UiTheme, Widget,
 };
 use max_render::viewport::Viewport;
 
@@ -108,12 +96,8 @@ mod screen_render;
 mod transition;
 
 // Re-exports of the moved items keep the crate paths unchanged.
-pub use self::context::CreateField;
-pub use self::context::CreateForm;
-pub use self::context::HorizonMenuClient;
 pub use self::context::InputEvent;
 pub use self::context::Key;
-pub use self::context::MenuClient;
 pub(crate) use self::context::PreGameInput;
 pub use self::context::Screen;
 pub use self::context::ScreenView;
@@ -168,20 +152,7 @@ pub(crate) use self::map_actions::session_stealth_click;
 pub(crate) use self::map_actions::stealth_cursor_over;
 pub(crate) use self::map_click::session_map_left_click;
 pub(crate) use self::map_click::session_map_left_press;
-pub(crate) use self::menu_build::build_create_form;
-pub(crate) use self::menu_build::build_join_list;
 pub(crate) use self::menu_build::build_main_menu;
-pub(crate) use self::menu_build::draw_planet_picker;
-pub(crate) use self::menu_ids::CREATE_BACK;
-pub(crate) use self::menu_ids::CREATE_HELP;
-pub(crate) use self::menu_ids::CREATE_RANDOM;
-pub(crate) use self::menu_ids::CREATE_SUBMIT;
-pub(crate) use self::menu_ids::JOIN_BACK;
-pub(crate) use self::menu_ids::JOIN_HELP;
-pub(crate) use self::menu_ids::JOIN_HIDE;
-pub(crate) use self::menu_ids::JOIN_JOIN;
-pub(crate) use self::menu_ids::JOIN_LIST;
-pub(crate) use self::menu_ids::JOIN_REFRESH;
 pub(crate) use self::menu_ids::MAIN_ACTIONS;
 pub(crate) use self::menu_ids::MAIN_CREATE;
 pub(crate) use self::menu_ids::MAIN_CREDITS;
@@ -216,19 +187,9 @@ mod session_rename;
 mod session_world;
 
 // Re-exports of the moved items keep the crate paths unchanged.
-pub use self::menu_build::create_field_rect;
-pub use self::menu_build::planet_cell_at;
-pub use self::menu_build::planet_cell_rect;
 pub use self::menu_build::planet_from_index;
-pub use self::menu_build::planet_grid_rect;
 pub use self::menu_build::planet_name;
-pub use self::menu_build::random_planet;
 pub use self::session_rename::render_session_hd;
-
-/// Default game name if the «Name» field is empty.
-pub const DEFAULT_GAME_NAME: &str = "M.A.X. Rust game";
-/// Last valid planet index (`0..=23`, like `--world`).
-pub const MAX_WORLD: i64 = 23;
 
 // ---------------------------------------------------------------------------
 // Screen layout
@@ -236,12 +197,6 @@ pub const MAX_WORLD: i64 = 23;
 
 /// Number of planets in the original (`PlanetSelectMenu` — 24, `PlanetType`).
 pub const PLANET_COUNT: usize = 24;
-/// Columns in the planet grid.
-pub const PLANET_COLUMNS: i32 = 8;
-/// Rows in the planet grid.
-pub const PLANET_ROWS: i32 = 3;
-/// Minimum window height at which the planet grid is shown.
-pub const PLANET_GRID_MIN_HEIGHT: u32 = 320;
 
 /// Names of the 24 planets — `_(e43b)`…`_(ba99)` from `planetselectmenu.cpp:120-122`
 /// (`language.json`, en-US).

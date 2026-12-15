@@ -230,10 +230,9 @@ impl Screen {
     }
     /// `Multiplayer Menu` input (`menu_multiplayer_menu_loop`).
     ///
-    /// Working: `Join Network Game` (Horizon game list), `Hot Seat Game`
-    /// (M-HS — the same three setup screens, but `is_single_player = false`) and
-    /// `Cancel`. `Host Network Game`, `Hot Seat Scenarios` and
-    /// `Load Hot Seat Game` are not ported yet — they write a status line.
+    /// Working: `Host Network Game` and `Join Network Game` (the native P2P
+    /// host mode), `Hot Seat Game` (M-HS — the same three setup screens, but
+    /// `is_single_player = false`) and `Cancel`.
     pub(crate) fn handle_multiplayer_menu(
         &mut self,
         ctx: &mut UiContext,
@@ -278,9 +277,8 @@ impl Screen {
                 Transition::None
             }
             Some(menu::MultiplayerAction::Join) => {
-                // `menu_network_game_menu(false)` → `NetworkMenu_MenuLoop(false)`: the
-                // join lobby lists the hosts (packet 28 discovery; the Horizon
-                // `ListGames` table is the same list on the port's primary transport).
+                // `menu_network_game_menu(false)` → `NetworkMenu_MenuLoop(false)`:
+                // the join lobby lists the hosts from the packet 28/44 discovery.
                 *self = network::open_network_menu(ctx, false);
                 Transition::None
             }

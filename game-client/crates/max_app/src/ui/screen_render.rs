@@ -70,45 +70,6 @@ impl Screen {
                     build_main_menu(view.width, view.height, view.status, view.mouse, view.focus);
                 render_ui(buffer, &ui);
             }
-            Self::JoinList { games, selected } => {
-                if let (Some(menu_assets), true) = (menu_assets, native_frame) {
-                    menu::draw_join_list(buffer, menu_assets, games, *selected, view.status, mouse);
-                    return;
-                }
-
-                let ui = build_join_list(
-                    view.width,
-                    view.height,
-                    view.status,
-                    view.mouse,
-                    games,
-                    *selected,
-                );
-                render_ui(buffer, &ui);
-            }
-            Self::CreateForm(form) => {
-                if let (Some(menu_assets), true) = (menu_assets, native_frame) {
-                    menu::draw_create_form(
-                        buffer,
-                        menu_assets,
-                        view.app.and_then(|app| app.assets()),
-                        form,
-                        view.status,
-                        mouse,
-                    );
-                    return;
-                }
-
-                let ui = build_create_form(view.width, view.height, view.status, view.mouse, form);
-                render_ui(buffer, &ui);
-                draw_planet_picker(
-                    buffer,
-                    view.app.and_then(|app| app.assets()),
-                    form,
-                    view.width,
-                    view.height,
-                );
-            }
             Self::NewGameMenu { tips } => {
                 if let (Some(menu_assets), true) = (menu_assets, native_frame) {
                     newgame::draw_new_game_menu(
@@ -418,18 +379,6 @@ impl Screen {
             Self::NetworkMenu(_) => self.network_menu_control_at(x, y),
             Self::ClanSelect { .. } => crate::setup::clan_control_at(x, y)
                 .map(|control| 5000 + crate::setup::clan_control_index(control) as u32),
-            Self::JoinList { .. } => menu::join_button_at(x, y).map(|_| {
-                1000 + menu::JOIN_BUTTONS
-                    .iter()
-                    .position(|candidate| candidate.rect.contains(x, y))
-                    .unwrap_or(0) as u32
-            }),
-            Self::CreateForm(_) => menu::create_button_at(x, y).map(|button| {
-                1000 + menu::PLANET_BUTTONS
-                    .iter()
-                    .position(|candidate| candidate.rect == button.rect)
-                    .unwrap_or(0) as u32
-            }),
             Self::NewGameMenu { tips } => {
                 if tips.is_some() && newgame::tips_scroll_at(x, y).is_some() {
                     return Some(2000);

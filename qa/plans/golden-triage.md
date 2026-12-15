@@ -1115,7 +1115,8 @@ and the assertions are untouched.
 
 **Diagnosis.** The P0 item of `docs/analysis/network-screens-oracle.md` §4: the
 `NetworkMenu` lobby screen (host + join) did not exist, and `Host Network Game` /
-`Join Network Game` opened the Horizon `CreateForm` / `JoinList` pair instead. The
+`Join Network Game` opened the legacy `CreateForm` / `JoinList` pair instead (both
+removed later). The
 screen is now ported 1:1 from `origins/max-cpp-port/src/networkmenu.hpp:73-98`
 (`networkmenu.cpp`), and both buttons open it. **A new screen, not a drift**: every
 frame below is shot for the first time.
@@ -1127,10 +1128,10 @@ frame below is shot for the first time.
 | `network-menu/network-menu-join.png` | the joined party: the host's settings window and the jars replace the list, `Ready` appears in place of `Start` | `networkmenu.cpp:589-628,864-873` |
 
 **Retired benchmark.** `qa/golden/join-list.png` is deleted: `Join Network Game` no
-longer opens the Horizon `ListGames` table (`Screen::JoinList`), it opens the
-`MULTGAME` join lobby above. The `JoinList` screen and its rendering test stay in
-the code (the Horizon lobby's game table is not deleted), but the frame has no
-producer any more. `qa/scripts/visual-screens.qa` now ends the network part with
+longer opens the legacy game list (`Screen::JoinList`), it opens the `MULTGAME`
+join lobby above. The old screens were later removed with the suspended server,
+and the frame has no producer any more. `qa/scripts/visual-screens.qa` now ends the
+network part with
 `menu join` → `assert screen=NetworkMenu` → Esc, and the three frames above live in
 their own golden set (`qa/golden/network-menu/`), checked by
 `qa/scripts/network-menu.qa`.

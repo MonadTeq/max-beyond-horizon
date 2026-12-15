@@ -1,4 +1,4 @@
-//! Network frame sinks of the window and the UI session.
+//! Network frame sink of the UI session.
 //!
 //! Split from `main` under HR-2.2; behaviour-neutral.
 
@@ -9,43 +9,6 @@ use super::*;
 /// The phase stays on this screen until every playing team's landing record is in
 /// (`net/landing.rs`), so the player sees why the match has not started yet.
 const MISSION_SETUP_WAITING_STATUS: &str = "Waiting for the other players' landing sites...";
-
-/// SDL3 window: library frame → texture → screen.
-#[cfg(feature = "sdl")]
-pub(crate) struct WindowSink {
-    pub(crate) window: max_render::SdlWindow,
-}
-
-#[cfg(feature = "sdl")]
-impl max_app::session::SessionFrame<NetworkDispatcher> for WindowSink {
-    /// The window-only sink has no input: `--connect --sdl` without the HUD.
-    fn poll_input(&mut self, _app: &mut App<NetworkDispatcher>, _dt: f32) -> bool {
-        true
-    }
-
-    fn render(&mut self, app: &mut App<NetworkDispatcher>) -> bool {
-        app.update_visual_units(1.0 / 60.0);
-        let buffer = app.render_frame();
-        // One drawn frame of the press feedback: this sink bypasses `Screen::render`.
-        app.advance_button_press();
-
-        // Presentation only: a hidden window is not drawn, the lockstep loop
-        // keeps running (barriers/timers are not tied to focus).
-        if self.window.should_present() {
-            self.window
-                .set_bloom_regions(bloom_regions_for_session(app));
-            if let Err(error) = self.window.present(&buffer) {
-                eprintln!("SDL: {error}");
-                return false;
-            }
-        }
-
-        // One Tracy frame per drawn loop iteration (no-op without `profile-tracy`).
-        tracy_frame!();
-
-        self.window.poll()
-    }
-}
 
 /// Session frames: input (mouse/keys) → HUD, map + HUD → window.
 ///
@@ -617,8 +580,8 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
     /// A guest that pressed `Ready` stays on the Multiplayer Setup Menu: the
     /// party screen with the same jars and settings stays visible and the status
     /// line carries the lobby phase and the remaining time (F4/F5). Without a
-    /// parsed menu form (a Horizon session, a first-connection retry) the
-    /// historical dark frame with the status line remains the fallback.
+    /// parsed menu form (a first-connection retry) the historical dark frame with
+    /// the status line remains the fallback.
     fn join_status(&mut self, message: &str) -> bool {
         self.status = message.to_string();
 

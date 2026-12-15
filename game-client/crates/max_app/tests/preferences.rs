@@ -18,15 +18,12 @@ use max_app::preferences::{
     PrefKey, Preferences, PreferencesAction, PreferencesInfo, PreferencesVariant,
 };
 use max_app::qa::runner::repo_root;
-use max_app::ui::{
-    handle_session_input, InputEvent, Key, MenuClient, Screen, Transition, UiContext,
-};
+use max_app::ui::{handle_session_input, InputEvent, Key, Screen, Transition, UiContext};
 use max_app::{App, AppConfig, AppMode};
 use max_assets::WavClip;
 use max_core::enums::{PlayMode as GamePlayMode, UnitOrder, UnitOrderState, UnitType, VictoryType};
 use max_core::save::SaveFile;
 use max_core::team::{TeamId, TeamKind};
-use max_net::{CreateGameParams, GameInfo};
 
 fn repo_path(relative: &str) -> PathBuf {
     repo_root().join(relative)
@@ -384,20 +381,8 @@ fn preferences_are_written_to_and_read_from_v70_ini_preferences() {
 /// returns the values via the `ApplyPreferences` transition (`menu_setup_window`).
 #[test]
 fn main_menu_setup_opens_dialog_and_done_applies_preferences() {
-    struct DummyClient;
-
-    impl MenuClient for DummyClient {
-        fn list_games(&mut self) -> Result<Vec<GameInfo>, String> {
-            Ok(Vec::new())
-        }
-
-        fn create_game(&mut self, _params: CreateGameParams) -> Result<GameInfo, String> {
-            Err("not used".to_string())
-        }
-    }
-
     let mut screen = Screen::MainMenu;
-    let mut ctx = UiContext::new(Box::new(DummyClient), 640, 480);
+    let mut ctx = UiContext::new(640, 480);
     let button = max_app::menu::MAIN_MENU_BUTTONS[3].rect;
     let click = |screen: &mut Screen, ctx: &mut UiContext, x: i32, y: i32| {
         let _ = screen.handle_input(ctx, InputEvent::MouseClick(x, y));
@@ -441,19 +426,6 @@ fn main_menu_setup_opens_dialog_and_done_applies_preferences() {
     assert!(matches!(screen, Screen::MainMenu));
 }
 
-/// A client that never reaches the network (the dialog tests do not use it).
-struct SilentClient;
-
-impl MenuClient for SilentClient {
-    fn list_games(&mut self) -> Result<Vec<GameInfo>, String> {
-        Ok(Vec::new())
-    }
-
-    fn create_game(&mut self, _params: CreateGameParams) -> Result<GameInfo, String> {
-        Err("not used".to_string())
-    }
-}
-
 /// The main-menu dialog is also dragged: `Screen::handle_input` lets the slider press
 /// through (the `OptionsMenu` press exception) and the value follows the held pointer.
 /// A checkbox keeps the `GNW` semantics — its press is swallowed, the release over the
@@ -466,7 +438,7 @@ fn menu_preferences_slider_press_and_drag_reach_the_dialog() {
         PreferencesInfo::default(),
     );
     let mut screen = Screen::Preferences(Box::new(dialog));
-    let mut ctx = UiContext::new(Box::new(SilentClient), 640, 480);
+    let mut ctx = UiContext::new(640, 480);
 
     let (start, far, y, at_start, at_far) = {
         let Screen::Preferences(dialog) = &screen else {

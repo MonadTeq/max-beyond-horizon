@@ -309,18 +309,3 @@ pub(crate) enum PumpStep {
     /// The session ended; the driver must stop.
     Stop,
 }
-
-/// Diagnostic text for `TicketKind` (short, for logs).
-pub(crate) trait TicketKindShort {
-    fn kind_short(&self) -> String;
-}
-
-impl TicketKindShort for max_net::Ticket {
-    fn kind_short(&self) -> String {
-        match self.kind {
-            max_net::TicketKind::Signed => "signed".to_string(),
-            max_net::TicketKind::Legacy => "legacy".to_string(),
-            max_net::TicketKind::Unspecified => "unspecified".to_string(),
-        }
-    }
-}

@@ -76,11 +76,7 @@ impl QaRunner {
         match self.story_next.take() {
             Some(StoryContinuation::EnterSession) => {
                 self.screen = Screen::InSession {
-                    request: SessionRequest {
-                        game_id: "local".to_string(),
-                        password: None,
-                        endpoint: None,
-                    },
+                    request: SessionRequest { endpoint: None },
                 };
                 self.ctx.status.clear();
             }

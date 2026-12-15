@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 use max_app::networkmenu::{self, NetworkMenuForm};
-use max_app::qa::QaMenuClient;
+
 use max_app::saveload::{SaveLoadMenu, SaveLoadMode};
 use max_app::ui::{InputEvent, Key, SaveLoadPurpose, Screen, Transition, UiContext};
 use max_assets::{MissionRegistry, ResArchive};
@@ -54,7 +54,7 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 fn context() -> UiContext {
-    let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
+    let mut ctx = UiContext::new(640, 480);
     // The screen machine only: no packet-28 round and no live host lobby.
     ctx.discovery_port = 0;
     ctx.live_transport = false;

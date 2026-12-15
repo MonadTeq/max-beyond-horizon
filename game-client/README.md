@@ -1,32 +1,29 @@
-# game-client — the M.A.X. client in Rust for Horizon
+# game-client — the M.A.X. client in Rust
 
 The client of the original M.A.X., rewritten from scratch in Rust. **Not a 1:1 port**: the
-architecture is designed around client-server, where the game authority is a headless C++
-server under Horizon.
+game runs as deterministic lockstep over the native host mode (one player hosts, the
+others connect directly over ENet).
 
 ## Architecture principles
 
 1. **Clean module boundaries.** `max_core` knows nothing about the network and rendering; `max_net` knows
    nothing about rendering; the UI is a thin layer over events.
-2. **The server is the only authority.** The client sends *input* (orders, landing-point
-   selection, end of turn, chat), receives *authoritative state* (settings, snapshots,
-   deltas) and renders it with interpolation. Local prediction exists only for responsiveness,
-   the truth is always server-side (see PLAN.md v2, section 4).
-3. **Two transport channels:**
-   - WS to Horizon (`max_lobby:list_games/create_game/join_game`, `max_admin:*`) — JSON events,
-     session tickets;
-   - UDP to the session's headless server — a handshake (version + ticket + data-hash), orders up,
-     state down.
-4. **Determinism is not required of the client.** The client does not have to reproduce the
-   simulation perfectly: a divergence is fixed by a server snapshot. The game logic in `max_core` is needed for
-   display, interpolation and order preview, not as a second arbiter.
+2. **Deterministic lockstep.** Every client simulates the same input in the same order;
+   the host relays the packets and arbitrates the barriers, while each client validates the
+   shared digest. The simulation lives in `max_core`.
+3. **Transport:** ENet 1.3.18 over UDP to the host's `max_net::host` server — a handshake
+   (version + ticket + data-hash), orders up, the same frames relayed to every peer. LAN
+   discovery is the packet-28/44 beacon.
+4. **Determinism is required of the client.** The host migration and the desync audit
+   (`23/24/49`) detect and localise a divergence; the game logic in `max_core` is the
+   simulation, not a display model.
 
 ## Crates
 
 | Crate        | Purpose                                                        |
 |--------------|-------------------------------------------------------------------|
 | `max_core`   | The pure game model: map, units, teams, orders, rules. No I/O. |
-| `max_net`    | The wire protocol: WS Horizon events + UDP session packets (join/state/orders), tickets. |
+| `max_net`    | The wire protocol: UDP session packets (join/state/orders), the host transport and LAN discovery. |
 | `max_assets` | Reading the original game's resources: RES/PATCHES, maps (WRL/SCE/MPS), sprites (RES tags), sounds (`*.SPW`, RIFF/WAVE PCM16), FLC/FON — planned. |
 | `max_render` | The window and drawing (SDL3), the UI layer over core events.              |
 | `max_app`    | The client library + the `game-client` binary: initialization, net+render startup, the game loop. |
@@ -34,7 +31,7 @@ server under Horizon.
 ## Status
 
 - **Version 0.1.28a** (pre-alpha, 2026-11-28): the client is in development —
-  three modes (single-player, hot-seat, Horizon network), production/construction,
+  three modes (single-player, hot-seat, native host network), production/construction,
   research (`R` — `ResearchMenu`, `O` — center power) and purchasable
   upgrades (`U`), V70 saves with autosave, 1:1 visuals (including the `HELPFRAM`
   Help screens: `OPTIONS_SETUP`/`PLANET_SETUP`/`NEW_GAME_SETUP`/`CARGO_SETUP`),
@@ -49,7 +46,7 @@ server under Horizon.
   `max_app` — `cargo run -p max_app` opens the game (SDL 3.5.0 is built from
   the vendored `vendor/SDL` through CMake, sound is enabled), no flags needed;
   headless builds use `--no-default-features`.
-- The release checklist (gates, 2×10 live-smoke, the M4 human scenario,
+- The release checklist (gates, host smoke, the M4 human scenario,
   Linux/Windows builds, the tag) — `../docs/development/release-checklist.md`; the history —
   `../CHANGELOG.md`.
 - The full detailed plan: `../PLAN.md` (v4.0, phases R2–R4 and milestones M3–M6).
@@ -94,9 +91,9 @@ Menu clicks (`ui.rs`) are voiced; unit/shot sounds are still only decoded.
   `cargo test` of the whole `game-client` (default = GUI + sound: SDL3 from source through CMake;
   installs X11/Wayland/ALSA/GL dev headers, `cargo test` — with
   `LD_LIBRARY_PATH=target/debug`), `--features sound`, `--no-default-features`
-  (headless) and `cargo test --workspace` of Horizon in `rust:1.94.0-bookworm`;
-  `bash cicd/ci.sh --smoke` adds the live `cicd/scripts/live-smoke.sh`
-  (2 clients × N turns). The GitHub equivalent — `../.github/workflows/ci.yml`.
+  (headless) and the QA/golden layers in `rust:1.94.0-bookworm`; the native host
+  smoke is `cicd/scripts/host-smoke.sh`. The GitHub equivalent —
+  `../.github/workflows/ci.yml`.
 - Release (M6.4): `bash ../release.sh` builds the Linux build with
   `--no-default-features --features sdl-from-source,sound`, packages
   `release/` and prepares the `v0.1.28-alpha` tag; the full procedure —
@@ -124,8 +121,8 @@ Menu clicks (`ui.rs`) are voiced; unit/shot sounds are still only decoded.
   (WASAPI, no separate DLLs). The toolchain requirements —
   `../docs/development/release-checklist.md` §6.1, the pitfalls walkthrough —
   `../cicd/scripts/README.md`.
-- Horizon (the dedicated server) is suspended (owner decision 2026-12-05); the docker
-  compose setup is removed from the tree. The native host mode (`--host`/`--connect`) —
+- The network runs in the native host mode only (`--host`/`--connect`; the
+  `Host/Join Network Game` screens); the smoke is
   `../cicd/scripts/host-smoke.sh`.
 - Reconnect (an M6.1 scaffold): `--reconnect-attempts`/`--reconnect-timeout`,
   recovery of the ENet+`TP 00` transport only; full game recovery —

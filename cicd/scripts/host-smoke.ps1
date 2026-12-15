@@ -9,8 +9,8 @@
 #   * no `desync-turn*.txt` report and no `host-audit:`/`audit:` line was
 #     produced (the desync audit 23/24/49 never had to run).
 #
-# No Horizon, no Docker, no `live-smoke.ps1`, no C++ oracle: this is the pure
-# Rust native star topology (host + direct guests). The bash twin is
+# No Docker and no C++ oracle: this is the pure Rust native star topology
+# (host + direct guests). The bash twin is
 # `host-smoke.sh` (same cases, same assertions).
 #
 # Usage:

@@ -13,7 +13,7 @@
 | Driver | Purpose |
 |---|---|
 | `cicd/scripts/ui-test-sp.ps1` | mouse clicks through user32: menu→setup→game→screenshots |
-| `cicd/scripts/live-smoke.sh` | the network smoke: Horizon + headless + 2 clients × N turns |
+| `cicd/scripts/host-smoke.sh` | the native host smoke: one `--host` + direct `--connect` guests, N turns |
 
 ## Utilities
 

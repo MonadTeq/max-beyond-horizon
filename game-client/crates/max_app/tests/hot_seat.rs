@@ -25,25 +25,12 @@ use std::path::{Path, PathBuf};
 use max_app::hotseat;
 use max_app::local::{LocalPhase, LocalSetup};
 use max_app::setup::{GameSetupForm, SetupScreen, SetupTransition};
-use max_app::ui::{handle_session_input, InputEvent, MenuClient, Screen, UiContext};
+use max_app::ui::{handle_session_input, InputEvent, Screen, UiContext};
 use max_app::{App, AppConfig};
 use max_core::enums::PlayMode;
 use max_core::geo::Point;
 use max_core::team::{TeamId, TeamKind};
-use max_net::{CreateGameParams, GameInfo};
 use max_render::buffer::{PixelRect, Rgba, RgbaBuffer};
-
-struct NoNetwork;
-
-impl MenuClient for NoNetwork {
-    fn list_games(&mut self) -> Result<Vec<GameInfo>, String> {
-        Err("offline".to_string())
-    }
-
-    fn create_game(&mut self, _params: CreateGameParams) -> Result<GameInfo, String> {
-        Err("offline".to_string())
-    }
-}
 
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -786,18 +773,14 @@ fn begin_turn_dialog_renders_over_the_game_frame() {
     ]))
     .expect("партия");
 
-    let mut ctx = UiContext::new(Box::new(NoNetwork), 640, 480);
+    let mut ctx = UiContext::new(640, 480);
     ctx.status = app
         .local()
         .map(|local| local.status_line(app.state_ref().turn_counter()))
         .unwrap_or_default();
 
     let screen = Screen::InSession {
-        request: max_app::SessionRequest {
-            game_id: "local".to_string(),
-            password: None,
-            endpoint: None,
-        },
+        request: max_app::SessionRequest { endpoint: None },
     };
 
     // A frame without the window: the match, the window is not confirmed yet — it should be there.
@@ -857,7 +840,7 @@ fn screens_and_setup_render_with_hot_seat_forms() {
         stringify!(local_app())
     ));
 
-    let ctx = UiContext::new(Box::new(NoNetwork), 640, 480);
+    let ctx = UiContext::new(640, 480);
     let mut buffer = RgbaBuffer::new(640, 480);
 
     let mut form = GameSetupForm::hot_seat();

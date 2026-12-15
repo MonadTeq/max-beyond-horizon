@@ -89,31 +89,9 @@ pub(crate) fn input_event(input: WindowInput) -> InputEvent {
     }
 }
 
-/// `--scale`: `None`/`0` — fit to the desktop, otherwise 1..=8.
-#[cfg(feature = "sdl")]
-pub(crate) fn normalized_window_scale(scale: Option<u32>) -> Option<u32> {
-    match scale {
-        None | Some(0) => None,
-        Some(value) => Some(value.clamp(1, max_render::frame_scale::MAX_SCALE)),
-    }
-}
-
-pub(crate) fn parse_endpoint(value: &str) -> Result<(String, u16)> {
-    match value.rsplit_once(':') {
-        Some((host, port)) if !host.is_empty() => {
-            let port: u16 = port
-                .parse()
-                .with_context(|| format!("некорректный порт в {value}"))?;
-            Ok((host.to_string(), port))
-        }
-        _ => Ok((value.to_string(), DEFAULT_GRPC_PORT)),
-    }
-}
-
-/// `--connect <host[:port]>` without `--join`: the direct P2P host endpoint.
+/// `--connect <host[:port]>`: the direct P2P host endpoint.
 ///
-/// The fallback port is the host's ENet port ([`DEFAULT_HOST_PORT`] = 31554),
-/// not the Horizon gRPC port: no Horizon RPC is involved in the host mode.
+/// The fallback port is the host's ENet port ([`DEFAULT_HOST_PORT`] = 31554).
 pub(crate) fn parse_direct_endpoint(value: &str) -> Result<(String, u16)> {
     match value.rsplit_once(':') {
         Some((host, port)) if !host.is_empty() => {
@@ -207,8 +185,7 @@ maxgame — клиент M.A.X. (core + net + assets + render)
     maxgame.exe --demo <save> [--turns N] [ОПЦИИ]
     maxgame.exe --new-game [ОПЦИИ]
     maxgame.exe --host [--listen <ip>] [--host-port <port>] [--min-players N] [--host-policy pause|eliminate] [--turns N] [ОПЦИИ]
-    maxgame.exe --connect <host:port>                   # прямой гость P2P-хоста (режим хоста)
-    maxgame.exe --connect <host[:port]> --join <game_id> [--sdl] [ОПЦИИ]
+    maxgame.exe --connect <host[:port]>                 # прямой гость P2P-хоста (режим хоста)
 
 РЕЖИМЫ:
     (без флагов)         интерактивное меню: создать/выбрать игру и играть
@@ -223,10 +200,7 @@ maxgame — клиент M.A.X. (core + net + assets + render)
     --host-port <port>   UDP-порт ENet-сервера хоста (31554)
     --min-players N      READY-порог лобби, включая хоста (2; 1..=4)
     --host-policy P      политика сессии: pause (по умолчанию) | eliminate
-    --connect <host>     Horizon gRPC (порт по умолчанию {}) + ENet-сессия;
-                         без --join — прямой адрес ENet-сервера хоста
-    --join <game_id>     игра для --connect (режим Horizon)
-    --sdl                окно SDL3 для --connect --join (feature sdl — в default)
+    --connect <host[:port]>   прямой адрес ENet-сервера хоста (порт по умолчанию 31554)
     --record <file.qa>   записать ручную игру в QA-сценарий (GUI; --ui не нужен;
                          существующий файл не перезаписывается — суффикс -1;
                          без SDL запись доступна как API max_app::qa::Recorder)
@@ -364,7 +338,6 @@ maxgame — клиент M.A.X. (core + net + assets + render)
     --player <name>      имя игрока в лобби
     --team N             слот команды 0..=3
     --clan N             клан 0..=8 (0 — случайный)
-    --password <pw>      пароль игры
     --out <frame.ppm>    записать кадр --new-game в PPM
 
 UAT/ДЕБАГ (docs/development/uat-debugging.md):
@@ -399,7 +372,7 @@ UAT/ДЕБАГ (docs/development/uat-debugging.md):
     maxgame.exe                                     # GUI: меню + партия
     maxgame.exe --demo origins\\max-original\\SAVE1.CAM --turns 5
     maxgame.exe --new-game --world 12 --seed 42 --out frame.ppm
-    maxgame.exe --connect 127.0.0.1:8082 --join demo --sdl
+    maxgame.exe --connect 127.0.0.1:31554
     cargo run -p max_app                             # из game-client/: GUI (default)
     cargo run -p max_app --features sound            # GUI + звук
     cargo run -p max_app --no-default-features -- --demo ...   # headless
@@ -407,7 +380,6 @@ UAT/ДЕБАГ (docs/development/uat-debugging.md):
 ОКРУЖЕНИЕ:
     MAX_LOG=debug|trace           уровень логов (RUST_LOG тоже читается;
                                   без env-filter — простой глобальный уровень)
-",
-        DEFAULT_GRPC_PORT
+"
     );
 }

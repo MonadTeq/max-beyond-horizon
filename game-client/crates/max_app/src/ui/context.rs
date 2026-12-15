@@ -81,238 +81,11 @@ pub enum InputEvent {
     MouseWheel(i32),
 }
 
-/// Game creation form field.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CreateField {
-    /// Game name.
-    Name,
-    /// Planet (`0..=23`).
-    World,
-    /// Seconds per turn.
-    Timer,
-    /// Seconds to finish the turn.
-    EndTurn,
-    /// Number of opponents (`1..=3`).
-    Opponent,
-    /// Password (empty — open game).
-    Password,
-}
-
-impl CreateField {
-    /// All fields in Tab order.
-    pub const ALL: [Self; 6] = [
-        Self::Name,
-        Self::World,
-        Self::Timer,
-        Self::EndTurn,
-        Self::Opponent,
-        Self::Password,
-    ];
-
-    /// Field index in [`CreateField::ALL`].
-    pub const fn index(self) -> usize {
-        match self {
-            Self::Name => 0,
-            Self::World => 1,
-            Self::Timer => 2,
-            Self::EndTurn => 3,
-            Self::Opponent => 4,
-            Self::Password => 5,
-        }
-    }
-
-    /// Next field (cyclic).
-    pub const fn next(self) -> Self {
-        Self::ALL[(self.index() + 1) % Self::ALL.len()]
-    }
-
-    /// Previous field (cyclic).
-    pub const fn prev(self) -> Self {
-        Self::ALL[(self.index() + Self::ALL.len() - 1) % Self::ALL.len()]
-    }
-
-    /// Field label.
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Name => "Name",
-            Self::World => "World",
-            Self::Timer => "Turn timer",
-            Self::EndTurn => "End turn",
-            Self::Opponent => "Opponents",
-            Self::Password => "Password",
-        }
-    }
-
-    /// The field is numeric (edited with digits and arrows).
-    pub const fn is_numeric(self) -> bool {
-        matches!(
-            self,
-            Self::World | Self::Timer | Self::EndTurn | Self::Opponent
-        )
-    }
-}
-
-/// Game creation form state.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CreateForm {
-    /// Game name.
-    pub name: String,
-    /// Planet.
-    pub world: i64,
-    /// Seconds per turn.
-    pub timer: i64,
-    /// Seconds to finish the turn.
-    pub endturn: i64,
-    /// Number of opponents.
-    pub opponent: i64,
-    /// Password.
-    pub password: String,
-    /// Focused field.
-    pub focus: CreateField,
-}
-
-impl Default for CreateForm {
-    fn default() -> Self {
-        Self {
-            name: String::new(),
-            world: 0,
-            timer: 60,
-            endturn: 30,
-            opponent: 1,
-            password: String::new(),
-            focus: CreateField::Name,
-        }
-    }
-}
-
-impl CreateForm {
-    /// Current field value as a string (for drawing).
-    pub fn value(&self, field: CreateField) -> String {
-        match field {
-            CreateField::Name => self.name.clone(),
-            CreateField::World => self.world.to_string(),
-            CreateField::Timer => self.timer.to_string(),
-            CreateField::EndTurn => self.endturn.to_string(),
-            CreateField::Opponent => self.opponent.to_string(),
-            CreateField::Password => self.password.clone(),
-        }
-    }
-
-    /// Enters a character into the focused field.
-    pub fn push_char(&mut self, ch: char) {
-        match self.focus {
-            CreateField::Name => {
-                if self.name.chars().count() < 24 && (ch.is_ascii_graphic() || ch == ' ') {
-                    self.name.push(ch);
-                }
-            }
-            CreateField::Password => {
-                if self.password.chars().count() < 16 && (ch.is_ascii_graphic() || ch == ' ') {
-                    self.password.push(ch);
-                }
-            }
-            field => {
-                if let Some(digit) = ch.to_digit(10) {
-                    let value = self
-                        .numeric(field)
-                        .saturating_mul(10)
-                        .saturating_add(i64::from(digit));
-                    self.set_numeric(field, value);
-                }
-            }
-        }
-    }
-
-    /// Backspace in the current field.
-    pub fn backspace(&mut self) {
-        match self.focus {
-            CreateField::Name => {
-                self.name.pop();
-            }
-            CreateField::Password => {
-                self.password.pop();
-            }
-            field => {
-                let value = self.numeric(field) / 10;
-                self.set_numeric(field, value);
-            }
-        }
-    }
-
-    /// Changes the numeric field by `delta` (Left/Right arrows).
-    pub fn adjust(&mut self, delta: i64) {
-        if self.focus.is_numeric() {
-            let value = self.numeric(self.focus).saturating_add(delta);
-            self.set_numeric(self.focus, value);
-        }
-    }
-
-    /// `CreateGame` parameters.
-    pub fn create_params(&self) -> CreateGameParams {
-        let name = self.name.trim();
-
-        CreateGameParams {
-            name: Some(if name.is_empty() {
-                DEFAULT_GAME_NAME.to_string()
-            } else {
-                name.to_string()
-            }),
-            world: Some(self.world.clamp(0, MAX_WORLD)),
-            timer: Some(self.timer.clamp(0, 3600)),
-            endturn: Some(self.endturn.clamp(0, 600)),
-            play_mode: None,
-            start_gold: None,
-            victory_type: None,
-            victory_limit: None,
-            min_players: Some((self.opponent.clamp(1, 3) + 1) as u32),
-            password: if self.password.is_empty() {
-                None
-            } else {
-                Some(self.password.clone())
-            },
-        }
-    }
-
-    /// Password for `JoinGame`, if the game is protected.
-    pub fn password_value(&self) -> Option<String> {
-        (!self.password.is_empty()).then(|| self.password.clone())
-    }
-
-    fn numeric(&self, field: CreateField) -> i64 {
-        match field {
-            CreateField::World => self.world,
-            CreateField::Timer => self.timer,
-            CreateField::EndTurn => self.endturn,
-            CreateField::Opponent => self.opponent,
-            _ => 0,
-        }
-    }
-
-    fn set_numeric(&mut self, field: CreateField, value: i64) {
-        match field {
-            CreateField::World => self.world = value.clamp(0, MAX_WORLD),
-            CreateField::Timer => self.timer = value.clamp(0, 3600),
-            CreateField::EndTurn => self.endturn = value.clamp(0, 600),
-            CreateField::Opponent => self.opponent = value.clamp(1, 3),
-            _ => {}
-        }
-    }
-}
-
 /// Client screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Screen {
     /// Main menu.
     MainMenu,
-    /// Game list from `list_games`.
-    JoinList {
-        /// Lobby games.
-        games: Vec<GameInfo>,
-        /// Selected game.
-        selected: usize,
-    },
-    /// Game creation form.
-    CreateForm(CreateForm),
     /// `New Game` submenu (`menu_new_game_menu_loop`, `menu.cpp:2171`):
     /// Training/Scenario/Custom/Multiplayer Scenario/Campaign/Tips/Cancel.
     ///
@@ -421,89 +194,8 @@ pub enum Screen {
     },
 }
 
-/// Minimal Horizon client the menu needs.
-///
-/// Synchronous, so that [`Screen::handle_input`] remains a pure function without
-/// `async`: the network is called only on an explicit action (Join/Refresh/Create).
-pub trait MenuClient {
-    /// `ListGames` of the lobby.
-    fn list_games(&mut self) -> Result<Vec<GameInfo>, String>;
-    /// `CreateGame`; returns the created game.
-    fn create_game(&mut self, params: CreateGameParams) -> Result<GameInfo, String>;
-}
-
-/// Real Horizon client: a synchronous wrapper over `max_net::HorizonClient`.
-///
-/// Each call brings up a short-lived `tokio` runtime and closes the gRPC
-/// channel after the response — that is enough for menu operations (list/create),
-/// while the long session goes through [`crate::run_network`].
-#[derive(Debug, Clone)]
-pub struct HorizonMenuClient {
-    host: String,
-    port: u16,
-}
-
-impl HorizonMenuClient {
-    /// Client for Horizon `host:port`.
-    pub fn new(host: impl Into<String>, port: u16) -> Self {
-        Self {
-            host: host.into(),
-            port,
-        }
-    }
-
-    fn runtime() -> Result<tokio::runtime::Runtime, String> {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|error| format!("tokio runtime: {error}"))
-    }
-
-    async fn connect(host: &str, port: u16) -> Result<HorizonClient, String> {
-        let mut client = HorizonClient::connect(host, port)
-            .await
-            .map_err(|error| format!("Horizon {host}:{port}: {error}"))?;
-
-        client
-            .hello(HORIZON_PROTOCOL_VERSION, CLIENT_NAME)
-            .await
-            .map_err(|error| format!("Horizon Hello: {error}"))?;
-
-        Ok(client)
-    }
-}
-
-impl MenuClient for HorizonMenuClient {
-    fn list_games(&mut self) -> Result<Vec<GameInfo>, String> {
-        let runtime = Self::runtime()?;
-
-        runtime.block_on(async {
-            let mut client = Self::connect(&self.host, self.port).await?;
-            client
-                .list_games()
-                .await
-                .map_err(|error| format!("Horizon ListGames: {error}"))
-        })
-    }
-
-    fn create_game(&mut self, params: CreateGameParams) -> Result<GameInfo, String> {
-        let runtime = Self::runtime()?;
-
-        runtime.block_on(async {
-            let mut client = Self::connect(&self.host, self.port).await?;
-            let created = client
-                .create_game(params)
-                .await
-                .map_err(|error| format!("Horizon CreateGame: {error}"))?;
-            Ok(created.game)
-        })
-    }
-}
-
-/// UI context: screen sizes, mouse, status and the Horizon client.
+/// UI context: frame size, mouse, status and the live lobby state.
 pub struct UiContext {
-    /// Lobby client (a mock in tests).
-    pub client: Box<dyn MenuClient>,
     /// Frame width.
     pub width: u32,
     /// Frame height.
@@ -569,15 +261,21 @@ pub struct UiContext {
     pub live_host: Option<crate::host::LiveHostLobby>,
     /// A lobby that reached packet 34; the driver enters its match.
     pub host_game: Option<crate::host::LiveHostGame>,
+    /// Deterministic host rows of the transport-free QA/golden driver.
+    ///
+    /// Empty in the client: the join mode then fills the list from the live
+    /// packet-28/44 discovery round. The QA driver disables discovery and uses
+    /// this fixed roster so that a host on the developer machine cannot change a
+    /// golden frame or a script assertion.
+    pub fixture_hosts: Vec<crate::networkmenu::LobbyHost>,
     /// When the join screen last ran its packet-28 discovery round.
     join_discovery_at: std::time::Instant,
 }
 
 impl UiContext {
     /// Window size context with an empty status.
-    pub fn new(client: Box<dyn MenuClient>, width: u32, height: u32) -> Self {
+    pub fn new(width: u32, height: u32) -> Self {
         Self {
-            client,
             width,
             height,
             status: String::new(),
@@ -603,20 +301,16 @@ impl UiContext {
             save_dir: std::path::PathBuf::from("."),
             live_host: None,
             host_game: None,
+            fixture_hosts: Vec::new(),
             join_discovery_at: std::time::Instant::now(),
         }
     }
 
     /// Context with a ready status.
-    pub fn with_status(
-        client: Box<dyn MenuClient>,
-        width: u32,
-        height: u32,
-        status: impl Into<String>,
-    ) -> Self {
+    pub fn with_status(width: u32, height: u32, status: impl Into<String>) -> Self {
         Self {
             status: status.into(),
-            ..Self::new(client, width, height)
+            ..Self::new(width, height)
         }
     }
 
@@ -642,32 +336,24 @@ impl UiContext {
         let _ = self.audio.play_once(MENU_CLICK);
     }
 
-    /// The join list's discovery round: live packet-28 beacons first, the Horizon
-    /// `ListGames` table when no P2P host answered.
+    /// The join list's discovery round: the live packet-28/44 beacons.
     ///
     /// The original client broadcasts packet 28 and fills `Remote_Hosts` from the
     /// packet-44 answers (`networkmenu.cpp:79-84`, `remote.cpp:2921-2942`,
-    /// `:3528-3556`). The P2P port answers that exchange on the discovery port
-    /// (`max_net::discovery`); the Horizon transport keeps its lobby table as the
-    /// fallback, so both sources appear in the same screen.
-    pub fn discover_hosts(&mut self) -> Result<Vec<crate::networkmenu::LobbyHost>, String> {
+    /// `:3528-3556`). The host answers that exchange on the discovery port
+    /// (`max_net::discovery`). The transport-free QA/golden driver uses
+    /// [`Self::fixture_hosts`] instead.
+    pub fn discover_hosts(&mut self) -> Vec<crate::networkmenu::LobbyHost> {
         self.join_discovery_at = std::time::Instant::now();
 
-        let p2p = self.live_beacon_hosts();
-
-        if !p2p.is_empty() {
-            return Ok(p2p);
+        if !self.fixture_hosts.is_empty() {
+            return self.fixture_hosts.clone();
         }
 
-        self.client.list_games().map(|games| {
-            games
-                .iter()
-                .map(crate::networkmenu::LobbyHost::from_game)
-                .collect()
-        })
+        self.live_beacon_hosts()
     }
 
-    /// The packet-28/44 round only (no Horizon fallback).
+    /// The packet-28/44 round.
     fn live_beacon_hosts(&self) -> Vec<crate::networkmenu::LobbyHost> {
         if self.discovery_port == 0 {
             // Port 0 disables the live beacon (QA/golden and mock-only tests).
@@ -706,8 +392,6 @@ impl UiContext {
     /// Repeats the packet-28 round of the open join list every
     /// [`JOIN_DISCOVERY_REFRESH`] while no host is joined.
     ///
-    /// Only the live beacon is polled here: the Horizon `ListGames` call has its own
-    /// (long) timeout and belongs to the screen's open, not to the per-frame loop.
     /// A round that finds nothing keeps the rows the screen already shows — the
     /// oracle's `Remote_Hosts` is not cleared by an empty answer either.
     pub fn refresh_join_list(&mut self, form: &mut crate::networkmenu::NetworkMenuForm) {

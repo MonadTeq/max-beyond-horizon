@@ -32,7 +32,7 @@ use max_app::local::{LocalPhase, LocalSetup};
 use max_app::menu::{self, MainMenuAction};
 use max_app::newgame::{self, NewGameAction};
 use max_app::preferences::Preferences;
-use max_app::qa::QaMenuClient;
+
 use max_app::ui::{InputEvent, Key, Screen, Transition, UiContext};
 use max_app::{App, AppConfig};
 use max_assets::MissionRegistry;
@@ -229,7 +229,7 @@ fn outcome_is_victory(app: &App) -> bool {
 /// calls `App::leave_local_game` (`menu.cpp:518-545` runs the campaign wrap-up there)
 /// and syncs the menu mirror of the settings.
 fn leave_through_game_over(app: &mut App) {
-    let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
+    let mut ctx = UiContext::new(640, 480);
     ctx.preferences = app.preferences().clone();
     let mut screen = Screen::GameOver;
 
@@ -265,7 +265,7 @@ struct Menu {
 
 impl Menu {
     fn new(registry: Arc<MissionRegistry>, preferences: &Preferences) -> Self {
-        let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
+        let mut ctx = UiContext::new(640, 480);
         ctx.player_name = preferences.player_name.clone();
         ctx.preferences = preferences.clone();
         ctx.missions = Some(registry);

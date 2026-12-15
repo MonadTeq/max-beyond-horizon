@@ -301,7 +301,7 @@ impl P2pTransport {
     }
     /// Reconnects the guest link to the session endpoint.
     ///
-    /// This is the ordinary H5 reconnect (no lobby, no Horizon): the lockstep
+    /// This is the ordinary H5 reconnect (no lobby, no host-mode re-entry): the lockstep
     /// point is kept, and once a heartbeat of the live authority arrives the
     /// transport reports `Restored`, so the driver publishes its resume-54 and
     /// the barriers continue (`protocol.md` §9.1). Returns whether a new `TP 00`

@@ -22,7 +22,6 @@ use std::sync::Arc;
 use max_assets::MissionRegistry;
 use max_core::geo::Point;
 use max_core::team::{TeamId, TeamKind};
-use max_net::{CreateGameParams, GameInfo, GameStatus};
 use max_render::buffer::RgbaBuffer;
 use max_render::layout;
 use max_render::render_scale::AaMode;
@@ -46,8 +45,7 @@ use crate::settings::VideoChoice;
 use crate::setup::{self, SetupScreen};
 use crate::story::{StoryContinuation, StoryKind, StoryScreen};
 use crate::ui::{
-    handle_session_input, InputEvent, Key, MenuClient, Screen, SessionRequest, Transition,
-    UiContext,
+    handle_session_input, InputEvent, Key, Screen, SessionRequest, Transition, UiContext,
 };
 use crate::upgrademenu::UpgradeFilter;
 use crate::{App, AppConfig, AppMode};
@@ -189,41 +187,6 @@ impl QaReport {
 pub(crate) enum Flow {
     Continue,
     Exit,
-}
-
-/// Deterministic lobby client: a `JoinList` screenshot without Horizon.
-///
-/// The network is not brought up in the QA driver (layer 2 is headless), so `list_games`
-/// returns a fixed list — the `join-list` frame is reproducible.
-#[derive(Debug, Clone, Copy)]
-pub struct QaMenuClient;
-
-impl QaMenuClient {
-    fn game(id: &str, name: &str, world: i64, port: u16, players: u32) -> GameInfo {
-        GameInfo {
-            id: id.to_string(),
-            name: name.to_string(),
-            world,
-            status: GameStatus::Running,
-            port,
-            players,
-            min_players: 2,
-            password_protected: false,
-        }
-    }
-}
-
-impl MenuClient for QaMenuClient {
-    fn list_games(&mut self) -> Result<Vec<GameInfo>, String> {
-        Ok(vec![
-            Self::game("qa-session-1", "QA Skirmish", 4, 31_554, 1),
-            Self::game("qa-session-2", "QA Duel", 11, 31_555, 2),
-        ])
-    }
-
-    fn create_game(&mut self, _params: CreateGameParams) -> Result<GameInfo, String> {
-        Err("QA: создание сетевой игры в драйвере не поддерживается".to_string())
-    }
 }
 
 /// In-process UI driver: application + screen machine + frame buffer.

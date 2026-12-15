@@ -171,9 +171,6 @@ else
     echo "WARN: python not found — the HTML test report skipped"
 fi
 
-# The dedicated server workspace (max-brh-server) is suspended by the owner
-# (2026-12-05) — removed from the pipeline; its proto schemas live in game-client/proto.
-
 # QA layers 2–3 (qa/plans/qa-plan.md): a scripted UI driver without SDL + golden frames.
 # The output directory is recreated so that stale frames do not mask a regression.
 # The examples are built with --no-default-features: the QA driver is in-process, it does not

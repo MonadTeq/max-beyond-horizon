@@ -48,7 +48,7 @@ output: the game state (GameState) + events for UI/network + CRC digests for des
 | Area | Where |
 |---|---|
 | Network (ENet/UDP, packets, barriers, timeouts, reconnect) | `max_net` — it only delivers **commands and ticks** into max_core and picks up events |
-| File I/O, loading `.dta`/`.wrl`/`.res` | the consuming crate (Horizon/CLI/tests); `max_core` works with `&[u8]` |
+| File I/O, loading `.dta`/`.wrl`/`.res` | the consuming crate (CLI/tests); `max_core` works with `&[u8]` |
 | Time (`timer_get`, pauses, the turn timer as wall-clock) | timers are **input ticks**; timer counters are state |
 | Rendering, sprites, animation, sound | `max_render`/`max_assets`; the `UI` projection fields of `UnitInfo`/`TeamInfo` (state-model.md) do not enter the simulation |
 | Menus, lobby, planet selection | outside the crate; setup data arrives ready-made |
@@ -655,7 +655,7 @@ target.
 | 5 | The resource visibility mask: save.md `0x1C00` does not cover `RED=0x2000` (state-model §7.3) | low | accept the actual `0x3C00`; cross-check against the original (RE); pin in tests |
 | 6 | `ORDER_17` (0x12) and the unrecovered V70 fields `comm/fuel_distance/energized` (state-model §7.6) | low | the port keeps a stub — Rust keeps a stub; for save compatibility — the bytes are kept as is |
 | 7 | V70 types ≠ port types (`hits/speed` u8 vs u16, `gold` i16 vs u32, `recoil_delay` i8 → an u8 pair) | medium | the sim canon = port semantics; V70 conversion — in `save.rs` with round-trip tests (state-model §7.7) |
-| 8 | **Lua mission scripts** (`scripter.cpp`, `gameruleshandler.cpp`) | high for campaigns | max_core does not embed Lua. Generic rules and hard-coded missions — as data tables; scripted missions — «precompiled» rule bytecode or an external engine (max_app/Horizon) calling max_core's pure predicates. The P7 scope for campaigns is to be refined |
+| 8 | **Lua mission scripts** (`scripter.cpp`, `gameruleshandler.cpp`) | high for campaigns | max_core does not embed Lua. Generic rules and hard-coded missions — as data tables; scripted missions — «precompiled» rule bytecode or an external engine (max_app) calling max_core's pure predicates. The P7 scope for campaigns is to be refined |
 | 9 | The unit id scheme: the global `UnitIdCounter` (port) vs per-team `number_of_objects_created` (V70) (state-model §7.8) | low | reproduce the port: a global counter; on a V70 load — start at `PLAYER_TEAM_MAX << 13`; a round-trip test |
 | 10 | Turn/end-turn timers — wall-clock in the original (`Remote_SyncTurnTimer`, `timer_get`) | medium | in max_core — explicit time ticks from the network (the server is the authority); pause/timeout behavior — on the network layer |
 | 11 | `Randomizer_Init/SetSeed(time)` in local modes | low | not ported; the seed always comes in |

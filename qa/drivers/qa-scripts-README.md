@@ -86,7 +86,7 @@ staying silent.
 | `assert turn=3`, `turn>=3`, `turn<=3`, `turn>3`, `turn<3` | `GameState::turn_counter` |
 | `assert team=1` / `team=GREEN` | `state.active_turn_team` (0..3 or RED/GREEN/BLUE/GRAY) |
 | `assert units>=4` | the unit count in the state |
-| `assert screen=InGame` | the current screen: `MainMenu`, `JoinList`, `CreateForm`, `MultiplayerMenu`, `Options`, `Planet`, `Players`, `LocalSetup`, `GameOver`, `InGame` |
+| `assert screen=InGame` | the current screen: `MainMenu`, `MultiplayerMenu`, `NetworkMenu`, `Options`, `Planet`, `Players`, `LocalSetup`, `GameOver`, `InGame` |
 | `assert phase=PlayerTurn` | the local-game phase: `PlayerTurn`, `AiTurn`, `Advancing`, `Finished` |
 | `assert notice=RED` / `notice=none` | the "Begin turn" window (M-HS) is open for the team |
 | `assert victory` / `assert defeat` | the game outcome (`LocalOutcome`) |
@@ -195,9 +195,9 @@ cd game-client && cargo test -p max_app --lib qa:: && cargo test -p max_app --te
 * **`load` understands only V70** (`*.CAM`): the `MXLS` container (the `save`
   command) has no state deserializer — see `docs/plan-modes.md`; `save`
   is checked by the round-trip in `tests/local_sp.rs` and here is written as an artifact.
-* **The network is not started**: `menu join` uses the lobby-client stub
-  (`QaMenuClient`, 2 deterministic games) — layer 4 (`live-smoke.sh`)
-  stays a separate release gate.
+* **The network is not started**: `menu join` uses the deterministic fixture
+  hosts of the QA driver (two rows, no discovery) — the native host smoke
+  (`cicd/scripts/host-smoke.sh`) stays a separate release gate.
 * **The PNG decoder** understands the `stored` and `fixed Huffman` deflate blocks — what
   `qa::png` writes. Dynamic Huffman (the `libpng`/`optipng` output) is rejected:
   the benchmarks are regenerated only through `qa_run`, not by third-party utilities.

@@ -9,16 +9,16 @@ pub async fn run_network(app: &mut App, options: &NetworkOptions) -> Result<Netw
     run_network_with_sink(app, options, None).await
 }
 
-/// Full network mode: Horizon → ENet → lobby → game loop.
+/// Full network mode: ENet → lobby → game loop.
 ///
 /// `sink` gets a frame after each turn (an SDL window in the binary). If
 /// [`crate::session::SessionFrame::render`] returned `false`, the loop ends and the session closes
 /// cleanly.
 ///
-/// With [`NetworkOptions::endpoint`] the Horizon step is skipped (P2P host mode):
-/// the guest connects directly to the host's ENet server, reuses [`run_lobby`]
-/// and then plays the match through the same generic [`HostIo`] driver the host
-/// uses (`PLAN-host-mode.md` §5 H3).
+/// The direct guest of the native host mode connects to the host's ENet server,
+/// reuses [`run_lobby`] and then plays the match through the same generic
+/// [`HostIo`] driver the host uses (`PLAN-host-mode.md` §5 H3). The endpoint is
+/// required: a headless network run is always a direct guest.
 pub async fn run_network_with_sink(
     app: &mut App,
     options: &NetworkOptions,
@@ -34,16 +34,12 @@ pub async fn run_network_with_sink(
     // only): this way Create game works against a server without PATCHES.RES without
     // a workaround flag.
     let hashes = handshake_data_hashes(&config)?;
-    let (game_id, session_config, mut handle, data_hash, join_attempts) =
-        if let Some(endpoint) = options.endpoint.as_ref() {
-            let (session_config, handle, hash, attempts) =
-                open_direct_session(&config, endpoint, options, &hashes, &mut sink).await?;
-            (endpoint.to_string(), session_config, handle, hash, attempts)
-        } else {
-            let (joined, session_config, handle, hash, attempts) =
-                open_network_session(&config, options, &hashes, &mut sink).await?;
-            (joined.game_id, session_config, handle, hash, attempts)
-        };
+    let Some(endpoint) = options.endpoint.as_ref() else {
+        bail!("network run requires a direct host endpoint");
+    };
+    let (session_config, mut handle, data_hash, join_attempts) =
+        open_direct_session(&config, endpoint, options, &hashes, &mut sink).await?;
+    let game_id = endpoint.to_string();
 
     // The lobby runs on the local application (`game-universe-stage-c.md` §4.2):
     // it only collects the setup data (A4), no command reaches a dispatcher.
@@ -81,39 +77,25 @@ pub async fn run_network_with_sink(
     // H3/H4: the game loop is transport-agnostic (`I: HostIo`).
     //
     // A direct P2P guest (`--connect <host:port>`) runs the H4 transport with
-    // host-failure detection, deterministic election, takeover and quorum; the
-    // Horizon server path keeps the plain session with its reconnect policy.
+    // host-failure detection, deterministic election, takeover and quorum.
     //
     // The **start phases** (mobilization + landing site, packet 12) run on the
     // same transport before the world is generated (`run_client_session`), so the
     // host and the guest cannot take different paths to the match.
-    let stats = match options.endpoint.clone() {
-        Some(endpoint) => {
-            let roster = p2p::P2pRoster::new(lobby.player_node, lobby.host_node, lobby.team_nodes);
-            let session_io = SessionIo::new(handle, session_config.clone(), options.reconnect);
-            let mut io = p2p::P2pTransport::guest(
-                session_io,
-                session_config,
-                endpoint,
-                roster,
-                local_team,
-                crate::host::SessionPolicy::default(),
-                options.host_timeout,
-                options.reconnect,
-            );
-            let stats =
-                run_client_session(&mut game, &mut io, &lobby, &config, options, &mut sink).await?;
-            io.shutdown().await;
-            stats
-        }
-        None => {
-            let mut io = SessionIo::new(handle, session_config, options.reconnect);
-            let stats =
-                run_client_session(&mut game, &mut io, &lobby, &config, options, &mut sink).await?;
-            io.shutdown().await;
-            stats
-        }
-    };
+    let roster = p2p::P2pRoster::new(lobby.player_node, lobby.host_node, lobby.team_nodes);
+    let session_io = SessionIo::new(handle, session_config.clone(), options.reconnect);
+    let mut io = p2p::P2pTransport::guest(
+        session_io,
+        session_config,
+        endpoint.clone(),
+        roster,
+        local_team,
+        crate::host::SessionPolicy::default(),
+        options.host_timeout,
+        options.reconnect,
+    );
+    let stats = run_client_session(&mut game, &mut io, &lobby, &config, options, &mut sink).await?;
+    io.shutdown().await;
 
     if stats.reconnect_pending_state {
         tracing::warn!(

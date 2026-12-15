@@ -207,7 +207,7 @@ pub(crate) fn run_new_game(cli: &Cli) -> Result<()> {
     Ok(())
 }
 
-/// `--connect <horizon> --join <game> [--sdl]`.
+/// `--connect <host[:port]>`: the direct guest of a native host.
 pub(crate) async fn run_connect(cli: &Cli) -> Result<()> {
     let mut app = App::new(cli.config.clone());
     let mut reconnect = ReconnectPolicy::default();
@@ -218,8 +218,6 @@ pub(crate) async fn run_connect(cli: &Cli) -> Result<()> {
         reconnect.timeout = Duration::from_secs(u64::from(seconds));
     }
     let options = NetworkOptions {
-        game_id: cli.game_id.clone().unwrap_or_default(),
-        password: cli.password.clone(),
         endpoint: cli.endpoint.clone(),
         max_turns: cli.turns.unwrap_or(0),
         reconnect,
@@ -229,18 +227,7 @@ pub(crate) async fn run_connect(cli: &Cli) -> Result<()> {
         ..NetworkOptions::default()
     };
 
-    let report = if cli.sdl {
-        connect_interactive(
-            &mut app,
-            &options,
-            &cli.config,
-            cli.window_scale,
-            cli.fullscreen,
-        )
-        .await?
-    } else {
-        run_network(&mut app, &options).await?
-    };
+    let report = run_network(&mut app, &options).await?;
 
     print_network(&report);
 

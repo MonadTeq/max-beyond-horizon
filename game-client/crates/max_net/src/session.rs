@@ -42,7 +42,6 @@ use crate::handshake::{
     DataHash, Handshake, HandshakeError, Reject, RejectReason, TransportPacket,
     DEFAULT_GAME_VERSION,
 };
-use crate::horizon::GameJoined;
 use crate::wire::{Packet, WireError, MAX_PACKET_SIZE};
 
 /// Default time allowed for the ENet connect handshake.
@@ -63,7 +62,7 @@ pub struct SessionConfig {
     pub host: String,
     /// UDP port from `game_joined.port`.
     pub port: u16,
-    /// Ticket from `game_joined.ticket`.
+    /// Session ticket sent in `TP 00` (empty for the native host mode).
     pub ticket: String,
     /// Server build's `GAME_VERSION` (`(major<<16)|(minor<<8)|patch`).
     pub game_version: u32,
@@ -110,16 +109,6 @@ impl SessionConfig {
             barrier_repeat: DEFAULT_BARRIER_REPEAT,
             barrier_timeout: DEFAULT_BARRIER_TIMEOUT,
         }
-    }
-
-    /// Builds a config from a Horizon [`GameJoined`] response.
-    pub fn from_joined(joined: &GameJoined, data_hash: DataHash) -> Self {
-        Self::new(
-            joined.host.clone(),
-            joined.port,
-            joined.ticket.value.clone(),
-            data_hash,
-        )
     }
 
     /// Sets the server's `GAME_VERSION`.

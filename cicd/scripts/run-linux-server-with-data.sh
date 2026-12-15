@@ -23,7 +23,7 @@ if [ -n "$BINARY" ]; then
 fi
 
 # Point the game at the original game data folder; the shipped settings.json points at a
-# Windows path that does not exist in a container. Horizon does the same for a session.
+# Windows path that does not exist in a container.
 sed -i "s|\"game_data\": *\"[^\"]*\"|\"game_data\": \"$GAMEDATA\"|" "$BASE/settings.json"
 
 cd "$BASE" || exit 1

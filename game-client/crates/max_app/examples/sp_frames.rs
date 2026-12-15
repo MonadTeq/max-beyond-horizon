@@ -47,7 +47,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new(config);
     app.init_assets()?;
 
-    let mut ctx = UiContext::new(Box::new(NullClient), 640, 480);
+    let mut ctx = UiContext::new(640, 480);
     ctx.player_name = "Commander".to_string();
     ctx.world_dir = data_dir.clone();
 
@@ -158,11 +158,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let screen = Screen::InSession {
-        request: max_app::SessionRequest {
-            game_id: "local".to_string(),
-            password: None,
-            endpoint: None,
-        },
+        request: max_app::SessionRequest { endpoint: None },
     };
     screen.render(&mut buffer, ctx.view(Some(&app)));
     let path = out_dir.join("sp-game.ppm");
@@ -310,11 +306,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.start_local_game(&hs_setup)?;
 
     let session = Screen::InSession {
-        request: max_app::SessionRequest {
-            game_id: "local".to_string(),
-            password: None,
-            endpoint: None,
-        },
+        request: max_app::SessionRequest { endpoint: None },
     };
 
     if let Some(local) = app.local() {
@@ -387,20 +379,4 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     Ok(())
-}
-
-/// Horizon client stub: M-SP frames do not need the network.
-struct NullClient;
-
-impl max_app::ui::MenuClient for NullClient {
-    fn list_games(&mut self) -> Result<Vec<max_net::GameInfo>, String> {
-        Err("offline".to_string())
-    }
-
-    fn create_game(
-        &mut self,
-        _params: max_net::CreateGameParams,
-    ) -> Result<max_net::GameInfo, String> {
-        Err("offline".to_string())
-    }
 }

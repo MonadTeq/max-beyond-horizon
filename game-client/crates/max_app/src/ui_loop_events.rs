@@ -19,11 +19,7 @@ pub(crate) fn start_local_match(
         Ok(()) => {
             ctx.status = String::new();
             *screen = Screen::InSession {
-                request: SessionRequest {
-                    game_id: "local".to_string(),
-                    password: None,
-                    endpoint: None,
-                },
+                request: SessionRequest { endpoint: None },
             };
             // `GameManager_LandingSequence.OpenPanel()`
             // (`game_manager.cpp:1907`): the first frame of the match
@@ -307,11 +303,7 @@ pub(crate) fn handle_window_events(
                     Ok(()) => {
                         ctx.status = String::new();
                         *screen = Screen::InSession {
-                            request: SessionRequest {
-                                game_id: "local".to_string(),
-                                password: None,
-                                endpoint: None,
-                            },
+                            request: SessionRequest { endpoint: None },
                         };
                         app.begin_match_landing_sequence();
                     }
@@ -394,11 +386,7 @@ pub(crate) fn handle_window_events(
                             None => {
                                 *story_next = None;
                                 *screen = Screen::InSession {
-                                    request: SessionRequest {
-                                        game_id: "local".to_string(),
-                                        password: None,
-                                        endpoint: None,
-                                    },
+                                    request: SessionRequest { endpoint: None },
                                 };
                                 // `GameManager_LandingSequence.OpenPanel()`
                                 // (`game_manager.cpp:1907`): the first frame of

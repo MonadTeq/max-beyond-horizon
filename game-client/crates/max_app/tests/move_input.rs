@@ -15,15 +15,12 @@ use max_app::hud::{self, build_move_order};
 use max_app::local::{LocalPhase, LocalSetup};
 use max_app::pregame::{PreGameFlow, PreGameStage};
 use max_app::setup::GameSetupForm;
-use max_app::{
-    handle_session_input, App, AppConfig, InputEvent, MenuClient, Screen, Transition, UiContext,
-};
+use max_app::{handle_session_input, App, AppConfig, InputEvent, Screen, Transition, UiContext};
 use max_core::enums::{Surface, UnitType};
 use max_core::geo::{Point, MAP_HEIGHT, MAP_TILES, MAP_WIDTH};
 use max_core::map::SurfaceMap;
 use max_core::team::{TeamId, TeamKind};
 use max_core::unit::UnitListKind;
-use max_net::{CreateGameParams, GameInfo};
 use max_render::layout::MAIN_MAP;
 
 /// Path inside the repository (`game-client/crates/max_app/../../..`).
@@ -279,19 +276,6 @@ fn camera_centers_on_the_mining_station_like_cpp() {
 
 #[test]
 fn enter_confirms_the_landing_site_and_starts_the_game() {
-    // The lobby client mock: the landing phase needs no network.
-    struct DummyClient;
-
-    impl MenuClient for DummyClient {
-        fn list_games(&mut self) -> Result<Vec<GameInfo>, String> {
-            Ok(Vec::new())
-        }
-
-        fn create_game(&mut self, _params: CreateGameParams) -> Result<GameInfo, String> {
-            Err("not used".to_string())
-        }
-    }
-
     let surface = land_surface();
     let mut setup = single_human();
     setup.team_types = [
@@ -316,7 +300,7 @@ fn enter_confirms_the_landing_site_and_starts_the_game() {
         landing_confirm_pending: false,
     };
     let mut screen = Screen::PreGame(flow);
-    let mut ctx = UiContext::new(Box::new(DummyClient), 640, 480);
+    let mut ctx = UiContext::new(640, 480);
 
     let transition = screen.handle_input(&mut ctx, InputEvent::Key(max_app::Key::Enter));
 

@@ -31,7 +31,7 @@
 
 .PARAMETER Features
   max_app feature set. Defaults to "sdl-vcpkg,sound,tls": the release UI build speaks
-  https:// (api.deepseek.com, Horizon over TLS) out of the box. The script builds with
+  https:// (api.deepseek.com) out of the box. The script builds with
   --no-default-features: otherwise the default
   `sdl-from-source` (building SDL3 via CMake) would be added to the explicit features instead of vcpkg.
 
@@ -213,7 +213,8 @@ max_app-$version-windows-x86_64.zip; при необходимости выво�
 ------
   maxgame.exe                          # GUI: меню, создать/выбрать игру, партия
   maxgame.exe --ui                     # то же (совместимый alias)
-  maxgame.exe --connect HOST:8082 --join GAME_ID --sdl
+  maxgame.exe --host                # хост
+  maxgame.exe --connect HOST:PORT   # гость
   maxgame.exe --help
 
 Управление в игре: мышь (LMB — выбор/атака, RMB — движение/отмена),
@@ -232,8 +233,7 @@ max_app-$version-windows-x86_64.zip; при необходимости выво�
 
 Сеть
 ----
-Horizon (выделенный сервер) приостановлен (решение владельца 2026-12-05);
-его docker compose из дерева удалён. Сетевые партии — нативный host-режим:
+Сетевые партии — только нативный host-режим:
   maxgame.exe --host                 # хост
   maxgame.exe --connect HOST:PORT    # гость
 Меню "Multiplayer Game" → Host/Join Network Game.

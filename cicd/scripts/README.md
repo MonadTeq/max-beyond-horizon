@@ -3,7 +3,7 @@
 Windows builds are **native MSVC builds** done by PowerShell scripts on a
 Windows host (no Docker, no mingw): `build-windows-console.ps1` (the console
 client build) and `build-windows-ui.ps1` (the game build: an SDL3 window +
-sound). The Linux part (`live-smoke*.sh`, `release.sh`, `ci.sh`) still goes
+sound). The Linux part (`release.sh`, `ci.sh`) still goes
 through Docker (`rust:1.94.0-bookworm`); on Windows run them from **Git Bash**
 (not `cmd`/PowerShell): `cygpath` and `MSYS_NO_PATHCONV` are needed to pass
 paths into Docker correctly.
@@ -16,10 +16,7 @@ paths into Docker correctly.
 | `ui-test-prefs.ps1` | a live run of the Preferences/Setup dialog: `Setup` in the menu (`SETUPPIC`), `Cancel`, the `Preferences` panel button (`PREFSPIC`), `Animate Effects`/`FX Disabled` → `effects=0`/`sound=0` in the `MAX_DEBUG_INPUT` trace, `Done`; frames in `build/ui-test-prefs/` | Windows with an **interactive desktop** (screenshot via `CopyFromScreen`) and a built game build |
 | `ui-test-resolution.ps1` | a live run of the resolution switch from the `Setup` dialog: `Resolution → 1280x960` recreates the window (the HWND changes, the client is `1280x960` — a frame without the menu bar), `Antialiasing → FXAA` does not reopen the window, then `640x480` returns the window to `640x480`; the `hd-2x`/`pixel-perfect`/`fxaa` log lines, the `Setup` title and the main menu on the frames in `build/ui-test-resolution/` are checked | Windows with an **interactive desktop** (screenshot via `CopyFromScreen`) and a built game build |
 | `pe-subsystem.ps1` | reads `Subsystem` from the PE header (2=GUI, 3=Console) without `dumpbin`; used by the build scripts as a check | Windows PowerShell 5.1 |
-| ~~`live-smoke.sh`~~ | live smoke of the Horizon circuit + C++ headless; **removed together with the server** (owner decision 2026-12-05) | — |
-| ~~`live-smoke-3.sh`~~ | P5 smoke of 3 clients; **removed together with the server** (2026-12-05) | — |
-| ~~`live-smoke-mixed.sh`~~ | P5 Rust×2 + C++ server; **removed together with the server** (2026-12-05) | — |
-| `host-smoke.sh` | **native host-mode smoke** (`PLAN-host-mode.md` §5 H5): spawns N headless `game-client` on 127.0.0.1 (1 `--host` + N−1 `--connect`), `--turns`, checks `desyncs=0`, `barrier_timeouts=0`, equal `shared:` digests at all clients, absence of `desync-turn*.txt`; no Horizon/Docker/live-smoke | Git Bash/Linux, a built `game-client` (`--no-default-features`), the game data in `origins/max-original/` |
+| `host-smoke.sh` | **native host-mode smoke** (`PLAN-host-mode.md` §5 H5): spawns N headless `game-client` on 127.0.0.1 (1 `--host` + N−1 `--connect`), `--turns`, checks `desyncs=0`, `barrier_timeouts=0`, equal `shared:` digests at all clients, absence of `desync-turn*.txt`; no Docker | Git Bash/Linux, a built `game-client` (`--no-default-features`), the game data in `origins/max-original/` |
 | `host-smoke.ps1` | the same on Windows (PowerShell 5.1, `Start-Process`); the same cases and asserts | Windows, Rust 1.94.0, game data |
 | `nightly.sh` | **the nightly depth channel**: `nextest --profile nightly --run-ignored all` (heavy AI grids), doctests, `art-bank` and `remaster-encode`; soak repros are excluded until the `QA-SOAK-CLOSE-HANG` fix | Rust 1.94.0, cargo-nextest; the `origins/max-original/` and `origins/max-cpp-port` data for the data gates (without them — a visible skip, the run stays green) |
 | `check_wiki.py` | **the wiki gate**: Canon blocks, canon-URL resolution against `git ls-files` (no network), the generated `_Sidebar.md`, encoding, drifting facts outside Snapshot blocks, Snapshot scope, `[[...]]` targets, flat page names, the 60–200 non-empty line page size (WD-1.12) and the submodule reconciliation warning; `--self-test`, `--write-sidebar`, `--json` | Python 3.10+, the `wiki` submodule |
@@ -104,46 +101,9 @@ bash ../cicd/scripts/test-report.sh target/nextest/report/junit-report.xml
 # -> target/nextest/report/index.html
 ```
 
-## P5 smoke: 3 clients and Rust+C++ — historical
-
-> The `live-smoke-3.sh`/`live-smoke-mixed.sh` scripts were removed together
-> with the dedicated server (2026-12-05); the section is kept as history. The
-> current network smoke is `host-smoke.sh`/`host-smoke.ps1` (§ below).
-
-```sh
-# historical (files removed): require the Horizon circuit and C++ headless
-# bash cicd/scripts/live-smoke-3.sh 5
-# bash cicd/scripts/live-smoke-mixed.sh 5
-```
-
-`live-smoke-3.sh` builds `game-client` and `horizon_probe` itself
-(`--no-default-features`) and launches clients from `target/debug` — three
-parallel `cargo run`s do not compete for the lock. No ports are published
-outward: the probe and the clients live in the Horizon container's network
-namespace, so the host-occupied 8080/8082 do not interfere.
-`MAX_LOG=max_app=debug` enables the debug lines of the 52/54/45 pass-through
-and the relay; `tracing-subscriber` here is without `env-filter`, so a bare
-`RUST_LOG` is not enough.
-
-`live-smoke-mixed.sh` honestly separates the proven and the unproven:
-
-- **proven:** two Rust clients in one session, the CRC matches, the C++ server
-  (the reference `GameManager_CheckDesync`) does not print `Desync check failed` —
-  the Rust state matched the C++ simulation bit-for-bit;
-- **blocker:** the headless `src/` builds only as `--server`
-  (`src/main.cpp`: `MAX_HEADLESS` → `Server_Main`), there is no
-  `--client`/`--connect` branch; the GUI client requires X11 and manual menu
-  traversal. A full mixed session requires changing `src/` (a headless client
-  mode) or Xvfb+automation — see `docs/architecture/client/protocol.md`
-  §9/§12.
-
-Logs and exit codes: `build/smoke-logs/live3-*.log`, `live3-ai_log.txt`,
-`mixed-*.log`, `mixed-ai_log.txt`. `ai_log.txt` is copied selectively (not the
-whole `session_root` — a 58-MB `max-port` lies there).
-
 ## host-smoke.sh / host-smoke.ps1: native host-mode smoke (H5)
 
-Gate (e) of `PLAN-host-mode.md` §5 H5 **without Horizon and Docker**: one
+Gate (e) of `PLAN-host-mode.md` §5 H5 **without Docker**: one
 native star of headless `game-client` on 127.0.0.1 (`--host` + direct `--connect`
 guests), a `--turns` game. The script checks at **all** clients `desyncs=0`,
 `barrier_timeouts=0`, the equal `shared:` digest and the absence of the desync
@@ -232,12 +192,6 @@ UTF-8: so the help check does not depend on the PowerShell console encoding.
   `#ifndef _WIN32` → an empty object) and linking failed with
   `undefined reference to enet_socket_create`. For the native MSVC build this
   does not matter, but the rule stayed — target compatibility.
-- `tonic` (0.14) is wired with `default-features = false` and explicit
-  `router,transport,codegen`: a future defaults change will not drag
-  ring/aws-lc (C+asm) into the light headless build. For `https://` there is
-  the opt-in `tls` feature (`max_net/tls` → `max_app/tls`, `tonic/tls-ring` +
-  `tonic/tls-webpki-roots`); its dependencies sit in `Cargo.lock` as optional
-  and are not built without the feature.
 
 ## build-windows-ui.ps1
 
@@ -345,11 +299,3 @@ The script checks `MZ` and the `PE\0\0` signature, prints the machine and
 `PE32(+)`, and with `-Expected 2|3` exits 1 on a mismatch. It is called by
 `build-windows-ui.ps1` and `qa/tools/max-resources-viewer/build.ps1`
 (expects 2 — GUI without a console).
-
-## live-smoke.sh
-
-See the script header; run details — `docs/development/release-checklist.md` §3.
-The script does not pass `--handshake-patches`: the client itself switches to
-the hash of `MAX.RES` only after `TP 03 GameData`, and the script checks
-`data_hash=<hex>(64)` in the logs. On Git Bash run with `MSYS_NO_PATHCONV=1`
-(otherwise `-w /src/...` turns into `C:/Program Files/Git/src/...`).

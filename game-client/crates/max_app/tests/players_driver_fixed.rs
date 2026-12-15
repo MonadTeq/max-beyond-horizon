@@ -6,13 +6,12 @@
 //! (`docs/analysis/bt-tree-difficulty-strategy-oracle.md` §3). The test drives the same
 //! `Screen::handle_input` path the SDL window uses, not the form method directly.
 
-use max_app::qa::QaMenuClient;
 use max_app::setup::{player_type_button_rect, GameSetupForm, SetupScreen};
 use max_app::ui::{InputEvent, Screen, Transition, UiContext};
 use max_core::team::TeamKind;
 
 fn context() -> UiContext {
-    UiContext::new(Box::new(QaMenuClient), 640, 480)
+    UiContext::new(640, 480)
 }
 
 /// The `Players` screen of a single game: RED — human, GREEN — computer.

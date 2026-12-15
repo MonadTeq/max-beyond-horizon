@@ -20,29 +20,15 @@ use std::path::{Path, PathBuf};
 use max_app::hud::build_move_order;
 use max_app::local::{LocalPhase, LocalSave, LocalSetup};
 use max_app::setup::{GameSetupForm, SetupScreen, SetupTransition};
-use max_app::ui::{InputEvent, Key, MenuClient, Screen, Transition, UiContext};
+use max_app::ui::{InputEvent, Key, Screen, Transition, UiContext};
 use max_app::{App, AppConfig};
 use max_core::enums::{PlayMode, UnitType, VictoryType};
 use max_core::geo::Point;
 use max_core::team::TeamId;
 use max_core::team::TeamKind;
-use max_net::{CreateGameParams, GameInfo};
 use max_render::buffer::PixelRect;
 
 const V70_SAVE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/test-data/save1_v70.cam"));
-
-/// Lobby client stub: M-SP setup needs no network.
-struct NoNetwork;
-
-impl MenuClient for NoNetwork {
-    fn list_games(&mut self) -> Result<Vec<GameInfo>, String> {
-        Err("offline".to_string())
-    }
-
-    fn create_game(&mut self, _params: CreateGameParams) -> Result<GameInfo, String> {
-        Err("offline".to_string())
-    }
-}
 
 fn repo_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -70,7 +56,7 @@ fn local_app() -> Option<App> {
 }
 
 fn context() -> UiContext {
-    UiContext::new(Box::new(NoNetwork), 640, 480)
+    UiContext::new(640, 480)
 }
 
 /// Turbo run to the player's turn: at most `limit` frames.

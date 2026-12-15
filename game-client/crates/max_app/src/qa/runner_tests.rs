@@ -1,17 +1,6 @@
 use super::*;
 
 #[test]
-fn qa_menu_client_lists_two_deterministic_games() {
-    let mut client = QaMenuClient;
-    let games = client.list_games().expect("список игр");
-
-    assert_eq!(games.len(), 2);
-    assert_eq!(games[0].name, "QA Skirmish");
-    assert_eq!(games[1].world, 11);
-    assert!(client.create_game(CreateGameParams::default()).is_err());
-}
-
-#[test]
 fn default_config_points_at_the_repository_data() {
     let config = QaConfig::new("qa-out");
 

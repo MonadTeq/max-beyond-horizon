@@ -31,7 +31,7 @@ use std::sync::Arc;
 use max_app::local::LocalSetup;
 use max_app::menu::{self, MainMenuAction};
 use max_app::newgame::{self, NewGameAction};
-use max_app::qa::QaMenuClient;
+
 use max_app::ui::{InputEvent, Key, Screen, Transition, UiContext};
 use max_app::{App, AppConfig};
 use max_assets::MissionRegistry;
@@ -231,7 +231,7 @@ struct MenuUi {
 
 impl MenuUi {
     fn new(registry: Arc<MissionRegistry>) -> Self {
-        let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
+        let mut ctx = UiContext::new(640, 480);
         ctx.player_name = "Commander".to_string();
         ctx.preferences.player_name = "Commander".to_string();
         ctx.missions = Some(registry);

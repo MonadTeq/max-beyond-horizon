@@ -1,5 +1,5 @@
-//! Proof frames for items C/D: the minimap with FOV/2x, resource markers,
-//! the planet selection screen and the cursors.
+//! Proof frames for items C/D: the minimap with FOV/2x, resource markers and
+//! the cursors.
 //!
 //! ```sh
 //! cargo run -p max_app --example visual_cd -- ../build/frame-cd
@@ -8,15 +8,12 @@
 //! Writes three PPM files:
 //! * `<prefix>-game.ppm` — 1:1 window: map with resource markers, minimap
 //!   (FOV mask, camera frame, unit dots), panels;
-//! * `<prefix>-planets.ppm` — game creation form with a 24-planet grid
-//!   (`SNOW_PIC + world/6`) and the selected one highlighted;
 //! * `<prefix>-cursors.ppm` — contact sheet of all 30 cursors from `MAX.RES`.
 
 use std::path::{Path, PathBuf};
 
 use max_app::render::write_ppm;
-use max_app::{App, AppConfig, NewGameConfig, Screen, ScreenView};
-use max_app::{CreateForm, PLANET_COUNT};
+use max_app::{App, AppConfig, NewGameConfig};
 use max_core::setup::ResourceLevel;
 use max_core::{geo::MAP_TILES, TeamId};
 use max_render::buffer::{Rgba, RgbaBuffer};
@@ -127,30 +124,6 @@ fn main() -> anyhow::Result<()> {
     write_ppm(&game_2x_path, &frame_2x)?;
     println!("game 2x: -> {}", game_2x_path.display());
     app.hud_mut().panels.minimap_2x = false;
-
-    // Planet selection screen: 24 `SNOW_PIC + world/6` pictures in an 8×3 grid.
-    let form = CreateForm {
-        world: 12,
-        ..Default::default()
-    };
-    let mut planets = RgbaBuffer::new(640, 480);
-    let cell = max_app::ui::planet_cell_rect(640, 480, 12);
-    Screen::CreateForm(form).render(
-        &mut planets,
-        ScreenView {
-            width: 640,
-            height: 480,
-            status: "Click a planet - the World field stays a numeric fallback",
-            mouse: Some(max_render::ui::Point::new(cell.x + 8, cell.y + 8)),
-            frame_cursor: true,
-            focus: 0,
-            app: Some(&app),
-            missions: None,
-        },
-    );
-    let planets_path = with_suffix(&prefix, "-planets.ppm");
-    write_ppm(&planets_path, &planets)?;
-    println!("planets: {} -> {}", PLANET_COUNT, planets_path.display());
 
     // Cursor contact sheet: all 30 resources, first frames.
     let cursors = render_cursor_sheet(&app);

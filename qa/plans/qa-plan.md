@@ -16,7 +16,7 @@ manual/semi-automatic (Windows). The evidence and commands:
 | 2. **The scripted UI driver (in-process)** | the full player path: menu → setup → a game → orders → turns → victory, state asserts | `qa_run` without SDL | every commit | **done** (`max_app/src/qa/`, 18 scenarios) |
 | 2.5. **The manual-game recording (recorder)** | a window → a `.qa` scenario for layer 2 (`click/rclick/key/type/wait`) | `maxgame --record` | on a manual run | **done** (`max_app/src/qa/recorder.rs`) |
 | 3. **Golden screen frames** | the 1:1 visuals (pixel drift) | a qa script + diff | every commit | **done** (`qa_golden_check`, 87 benchmarks: visual 15 + production 27 + upgrade 3 + research 2 + cargo 5 + move-input 6 + research-help 9 + unit-menu 4 + allocate 5 + preferences 4 + xfer 4 + ai-turn 3) |
-| 4. A live network smoke | 2 clients × 10 turns CRC (and 3 clients) | live-smoke.sh / live-smoke-3.sh | a release gate | **done** (P5: 2×10, 3×10 PASS) |
+| 4. The native host smoke | 2 clients × 10 turns CRC (and 3 clients) | host-smoke.sh | a release gate | **done** (2×10, 3×10 PASS) |
 | 5. A real windowed mouse run (Windows) | SDL/input/sound on the live binary | ui-test-sp.ps1 and the like | a release gate, manually/semi-auto | per the plan |
 
 The key idea of layer 2: the max_app screens and the game loop are **pure functions of
@@ -167,15 +167,14 @@ cargo run -p max_app -- \
 
 ## CI integration (layer 4)
 
-- `ci.sh`: the **3/4** stage after `cargo test` and the Horizon tests — a run of
+- `ci.sh`: the **3/5** stage after `cargo check`/`cargo test` — a run of
   `sp-full.qa`, `hs-2.qa`, `visual-screens.qa`, `victory.qa`, `production.qa`,
   `save-load.qa`, `upgrade.qa`, `research.qa`, `edge-cases.qa`, `cargo-full.qa`,
   `move-input.qa`, `research-help.qa`, `unit-menu.qa`, `allocate.qa`,
   `preferences.qa`, `xfer.qa`, `ai-turn.qa` and the golden comparison (visual,
   production, upgrade, research, cargo, move-input, research-help, unit-menu,
-  allocate, preferences, xfer, ai-turn); the **4/4** stage — soak (`soak-100.qa`
-  with `MAX_TICK_PROFILE=1` + `soak_headless --turns 120`); `--smoke` additionally
-  runs `live-smoke.sh`.
+  allocate, preferences, xfer, ai-turn); the **4/5** stage — soak (`soak-100.qa`
+  with `MAX_TICK_PROFILE=1` + `soak_headless --turns 120`).
 - `.github/workflows/ci.yml`: the `qa` job with the same commands and the `soak` job
   (`timeout-minutes: 45`); on a failure the logs and frames go as the
   `qa-artifacts` artifact.
@@ -187,7 +186,7 @@ cargo run -p max_app -- \
 1. `bash cicd/ci.sh` — everything automatic (tests + QA scenarios + golden).
 2. A manual windowed run: `powershell -File cicd/scripts/ui-test-sp.ps1` (the real
    binary, the mouse, screenshots) — before a release.
-3. A live smoke: `bash cicd/scripts/live-smoke.sh 10`.
+3. The native host smoke: `bash cicd/scripts/host-smoke.sh 10`.
 4. Analyzing a QA failure: `qa/out/<scenario>/log.txt` + `diff-*.png`;
    the format and benchmark regeneration — `qa/scripts/README.md`.
 

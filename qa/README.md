@@ -46,7 +46,7 @@ qa/
 ## The "Test Case → automation" mapping
 
 Every TC in `suite/` has the `Automation` field: a reference to a `.qa` script, a unit/integration
-test (`cargo test`), a live smoke (`cicd/scripts/live-smoke.sh`), a windowed run
+test (`cargo test`), the native host smoke (`cicd/scripts/host-smoke.sh`), a windowed run
 (`drivers/ui-test-*.ps1`) or `manual` with steps for a human.
 
 ## Quick start

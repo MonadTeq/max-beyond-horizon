@@ -133,8 +133,6 @@ impl QaRunner {
     pub(crate) fn screen_matches(&self, expected: ScreenName) -> bool {
         match (&self.screen, expected) {
             (Screen::MainMenu, ScreenName::MainMenu) => true,
-            (Screen::JoinList { .. }, ScreenName::JoinList) => true,
-            (Screen::CreateForm(_), ScreenName::CreateForm) => true,
             (Screen::MultiplayerMenu, ScreenName::MultiplayerMenu) => true,
             (Screen::NetworkMenu(_), ScreenName::NetworkMenu) => true,
             (Screen::NetworkOptions { .. }, ScreenName::Options) => true,
@@ -192,8 +190,6 @@ impl QaRunner {
     pub(crate) fn screen_label(&self) -> &'static str {
         match &self.screen {
             Screen::MainMenu => "MainMenu",
-            Screen::JoinList { .. } => "JoinList",
-            Screen::CreateForm(_) => "CreateForm",
             Screen::MultiplayerMenu => "MultiplayerMenu",
             Screen::NetworkMenu(_) => "NetworkMenu",
             Screen::NetworkOptions { .. } => "Options",

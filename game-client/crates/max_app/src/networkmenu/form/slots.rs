@@ -2,8 +2,6 @@
 //!
 //! Split from `networkmenu/form` under HR-2.2; behaviour-neutral.
 
-use max_net::GameInfo;
-
 use crate::net::DirectEndpoint;
 
 /// What occupies a team jar (`NetworkMenu::team_nodes`/`team_jar_in_use`).
@@ -65,23 +63,24 @@ pub struct LobbyHost {
     pub min_players: u32,
     /// The party needs a password.
     pub locked: bool,
-    /// Session id to enter (`None` — a P2P host, entered by its transport).
-    pub game_id: Option<String>,
-    /// Direct P2P endpoint of the host (packet-44 discovery); `None` — Horizon.
-    pub endpoint: Option<DirectEndpoint>,
+    /// Direct P2P endpoint of the host (packet-44 discovery).
+    pub endpoint: DirectEndpoint,
 }
 
 impl LobbyHost {
-    /// A host row from the Horizon `ListGames` entry (the port's discovery source for
-    /// the Horizon transport; the P2P equivalent is packet 44).
-    pub fn from_game(game: &GameInfo) -> Self {
+    /// A deterministic host row of the transport-free QA/golden driver.
+    pub fn fixture(
+        name: impl Into<String>,
+        players: u32,
+        min_players: u32,
+        endpoint: DirectEndpoint,
+    ) -> Self {
         Self {
-            name: game.name.clone(),
-            players: game.players,
-            min_players: game.min_players,
-            locked: game.password_protected,
-            game_id: Some(game.id.clone()),
-            endpoint: None,
+            name: name.into(),
+            players,
+            min_players,
+            locked: false,
+            endpoint,
         }
     }
 
@@ -96,11 +95,10 @@ impl LobbyHost {
             players: u32::from(host.players),
             min_players: u32::from(host.min_players.max(1)),
             locked: host.locked,
-            game_id: None,
-            endpoint: Some(DirectEndpoint {
+            endpoint: DirectEndpoint {
                 host: host.address.to_string(),
                 port: host.port,
-            }),
+            },
         }
     }
 }

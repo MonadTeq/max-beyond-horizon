@@ -19,8 +19,7 @@ pub(crate) use self::party::apply_network_party;
 /// (`ReadIniSettings`); here the name comes from the preferences, the clan from the
 /// local setup defaults and the party from the packet-30 settings block
 /// ([`networkmenu::default_party_settings`]). The join mode fills the host list from
-/// the live packet-28 discovery round ([`UiContext::discover_hosts`]): the P2P
-/// beacons first, the Horizon `ListGames` table as the fallback.
+/// the live packet-28 discovery round ([`UiContext::discover_hosts`]).
 ///
 /// The **host** lobby binds the live P2P server on entry, exactly like
 /// `Remote_Lobby` creates the transport before `NetworkMenu_MenuLoop`
@@ -50,17 +49,13 @@ pub(crate) fn open_network_menu(ctx: &mut UiContext, host: bool) -> Screen {
             ctx.status = "Host: set the party, Start needs a second player".to_string();
         }
     } else {
-        match ctx.discover_hosts() {
-            Ok(hosts) => {
-                ctx.status = if hosts.is_empty() {
-                    "Join: no hosts found".to_string()
-                } else {
-                    format!("Join: {} host(s) — click a host", hosts.len())
-                };
-                form.replace_hosts(hosts);
-            }
-            Err(error) => ctx.status = format!("List games failed: {error}"),
-        }
+        let hosts = ctx.discover_hosts();
+        ctx.status = if hosts.is_empty() {
+            "Join: no hosts found".to_string()
+        } else {
+            format!("Join: {} host(s) — click a host", hosts.len())
+        };
+        form.replace_hosts(hosts);
     }
 
     Screen::NetworkMenu(Box::new(form))
@@ -385,35 +380,35 @@ impl Screen {
                     let Some(host) = form.hosts.get(row).cloned() else {
                         return Transition::None;
                     };
-                    // A P2P row carries the endpoint: the click runs the packet-28/29/30
-                    // round and the host's packet-30 party replaces the list
-                    // (`EventTextWindow` → `SetupScenario`/`NetSync`). A Horizon row
-                    // enters the session as before.
-                    if let Some(endpoint) = host.endpoint.clone() {
-                        match ctx.probe_join(&endpoint) {
-                            Ok(info) => {
-                                let request = SessionRequest {
-                                    game_id: endpoint.to_string(),
-                                    password: None,
-                                    endpoint: Some(endpoint),
-                                };
-                                let mut joined = networkmenu::NetworkMenuForm::from_lobby_info(
-                                    &info,
-                                    form.player_name.clone(),
-                                    form.clan,
-                                );
-                                joined.hosts = form.hosts.clone();
-                                joined.selected_host = row;
-                                joined.request = Some(request);
-                                joined.status = format!("Joined {}", host.name);
-                                **form = joined;
-                            }
-                            Err(error) => {
-                                form.status = format!("Join {} failed: {error}", host.name);
-                            }
+                    if !ctx.live_transport {
+                        // The transport-free QA/golden driver: a deterministic
+                        // fixture row, no packet-28/29/30 round.
+                        form.join_fixture_host(row);
+                        return Transition::None;
+                    }
+                    // A row carries the host's endpoint: the click runs the
+                    // packet-28/29/30 round and the host's packet-30 party replaces
+                    // the list (`EventTextWindow` → `SetupScenario`/`NetSync`).
+                    let endpoint = host.endpoint.clone();
+                    match ctx.probe_join(&endpoint) {
+                        Ok(info) => {
+                            let request = SessionRequest {
+                                endpoint: Some(endpoint),
+                            };
+                            let mut joined = networkmenu::NetworkMenuForm::from_lobby_info(
+                                &info,
+                                form.player_name.clone(),
+                                form.clan,
+                            );
+                            joined.hosts = form.hosts.clone();
+                            joined.selected_host = row;
+                            joined.request = Some(request);
+                            joined.status = format!("Joined {}", host.name);
+                            **form = joined;
                         }
-                    } else {
-                        form.join_host(row);
+                        Err(error) => {
+                            form.status = format!("Join {} failed: {error}", host.name);
+                        }
                     }
                 }
                 Transition::None

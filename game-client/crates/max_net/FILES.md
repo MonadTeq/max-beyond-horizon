@@ -17,17 +17,16 @@ listed as `crate`.
 
 | File | Module | Purpose |
 |---|---|---|
+| `src/discovery.rs` | `crate::discovery` | The packet-28/44 LAN discovery beacon and its query/reply codecs. |
 | `src/enet.rs` | `crate::enet` | The only `unsafe` module: a safe wrapper over the vendored ENet 1.3.18 C library. |
 | `src/handshake.rs` | `crate::handshake` | Channel-0 `TP 00`/`TP 03` handshake codecs and the data hash of `MAX.RES`/`PATCHES.RES`. |
-| `src/horizon.rs` | `crate::horizon` | Horizon lobby/admin client over gRPC: the typed async façade of the `horizon.v1` stubs. |
 | `src/host/handle.rs` | `crate::host::handle` | The handle of a running host: command channel, events and shutdown. |
 | `src/host/heartbeat.rs` | `crate::host::heartbeat` | Transport heartbeat (APPL packet 55) and the session policy it carries. |
 | `src/host/session.rs` | `crate::host::session` | The bound ENet server: accept loop, per-peer handshake, relay and heartbeat repeat. |
 | `src/host/takeover.rs` | `crate::host::takeover` | Transport takeover negotiation (APPL packet 56): kinds, counters and roster. |
 | `src/host.rs` | `crate::host` | ENet server transport of the P2P host mode (H1): configuration, events and errors. |
-| `src/lib.rs` | `crate` | `max_net` — Horizon gRPC lobby, ENet session, host transport and wire codecs. |
-| `src/lobby.rs` | `crate::lobby` | WS client to Horizon: the JSON lobby request/response over RFC 6455. |
-| `src/protocol.rs` | `crate::protocol` | Horizon lobby JSON events (`max_lobby:*`) shared by the WS channel. |
+| `src/lib.rs` | `crate` | `max_net` — ENet session, host transport, discovery and wire codecs. |
+| `src/net_stats.rs` | `crate::net_stats` | Wire-level counters (`net_stats`, Ar10/R5) at the ENet choke points. |
 | `src/session/barrier.rs` | `crate::session::barrier` | Barrier bookkeeping: timings, retransmission actions and the tracker. |
 | `src/session/handle.rs` | `crate::session::handle` | The handle of a running session: command channel, events and shutdown. |
 | `src/session/projection.rs` | `crate::session::projection` | Read-only projections of the simulation onto the wire (packets 45 and 53). |
@@ -51,4 +50,4 @@ Unit tests live in `src/` next to the code and are included with
 `#[cfg(test)] #[path = "<name>_tests.rs"] mod tests;` — the `*_tests.rs` files
 do not count toward HR-2.2 and get no row above:
 
-`src/enet_tests.rs`, `src/handshake_tests.rs`, `src/horizon_tests.rs`, `src/host_tests.rs`, `src/protocol_tests.rs`, `src/session_tests.rs`, `src/wire/lobby_tests.rs`, `src/wire/network_tests.rs`, `src/wire/reader_tests.rs`, `src/wire/state_tests.rs`, `src/wire/wire_tests.rs`.
+`src/discovery_tests.rs`, `src/enet_tests.rs`, `src/handshake_tests.rs`, `src/host_tests.rs`, `src/net_stats_tests.rs`, `src/session_tests.rs`, `src/wire/lobby_tests.rs`, `src/wire/network_tests.rs`, `src/wire/reader_tests.rs`, `src/wire/state_tests.rs`, `src/wire/wire_tests.rs`.

@@ -1,17 +1,14 @@
-//! Network mode: Horizon (gRPC) → ENet session → in-game lobby → game.
+//! Network mode: ENet session → in-game lobby → game.
 //!
-//! The sequence matches `docs/protocol.md` §2/§7/§8:
+//! The direct guest of the native host mode ([`DirectEndpoint`]) gives the
+//! address of the host's ENet server; [`SessionConfig::new`] builds the session
+//! without a ticket. The sequence matches `docs/architecture/client/protocol.md`
+//! §2/§7/§8:
 //!
-//! 1. [`connect_horizon`] — `Hello` + `JoinGame`; the [`GameJoined`] response carries
-//!    the `host`/`port`/`ticket` of the UDP session (`docs/protocol-grpc.md` §4).
-//!    In the P2P host mode (`--connect <host:port>` without `--join`) this step is
-//!    skipped: [`DirectEndpoint`] gives the address of the host's ENet server and
-//!    [`SessionConfig::new`] builds the session without a ticket.
-//! 2. [`SessionConfig::from_joined`] + [`SessionHandle::start`] — ENet connection
-//!    and `TP 00`/`TP 03` (channel 0).
-//! 3. In-game lobby (channel 1): `28 → 44 → 29 → 30 → 36 → 35 → 32 → 05 → 34`
+//! 1. [`SessionHandle::start`] — ENet connection and `TP 00`/`TP 03` (channel 0).
+//! 2. In-game lobby (channel 1): `28 → 44 → 29 → 30 → 36 → 35 → 32 → 05 → 34`
 //!    (§8.2). [`run_lobby`] performs this part.
-//! 4. Game loop ([`run_network_with_sink`]): world/seed/team types from
+//! 3. Game loop ([`run_network_with_sink`]): world/seed/team types from
 //!    `LobbyGameSettings` (packet 30), then the turn FSM
 //!    `00 → 53 → ticks → 06 → 52 → 54 → 45 → finish_turn`
 //!    (`docs/barrier-flow.md` §3) → [`max_core::game::GameState::finish_turn`].
@@ -27,8 +24,8 @@
 //! # Host mode (P2P, `PLAN-host-mode.md` §5 H2–H3)
 //!
 //! A guest of the host mode is the ordinary client with a direct endpoint
-//! ([`DirectEndpoint`]): [`SessionConfig::new`] instead of [`SessionConfig::from_joined`],
-//! no Horizon RPC. The in-game lobby is reused unchanged ([`run_lobby`]): the
+//! ([`DirectEndpoint`]): [`SessionConfig::new`] builds the session. The in-game
+//! lobby is reused unchanged ([`run_lobby`]): the
 //! host answers 28 with 44, assigns a node id on 29 (plus 47 and 30), collects
 //! 35/36/26 and finishes with 32 → 05 → 34. The lobby authority itself lives in
 //! [`crate::host`] (server side), not here.
@@ -98,17 +95,17 @@
 //!
 //! # First-connection retry and `data_hash` (M-NET follow-ups)
 //!
-//! After `Create game` the headless session takes 10–15 s to come up, and the first
-//! `ENet connect` fails (`connect timed out after 10s`). [`open_network_session`]
-//! repeats `SessionHandle::start` per [`JoinRetryPolicy`] (backoff
-//! 1,2,3,5,8,11 s, window ~30 s), without returning the player to the game list; progress
-//! goes to [`crate::session::SessionFrame::join_status`] ("Session warming up — attempt N/M").
+//! The first connection of a headless guest can fail while the host lobby warms
+//! up (`connect timed out after 10s`). [`open_direct_session`] repeats
+//! `SessionHandle::start` per [`JoinRetryPolicy`] (backoff 1,2,3,5,8,11 s,
+//! window ~30 s); progress goes to [`crate::session::SessionFrame::join_status`]
+//! ("Session warming up — attempt N/M").
 //!
 //! `data_hash` is negotiated without `--handshake-patches`: [`handshake_data_hashes`]
 //! gives the full hash (`MAX.RES` + `PATCHES.RES`), then the `MAX.RES`-only hash;
 //! after `TP 03 reason=GameData` the client reconnects once with the second
-//! variant (same ticket — Horizon `JoinGame` is not repeated). Any other
-//! `TP 03` (`Version`, `SessionTicket`) does not start the fallback.
+//! variant. Any other `TP 03` (`Version`, `SessionTicket`) does not start the
+//! fallback.
 
 mod audit;
 pub mod dispatcher;
@@ -130,9 +127,8 @@ use max_core::unit::UnitId;
 use max_core::universe::RemoteCommand;
 use max_net::handshake::{DataHash, HandshakeError, RejectReason};
 use max_net::{
-    complex_summary_for, state_sync_for, GameJoined, HorizonClient, LobbyGameSettings, LobbyPacket,
-    Packet, SessionConfig, SessionError, SessionEvent, SessionHandle, UnitState, WireError,
-    WireName, CLIENT_NAME, HORIZON_PROTOCOL_VERSION,
+    complex_summary_for, state_sync_for, LobbyGameSettings, LobbyPacket, Packet, SessionConfig,
+    SessionError, SessionEvent, SessionHandle, UnitState, WireError, WireName,
 };
 use tokio::time::Instant;
 
@@ -172,10 +168,8 @@ pub(crate) use self::io::IoEvent;
 pub(crate) use self::io::PumpOutcome;
 pub(crate) use self::io::PumpStep;
 pub(crate) use self::io::SessionIo;
-pub(crate) use self::io::TicketKindShort;
 pub use self::join::handshake_data_hashes;
 pub(crate) use self::join::open_direct_session;
-pub(crate) use self::join::open_network_session;
 #[cfg(test)]
 pub(crate) use self::join::retry_join;
 #[cfg(test)]
@@ -216,12 +210,10 @@ pub const UI_LOBBY_TIMEOUT: Duration = Duration::from_secs(300);
 /// game loop reads it as "no deadline" instead of panicking.
 pub const TURN_WAIT_UNTIL_END_TURN: Duration = Duration::MAX;
 
-/// Direct P2P endpoint of the host mode (`--connect <host:port>` without `--join`).
+/// Direct P2P endpoint of the host mode (`--connect <host[:port]>`).
 ///
-/// `Some` switches [`run_network_with_sink`] from the Horizon path to a direct
-/// ENet connect: the guest performs `TP 00` against the host's `max_net::host`
-/// server and enters its lobby with packet 28. No Horizon `Hello`/`JoinGame`
-/// and no session ticket are involved (`PLAN-host-mode.md` §5 H2).
+/// The guest performs `TP 00` against the host's `max_net::host` server and
+/// enters its lobby with packet 28 (`PLAN-host-mode.md` §5 H2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DirectEndpoint {
     /// Host name or IPv4 literal.
@@ -239,12 +231,9 @@ impl std::fmt::Display for DirectEndpoint {
 /// Network mode parameters (`--connect`).
 #[derive(Debug, Clone)]
 pub struct NetworkOptions {
-    /// `game_id` from the Horizon lobby (`--join`).
-    pub game_id: String,
-    /// Game password (optional).
-    pub password: Option<String>,
-    /// Direct P2P endpoint (`--connect <host:port>` without `--join`): the guest
-    /// skips Horizon and connects to the host's ENet server (H2).
+    /// Direct P2P endpoint (`--connect <host[:port]>`): the guest connects to
+    /// the host's ENet server (H2). `None` — a host-local session that does not
+    /// open the guest transport.
     pub endpoint: Option<DirectEndpoint>,
     /// Player name the lobby advertises in packets 35/36.
     ///
@@ -263,13 +252,13 @@ pub struct NetworkOptions {
     pub event_wait: Duration,
     /// Reconnect policy on ENet session disconnect.
     pub reconnect: ReconnectPolicy,
-    /// Retry policy of the **first** connection (Create game → Join → start):
-    /// the headless session warms up for 10–15 s, and the ENet connect fails in this window.
+    /// Retry policy of the **first** connection: the headless session warms up
+    /// for 10–15 s, and the ENet connect fails in this window.
     pub join_retry: JoinRetryPolicy,
     /// How long to wait for player input in the PLAY phase before closing the turn.
     ///
     /// `Duration::ZERO` (default) — headless behavior: tick, frame and immediately
-    /// `06 + 52`, the turn does not wait for a human (this is how `--connect`, live smoke and
+    /// `06 + 52`, the turn does not wait for a human (this is how `--connect` and
     /// tests work). `--turn-wait N` enables the interactive window: with an SDL window the loop
     /// runs ticks/frames and keeps the turn open until **End Turn** is pressed or
     /// `N` seconds expire. [`TURN_WAIT_UNTIL_END_TURN`] keeps the turn open until
@@ -291,8 +280,6 @@ pub struct NetworkOptions {
 impl Default for NetworkOptions {
     fn default() -> Self {
         Self {
-            game_id: String::new(),
-            password: None,
             endpoint: None,
             player_name: None,
             max_turns: 0,
@@ -304,16 +291,6 @@ impl Default for NetworkOptions {
             turn_wait: Duration::ZERO,
             host_timeout: max_net::DEFAULT_HOST_TIMEOUT,
             audit_dir: None,
-        }
-    }
-}
-
-impl NetworkOptions {
-    /// Parameters for the game `game_id` with default timeouts.
-    pub fn new(game_id: impl Into<String>) -> Self {
-        Self {
-            game_id: game_id.into(),
-            ..Self::default()
         }
     }
 }
@@ -460,12 +437,9 @@ impl JoinProgress {
     }
 }
 
-/// Error of one connection attempt (Horizon JoinGame or ENet + `TP 00`).
+/// Error of one connection attempt (ENet + `TP 00`).
 #[derive(Debug, thiserror::Error)]
 pub enum JoinAttemptError {
-    /// Horizon `JoinGame` did not answer/answered with an error.
-    #[error("Horizon JoinGame: {0}")]
-    Horizon(String),
     /// ENet connect / `TP 00`.
     #[error(transparent)]
     Session(#[from] SessionError),
@@ -478,7 +452,7 @@ impl JoinAttemptError {
     /// Whether the attempt is worth retrying: timeout/transport — yes, `TP 03` — no.
     pub fn is_retryable(&self) -> bool {
         match self {
-            Self::Horizon(_) | Self::Timeout(_) => true,
+            Self::Timeout(_) => true,
             Self::Session(error) => match error {
                 // Version/ticket/data and a broken TP 00 — a server response, retrying
                 // will change nothing.
@@ -517,7 +491,7 @@ pub type NetFrame<'a> = &'a mut dyn crate::session::SessionFrame<NetworkDispatch
 /// Result of the network run (`--connect`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetworkReport {
-    /// Session `game_id`.
+    /// Session label (`host:port` of the direct endpoint).
     pub game_id: String,
     /// `TP 00` passed.
     pub handshake: bool,
@@ -552,8 +526,8 @@ pub struct NetworkReport {
     /// `data_hash` the server accepted the client with (hex; 64 characters — a server
     /// without `PATCHES.RES`, 128 — full).
     pub data_hash: String,
-    /// How many first-connection attempts (`Create game → Join → start`)
-    /// were needed; `1` — the session was already ready.
+    /// How many first-connection attempts were needed; `1` — the session was
+    /// already ready.
     pub join_attempts: u32,
     /// Barrier packets the local FSM emitted (`PLAN-host-mode.md` §5 H3 gate (b)).
     pub sent: PacketHistogram,
@@ -566,43 +540,6 @@ pub struct NetworkReport {
     /// The same state projected onto the values every client shares — the
     /// cross-client (host vs guest) gate digest.
     pub shared: SharedDigest,
-}
-
-/// Connects to Horizon and joins the game (`Hello` → `JoinGame`).
-///
-/// Returns [`GameJoined`]: the UDP session address, ticket and `game_id`.
-pub async fn connect_horizon(
-    config: &AppConfig,
-    game_id: &str,
-    password: Option<&str>,
-) -> Result<GameJoined> {
-    let mut client = HorizonClient::connect(&config.horizon_host, config.horizon_port)
-        .await
-        .with_context(|| {
-            format!(
-                "Horizon gRPC {}:{} недоступен",
-                config.horizon_host, config.horizon_port
-            )
-        })?;
-
-    client
-        .hello(HORIZON_PROTOCOL_VERSION, CLIENT_NAME)
-        .await
-        .context("Horizon Hello")?;
-
-    let joined = client
-        .join_game(game_id, password)
-        .await
-        .with_context(|| format!("Horizon JoinGame({game_id})"))?;
-
-    tracing::info!(
-        "Horizon: игра {game_id} → UDP {}:{} (ticket {})",
-        joined.host,
-        joined.port,
-        joined.ticket.kind_short()
-    );
-
-    Ok(joined)
 }
 
 // ---------------------------------------------------------------------------

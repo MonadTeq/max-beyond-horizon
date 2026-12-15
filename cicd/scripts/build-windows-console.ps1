@@ -353,7 +353,7 @@ target: x86_64-pc-windows-msvc
   maxgame.exe --help
   maxgame.exe --demo SAVE1.CAM --turns 5          # прогон сейва → digest
   maxgame.exe --new-game --world 12 --seed 42 --out frame.ppm
-  maxgame.exe --connect HOST:8082 --join GAME_ID  # Horizon gRPC + ENet, без окна
+  maxgame.exe --connect HOST:31554  # прямой гость P2P-хоста, без окна
 
 Запуск без флагов (GUI) в этой консольной сборке недоступен: клиент скажет,
 что нужна сборка с feature sdl (она входит в default-features max_app), и
@@ -379,7 +379,6 @@ max_app-$version-windows-x86_64-ui.zip (build-windows-ui.ps1, SDL3 + звук).
   libgcc_s_seh-1.dll / libwinpthread-1.dll здесь нет).
   Остальные импорты — системные DLL Windows: kernel32, ws2_32, winmm,
   bcryptprimitives, ucrtbase, api-ms-win-crt-*.
-  Horizon-эндпоинт — plaintext http://, TLS-стек в бинарь не входит.
 
 Документация
 ------------

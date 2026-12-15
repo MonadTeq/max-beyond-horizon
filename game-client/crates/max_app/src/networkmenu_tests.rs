@@ -4,12 +4,11 @@
 //! the frames of the screen are the QA/golden layer (`qa/scripts/network-menu.qa`).
 
 use max_core::enums::TeamClan;
-use max_net::{GameInfo, GameStatus, LobbyGameSettings, WireName};
+use max_net::{LobbyGameSettings, WireName};
 
 use super::*;
 use crate::host::{HostLobby, HostLobbyConfig, HostSessionSettings, SessionPolicy};
-use crate::net::LobbyInfo;
-use crate::ui::SessionRequest;
+use crate::net::{DirectEndpoint, LobbyInfo};
 
 fn settings() -> LobbyGameSettings {
     HostSessionSettings::default().lobby_settings()
@@ -23,17 +22,16 @@ fn join_form() -> NetworkMenuForm {
     NetworkMenuForm::join("Commander", 0, settings())
 }
 
-fn game(id: &str, name: &str, players: u32) -> GameInfo {
-    GameInfo {
-        id: id.to_string(),
-        name: name.to_string(),
-        world: 0,
-        status: GameStatus::Running,
-        port: 31_554,
+fn host(name: &str, players: u32) -> LobbyHost {
+    LobbyHost::fixture(
+        name,
         players,
-        min_players: 2,
-        password_protected: false,
-    }
+        2,
+        DirectEndpoint {
+            host: "127.0.0.1".to_string(),
+            port: 31_554,
+        },
+    )
 }
 
 fn host_lobby() -> HostLobby {
@@ -178,10 +176,7 @@ fn a_jar_held_by_another_node_cannot_be_taken() {
 fn the_join_list_offers_the_hosts_and_a_click_joins_one() {
     let mut form = join_form();
 
-    form.replace_hosts(vec![
-        LobbyHost::from_game(&game("g1", "Alpha", 1)),
-        LobbyHost::from_game(&game("g2", "Beta", 2)),
-    ]);
+    form.replace_hosts(vec![host("Alpha", 1), host("Beta", 2)]);
 
     assert!(
         !form.shows_party(),
@@ -201,24 +196,6 @@ fn the_join_list_offers_the_hosts_and_a_click_joins_one() {
         form.action_at(TEXT_WINDOW.ulx + 10, TEXT_WINDOW.uly + 2),
         Some(NetworkMenuAction::TextRow(0))
     );
-
-    assert!(form.join_host(1));
-    assert!(
-        form.shows_party(),
-        "РїРѕСЃР»Рµ РІС…РѕРґР° вЂ” РЅР°СЃС‚СЂРѕР№РєРё РїР°СЂС‚РёРё Рё Р±Р°РЅРєРё"
-    );
-    assert_eq!(
-        form.request,
-        Some(SessionRequest {
-            game_id: "g2".to_string(),
-            password: None,
-            endpoint: None,
-        })
-    );
-    assert_eq!(form.player_team, Some(0));
-    assert_eq!(form.slot_kind(0), TeamSlotKind::Player);
-    assert!(form.ready_enabled());
-    assert!(!form.start_enabled());
 }
 
 #[test]
@@ -246,13 +223,14 @@ fn start_is_the_host_button_and_ready_the_client_button() {
     );
     let mut client = NetworkMenuForm::join("Commander", 0, settings());
 
-    client.replace_hosts(vec![LobbyHost::from_game(&game("g1", "Alpha", 1))]);
+    client.replace_hosts(vec![host("Alpha", 1)]);
     assert_eq!(
         client.action_at(centre.0, centre.1),
         None,
         "Ready РІС‹РєР»СЋС‡РµРЅ РґРѕ РІС…РѕРґР° РІ РїР°СЂС‚РёСЋ"
     );
-    client.join_host(0);
+    client.joined = true;
+    assert!(client.seat(0));
     assert_eq!(
         client.action_at(centre.0, centre.1),
         Some(NetworkMenuAction::Ready)
@@ -283,7 +261,7 @@ fn the_map_load_and_scenarios_buttons_belong_to_the_host_lobby() {
 
     let mut client = join_form();
 
-    client.replace_hosts(vec![LobbyHost::from_game(&game("g1", "Alpha", 1))]);
+    client.replace_hosts(vec![host("Alpha", 1)]);
     assert_eq!(
         client.action_at(MAP_BUTTON.ulx + 1, MAP_BUTTON.uly + 1),
         None,
@@ -455,28 +433,6 @@ fn the_jar_type_follows_the_node_range() {
     assert_eq!(slot_kind(1, 11), TeamSlotKind::Computer);
     assert_eq!(slot_kind(4, 11), TeamSlotKind::Computer);
     assert_eq!(slot_kind(10, 11), TeamSlotKind::Remote);
-}
-
-#[test]
-fn the_create_parameters_carry_the_party_settings() {
-    let mut form = host_form();
-
-    form.settings.ini_world_index = 5;
-    form.settings.ini_timer = 120;
-    form.settings.ini_start_gold = 100;
-
-    let params = form.create_params();
-
-    assert_eq!(params.name.as_deref(), Some("Commander's game"));
-    assert_eq!(params.world, Some(5));
-    assert_eq!(params.timer, Some(120));
-    assert_eq!(params.start_gold, Some(100));
-    assert_eq!(
-        params.min_players,
-        Some(2),
-        "РїР°СЂС‚РёСЏ Р¶РґС‘С‚ РІС‚РѕСЂРѕРіРѕ РёРіСЂРѕРєР°"
-    );
-    assert_eq!(params.password, None);
 }
 
 #[test]

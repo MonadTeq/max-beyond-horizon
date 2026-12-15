@@ -1,4 +1,4 @@
-//! Widget identifiers of the main, join and create menus.
+//! Widget identifiers of the main menu.
 //!
 //! Split from `ui` under HR-2.2; behaviour-neutral.
 
@@ -35,24 +35,3 @@ pub(crate) const MAIN_ACTIONS: [usize; 7] = [
     MAIN_CREDITS,
     MAIN_QUIT,
 ];
-
-pub(crate) const JOIN_LIST: usize = 1;
-
-pub(crate) const JOIN_BACK: usize = 2;
-
-pub(crate) const JOIN_REFRESH: usize = 3;
-
-pub(crate) const JOIN_JOIN: usize = 4;
-
-pub(crate) const JOIN_HIDE: usize = 5;
-
-pub(crate) const JOIN_HELP: usize = 6;
-
-/// Game creation form buttons (widget indices).
-pub(crate) const CREATE_BACK: usize = 7;
-
-pub(crate) const CREATE_SUBMIT: usize = 8;
-
-pub(crate) const CREATE_RANDOM: usize = 9;
-
-pub(crate) const CREATE_HELP: usize = 10;

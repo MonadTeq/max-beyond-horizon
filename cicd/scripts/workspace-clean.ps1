@@ -46,7 +46,7 @@ $buildDirs = @(
     'build\sendinput-probe', 'build\sendinput-probe2',
     'build\server-run', 'build\session-log', 'build\smoke-logs', 'build\tmp',
     'build\inspect', 'build\game-data-smoke', 'build\docker-sessions',
-    'build\horizon-sessions', 'build\capture', '__pycache__', '.session-log'
+    'build\capture', '__pycache__', '.session-log'
 )
 foreach ($d in $buildDirs) { Remove-Target $d }
 

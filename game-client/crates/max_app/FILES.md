@@ -112,7 +112,7 @@ are listed as `crate`.
 | `src/net/game.rs` | `crate::net::game` | Network game initialization and outgoing traffic. |
 | `src/net/game_loop.rs` | `crate::net::game_loop` | The network game loop: frame pumping, session events and packets. |
 | `src/net/io.rs` | `crate::net::io` | Host I/O events, the session I/O bridge and the game-loop stats. |
-| `src/net/join.rs` | `crate::net::join` | Joining a Horizon session: retries, hash fallback and progress. |
+| `src/net/join.rs` | `crate::net::join` | Joining a host session: retries, hash fallback and progress. |
 | `src/net/lobby.rs` | `crate::net::lobby` | The network lobby: info, commands, team slots and the lobby loop. |
 | `src/net/p2p/clock.rs` | `crate::net::p2p::clock` | P2P session clock, guest view and deterministic elimination timing. |
 | `src/net/p2p/link.rs` | `crate::net::p2p::link` | The peer link: construction, blackout, send/flush and link drops. |
@@ -122,7 +122,7 @@ are listed as `crate`.
 | `src/net/p2p.rs` | `crate::net::p2p` | Host migration, quorum gate and `SessionPolicy` enforcement |
 | `src/net/reconnect.rs` | `crate::net::reconnect` | Reconnection tracking and its timeout/backoff outcomes. |
 | `src/net/run.rs` | `crate::net::run` | Running a network session: the entry point and settings helpers. |
-| `src/net.rs` | `crate::net` | Network mode: Horizon (gRPC) → ENet session → in-game lobby → game. |
+| `src/net.rs` | `crate::net` | Network mode: ENet session → in-game lobby → game. |
 | `src/newgame.rs` | `crate::newgame` | `New Game` submenu — `menu_new_game_menu_loop` (`menu.cpp:2171-2320`) — and its |
 | `src/overlays/bars.rs` | `crate::overlays::bars` | Status bars: the hit/ammo bars and their fill helpers. |
 | `src/overlays/frames.rs` | `crate::overlays::frames` | Selection and team frames, the circle primitive and the color indices. |

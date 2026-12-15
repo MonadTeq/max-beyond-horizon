@@ -122,11 +122,7 @@ pub(crate) fn finish_story_screen(
     match story_next.take() {
         Some(StoryContinuation::EnterSession) => {
             *screen = Screen::InSession {
-                request: SessionRequest {
-                    game_id: "local".to_string(),
-                    password: None,
-                    endpoint: None,
-                },
+                request: SessionRequest { endpoint: None },
             };
             // The scenario intro movie runs before the match interface in C++
             // (`GameManager_PlayScenarioIntro` → `GameManager_LandingSequence.OpenPanel()`
@@ -351,10 +347,8 @@ pub(crate) fn run_ui_session(
     recorder: Option<&mut Recorder>,
 ) -> Result<NetworkReport> {
     let options = NetworkOptions {
-        game_id: request.game_id.clone(),
-        password: request.password.clone(),
         // A host found by packet-28 discovery is entered through the direct P2P
-        // transport; `None` keeps the Horizon path (the legacy `JoinList` screen).
+        // transport.
         endpoint: request.endpoint.clone(),
         // The lobby advertises the name of the Multiplayer Setup Menu field
         // (packets 35/36), not the launch configuration (F-a).
@@ -374,12 +368,17 @@ pub(crate) fn run_ui_session(
     let world_dir = app
         .assets()
         .map(|_| max_app::assets::resolved_world_dir(app.config()));
+    let game_label = request
+        .endpoint
+        .as_ref()
+        .map(ToString::to_string)
+        .unwrap_or_default();
     let mut sink = UiSessionSink {
         presentation,
         screen: screen.clone(),
         buffer: max_render::buffer::RgbaBuffer::new(width, height),
         status: String::new(),
-        game_id: request.game_id.clone(),
+        game_id: game_label,
         request: request.clone(),
         menu,
         world_dir,
@@ -409,11 +408,7 @@ pub(crate) fn run_ui_host_session(
 ) -> Result<max_app::host::HostGameReport> {
     let (width, height) = (app.config().screen_width, app.config().screen_height);
     let game_id = format!("host:{}", game.lobby().host_node);
-    let request = SessionRequest {
-        game_id: game_id.clone(),
-        password: None,
-        endpoint: None,
-    };
+    let request = SessionRequest { endpoint: None };
     let mut sink = UiSessionSink {
         presentation,
         screen: screen.clone(),

@@ -25,11 +25,10 @@ pub enum SaveLoadPurpose {
 /// Network session entry parameters — the result of the menu choice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionRequest {
-    /// `game_id` from Horizon, or the `host:port` of a P2P host for log/status.
-    pub game_id: String,
-    /// Game password, if it was set/known.
-    pub password: Option<String>,
-    /// Direct P2P endpoint (a host found by packet-28 discovery); `None` — Horizon.
+    /// Direct P2P endpoint (a host found by packet-28 discovery).
+    ///
+    /// `None` — a local match or a host-local session that does not enter a
+    /// remote host.
     pub endpoint: Option<crate::net::DirectEndpoint>,
 }
 

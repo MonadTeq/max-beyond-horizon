@@ -117,11 +117,11 @@ fn hd_flags_select_the_presentation_mode() {
     );
 
     // The switch belongs to the GUI window: headless modes and the direct
-    // `--connect --sdl` window reject it instead of silently ignoring it.
+    // `--connect` window reject it instead of silently ignoring it.
     assert!(parse(&["--demo", "save.cam", "--hd"]).is_err());
     assert!(parse(&["--new-game", "--hd"]).is_err());
     assert!(parse(&["--host", "--hd"]).is_err());
-    assert!(parse(&["--connect", "127.0.0.1:8082", "--join", "game", "--hd"]).is_err());
+    assert!(parse(&["--connect", "127.0.0.1:31554", "--hd"]).is_err());
 }
 
 /// `--resolution WxH`: the standard window targets (`window-resolutions.md`).
@@ -191,15 +191,7 @@ fn resolution_flag_selects_a_standard_window_target() {
     assert!(parse(&["--demo", "save.cam", "--resolution", "800x600"]).is_err());
     assert!(parse(&["--new-game", "--resolution", "800x600"]).is_err());
     assert!(parse(&["--host", "--resolution", "800x600"]).is_err());
-    assert!(parse(&[
-        "--connect",
-        "127.0.0.1:8082",
-        "--join",
-        "g",
-        "--resolution",
-        "800x600"
-    ])
-    .is_err());
+    assert!(parse(&["--connect", "127.0.0.1:31554", "--resolution", "800x600"]).is_err());
 }
 
 #[test]
@@ -226,25 +218,10 @@ fn new_game_flag_selects_headless_new_game() {
 
 #[test]
 fn connect_flag_selects_headless_connect() {
-    let cli =
-        parse(&["--connect", "127.0.0.1:8082", "--join", "demo"]).expect("--connect разбирается");
+    let cli = parse(&["--connect", "127.0.0.1:31554"]).expect("--connect разбирается");
 
     assert_eq!(cli.mode, Mode::Connect);
     assert_eq!(cli.config.mode, AppMode::Connect);
-    assert_eq!(cli.config.horizon_host, "127.0.0.1");
-    assert_eq!(cli.config.horizon_port, 8082);
-    assert_eq!(cli.game_id.as_deref(), Some("demo"));
-    assert!(cli.endpoint.is_none(), "с --join это режим Horizon");
-    assert!(!cli.sdl, "без --sdl сессия остаётся headless");
-}
-
-#[test]
-fn connect_without_join_is_a_direct_host_endpoint() {
-    let cli = parse(&["--connect", "127.0.0.1:31554"]).expect("прямой --connect");
-
-    assert_eq!(cli.mode, Mode::Connect);
-    assert_eq!(cli.game_id, None);
-    assert!(!cli.sdl);
     let endpoint = cli.endpoint.as_ref().expect("прямой endpoint");
     assert_eq!(endpoint.host, "127.0.0.1");
     assert_eq!(endpoint.port, 31554);
@@ -308,14 +285,6 @@ fn host_policy_rejects_unknown_values() {
         .expect_err("неизвестная политика отклоняется");
 
     assert!(error.to_string().contains("pause"), "{error:#}");
-}
-
-#[test]
-fn direct_connect_rejects_sdl() {
-    let error = parse(&["--connect", "127.0.0.1:31554", "--sdl"])
-        .expect_err("--sdl для прямого --connect отклоняется");
-
-    assert!(error.to_string().contains("--sdl"), "{error:#}");
 }
 
 #[test]
@@ -432,11 +401,11 @@ fn aa_flag_rejects_retired_multipliers_and_headless_modes() {
     assert!(parse(&["--aa"]).is_err(), "--aa без значения");
 
     // Like `--hd`, the switch belongs to the GUI window: the headless modes and
-    // the direct `--connect --sdl` window would silently ignore it.
+    // the direct `--connect` window would silently ignore it.
     assert!(parse(&["--demo", "save.cam", "--aa", "fxaa"]).is_err());
     assert!(parse(&["--new-game", "--aa", "fxaa"]).is_err());
     assert!(parse(&["--host", "--aa", "fxaa"]).is_err());
-    assert!(parse(&["--connect", "127.0.0.1:8082", "--join", "g", "--aa", "fxaa"]).is_err());
+    assert!(parse(&["--connect", "127.0.0.1:31554", "--aa", "fxaa"]).is_err());
 }
 
 /// GPU sprite upscaler switch (`pixelart-upscaling.md` P1):
@@ -602,19 +571,11 @@ fn bloom_flags_reject_out_of_range_values_and_headless_modes() {
     assert!(parse(&["--bloom-fuel-intensity"]).is_err());
 
     // Like `--aa`, the switches belong to the GUI window: a headless mode or the
-    // direct `--connect --sdl` window would silently ignore them.
+    // direct `--connect` window would silently ignore them.
     assert!(parse(&["--demo", "save.cam", "--bloom", "on"]).is_err());
     assert!(parse(&["--new-game", "--bloom", "on"]).is_err());
     assert!(parse(&["--host", "--bloom-radius", "2"]).is_err());
-    assert!(parse(&[
-        "--connect",
-        "127.0.0.1:8082",
-        "--join",
-        "g",
-        "--bloom-intensity",
-        "25"
-    ])
-    .is_err());
+    assert!(parse(&["--connect", "127.0.0.1:31554", "--bloom-intensity", "25"]).is_err());
 }
 
 #[test]
@@ -623,13 +584,6 @@ fn record_is_rejected_in_headless_modes() {
         .expect_err("--record с --demo должен отклоняться");
 
     assert!(error.to_string().contains("--record"), "{error:#}");
-}
-
-#[test]
-fn sdl_still_requires_connect() {
-    let error = parse(&["--sdl"]).expect_err("--sdl без --connect отклоняется");
-
-    assert!(error.to_string().contains("--connect"), "{error:#}");
 }
 
 #[test]

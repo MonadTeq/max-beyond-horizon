@@ -57,4 +57,4 @@ For each composition (1 AI, 2 AIs, 3 AIs) and two planets (Snow/Red+Green):
 
 - The engine is covered by auto-tests (phases 1–5), the `GameUniverse` facade; the AI is ported from C++;
 - the network (dedicated + P2P host) and SDL/UI (the facade + the 1.4.2 render) — green;
-- golden 132/132, the Horizon smoke green, ~1600 tests.
+- golden 132/132, the native host smoke green, ~1600 tests.

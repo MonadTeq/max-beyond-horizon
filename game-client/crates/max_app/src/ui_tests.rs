@@ -3,78 +3,10 @@ mod original_data;
 
 use super::*;
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use max_core::enums::TeamClan;
-use max_net::GameStatus;
-
 use crate::AppConfig;
 
-#[derive(Default)]
-struct MockLog {
-    list_calls: usize,
-    create_calls: usize,
-    last_params: Option<CreateGameParams>,
-}
-
-struct MockClient {
-    log: Rc<RefCell<MockLog>>,
-    games: Vec<GameInfo>,
-    created: Option<GameInfo>,
-    list_error: Option<String>,
-    create_error: Option<String>,
-}
-
-impl MockClient {
-    fn new(games: Vec<GameInfo>, created: Option<GameInfo>) -> (Self, Rc<RefCell<MockLog>>) {
-        let log = Rc::new(RefCell::new(MockLog::default()));
-        let client = Self {
-            log: Rc::clone(&log),
-            games,
-            created,
-            list_error: None,
-            create_error: None,
-        };
-
-        (client, log)
-    }
-}
-
-impl MenuClient for MockClient {
-    fn list_games(&mut self) -> Result<Vec<GameInfo>, String> {
-        self.log.borrow_mut().list_calls += 1;
-        self.list_error
-            .clone()
-            .map_or_else(|| Ok(self.games.clone()), Err)
-    }
-
-    fn create_game(&mut self, params: CreateGameParams) -> Result<GameInfo, String> {
-        self.log.borrow_mut().create_calls += 1;
-        self.log.borrow_mut().last_params = Some(params);
-        self.create_error.clone().map_or_else(
-            || {
-                self.created
-                    .clone()
-                    .ok_or_else(|| "mock: no created game".to_string())
-            },
-            Err,
-        )
-    }
-}
-
-fn game(id: &str, name: &str) -> GameInfo {
-    GameInfo {
-        id: id.to_string(),
-        name: name.to_string(),
-        world: 3,
-        status: GameStatus::Running,
-        port: 31554,
-        players: 1,
-        min_players: 2,
-        password_protected: false,
-    }
-}
+use max_core::enums::TeamClan;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Backend that counts `play` calls (sound in tests without a device).
 #[derive(Debug)]
@@ -98,17 +30,6 @@ impl crate::audio::AudioBackend for CountingBackend {
     }
 }
 
-fn context(games: Vec<GameInfo>, created: Option<GameInfo>) -> (UiContext, Rc<RefCell<MockLog>>) {
-    let (client, log) = MockClient::new(games, created);
-    let mut ctx = UiContext::new(Box::new(client), 512, 384);
-
-    // Deterministic join list: the mock Horizon table is the only source (port 0
-    // disables the live packet-28 beacon, so a host on the machine cannot leak in).
-    ctx.discovery_port = 0;
-
-    (ctx, log)
-}
-
 fn key(screen: &mut Screen, ctx: &mut UiContext, key: Key) -> Transition {
     screen.handle_input(ctx, InputEvent::Key(key))
 }
@@ -126,7 +47,7 @@ fn char(screen: &mut Screen, ctx: &mut UiContext, c: char) -> Transition {
 
 #[test]
 fn multiplayer_menu_opens_the_hot_seat_setup() {
-    let (mut ctx, _log) = context(Vec::new(), None);
+    let mut ctx = UiContext::new(512, 384);
     let mut screen = Screen::MainMenu;
 
     // Main menu → «Multiplayer Game» (`menu.cpp:2361`).
@@ -167,211 +88,13 @@ fn multiplayer_menu_opens_the_hot_seat_setup() {
     assert_eq!(screen, Screen::MainMenu);
 }
 
-#[test]
-fn planet_click_changes_world_and_keeps_numeric_fallback() {
-    let (mut ctx, _log) = context(Vec::new(), None);
-    let mut screen = Screen::CreateForm(CreateForm::default());
-
-    // A click on the 13th planet (index 12) selects it.
-    let cell = planet_cell_rect(ctx.width, ctx.height, 12);
-    let transition = screen.handle_input(
-        &mut ctx,
-        InputEvent::MouseClick(cell.x + cell.width / 2, cell.y + cell.height / 2),
-    );
-
-    assert_eq!(transition, Transition::None);
-    if let Screen::CreateForm(form) = &screen {
-        assert_eq!(form.world, 12);
-        assert_eq!(form.focus, CreateField::World);
-    } else {
-        panic!("ожидалась форма создания");
-    }
-
-    // Numeric fallback: Tab to the World field and digits still work.
-    if let Screen::CreateForm(form) = &mut screen {
-        form.focus = CreateField::Name;
-        form.world = 0;
-    }
-    key(&mut screen, &mut ctx, Key::Tab);
-    char(&mut screen, &mut ctx, '7');
-
-    if let Screen::CreateForm(form) = &screen {
-        assert_eq!(form.world, 7, "цифровой ввод — fallback");
-    }
-
-    // A click on the planet name (bottom of the cell) also selects it.
-    let cell = planet_cell_rect(ctx.width, ctx.height, 23);
-    screen.handle_input(
-        &mut ctx,
-        InputEvent::MouseClick(cell.x + 2, cell.y + cell.height - 2),
-    );
-    if let Screen::CreateForm(form) = &screen {
-        assert_eq!(form.world, 23);
-    }
-}
-
-#[test]
-fn planet_grid_is_eight_by_three_and_inside_the_form() {
-    assert_eq!(PLANET_COLUMNS * PLANET_ROWS, PLANET_COUNT as i32);
-
-    for (width, height) in [(512, 384), (640, 480), (320, 240)] {
-        let grid = planet_grid_rect(width, height);
-        assert!(grid.width > 0 && grid.height > 0);
-
-        for index in 0..PLANET_COUNT {
-            let cell = planet_cell_rect(width, height, index);
-            assert!(cell.x >= grid.x && cell.x + cell.width <= grid.x + grid.width);
-            assert!(cell.y >= grid.y && cell.y + cell.height <= grid.y + grid.height);
-            assert_eq!(planet_cell_at(width, height, cell.x, cell.y), Some(index));
-        }
-
-        assert_eq!(planet_cell_at(width, height, 0, 0), None);
-    }
-}
-
 #[cfg_attr(
     not(has_original_data),
     ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
 #[test]
-fn create_form_paints_planet_pictures_from_max_res() {
-    if original_data::original_data_missing() {
-        return;
-    }
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let max_res = root.join("origins/max-original/MAX.RES");
-    let color_pal = root.join("origins/max-original/COLOR.PAL");
-    let patches = root.join("tests/fixtures/assets/PATCHES.RES");
-
-    assert!(
-        max_res.is_file() && color_pal.is_file() && patches.is_file(),
-        concat!(
-            "required test fixture is missing: ",
-            stringify!(!max_res.is_file() || !color_pal.is_file() || !patches.is_file())
-        )
-    );
-
-    let config = AppConfig {
-        max_res,
-        color_pal,
-        patches_res: patches,
-        ..Default::default()
-    };
-    let mut app = crate::App::new(config);
-    app.init_assets().expect("ассеты игры загружаются");
-
-    let form = CreateForm {
-        world: 12,
-        ..Default::default()
-    };
-    let mut buffer = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
-    let view = ScreenView {
-        width: 640,
-        height: 480,
-        status: "planets",
-        mouse: None,
-        frame_cursor: false,
-        focus: 0,
-        app: Some(&app),
-        missions: None,
-    };
-    Screen::CreateForm(form).render(&mut buffer, view);
-
-    let cell = planet_cell_rect(640, 480, 12);
-    let image = Rect::new(cell.x + 3, cell.y + 3, cell.width - 6, cell.height - 16);
-    let mut colors = std::collections::BTreeSet::new();
-
-    for y in image.y..image.y + image.height {
-        for x in image.x..image.x + image.width {
-            if let Some(pixel) = buffer.get(x, y) {
-                colors.insert([pixel.r, pixel.g, pixel.b]);
-            }
-        }
-    }
-
-    assert!(
-        colors.len() > 8,
-        "картинка планеты должна давать больше 8 цветов, а не заливку: {colors:?}"
-    );
-}
-
-#[test]
-fn create_form_creates_a_game_and_enters_the_session_with_mock_client() {
-    let created = game("created-1", "Duel");
-    let (mut ctx, log) = context(Vec::new(), Some(created.clone()));
-    // The Horizon creation form is no longer a menu destination: `Host Network Game`
-    // opens the Multiplayer Setup Menu, whose `Start` builds `CreateGameParams` from
-    // the party settings (see `networkmenu::NetworkMenuForm::create_params`). The form
-    // itself stays a screen of its own and is driven directly here.
-    let mut screen = Screen::CreateForm(CreateForm::default());
-
-    for c in "Duel".chars() {
-        char(&mut screen, &mut ctx, c);
-    }
-
-    // World 0 by default; check field switching and numeric input.
-    key(&mut screen, &mut ctx, Key::Tab);
-    char(&mut screen, &mut ctx, '1');
-    char(&mut screen, &mut ctx, '2');
-    if let Screen::CreateForm(form) = &screen {
-        assert_eq!(form.world, 12);
-    }
-
-    let transition = key(&mut screen, &mut ctx, Key::Enter);
-
-    assert_eq!(
-        transition,
-        Transition::StartSession(SessionRequest {
-            game_id: "created-1".to_string(),
-            password: None,
-            endpoint: None,
-        })
-    );
-    assert_eq!(
-        screen,
-        Screen::InSession {
-            request: SessionRequest {
-                game_id: "created-1".to_string(),
-                password: None,
-                endpoint: None,
-            }
-        }
-    );
-
-    let log = log.borrow();
-    assert_eq!(log.create_calls, 1);
-    assert!(
-        ctx.status.contains("Created \"Duel\""),
-        "статус подтверждает создание: {}",
-        ctx.status
-    );
-    let params = log.last_params.as_ref().expect("параметры CreateGame");
-    assert_eq!(params.name.as_deref(), Some("Duel"));
-    assert_eq!(params.world, Some(12));
-    assert_eq!(params.min_players, Some(2));
-    assert_eq!(params.password, None);
-}
-
-#[test]
-fn create_failure_keeps_the_form_and_reports_status() {
-    let (client, _log) = MockClient::new(Vec::new(), None);
-    let client = MockClient {
-        create_error: Some("horizon down".to_string()),
-        ..client
-    };
-    let mut ctx = UiContext::new(Box::new(client), 512, 384);
-    let mut screen = Screen::CreateForm(CreateForm::default());
-
-    let transition = key(&mut screen, &mut ctx, Key::Enter);
-
-    assert_eq!(transition, Transition::None);
-    assert!(matches!(screen, Screen::CreateForm(_)));
-    assert!(ctx.status.contains("horizon down"));
-}
-
-#[test]
 fn the_clan_button_opens_the_clan_select_screen_and_done_commits() {
-    let (mut ctx, _log) = context(Vec::new(), None);
+    let mut ctx = UiContext::new(512, 384);
     let mut screen = Screen::NetworkMenu(Box::new(crate::networkmenu::NetworkMenuForm::host(
         "Commander",
         0,
@@ -452,136 +175,6 @@ fn the_clan_button_opens_the_clan_select_screen_and_done_commits() {
     assert_eq!(form.clan(), TeamClan::Musashi);
 }
 
-#[test]
-fn join_lobby_lists_hosts_and_enters_the_session_with_keyboard() {
-    let (mut ctx, log) = context(vec![game("g1", "Alpha"), game("g2", "Beta")], None);
-    let mut screen = Screen::MainMenu;
-
-    // MainMenu: «Multiplayer Game» opens `Multiplayer Menu` (`menu.cpp:2361`).
-    // `J` is the direct hotkey; the focus order now carries the ported `Load Game`
-    // entry too, so a single `Down` no longer reaches it.
-    char(&mut screen, &mut ctx, 'j');
-    assert_eq!(screen, Screen::MultiplayerMenu);
-
-    // `Join Network Game` — the Multiplayer Setup Menu in join mode
-    // (`NetworkMenu_MenuLoop(false)`): the host list of the packet-28 discovery.
-    char(&mut screen, &mut ctx, 'j');
-
-    let Screen::NetworkMenu(form) = &screen else {
-        panic!("ожидался Multiplayer Setup Menu");
-    };
-    assert_eq!(form.mode, crate::networkmenu::NetworkMenuMode::Join);
-    assert_eq!(form.hosts.len(), 2, "список хостов из ListGames");
-    assert!(!form.shows_party(), "до входа в партию виден список хостов");
-    assert_eq!(log.borrow().list_calls, 1);
-
-    // A click on the second host row joins it (`EventTextWindow`).
-    let row = crate::networkmenu::TEXT_WINDOW.uly + crate::networkmenu::HOST_ROW_HEIGHT + 2;
-
-    click(
-        &mut screen,
-        &mut ctx,
-        crate::networkmenu::TEXT_WINDOW.ulx + 10,
-        row,
-    );
-
-    let Screen::NetworkMenu(form) = &screen else {
-        panic!("ожидался Multiplayer Setup Menu");
-    };
-    assert!(form.shows_party(), "после входа — настройки партии и банки");
-    assert!(form.ready_enabled(), "клиент готов к старту");
-
-    let transition = key(&mut screen, &mut ctx, Key::Enter);
-
-    assert_eq!(
-        transition,
-        Transition::StartSession(SessionRequest {
-            game_id: "g2".to_string(),
-            password: None,
-            endpoint: None,
-        })
-    );
-    // The guest stays on the Multiplayer Setup Menu while packet 34 is awaited:
-    // the session sink shows the party screen with the lobby status (F4) and
-    // switches to `InSession` on the first match frame.
-    let Screen::NetworkMenu(form) = &screen else {
-        panic!("во время ожидания 34 остаётся Multiplayer Setup Menu");
-    };
-    assert!(form.ready_sent, "35 отправлен");
-    assert!(
-        form.status.contains("waiting for the host"),
-        "статус ожидания в лобби: {}",
-        form.status
-    );
-}
-
-#[test]
-fn join_list_mouse_click_selects_a_row() {
-    let games = vec![game("g1", "Alpha"), game("g2", "Beta")];
-    let (mut ctx, _log) = context(games.clone(), None);
-    let mut screen = Screen::JoinList { games, selected: 0 };
-
-    let ui = build_join_list(
-        ctx.width,
-        ctx.height,
-        &ctx.status,
-        None,
-        match &screen {
-            Screen::JoinList { games, .. } => games,
-            _ => unreachable!(),
-        },
-        0,
-    );
-    let list = ui.list_box(JOIN_LIST).expect("ListBox");
-    let point = Point::new(list.rect.x + 4, list.rect.y + list.row_height + 2);
-
-    screen.handle_input(&mut ctx, InputEvent::MouseClick(point.x, point.y));
-
-    if let Screen::JoinList { selected, .. } = &screen {
-        assert_eq!(*selected, 1);
-    } else {
-        panic!("ожидался список игр");
-    }
-}
-
-#[test]
-fn join_list_refresh_uses_list_games_again() {
-    let (mut ctx, log) = context(vec![game("g1", "Alpha")], None);
-    let mut screen = Screen::JoinList {
-        games: vec![game("g1", "Alpha")],
-        selected: 0,
-    };
-
-    key(&mut screen, &mut ctx, Key::Char('r'));
-
-    assert_eq!(log.borrow().list_calls, 1);
-    assert!(matches!(screen, Screen::JoinList { .. }));
-}
-
-#[test]
-fn list_games_failure_still_opens_the_join_lobby() {
-    let (client, _log) = MockClient::new(Vec::new(), None);
-    let client = MockClient {
-        list_error: Some("no horizon".to_string()),
-        ..client
-    };
-    let mut ctx = UiContext::new(Box::new(client), 512, 384);
-    let mut screen = Screen::MainMenu;
-
-    // `J` — `Multiplayer Game` (the direct hotkey, see above).
-    char(&mut screen, &mut ctx, 'j');
-    char(&mut screen, &mut ctx, 'j');
-
-    // A network error does not hide the lobby: the join screen opens with an empty
-    // host list (the original's "Searching for hosts..." state) and the reason in the
-    // status line.
-    let Screen::NetworkMenu(form) = &screen else {
-        panic!("ожидался Multiplayer Setup Menu");
-    };
-    assert!(form.hosts.is_empty());
-    assert!(ctx.status.contains("no horizon"));
-}
-
 /// Item E: in a 640×480 frame the menu is drawn from `MAX.RES` resources, not
 /// procedurally.
 #[cfg_attr(
@@ -637,35 +230,13 @@ fn native_frame_menus_are_drawn_from_max_res() {
         menu.mainpic.rgb(0, 0).map(Rgba::from_rgb),
         "фон главного меню — MAINPIC"
     );
-
-    // Creation form: background — PLANETSE, MNUBTN buttons at the bottom.
-    let mut buffer = RgbaBuffer::new(640, 480);
-    Screen::CreateForm(CreateForm::default()).render(&mut buffer, view);
-    assert_eq!(
-        buffer.get(600, 300),
-        menu.planet_background().rgb(600, 300).map(Rgba::from_rgb),
-        "фон формы — PLANETSE"
-    );
-
-    // Game list: background — MULTGAME.
-    let mut buffer = RgbaBuffer::new(640, 480);
-    Screen::JoinList {
-        games: vec![game("g1", "Alpha")],
-        selected: 0,
-    }
-    .render(&mut buffer, view);
-    assert_eq!(
-        buffer.get(10, 10),
-        menu.join_background().rgb(10, 10).map(Rgba::from_rgb),
-        "фон списка игр — MULTGAME"
-    );
 }
 
 /// Item E: clicks on the main menu buttons hit the original
 /// `menu.cpp` rectangles (not the procedural layout).
 #[test]
 fn main_menu_clicks_use_the_cpp_button_rectangles() {
-    let (mut ctx, _log) = context(Vec::new(), None);
+    let mut ctx = UiContext::new(512, 384);
     ctx.width = 640;
     ctx.height = 480;
     let mut screen = Screen::MainMenu;
@@ -740,7 +311,7 @@ fn window_click_at_2x_lands_in_the_same_map_cell() {
 
 #[test]
 fn setup_help_button_opens_and_closes_the_help_window() {
-    let (mut ctx, _log) = context(Vec::new(), None);
+    let mut ctx = UiContext::new(512, 384);
     let mut screen = Screen::MainMenu;
 
     key(&mut screen, &mut ctx, Key::Enter);
@@ -828,7 +399,7 @@ fn research_menu_opens_for_a_powered_center_and_commits() {
     use max_core::geo::Point;
     use max_core::team::TeamId;
 
-    let (_ctx, _log) = context(Vec::new(), None);
+    let _ctx = UiContext::new(512, 384);
     let mut app = App::new(AppConfig::default());
     let id = app
         .universe
@@ -920,11 +491,6 @@ fn all_screens_render_without_panics() {
 
     let screens = [
         Screen::MainMenu,
-        Screen::JoinList {
-            games: vec![game("g1", "Alpha")],
-            selected: 0,
-        },
-        Screen::CreateForm(CreateForm::default()),
         Screen::MultiplayerMenu,
         Screen::Help {
             screen: Box::new(Screen::LocalSetup(GameSetupForm::default())),
@@ -935,11 +501,7 @@ fn all_screens_render_without_panics() {
             mode: helpmenu::HelpMode::new(HelpSection::Options, HelpPlacement::Menu),
         },
         Screen::InSession {
-            request: SessionRequest {
-                game_id: "g1".to_string(),
-                password: None,
-                endpoint: None,
-            },
+            request: SessionRequest { endpoint: None },
         },
     ];
 
@@ -964,38 +526,14 @@ fn all_screens_render_without_panics() {
     }
 
     // Without App (headless rendering before the network) the session still draws the status.
-    let mut ctx2 = UiContext::new(Box::new(MockClient::new(Vec::new(), None).0), 64, 32);
+    let mut ctx2 = UiContext::new(64, 32);
     ctx2.status = "offline".to_string();
     let screen = Screen::InSession {
-        request: SessionRequest {
-            game_id: "g1".to_string(),
-            password: None,
-            endpoint: None,
-        },
+        request: SessionRequest { endpoint: None },
     };
     let mut small = RgbaBuffer::new(64, 32);
     screen.render(&mut small, ctx2.view(None));
     assert!(small.pixels().chunks_exact(4).all(|pixel| pixel[3] == 255));
-}
-
-#[test]
-fn create_params_carry_password_and_opponents() {
-    let form = CreateForm {
-        name: "  Password game  ".to_string(),
-        world: 7,
-        timer: 90,
-        endturn: 15,
-        opponent: 3,
-        password: "sesame".to_string(),
-        focus: CreateField::Name,
-    };
-
-    let params = form.create_params();
-    assert_eq!(params.name.as_deref(), Some("Password game"));
-    assert_eq!(params.world, Some(7));
-    assert_eq!(params.min_players, Some(4));
-    assert_eq!(params.password.as_deref(), Some("sesame"));
-    assert_eq!(form.password_value().as_deref(), Some("sesame"));
 }
 
 /// `main.cpp:39-46`: the client starts on the intro when the movie is readable and
@@ -1020,7 +558,7 @@ fn startup_screen_needs_a_readable_intro_movie() {
 #[test]
 fn menu_button_click_triggers_menu_sound() {
     let calls = std::sync::Arc::new(std::sync::Mutex::new(0usize));
-    let (mut ctx, _log) = context(Vec::new(), None);
+    let mut ctx = UiContext::new(512, 384);
     ctx.audio = AudioPlayer::with_backend(Box::new(CountingBackend {
         calls: std::sync::Arc::clone(&calls),
     }));
@@ -1054,7 +592,7 @@ fn menu_button_click_triggers_menu_sound() {
 // ---------------------------------------------------------------------------
 
 use std::net::{Ipv4Addr, UdpSocket};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -1074,26 +612,35 @@ fn hash_config() -> AppConfig {
 
 /// A free (ENet, discovery) UDP port pair. The ports are probed by binding both,
 /// so the pair is available when [`LiveHostLobby::start`] takes it.
+///
+/// Concurrent tests in this process take disjoint 220-port windows: the previous
+/// fixed process offset let two tests pick the same pair before either host bound it.
 fn free_udp_port_pair() -> (u16, u16) {
-    let offset = u16::try_from((std::process::id() % 2_000) * 10).unwrap_or(0);
-    let base = 34_000u16.saturating_add(offset);
-    for port in base..base.saturating_add(200) {
-        let enet = UdpSocket::bind((Ipv4Addr::LOCALHOST, port));
-        let discovery = UdpSocket::bind((Ipv4Addr::LOCALHOST, port + 1));
+    static NEXT_BLOCK: AtomicUsize = AtomicUsize::new(0);
+    let block = NEXT_BLOCK.fetch_add(1, Ordering::Relaxed);
+    let first = (std::process::id() as usize + block * 17) % 140;
 
-        if let (Ok(enet), Ok(discovery)) = (enet, discovery) {
-            drop(enet);
-            drop(discovery);
+    for step in 0..140 {
+        let base = 34_000u16 + ((first + step) % 140) as u16 * 220;
 
-            return (port, port + 1);
+        for offset in 0..200u16 {
+            let port = base + offset;
+            let enet = UdpSocket::bind((Ipv4Addr::LOCALHOST, port));
+            let discovery = UdpSocket::bind((Ipv4Addr::LOCALHOST, port + 1));
+
+            if let (Ok(enet), Ok(discovery)) = (enet, discovery) {
+                drop(enet);
+                drop(discovery);
+
+                return (port, port + 1);
+            }
         }
     }
     panic!("no free UDP port pair for the live lobby test");
 }
 
 fn network_context(config: AppConfig, port: u16, discovery: u16, name: &str) -> UiContext {
-    let (client, _) = MockClient::new(Vec::new(), None);
-    let mut ctx = UiContext::new(Box::new(client), 640, 480);
+    let mut ctx = UiContext::new(640, 480);
 
     ctx.config = config;
     ctx.host_address = "127.0.0.1".to_string();
@@ -1308,7 +855,7 @@ fn network_options_apply_the_party_block_to_the_live_host() {
 }
 
 /// The live lobby answers a packet-28 query with its packet-44 announce, and the
-/// join screen lists the host from that live discovery round (no Horizon).
+/// join screen lists the host from that live discovery round.
 #[test]
 fn the_join_list_lists_the_live_host_from_packet_28() {
     let (port, discovery) = free_udp_port_pair();
@@ -1359,13 +906,7 @@ fn the_join_list_lists_the_live_host_from_packet_28() {
     assert_eq!(form.hosts.len(), 1, "the join list came from packet 28");
     assert_eq!(form.hosts[0].name, "Commander");
     assert_eq!(form.hosts[0].players, 1);
-    assert_eq!(
-        form.hosts[0]
-            .endpoint
-            .as_ref()
-            .map(|endpoint| endpoint.port),
-        Some(port)
-    );
+    assert_eq!(form.hosts[0].endpoint.port, port);
 
     // A click on the row runs 28 → 44 → 29 → 30 and shows the host's party: the
     // guest is seated in the free jar and `Ready` is enabled.
@@ -1500,7 +1041,7 @@ fn both_ready_and_start_enter_the_ordinary_network_loop_from_the_screen() {
 /// (`menu.cpp:2407`, `saveloadmenu.cpp:310`).
 #[test]
 fn multiplayer_load_hot_seat_opens_the_save_load_window() {
-    let (mut ctx, _log) = context(Vec::new(), None);
+    let mut ctx = UiContext::new(512, 384);
     let mut screen = Screen::MainMenu;
 
     char(&mut screen, &mut ctx, 'j');
@@ -1524,7 +1065,7 @@ fn multiplayer_load_hot_seat_opens_the_save_load_window() {
 /// (`Transition::LoadSave`, `GAME_STATE_10_LOAD_GAME`).
 #[test]
 fn save_load_screen_returns_the_chosen_slot_path() {
-    let (mut ctx, _log) = context(Vec::new(), None);
+    let mut ctx = UiContext::new(512, 384);
     let mut menu = crate::saveload::SaveLoadMenu::new(
         crate::saveload::SaveLoadMode::Load,
         MissionCategory::HotSeat,

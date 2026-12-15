@@ -41,8 +41,8 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 
 RUST_IMAGE="${RUST_IMAGE:-rust:1.94.0-bookworm}"
-# `tls` is part of the release feature set: HTTPS (api.deepseek.com, Horizon over
-# TLS) works without a separate build. A plaintext/CI build can still pass
+# `tls` is part of the release feature set: HTTPS (api.deepseek.com) works
+# without a separate build. A plaintext/CI build can still pass
 # --features sdl-from-source,sound explicitly.
 FEATURES="${FEATURES:-sdl-from-source,sound,tls}"
 OUT="${OUT:-$ROOT/bin/release}"
@@ -245,7 +245,7 @@ M.A.X. Rust client ${VERSION} — Linux x86_64
   ./run.sh --help
   ./run.sh                         # GUI: меню + партия (нужен дисплей)
   ./run.sh --ui                    # то же (совместимый alias)
-  ./run.sh --connect HOST:8082 --join GAME_ID --sdl
+  ./run.sh --host                  # хост
   ./run.sh --demo SAVE1.CAM --turns 5
 
 Данные игры указываются флагами:

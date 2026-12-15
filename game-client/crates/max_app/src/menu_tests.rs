@@ -46,10 +46,6 @@ fn main_menu_layout_matches_the_cpp_oracle() {
     assert_eq!(MAIN_MENU_BUTTONS[6].label, "Exit");
 
     // Bottom row buttons — `planetselectmenu.hpp` / `networkmenu.hpp`.
-    assert_eq!(PLANET_BUTTONS[0].rect, PixelRect::new(243, 438, 109, 40));
-    assert_eq!(PLANET_BUTTONS[3].rect, PixelRect::new(514, 438, 109, 40));
-    assert_eq!(JOIN_LIST, PixelRect::new(359, 28, 209, 160));
-    assert_eq!(JOIN_ROW_HEIGHT, 20);
 }
 
 #[cfg_attr(
@@ -279,130 +275,10 @@ fn main_menu_copyright_is_relief_gold() {
     not(has_original_data),
     ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
-#[test]
-fn create_form_draws_planetse_grid_and_mnubtn_buttons() {
-    if original_data::original_data_missing() {
-        return;
-    }
-    let (_archive, menu) = test_assets().expect(concat!(
-        "test fixture is missing: ",
-        stringify!(test_assets())
-    ));
-    let mut frame = RgbaBuffer::new(640, 480);
-    let form = CreateForm {
-        world: 12,
-        ..Default::default()
-    };
-
-    draw_create_form(&mut frame, &menu, None, &form, "status", None);
-
-    // Background — PLANETSE (if it exists in MAX.RES).
-    if let Some(ref planetse) = menu.planetse {
-        assert_eq!(
-            frame.get(600, 300),
-            planetse.rgb(600, 300).map(Rgba::from_rgb),
-            "фон формы — PLANETSE"
-        );
-    }
-
-    // Done button — MNUBTN6U at (514,438). The first pixel of the picture —
-    // transparent (C++ `Image::Blend`), so we take the frame pixel (2,2).
-    let pair = menu.mnubtn_pair(6).expect("MNUBTN6");
-    let source = pair
-        .pixel(false, 2, 2)
-        .map(|index| menu.palette.rgba(index));
-
-    if let Some(source) = source {
-        assert_eq!(frame.get(514 + 2, 438 + 2), Some(source));
-    }
-
-    // The selected planet is outlined in red.
-    let cell = planet_cell(12);
-    let red = Rgba::rgb(252, 0, 0);
-    assert_eq!(frame.get(cell.ulx, cell.uly), Some(red));
-}
-
 #[cfg_attr(
     not(has_original_data),
     ignore = "original game data is not present: place it into origins/max-original/; test skipped"
 )]
-#[test]
-fn join_list_draws_multgame_frame_rows_and_buttons() {
-    if original_data::original_data_missing() {
-        return;
-    }
-    let (_archive, menu) = test_assets().expect(concat!(
-        "test fixture is missing: ",
-        stringify!(test_assets())
-    ));
-    let games = vec![
-        max_net::GameInfo {
-            id: "g1".to_string(),
-            name: "Alpha".to_string(),
-            world: 0,
-            status: max_net::GameStatus::Running,
-            port: 31554,
-            players: 1,
-            min_players: 2,
-            password_protected: false,
-        },
-        max_net::GameInfo {
-            id: "g2".to_string(),
-            name: "Beta".to_string(),
-            world: 0,
-            status: max_net::GameStatus::Running,
-            port: 31554,
-            players: 2,
-            min_players: 2,
-            password_protected: true,
-        },
-    ];
-    let mut frame = RgbaBuffer::new(640, 480);
-
-    draw_join_list(&mut frame, &menu, &games, 1, "2 game(s)", None);
-
-    if let Some(ref multgame) = menu.multgame {
-        assert_eq!(
-            frame.get(10, 10),
-            multgame.rgb(10, 10).map(Rgba::from_rgb),
-            "фон списка — MULTGAME"
-        );
-    }
-
-    // Rows — in the green GNW font.
-    let green = menu.palette.rgba(GREEN);
-    let mut green_pixels = 0;
-    for y in JOIN_LIST.uly..JOIN_LIST.uly + JOIN_LIST.height {
-        for x in JOIN_LIST.ulx..JOIN_LIST.ulx + JOIN_LIST.width {
-            if frame.get(x, y) == Some(green) {
-                green_pixels += 1;
-            }
-        }
-    }
-    assert!(
-        green_pixels > 100,
-        "строки/разделители списка: {green_pixels}"
-    );
-
-    // Ready button — MNUBTN6U (frame at (2,2), the first pixel is transparent).
-    let pair = menu.mnubtn_pair(6).expect("MNUBTN6");
-    if let Some(source) = pair
-        .pixel(false, 2, 2)
-        .map(|index| menu.palette.rgba(index))
-    {
-        assert_eq!(frame.get(514 + 2, 438 + 2), Some(source));
-    }
-
-    // BTNHIDE is drawn in the top-right corner.
-    let hide = menu.btnhide.as_ref().expect("BTNHIDE");
-    if let Some(source) = hide.pixel(5, 5).map(|index| menu.palette.rgba(index)) {
-        assert_eq!(
-            frame.get(JOIN_HIDE.ulx + 5, JOIN_HIDE.uly + 5),
-            Some(source)
-        );
-    }
-}
-
 #[test]
 fn hit_testing_follows_the_cpp_rectangles() {
     assert_eq!(
@@ -415,65 +291,6 @@ fn hit_testing_follows_the_cpp_rectangles() {
     );
     assert_eq!(main_menu_at(435 + 50, 420 + 15), Some(MainMenuAction::Quit));
     assert_eq!(main_menu_at(100, 100), None);
-
-    assert_eq!(
-        create_button_at(243 + 10, 438 + 10).map(|b| b.action),
-        Some(MenuButtonAction::Random)
-    );
-    assert_eq!(
-        create_button_at(514 + 10, 438 + 10).map(|b| b.action),
-        Some(MenuButtonAction::Done)
-    );
-    assert_eq!(create_field_at(48 + 2, 352 + 2), Some(CreateField::Name));
-    assert_eq!(create_field_at(426 + 2, 378 + 2), Some(CreateField::World));
-
-    assert_eq!(
-        join_button_at(243 + 10, 438 + 10),
-        Some(JoinButton::Refresh)
-    );
-    assert_eq!(join_button_at(354 + 10, 438 + 10), Some(JoinButton::Back));
-    assert_eq!(join_button_at(514 + 10, 438 + 10), Some(JoinButton::Join));
-    assert_eq!(
-        join_button_at(JOIN_HIDE.ulx + 2, JOIN_HIDE.uly + 2),
-        Some(JoinButton::Hide)
-    );
-
-    // Rows: 8 visible, 20 px.
-    assert_eq!(
-        join_row_at(JOIN_LIST.ulx + 5, JOIN_LIST.uly + 5, 3, 0),
-        Some(0)
-    );
-    assert_eq!(
-        join_row_at(JOIN_LIST.ulx + 5, JOIN_LIST.uly + 25, 3, 0),
-        Some(1)
-    );
-    assert_eq!(
-        join_row_at(JOIN_LIST.ulx + 5, JOIN_LIST.uly + 200, 3, 0),
-        None
-    );
-    // Scrolling: with the 9th row selected, 2..=9 are visible, a click on row 0
-    // selects the 2nd, on the 7th — the 9th.
-    assert_eq!(
-        join_row_at(JOIN_LIST.ulx + 5, JOIN_LIST.uly + 5, 10, 9),
-        Some(2)
-    );
-    assert_eq!(
-        join_row_at(JOIN_LIST.ulx + 5, JOIN_LIST.uly + 145, 10, 9),
-        Some(9)
-    );
-}
-
-#[test]
-fn seven_by_three_planet_grid_fits_the_planetse_slots() {
-    assert_eq!(PLANET_GRID, PixelRect::new(192, 51, 388, 249));
-    assert_eq!(planet_cell(0), PixelRect::new(192, 51, 48, 83));
-    assert_eq!(planet_cell(7), PixelRect::new(528, 51, 48, 83));
-    assert_eq!(planet_cell(23), PixelRect::new(528, 217, 48, 83));
-
-    for index in 0..PLANET_COUNT as i32 {
-        let cell = planet_cell(index);
-        assert!(cell.intersect(PLANET_GRID) == Some(cell));
-    }
 }
 
 /// The main-menu copyright line names the build and the displayed version

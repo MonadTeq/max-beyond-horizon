@@ -1,18 +1,19 @@
 # max_app
 
 The M.A.X. client in Rust: **`max_core`** (simulation) + **`max_net`**
-(Horizon gRPC / ENet) + **`max_assets`** (RES/WRL/sprites) + **`max_render`**
-(palette/map/sprites) wired into one game loop. **The default build is GUI**:
+(ENet session / native host transport) + **`max_assets`** (RES/WRL/sprites) +
+**`max_render`** (palette/map/sprites) wired into one game loop. **The default
+build is GUI**:
 `cargo run -p max_app` opens the game (`default = ["sdl-from-source", "sound"]`,
 SDL 3.5.0 is built from the vendored `vendor/SDL` through CMake, sound is
 enabled). The headless modes (`--demo`,
-`--new-game`, `--connect` without `--sdl`), tests, QA and CI run without a window and without
+`--new-game`, `--connect`), tests, QA and CI run without a window and without
 SDL — they are built with `--no-default-features`.
 
 ```
 max_app (lib)  ── App::tick / apply / render_frame / digest
    ├── max_core   GameState, apply_command, setup::generate_map, crc
-   ├── max_net    HorizonClient, SessionHandle, LobbyPacket, BarrierTracker
+   ├── max_net    SessionHandle, HostHandle, LobbyPacket, BarrierTracker
    ├── max_assets ResArchive, WrlMap, SpriteSheet/ShadowSheet
    └── max_render RgbaBuffer, Viewport, render_map_into, SpriteRenderer
 max_app (bin)  ── CLI + an SDL3 window (the `sdl` feature, in default — `sdl-from-source` and `sound`)
@@ -84,16 +85,17 @@ Modes:
 | *(no flags)* | GUI by default: an interactive menu in an SDL3 window — create a game / pick a game from the lobby / a session. The `sdl` feature is in `default = ["sdl-from-source", "sound"]`, so `cargo run -p max_app` opens the game right away |
 | `--demo <save> [--turns N]` | headless: load a V70 save, spin N ticks (default 5), print the digest |
 | `--new-game` | `setup::generate_map` per the P2 parameters (`--seed`, `--raw/--fuel/--gold/--derelicts`, `--world`), printing the report and the frame size; `--out` writes a PPM |
-| `--connect <host[:port]> --join <game> [--sdl]` | Horizon gRPC (default `127.0.0.1:8082`) → ENet → lobby → the game loop; without `--sdl` — headless, with `--sdl` — a window |
+| `--connect <host[:port]>` | the direct headless guest of a native host: ENet → lobby → the game loop (port default 31554) |
+| `--host [--listen <ip>] [--host-port <port>]` | the native P2P host: ENet server + the server-side lobby 28…34 + its own game loop |
 | `--ui` | a compatible alias for the default GUI mode |
 | `--record <file.qa>` | recording a manual game into a `.qa` scenario for `qa_run` (works in GUI; an existing file is not overwritten — the `-1` suffix) |
 | `--uat` | UAT/debug run: one `save<turn>.dta` per completed turn in `<user-dir>/qa-uat/saves` (slot 10 is not touched) and a panic backtrace in `logs/maxgame.log`; in `--demo`, `--turns` counts completed rounds |
 | `--autosave-every-turn` | the per-turn saves alone, without the panic backtrace |
 | `--uat-save-dir DIR` | directory of the per-turn saves; requires `--uat` or `--autosave-every-turn` (`../../../docs/development/uat-debugging.md`) |
-| `--player/--team/--clan/--password` | lobby parameters |
+| `--player/--team/--clan` | lobby parameters |
 | `--reconnect-attempts N` | the M6.1 scaffold: how many times to reconnect on an ENet drop (default 3; `0` — off) |
 | `--reconnect-timeout S` | the timeout of one reconnect attempt (ENet connect + `TP 00`) in seconds, default 10 |
-| `--turn-wait N` | the input window inside a session turn, seconds: `0`/none — headless, the turn closes right after the tick (that is how live-smoke/tests run); `N > 0` in GUI/with `--sdl` — the turn stays open until **End Turn** or `N` seconds, so the player can issue orders |
+| `--turn-wait N` | the input window inside a session turn, seconds: `0`/none — headless, the turn closes right after the tick (that is how the host smoke and tests run); `N > 0` in the GUI — the turn stays open until **End Turn** or `N` seconds, so the player can issue orders |
 | `--data-dir`, `--assets-dir`, `--world-dir`, `--max-res`, `--patches`, `--palette` | where to look for the game data |
 | `--user-dir DIR` (alias `--save-dir`) | the player-data root: `saves/`, `missions/`, `preferences.ini` and `qa-uat/`; default — the install folder (the detected catalog root, otherwise the working folder), never the original game data directory |
 
@@ -142,12 +144,10 @@ the default features (`sdl-from-source`, `sound`) are added to them):
 
 ```sh
 # system SDL3 (Linux: libsdl3-dev; Windows: vcpkg)
-cargo run -p max_app --no-default-features --features sdl -- \
-  --connect 127.0.0.1:8082 --join <game_id> --sdl
+cargo run -p max_app --no-default-features --features sdl
 
 # SDL3 from vcpkg (Windows)
-cargo run -p max_app --no-default-features --features sdl-vcpkg -- \
-  --connect 127.0.0.1:8082 --join <game_id> --sdl
+cargo run -p max_app --no-default-features --features sdl-vcpkg
 ```
 
 Controls in the window: Esc or closing the window — a clean session shutdown.
@@ -171,59 +171,57 @@ as before. That is how `cicd/scripts/build-windows-console.ps1`
 The examples (`qa_run`, `qa_golden_check`) are separate console binaries and are not
 affected by the client's subsystem; in CI they run with `--no-default-features`.
 
-## UI (M4.1): menu, game list, session
+## UI (M4.1): menu, multiplayer setup, session
 
 A launch without flags (or with `--ui`) opens the interactive client: the main
-menu → game creation or the Horizon game list → a session. All the transition logic is in `max_app::ui`
-(`Screen`, `InputEvent`, `MenuClient`), the SDL loop — only in `main.rs`.
-The menu needs no game data; if `MAX.RES`/`COLOR.PAL` are not found, the map
-is drawn simplified and asset loading prints a warning.
+menu → `New Game` (local setup) or `Multiplayer Game` → `Multiplayer Menu` →
+`Host Network Game` / `Join Network Game` (the native P2P host mode). All the
+transition logic is in `max_app::ui` (`Screen`, `InputEvent`); the SDL loop lives
+only in `main.rs`. The menu needs no game data; if `MAX.RES`/`COLOR.PAL` are not
+found, the map is drawn simplified and asset loading prints a warning.
 
 ```sh
 # GUI (default: SDL3 from source)
 cargo run -p max_app
 
-# a headless run against Horizon (SDL not needed)
+# a headless guest of a native host (SDL not needed)
 cargo run -p max_app --no-default-features -- \
-    --connect 127.0.0.1:8082 --player rust --team 0
+    --connect 127.0.0.1:31554 --player rust --team 0
 ```
 
-Horizon is set with `--connect <host[:port]>` (default `127.0.0.1:8082`),
-the other flags (`--player`, `--team`, `--clan`, `--turns`, `--data-dir`,
-`--assets-dir`, `--width/--height`, `--handshake-patches`) work as in
-`--connect`.
+The direct guest addresses the host's ENet port with `--connect <host[:port]>`
+(default 31554); the other flags (`--player`, `--team`, `--clan`, `--turns`,
+`--data-dir`, `--assets-dir`, `--width/--height`, `--handshake-patches`) work
+as well.
 
 ### A networked game in a window: `--turn-wait`
 
-By default the network loop closes the turn itself (`06 + 52` right after the tick) — this is
-the right mode for headless and live-smoke, but in a window a turn lasts one frame
-(~16 ms) and the player has no time to act. For interactive play:
+By default the headless network loop closes the turn itself (`06 + 52` right
+after the tick) — that is the right mode for the host smoke and tests. Menu
+sessions keep the turn open until **End Turn**. The direct headless guest can
+still be given an explicit window:
 
 ```sh
-maxgame --turn-wait 60          # the turn waits for End Turn or 60 seconds
-maxgame --turn-wait 0           # the previous behavior (default)
+maxgame --connect 127.0.0.1:31554 --turn-wait 60   # the turn waits for End Turn or 60 seconds
+maxgame --connect 127.0.0.1:31554 --turn-wait 0    # the previous behavior (default)
 ```
 
-In the PLAY phase with a window and `--turn-wait N > 0` the loop spins ticks and frames, clicks
-collect orders (`38` movement, `08` attack, `18` chat), and the turn is closed
-by the **End Turn** button or after the `N`-second timeout. Verified with two clients
-(team 0/1) against Horizon + the C++ headless: 6 turns, the `38` orders reach the
-server, the `18` chat is delivered to the peer, the `06/52/45/54` barriers — no timeouts and
-no desync.
+In the PLAY phase with `--turn-wait N > 0` the loop spins ticks and frames,
+clicks collect orders (`38` movement, `08` attack, `18` chat), and the turn is
+closed by the **End Turn** button or after the `N`-second timeout.
 
 The network works **without workaround flags** (M-NET refinements):
 
 * `data_hash` negotiates itself: without an explicit `--handshake-patches` the client
   tries the full hash (`MAX.RES` + `assets/PATCHES.RES`), and after
-  `TP 03 reason=GameData` reconnects once with the `MAX.RES`-only hash
-  (that is how the server, whose `game_data` has no `PATCHES.RES`, computes it; the ticket is the same). If
-  both variants are rejected — an error with a hint about `--handshake-patches`.
-* `Create game` enters the session right away: the first `SessionHandle::start`
-  is retried with the backoff `1,2,3,5,8,11` s (a ~30 s window, the status
-  «Session warming up — attempt N/M»), because a `max-port` session
-  takes 10–15 s to start. The parameters — `--join-retry-attempts` (6) and
-  `--join-retry-timeout` (4 s per attempt); `--reconnect-*` stay for
-  a drop of an already running session.
+  `TP 03 reason=GameData` reconnects once with the `MAX.RES`-only hash.
+  If both variants are rejected — an error with a hint about
+  `--handshake-patches`.
+* The first `SessionHandle::start` is retried with the backoff
+  `1,2,3,5,8,11` s (a ~30 s window, the status «Session warming up — attempt
+  N/M»). The parameters — `--join-retry-attempts` (6) and
+  `--join-retry-timeout` (4 s per attempt); `--reconnect-*` stay for a drop of
+  an already running session.
 * `--handshake-patches` still works as an explicit override (exactly one
   hash variant, no fallback) — only needed for a non-standard stand.
 
@@ -257,8 +255,7 @@ Screens and controls:
 | **MainMenu** | New game (M-SP) / Multiplayer / Quit | Up/Down/Tab + Enter; click; `C`/`J`/`Q`; Esc — exit |
 | **MultiplayerMenu** | `menu_multiplayer_menu_loop`: Host / Join / Hot Seat / Hot Seat Scenarios / Load Hot Seat / Cancel | click; `H`/`J`/`O`/`T`/`L`/`C` (the original's Shift hotkeys); Esc — back |
 | **LocalSetup** | M-SP / M-HS 1:1: Options (`OPTNFRM`) → Planet (`PLANETSE`) → Players (`CHOSPLYR`) | clicking radio buttons/slots/buttons; entering the name and the victory limit; Enter — next; Esc — back |
-| **CreateForm** | a network game: name, planet (`0..=23`), timers, the opponent count, password (opened by `C` in the game list) | Tab/Up/Down — field; input; Left/Right — numbers; Enter — create; Esc — back |
-| **JoinList** | the game list from `ListGames`; selection and entry | Up/Down + Enter; clicking a row; `R` — refresh; `C` — create a game; Esc — back |
+| **NetworkMenu** | the Multiplayer Setup Menu (`MULTGAME`): host party settings or the packet-28 join list, then the party and `Ready` | controls by click; Enter — `Start`/`Ready`, Esc — `Cancel`, `?` — Help, name/chat text entry |
 | **InSession** | the map (`map_render`) + HUD (M4.2); in a local game — AI turns, the timer, the turn-transition window (M-HS) | LMB — select a unit, RMB — a movement order, clicking an enemy — attack, End Turn/Menu, `P` — pause, `S` — Save Game, `L` — Load Game, clicking the minimap — camera, Esc — cancel/exit (in the transition window — confirmation) |
 | **SaveLoad** (the P3 modal) | `Save Game`/`Load Game` 1:1 per `saveloadmenu.cpp`: 10 slots with previews, pages, name input | clicking a slot/buttons; Up/Down/Left/Right; PageUp/PageDown; name input; Enter — Save/Load; Esc — Cancel |
 | **GameOver** | the 1:1 victory/defeat screen (`ENDGAME*`, `ENDARM`, `ENDOK`) | Enter/Esc/clicking OK — to the menu |
@@ -329,16 +326,18 @@ apply to every human team.
 Frames: `build/hs-{players,turn,turn2,game,ai}.png`; tests —
 `cargo test -p max_app --test hot_seat` (13).
 
-The **Create** button calls `CreateGame`; on success the screen immediately switches to
-**InSession**, and `main.rs` starts the existing network path
-(`run_network_with_sink`). **Join** enters the selected game (a password of
-a protected game can be set in the creation form; for an existing game the password
-is not yet prompted). Horizon errors are shown in a status line, the screen
-stays the same.
+Native host mode: `Host Network Game` binds the live ENet server and the
+packet-28 discovery beacon on entry; the host fills the party jars and `Start`
+(rejected until a second ready or computer seat exists). `Join Network Game`
+lists the hosts from the packet-28/44 discovery round; clicking a host row runs
+the 28/29/30 round, shows its party and enables `Ready`. Both paths then use the
+same lockstep driver and sink as the headless `--connect` guest
+(`run_network_with_sink` / `run_host_game_with_sink`). The old server lobby
+client is gone; no network is needed for the UI tests.
 
-The UI tests need no network and no SDL: `MenuClient` is replaced with a mock client in
-`max_app/src/ui.rs` (transitions, list selection, drawing all screens).
-The SDL part is checked by compilation:
+The UI tests need no network and no SDL: the screen machine is driven directly
+(transitions, list selection, drawing all screens). The SDL part is checked by
+compilation:
 
 ```sh
 # the default features include sdl-from-source and sound — checked by compilation;
@@ -394,7 +393,7 @@ starts the `ReconnectPolicy` from `max_app::net` — it redoes **ENet connect +
 
 ```sh
 # 5 attempts of 5 seconds each; 0 attempts — disable the automatic reconnect
-cargo run -p max_app -- --connect 127.0.0.1:8082 --join <game_id> \
+cargo run -p max_app -- --connect 127.0.0.1:31554 \
     --reconnect-attempts 5 --reconnect-timeout 5
 ```
 
@@ -472,37 +471,17 @@ The manual-game recording is checked separately: `qa/recorder.rs` — the comman
 the `InputEvent` → `.qa` → `qa_run` flow and compares the `AppDigest` with the original.
 
 The tests **need no network and no SDL**; `max_net` is checked by its own module
-tests (mock gRPC + byte vectors), the `max_app` network loop — by compilation and
-configuration unit tests.
+tests (byte vectors, ENet and discovery), the `max_app` network loop — by
+compilation and configuration unit tests.
 
-## Live smoke with Horizon + headless (optional)
+## Native host smoke
 
-A full run is **not required** for R2.4 and was not performed here; the steps come from
-`docs/dedicated-server-plan.md` (§9) and `max_net/README.md`:
-
-1. Build the headless server of the original port (`MAX_HEADLESS`, `--server`) per
-   `build/make-server-run.ps1` / `build/docker-build-linux-server.sh`; it is
-   the arbiter and does not play a team itself.
-2. Start Horizon (`max-brh-server`) with the `[max]` section in `config.toml`
-   (the path to the headless binary, `template_dir`, the UDP port range) and a gRPC
-   listener (default `0.0.0.0:8082`, `docs/protocol-grpc.md` §4.4).
-3. Make sure the session is visible in the lobby (`ListGames`), or create it
-   (`CreateGame`); get the `game_id`.
-4. Check that the client's `MAX.RES`/`PATCHES.RES` match the server's
-   byte-for-byte (otherwise `TP 03` reason 3) — `DataHash::from_files` is computed
-   automatically.
-5. Start the client:
-   ```sh
-   cargo run -p max_app --no-default-features -- --connect 127.0.0.1:8082 --join <game_id> \
-       --player rust --team 0 --turns 3
-   ```
-   Without `--sdl` the client is headless: it goes through `28→44→29→30→36→35→32→05→34`,
-   applies the server commands, ticks, closes turns with the `00/01/52` barriers and
-   prints `network: …` + the digest.
-6. Success markers: `handshake=true lobby=true`, growing `ticks`, `turns=N`,
-   no `barrier_timeouts`; in the headless session logs
-   (`sessions/<uuid>/ai_log.txt`) — the client's entry, `Main game loop`, the absence of
-   `Desync check failed`/`desync-*.txt`.
+The end-to-end host-mode smoke is `cicd/scripts/host-smoke.sh` (and `.ps1`): it
+spawns headless `game-client` processes on `127.0.0.1` (one `--host`, the rest
+`--connect`), plays the requested turns and checks `desyncs=0`, equal `shared:`
+digests and the absence of `desync-turn*.txt`. The clients go through
+`28→44→29→30→36→35→32→05→34`, apply the commands, tick, close turns with the
+`00/01/52` barriers and print `network: …` + the digest.
 
 ## R2.4 limitations
 

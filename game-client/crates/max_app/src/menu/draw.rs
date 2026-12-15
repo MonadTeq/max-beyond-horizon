@@ -304,29 +304,6 @@ pub fn truncate_to_width(text: &str, max_width: i32, font: &max_render::GnwFont)
     out
 }
 
-/// `thickness` frame inside the rectangle.
-pub(crate) fn draw_border(frame: &mut RgbaBuffer, rect: PixelRect, color: Rgba, thickness: i32) {
-    for inset in 0..thickness.max(1) {
-        let x = rect.ulx + inset;
-        let y = rect.uly + inset;
-        let width = rect.width - inset * 2;
-        let height = rect.height - inset * 2;
-
-        if width <= 0 || height <= 0 {
-            break;
-        }
-
-        for dx in 0..width {
-            frame.set(x + dx, y, color);
-            frame.set(x + dx, y + height - 1, color);
-        }
-        for dy in 0..height {
-            frame.set(x, y + dy, color);
-            frame.set(x + width - 1, y + dy, color);
-        }
-    }
-}
-
 /// Draws a big image at `origin`, clipped by `clip`, with the **window palette**.
 ///
 /// C++ `WindowManager_LoadBigImage(..., palette_from_image=false)` does not change
@@ -362,49 +339,6 @@ pub fn draw_big_image_at(
                 if frame.set(px, py, palette.rgba(index)) {
                     painted += 1;
                 }
-            }
-        }
-    }
-
-    painted
-}
-
-/// Scales a big image into `rect` (nearest): planet pictures 128×128 into a cell.
-///
-/// `crop_top` — how many top rows of the picture to skip: for `SNOW_PIC` and
-/// the neighboring groups the first 2–10 rows are the service color strip of the resource, not
-/// the planet. In the big picture (26,98) it remains as in the original, but in the
-/// 8×3 thumbnails it only gets in the way.
-pub(crate) fn blit_big_scaled(
-    frame: &mut RgbaBuffer,
-    image: &BigImage,
-    rect: PixelRect,
-    crop_top: u32,
-) -> u32 {
-    if rect.is_empty() || image.width <= 0 || image.height as u32 <= crop_top {
-        return 0;
-    }
-
-    let source_height = image.height as u32 - crop_top;
-    let mut painted = 0;
-
-    for y in 0..rect.height {
-        let source_y = crop_top + (y as u32 * source_height / rect.height as u32);
-
-        for x in 0..rect.width {
-            let source_x = x as u32 * image.width as u32 / rect.width as u32;
-            let Some(index) = image.pixel(source_x, source_y) else {
-                continue;
-            };
-
-            if index == image.transparent {
-                continue;
-            }
-
-            let [r, g, b] = image.color(index);
-
-            if frame.set(rect.ulx + x, rect.uly + y, Rgba::rgb(r, g, b)) {
-                painted += 1;
             }
         }
     }

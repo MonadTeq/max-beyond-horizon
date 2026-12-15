@@ -190,8 +190,8 @@ pub use mem::{
 pub use mission::MissionStart;
 pub use mobilize::Mobilization;
 pub use net::{
-    connect_horizon, run_network, run_network_with_sink, DirectEndpoint, LobbyInfo, NetFrame,
-    NetworkOptions, NetworkReport, PacketHistogram, SharedDigest,
+    run_network, run_network_with_sink, DirectEndpoint, LobbyInfo, NetFrame, NetworkOptions,
+    NetworkReport, PacketHistogram, SharedDigest,
 };
 pub use panel_anim::{PanelAnimation, PanelPhase};
 pub use panels::{PanelButton, PanelState, Panels};
@@ -224,10 +224,8 @@ pub use soak::{run_soak, SoakOptions, SoakReport, SoakTurn};
 pub use subtitles::{SubtitleEntry, SubtitleError, SubtitleTrack};
 pub use transfermenu::{TransferAction, TransferMenu, TransferMenuAssets};
 pub use ui::{
-    handle_session_input, planet_cell_at, planet_cell_rect, planet_grid_rect, planet_name,
-    CreateField, CreateForm, HorizonMenuClient, InputEvent, Key, MenuClient, Screen, ScreenView,
-    SessionRequest, Transition, UiContext, DEFAULT_GAME_NAME, MAX_WORLD, PLANET_COLUMNS,
-    PLANET_COUNT, PLANET_GRID_MIN_HEIGHT, PLANET_NAMES, PLANET_ROWS,
+    handle_session_input, planet_name, InputEvent, Key, Screen, ScreenView, SessionRequest,
+    Transition, UiContext, PLANET_COUNT, PLANET_NAMES,
 };
 pub use unitmenu::{
     MenuEvent, UnitMenu, UnitMenuAssets, UnitMenuItem, CURSOR_LOAD, CURSOR_RELOAD, CURSOR_REPAIR,

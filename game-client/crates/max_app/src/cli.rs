@@ -124,7 +124,7 @@ impl Cli {
                  (в default-features), а этот бинарь собран с --no-default-features: \
                  cargo run -p max_app (без --no-default-features)\n\
                  headless-режимы: --demo <save>, --new-game, --host, \
-                 --connect <host> --join <game>"
+                 --connect <host[:port]>"
             );
         }
         Ok(())

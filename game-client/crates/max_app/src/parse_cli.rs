@@ -13,8 +13,6 @@ impl Cli {
             config: AppConfig::default(),
             save: None,
             turns: None,
-            game_id: None,
-            password: None,
             host: false,
             connect: None,
             endpoint: None,
@@ -24,7 +22,6 @@ impl Cli {
             host_policy: None,
             host_timeout: None,
             host_heartbeat_ms: None,
-            sdl: false,
             out: None,
             seed: None,
             raw: None,
@@ -140,12 +137,6 @@ impl Cli {
                     cli.connect = Some(args.next().context("--connect требует <host[:port]>")?);
                     cli.mode = Mode::Connect;
                     mode_set = true;
-                }
-                "--join" => {
-                    cli.game_id = Some(args.next().context("--join требует game_id")?);
-                }
-                "--password" => {
-                    cli.password = Some(args.next().context("--password требует значение")?);
                 }
                 "--turns" => {
                     cli.turns = Some(parse_u32(&mut args, "--turns")?);
@@ -503,7 +494,6 @@ impl Cli {
                 "--out" => {
                     cli.out = Some(PathBuf::from(args.next().context("--out требует путь")?));
                 }
-                "--sdl" => cli.sdl = true,
                 "--help" | "-h" => {
                     print_help();
                     std::process::exit(0);
@@ -515,29 +505,22 @@ impl Cli {
         // `--debug-trace` / `MAXBRH_DEBUG_TRACE=1` (the `--tracy` precedent).
         cli.debug_trace |= debug_trace_env_enabled();
 
-        // `--connect` is finalized here because `--join` may come after it:
-        // with `--join` it is Horizon, without it — a direct P2P host endpoint
-        // (`PLAN-host-mode.md` §5 H2).
+        // `--connect <host[:port]>` is the direct host endpoint of the native
+        // host mode (`PLAN-host-mode.md` §5 H2).
         if cli.mode == Mode::Connect {
             let value = cli
                 .connect
                 .clone()
                 .context("--connect требует <host[:port]>")?;
-            if cli.game_id.is_some() {
-                let (host, port) = parse_endpoint(&value)?;
-                cli.config.horizon_host = host;
-                cli.config.horizon_port = port;
-            } else {
-                let (host, port) = parse_direct_endpoint(&value)?;
-                cli.endpoint = Some(DirectEndpoint { host, port });
-            }
+            let (host, port) = parse_direct_endpoint(&value)?;
+            cli.endpoint = Some(DirectEndpoint { host, port });
         }
 
         if cli.host && cli.mode != Mode::Host {
             bail!("--host не сочетается с другими режимами (--demo/--new-game/--connect/--ui)");
         }
-        if cli.host && (cli.connect.is_some() || cli.game_id.is_some()) {
-            bail!("--host не сочетается с --connect/--join (режим хоста поднимает сервер сам)");
+        if cli.host && cli.connect.is_some() {
+            bail!("--host не сочетается с --connect (режим хоста поднимает сервер сам)");
         }
         if !cli.host
             && (cli.listen.is_some()
@@ -552,12 +535,6 @@ impl Cli {
             if !(1..=4).contains(&min_players) {
                 bail!("--min-players должен быть 1..=4, получено {min_players}");
             }
-        }
-        if cli.sdl && cli.mode != Mode::Connect {
-            bail!("--sdl имеет смысл только с --connect <host> --join <game>");
-        }
-        if cli.sdl && cli.endpoint.is_some() {
-            bail!("--sdl не поддерживается для прямого --connect (режим хоста, H2)");
         }
         if (cli.reconnect_attempts.is_some() || cli.reconnect_timeout_secs.is_some())
             && !matches!(cli.mode, Mode::Connect | Mode::Ui)

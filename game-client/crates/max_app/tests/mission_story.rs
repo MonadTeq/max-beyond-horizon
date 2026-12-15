@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use max_app::menu::MenuAssets;
-use max_app::qa::{QaConfig, QaMenuClient, QaRunner};
+use max_app::qa::{QaConfig, QaRunner};
 use max_app::story::{StoryKind, StoryPhase, StoryScreen};
 use max_app::ui::{InputEvent, Key, Screen, Transition, UiContext};
 use max_app::{App, AppConfig};
@@ -156,7 +156,7 @@ fn showing_the_story_screen_does_not_change_the_mission_snapshot() {
         "drawing the story screen must not touch the simulation"
     );
 
-    let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
+    let mut ctx = UiContext::new(640, 480);
     let mut screen = Screen::MissionStory(Box::new(story));
     assert_eq!(
         screen.handle_input(&mut ctx, InputEvent::Key(Key::Enter)),
@@ -234,7 +234,7 @@ fn a_missing_story_file_is_visible_and_does_not_block_the_mission() {
     assert!(story.draw(&mut frame, menu.as_ref(), None) > 0);
 
     // The driver action after the screen: the already started mission continues.
-    let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
+    let mut ctx = UiContext::new(640, 480);
     let mut screen = Screen::MissionStory(Box::new(story));
     assert_eq!(
         screen.handle_input(&mut ctx, InputEvent::Key(Key::Escape)),
@@ -398,7 +398,7 @@ fn the_story_frame_is_deterministic_and_the_video_sequence_finishes() {
     assert_eq!(first.pixels(), second.pixels(), "dt = 0 frames match");
 
     let mut screen = Screen::MissionStory(Box::new(story));
-    let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
+    let mut ctx = UiContext::new(640, 480);
 
     // Enter closes the text window and starts `maxmve2.mve`.
     assert_eq!(

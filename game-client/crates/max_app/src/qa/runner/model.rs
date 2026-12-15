@@ -24,16 +24,17 @@ impl QaRunner {
         app.init_assets()
             .map_err(|error| format!("ассеты: {error:#}"))?;
 
-        let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
+        let mut ctx = UiContext::new(640, 480);
         ctx.player_name = "Commander".to_string();
         // Headless captures have no SDL hardware cursor: the frame carries the
         // software copy (`Cursor_RenderToBuffer`), so the QA goldens show it.
         ctx.frame_cursor = true;
         // The QA driver is transport-free: the packet-28 discovery round is
-        // disabled (port 0) and the join list is the deterministic `QaMenuClient`
-        // table, so a host running on the developer machine cannot change a golden
-        // frame or a script assertion.
+        // disabled (port 0) and the join list is the deterministic fixture roster,
+        // so a host running on the developer machine cannot change a golden frame
+        // or a script assertion.
         ctx.discovery_port = 0;
+        ctx.fixture_hosts = crate::qa::fixture_hosts();
         // The offline driver does not bind the live host lobby either: a host on
         // the developer machine must not change a golden frame or a script
         // assertion, and the host screen keeps the pure party form
@@ -137,11 +138,7 @@ impl QaRunner {
             .start_local_game(&setup)
             .map_err(|error| format!("start_local_game: {error}"))?;
         self.screen = Screen::InSession {
-            request: SessionRequest {
-                game_id: "local".to_string(),
-                password: None,
-                endpoint: None,
-            },
+            request: SessionRequest { endpoint: None },
         };
         self.ctx.status = String::new();
 
@@ -180,7 +177,11 @@ impl QaRunner {
                 }
                 Transition::StartSession(request) => Err(format!(
                     "сетевая сессия «{}» в QA-драйвере не поддерживается",
-                    request.game_id
+                    request
+                        .endpoint
+                        .as_ref()
+                        .map(ToString::to_string)
+                        .unwrap_or_default()
                 )),
                 // The video rows of the `Setup` dialog are presentation only: the
                 // driver has no window, so the choice is recorded in the context
@@ -235,11 +236,7 @@ impl QaRunner {
                     .start_local_game_from_save(&setup, &bytes)
                     .map_err(|error| format!("load {}: {error}", path.display()))?;
                 self.screen = Screen::InSession {
-                    request: SessionRequest {
-                        game_id: "local".to_string(),
-                        password: None,
-                        endpoint: None,
-                    },
+                    request: SessionRequest { endpoint: None },
                 };
                 self.ctx.status = format!("Loaded {}", path.display());
                 Ok(Flow::Continue)
@@ -290,11 +287,7 @@ impl QaRunner {
                     None => {
                         self.story_next = None;
                         self.screen = Screen::InSession {
-                            request: SessionRequest {
-                                game_id: "local".to_string(),
-                                password: None,
-                                endpoint: None,
-                            },
+                            request: SessionRequest { endpoint: None },
                         };
                     }
                 }
@@ -355,7 +348,11 @@ impl QaRunner {
             }
             Transition::StartSession(request) => Err(format!(
                 "сетевая сессия «{}» в QA-драйвере не поддерживается",
-                request.game_id
+                request
+                    .endpoint
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .unwrap_or_default()
             )),
             // Presentation only and window-less: the QA driver records the choice
             // in the context (`self.ctx.video`) instead of rebuilding a window.
@@ -735,11 +732,7 @@ impl QaRunner {
             .map_err(|error| format!("load {}: {error}", path.display()))?;
 
         self.screen = Screen::InSession {
-            request: SessionRequest {
-                game_id: "local".to_string(),
-                password: None,
-                endpoint: None,
-            },
+            request: SessionRequest { endpoint: None },
         };
         self.ctx.status = String::new();
 

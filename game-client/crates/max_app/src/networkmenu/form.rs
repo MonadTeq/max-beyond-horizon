@@ -3,7 +3,7 @@
 //! Split from `networkmenu` under HR-2.2; behaviour-neutral.
 
 use max_core::enums::{Planet, TeamClan};
-use max_net::{CreateGameParams, LobbyGameSettings};
+use max_net::LobbyGameSettings;
 
 use super::NO_NAME;
 use super::*;
@@ -458,31 +458,23 @@ impl NetworkMenuForm {
         self.selected_host = self.selected_host.min(self.hosts.len().saturating_sub(1));
     }
 
-    /// `EventTextWindow` (`networkmenu.cpp:395-421`): the row's host answers, the client
-    /// registers and the lobby state replaces the list.
+    /// Joins a fixture row without the packet-28/29/30 round.
     ///
-    /// A Horizon row carries the session id the transport enters; a P2P row carries
-    /// the host's direct endpoint (the UI probes its packet-30 lobby before showing
-    /// the party).
-    pub fn join_host(&mut self, row: usize) -> bool {
+    /// The transport-free QA/golden driver uses the deterministic
+    /// [`UiContext::fixture_hosts`] roster; the live client always runs
+    /// [`UiContext::probe_join`] first. Returns `false` for an absent row.
+    pub fn join_fixture_host(&mut self, row: usize) -> bool {
         let Some(host) = self.hosts.get(row).cloned() else {
             return false;
         };
-        let name = host.name.clone();
-        let game_id = host
-            .game_id
-            .clone()
-            .or_else(|| host.endpoint.as_ref().map(ToString::to_string));
 
         self.selected_host = row;
-        self.request = game_id.map(|game_id| SessionRequest {
-            game_id,
-            password: None,
-            endpoint: host.endpoint.clone(),
+        self.request = Some(SessionRequest {
+            endpoint: Some(host.endpoint),
         });
         self.joined = true;
         self.ready_sent = false;
-        self.status = format!("Joined {name}");
+        self.status = format!("Joined {}", host.name);
 
         if self.player_team.is_none() {
             self.seat(0);
@@ -619,25 +611,6 @@ impl NetworkMenuForm {
     /// The current clan as the `TeamClan` value of the cell (`CLN0LOGO` — `Random`).
     pub fn clan(&self) -> TeamClan {
         TeamClan::try_from(self.clan).unwrap_or(TeamClan::Random)
-    }
-
-    /// `CreateGame` parameters of the party (the Horizon transport of the host mode).
-    pub fn create_params(&self) -> CreateGameParams {
-        let settings = &self.settings;
-        let min_players = u32::try_from(self.seats().clamp(2, TEAM_SLOTS)).unwrap_or(2);
-
-        CreateGameParams {
-            name: Some(format!("{}'s game", self.player_name)),
-            world: Some(i64::from(settings.ini_world_index.clamp(0, 23))),
-            timer: Some(i64::from(settings.ini_timer)),
-            endturn: Some(i64::from(settings.ini_endturn)),
-            play_mode: Some(i64::from(settings.ini_play_mode)),
-            start_gold: Some(i64::from(settings.ini_start_gold)),
-            victory_type: Some(i64::from(settings.ini_victory_type)),
-            victory_limit: Some(i64::from(settings.ini_victory_limit)),
-            min_players: Some(min_players),
-            password: None,
-        }
     }
 
     /// The player name shown in the field (the editor buffer while it is open).

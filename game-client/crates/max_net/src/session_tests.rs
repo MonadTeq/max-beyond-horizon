@@ -159,20 +159,13 @@ fn crc_barrier_uses_max_core_checksum() {
 }
 
 #[test]
-fn config_from_joined_copies_ticket_and_endpoint() {
-    let joined = GameJoined {
-        game_id: "g".into(),
-        host: "127.0.0.1".into(),
-        port: 31554,
-        ticket: crate::horizon::Ticket {
-            value: "sesame".into(),
-            kind: crate::horizon::TicketKind::Legacy,
-            session_id: None,
-            player_id: None,
-            expires_at_unix: None,
-        },
-    };
-    let config = SessionConfig::from_joined(&joined, DataHash::from_bytes(b"a", b"b"));
+fn config_new_copies_ticket_and_endpoint() {
+    let config = SessionConfig::new(
+        "127.0.0.1",
+        31554,
+        "sesame",
+        DataHash::from_bytes(b"a", b"b"),
+    );
     assert_eq!(config.host, "127.0.0.1");
     assert_eq!(config.port, 31554);
     assert_eq!(config.ticket, "sesame");

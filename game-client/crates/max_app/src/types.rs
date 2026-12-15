@@ -11,7 +11,7 @@ pub enum AppMode {
     Demo,
     /// `--new-game`: a local match from `setup::generate_map`.
     NewGame,
-    /// `--connect`: Horizon + ENet session.
+    /// `--connect`: direct ENet session of the native host mode.
     Connect,
     /// `--host`: ENet server with the server-side lobby (P2P host mode).
     Host,
@@ -57,10 +57,6 @@ pub struct AppConfig {
     pub world_dir: Option<PathBuf>,
     /// Save for demo mode (usually `SAVE1.CAM`).
     pub save: Option<PathBuf>,
-    /// Horizon gRPC address (`--connect`).
-    pub horizon_host: String,
-    /// Horizon gRPC port (`docs/protocol-grpc.md` §4.4: default 8082).
-    pub horizon_port: u16,
     /// Player name in the lobby (packet 36).
     pub player_name: String,
     /// Preferred team slot 0..=3 (packet 35).
@@ -126,8 +122,6 @@ impl Default for AppConfig {
             color_pal: PathBuf::from("origins/max-original/COLOR.PAL"),
             world_dir: None,
             save: None,
-            horizon_host: "127.0.0.1".to_string(),
-            horizon_port: 8082,
             player_name: "max_app".to_string(),
             team_slot: 0,
             clan: TeamClan::Random,
@@ -204,13 +198,6 @@ impl AppConfig {
     pub fn with_screen(mut self, width: u32, height: u32) -> Self {
         self.screen_width = width;
         self.screen_height = height;
-        self
-    }
-
-    /// Horizon gRPC address/port.
-    pub fn with_horizon(mut self, host: impl Into<String>, port: u16) -> Self {
-        self.horizon_host = host.into();
-        self.horizon_port = port;
         self
     }
 

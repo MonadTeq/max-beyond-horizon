@@ -143,14 +143,7 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
     )?;
     presentation.window.set_presentation_filter(resolved.filter);
     wide_frame.log(resolved.filter);
-    let mut ctx = UiContext::new(
-        Box::new(HorizonMenuClient::new(
-            &config.horizon_host,
-            config.horizon_port,
-        )),
-        config.screen_width,
-        config.screen_height,
-    );
+    let mut ctx = UiContext::new(config.screen_width, config.screen_height);
     // `Introduction`: INTROFLC → maxint.mve next to MAX.RES (see Assets::load).
     ctx.intro_mve_path = app.assets().and_then(|assets| assets.intro_mve.clone());
     ctx.preferences = app.preferences().clone();
@@ -667,8 +660,13 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
             }
             let runtime = runtime.as_mut().expect("runtime создан выше");
 
-            // "Connecting" frame: while Horizon/the lobby run, the window is not empty.
-            ctx.status = format!("Connecting to {}...", request.game_id);
+            // "Connecting" frame: while the lobby runs, the window is not empty.
+            let target = request
+                .endpoint
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_default();
+            ctx.status = format!("Connecting to {target}...");
             presentation.begin_ui_capture();
             screen.render(&mut buffer, ctx.view(Some(&app)));
             presentation.end_ui_capture();
