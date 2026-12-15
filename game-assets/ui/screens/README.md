@@ -43,14 +43,17 @@ client are therefore folded into one entry:
 * the M-SP/M-HS setup is **one** `Screen::LocalSetup` with four sequential
   stages (`SetupScreen::{Options, Planet, Players, Clan}`), listed as four
   IDs below; the hot-seat mode only changes the `Players` title.
-* `Screen::MissionSelect` is **one** screen, five entry points: the `New Game`
-  buttons `Training Missions`, `Stand Alone Missions`, `Custom Scenarios`,
-  `Campaign Game` (categories `Training`, `Scenario`, `MultiPlayerScenario`
-  single-player, `Campaign` — the screen titles `Training Missions`,
-  `Stand Alone Missions`, `Custom Scenarios`, `Campaign Game` from
-  `MissionSelectForm::title`, `gamesetupmenu.rs:260`) and the `Multiplayer
-  Menu` `Hot Seat Scenarios` item (`MultiPlayerScenario`,
-  `single_player = false`, title `Multiplayer Scenarios`). The `Custom Game`
+* `Screen::MissionSelect` is **one** screen with six entry points: the `New
+  Game` buttons `Training Missions`, `Stand Alone Missions`, `Custom
+  Scenarios`, `Campaign Game` (categories `Training`, `Scenario`,
+  `MultiPlayerScenario` single-player, `Campaign` — the screen titles
+  `Training Missions`, `Stand Alone Missions`, `Custom Scenarios`,
+  `Campaign Game` from `MissionSelectForm::title`, `gamesetupmenu.rs:260`),
+  the `Multiplayer Menu` `Hot Seat Scenarios` item (`MultiPlayerScenario`,
+  `single_player = false`, title `Multiplayer Scenarios`) and the host lobby
+  `Scenarios` button (`Screen::NetworkScenario`, the same `MultiPlayerScenario`
+  list — a pick applies the scenario to the party and returns to the lobby;
+  folded here under the one-canonical-ID rule). The `Custom Game`
   button is **not** a mission category — it opens the `LocalSetup` chain
   (`SCR.0000.001.002`), which is why the `New Game` button labels read
   `Training Missions` / `Stand Alone Missions` / `Custom Game` / `Custom
@@ -108,12 +111,18 @@ Remarks:
 * `Exit` (main menu) is an application action, not a screen, so it has no ID.
 * The attract demo (`play_attract_demo`, `menu.cpp:2571`) replays a recorded
   match on the `In-session` screen; it is not a separate screen.
-  The P2P path reaches the same join/create role through the `NetworkMenu`
-  (`SCR.0000.003.001`).
 * The main-menu `Load Game` button is **not ported**: `MAIN_ACTIONS`
   (`ui/menu_ids.rs`) skips it and the click prints a status line. The only
   `SaveLoadMenu` screen is `Screen::SaveLoad` — `Load Hot Seat Game`
   (SCR.0000.003.005). There is no main-menu load screen.
+* The `Setup` dialog (`SCR.0000.004`) adds a **port-only** video block between
+  `Player Name` and the button row: three cyclic buttons — `Resolution` (the
+  nine standard window targets of `window-resolutions.md`), `Filter`
+  (`nearest`/`linear`, the final swapchain blit) and `GPU adapter` (`Auto` +
+  the Vulkan adapters SDL reported). The glow rows of `bloom-design.md` §4.2
+  and the anti-aliasing row were removed from the dialog (2026-12-15); both
+  stay available through `settings.jsonc` and the CLI. The `Video` volume
+  slider sits below the `GPU adapter` button.
 * `SCR.0000.102.009` (Upgrade menu) is the team-wide `UpgradeMenu`
   (`UPGRADE`, 640×480). Its in-game entry is the `buy upg` item of the Gold
   Refinery's unit command menu (`unitmenu::ItemId::BuyUpgrade`, hotkey `1`);
