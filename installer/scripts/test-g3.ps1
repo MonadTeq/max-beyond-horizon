@@ -5,11 +5,12 @@
 # original game data and no HD remaster - and the game is installed into a
 # subfolder of the original M.A.X. folder, reading the original in place.
 #
-# Checks: the manifest covers every original file of the inventory, the
-# original-files checker (exit codes 0/1/2, compact warning, hash check) and the
-# setup's /CHECKORIGINAL mode, a silent install that still succeeds with
-# missing original files (the warning is not blocking), the setup size (no
-# data/remaster in the package), a silent install into <original>\<subfolder>,
+# Checks: the manifest covers every original file of the inventory and marks
+# every group required, the original-files checker (exit codes 0/1, compact
+# warning, hash check) and the setup's /CHECKORIGINAL mode, a silent install
+# that still succeeds with missing original files (the warning is not blocking),
+# the setup size (no data/remaster in the package), a silent install into
+# <original>\<subfolder>,
 # the installed payload and its hashes, the absence of data/ and remaster/ in
 # the install folder, the game launched from the install folder against the
 # original data, the player data (saves, missions, preferences.ini) written
@@ -227,6 +228,14 @@ Check 'the manifest lists every original inventory file except PATCHES.RES and m
     ($inventoryOriginal.Count -eq 507) -and
     (@(Compare-Object $inventoryOriginal $manifestNames).Count -eq 0)
 }
+Check 'the manifest marks every group required (no recommended category)' {
+    $groups = @($manifestData.groups)
+    $ids = @('core', 'worlds', 'missions', 'video', 'music', 'portraits', 'sound')
+    ($groups.Count -eq $ids.Count) -and
+    (@($groups | Where-Object { $_.severity -ne 'required' }).Count -eq 0) -and
+    (@($groups | Where-Object { $ids -notcontains $_.id }).Count -eq 0) -and
+    (-not ((Get-Content $manifestPath -Raw) -match 'recommended'))
+}
 Check 'the manifest marks MAX.RES and COLOR.PAL required with the inventory size and sha256' {
     ($manifestCore.severity -eq 'required') -and
     (@($manifestCore.files | Where-Object {
@@ -260,11 +269,11 @@ Check 'original-files check reports the complete original as OK (exit 0)' {
 }
 
 $checkMinimalRun = Invoke-OriginalCheck $checkMinimal -Compact
-Check 'original-files check returns 2 when only recommended files are missing' {
-    ($checkMinimalRun.exit -eq 2) -and
-    ($checkMinimalRun.stdout -match 'Missing recommended \(505\)')
+Check 'original-files check returns 1 when any group is missing' {
+    ($checkMinimalRun.exit -eq 1) -and
+    ($checkMinimalRun.stdout -match 'Missing original files \(505\)')
 }
-Check 'the compact warning lists missing recommended files and counts the rest' {
+Check 'the compact warning lists missing files and counts the rest' {
     ($checkMinimalRun.stdout -match 'CRATER_1\.WRL') -and
     ($checkMinimalRun.stdout -match '\+497 more')
 }
@@ -273,7 +282,7 @@ $checkNoPaletteRun = Invoke-OriginalCheck $checkNoPalette
 Check 'original-files check returns 1 and reports the missing required file' {
     ($checkNoPaletteRun.exit -eq 1) -and
     ($checkNoPaletteRun.stdout -match 'missing\s+COLOR\.PAL') -and
-    ($checkNoPaletteRun.stdout -match 'REQUIRED FILES ARE MISSING')
+    ($checkNoPaletteRun.stdout -match 'ORIGINAL FILES ARE MISSING')
 }
 
 $checkCorruptRun = Invoke-OriginalCheck $checkCorrupt -Compact
@@ -290,8 +299,8 @@ Check 'setup /CHECKORIGINAL reports the complete original with exit 0' {
     $setupCheckFull.exit -eq 0
 }
 $setupCheckMinimal = Invoke-Native $Setup @('/S', '/CHECKORIGINAL', "/D=$checkMinimal") $WorkRoot 180
-Check 'setup /CHECKORIGINAL returns 2 for missing recommended files' {
-    $setupCheckMinimal.exit -eq 2
+Check 'setup /CHECKORIGINAL returns 1 when any group is missing' {
+    $setupCheckMinimal.exit -eq 1
 }
 $setupCheckNoPalette = Invoke-Native $Setup @('/S', '/CHECKORIGINAL', "/D=$checkNoPalette") $WorkRoot 180
 Check 'setup /CHECKORIGINAL returns 1 for a missing required file' {
@@ -307,7 +316,7 @@ Check 'setup /CHECKORIGINAL installs nothing' {
 # original folder that only has MAX.RES and COLOR.PAL still succeeds.
 $minimalInstall = Join-Path $checkMinimal 'BRH'
 $minimalInstallResult = Invoke-Native $Setup @('/S', "/D=$minimalInstall") $WorkRoot
-Check 'silent install succeeds when recommended original files are missing (warning is not blocking)' {
+Check 'silent install succeeds when original files are missing (warning is not blocking)' {
     $minimalInstallResult.exit -eq 0
 }
 Check 'the payload is installed despite the missing original files' {

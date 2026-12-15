@@ -81,8 +81,8 @@ LangString BrhDirNote 1049 "Выберите подкаталог каталог
 LangString BrhBadParent 1033 "The chosen folder is not inside the original M.A.X. folder: the parent folder does not contain MAX.RES.$\r$\n$\r$\nChoose a subfolder of the original game folder, for example C:\MAX\BRH."
 LangString BrhBadParent 1049 "Выбранный каталог не находится внутри каталога оригинальной игры: в родительском каталоге нет MAX.RES.$\r$\n$\r$\nВыберите подкаталог каталога оригинальной игры, например C:\MAX\BRH."
 
-LangString BrhMissingFiles 1033 "Some files of the original M.A.X. folder are missing or invalid. The game may start with limited features; the installation is not blocked.$\r$\n$\r$\n"
-LangString BrhMissingFiles 1049 "В каталоге оригинальной игры M.A.X. отсутствуют или повреждены некоторые файлы. Игра может запуститься с ограниченными возможностями; установка не блокируется.$\r$\n$\r$\n"
+LangString BrhMissingFiles 1033 "Some files of the original M.A.X. folder are missing or invalid. The remake needs every file of the original data set; the installation is not blocked.$\r$\n$\r$\n"
+LangString BrhMissingFiles 1049 "В каталоге оригинальной игры M.A.X. отсутствуют или повреждены некоторые файлы. Ремейку нужны все файлы набора данных оригинальной игры; установка не блокируется.$\r$\n$\r$\n"
 LangString BrhCheckMissing 1033 "The original M.A.X. folder is missing or has invalid files the remake reads:$\r$\n$\r$\n"
 LangString BrhCheckMissing 1049 "В каталоге оригинальной игры M.A.X. отсутствуют или повреждены файлы, которые читает ремейк:$\r$\n$\r$\n"
 LangString BrhCheckFailed 1033 "The original-file check could not be run (PowerShell is unavailable or the check failed). The installation continues; verify the original M.A.X. folder manually."
@@ -237,9 +237,9 @@ Function .onInit
 
     ; Diagnostic mode: /CHECKORIGINAL checks the folder given with /D as the
     ; original game folder, shows the report unless silent, installs nothing and
-    ; exits with the checker code (0 all files, 1 required missing, 2 only
-    ; recommended missing, 3 the check could not run). It lets an unattended
-    ; gate verify the packaged checker without driving the wizard pages.
+    ; exits with the checker code (0 all files, 1 any file missing, 3 the check
+    ; could not run). It lets an unattended gate verify the packaged checker
+    ; without driving the wizard pages.
     StrCpy $0 $CMDLINE
     StrCpy $1 "/CHECKORIGINAL"
     Call BrhHasSwitch
@@ -249,8 +249,6 @@ Function .onInit
 
         ${If} $CheckCode == "1"
             SetErrorLevel 1
-        ${ElseIf} $CheckCode == "2"
-            SetErrorLevel 2
         ${ElseIf} $CheckCode == "0"
             SetErrorLevel 0
         ${Else}
@@ -259,7 +257,6 @@ Function .onInit
 
         ${IfNot} ${Silent}
             ${If} $CheckCode == "1"
-            ${OrIf} $CheckCode == "2"
                 MessageBox MB_ICONEXCLAMATION|MB_OK "$(BrhCheckMissing)$CheckReport"
             ${ElseIf} $CheckCode != "0"
                 MessageBox MB_ICONEXCLAMATION|MB_OK "$(BrhCheckFailedCheck)"
@@ -399,7 +396,6 @@ Function BrhValidateInstallDir
     Call BrhRunCheck
 
     ${If} $CheckCode == "1"
-    ${OrIf} $CheckCode == "2"
         MessageBox MB_ICONEXCLAMATION|MB_OK "$(BrhMissingFiles)$CheckReport"
     ${ElseIf} $CheckCode != "0"
         MessageBox MB_ICONEXCLAMATION|MB_OK "$(BrhCheckFailed)"

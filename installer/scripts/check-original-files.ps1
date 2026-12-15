@@ -10,10 +10,11 @@ deterministic report. File names are matched case-insensitively because the
 retail data set mixes upper-case and lower-case names. Files with a size or
 SHA-256 in the manifest are also verified; a mismatch makes the file invalid.
 
+Every group is required: a missing or invalid file in any group is an error.
+
 Exit codes:
   0  every manifest file is present and valid
-  1  at least one required file is missing or invalid
-  2  no required file is missing, but a recommended file is missing or invalid
+  1  at least one manifest file is missing or invalid
   3  usage or manifest error
 
 The -Compact switch limits the output to the missing files and is used by the
@@ -131,15 +132,12 @@ if ($directoryExists) {
 $seenNames = @{}
 $groupResults = @()
 $requiredFailed = 0
-$recommendedFailed = 0
 $requiredTotal = 0
-$recommendedTotal = 0
 $requiredPresent = 0
-$recommendedPresent = 0
 
 foreach ($group in $groups) {
     $severity = [string]$group.severity
-    if (($severity -ne 'required') -and ($severity -ne 'recommended')) {
+    if ($severity -ne 'required') {
         Stop-WithUsageError "group '$($group.id)' has an unknown severity '$severity'"
     }
 
@@ -217,16 +215,9 @@ foreach ($group in $groups) {
         }
     }
 
-    if ($severity -eq 'required') {
-        $requiredTotal += $files.Count
-        $requiredPresent += $groupPresent
-        $requiredFailed += $groupFailed
-    }
-    else {
-        $recommendedTotal += $files.Count
-        $recommendedPresent += $groupPresent
-        $recommendedFailed += $groupFailed
-    }
+    $requiredTotal += $files.Count
+    $requiredPresent += $groupPresent
+    $requiredFailed += $groupFailed
 
     $groupResults += [pscustomobject]@{
         id = [string]$group.id
@@ -242,9 +233,6 @@ foreach ($group in $groups) {
 if ($requiredFailed -gt 0) {
     $exitCode = 1
 }
-elseif ($recommendedFailed -gt 0) {
-    $exitCode = 2
-}
 else {
     $exitCode = 0
 }
@@ -254,39 +242,29 @@ if ($Compact) {
         Write-Output 'OK: all manifest files are present.'
     }
     else {
-        foreach ($wanted in @('required', 'recommended')) {
-            $failed = @()
-            foreach ($group in $groupResults) {
-                if ($group.severity -ne $wanted) {
+        $failed = @()
+        foreach ($group in $groupResults) {
+            foreach ($file in $group.files) {
+                if ($file.status -eq 'present') {
                     continue
                 }
 
-                foreach ($file in $group.files) {
-                    if ($file.status -eq 'present') {
-                        continue
-                    }
-
-                    if ($file.status -eq 'invalid') {
-                        $failed += "$($file.name) (invalid)"
-                    }
-                    else {
-                        $failed += $file.name
-                    }
+                if ($file.status -eq 'invalid') {
+                    $failed += "$($file.name) (invalid)"
+                }
+                else {
+                    $failed += $file.name
                 }
             }
-
-            if ($failed.Count -eq 0) {
-                continue
-            }
-
-            $shown = @($failed | Select-Object -First $MaxList)
-            $line = "Missing $wanted ($($failed.Count)): $($shown -join ', ')"
-            if ($failed.Count -gt $shown.Count) {
-                $line += " (+$($failed.Count - $shown.Count) more)"
-            }
-
-            Write-Output $line
         }
+
+        $shown = @($failed | Select-Object -First $MaxList)
+        $line = "Missing original files ($($failed.Count)): $($shown -join ', ')"
+        if ($failed.Count -gt $shown.Count) {
+            $line += " (+$($failed.Count - $shown.Count) more)"
+        }
+
+        Write-Output $line
     }
 }
 else {
@@ -322,13 +300,11 @@ else {
     }
 
     Write-Output ''
-    Write-Output "Required:    $requiredPresent/$requiredTotal present, $requiredFailed failed"
-    Write-Output "Recommended: $recommendedPresent/$recommendedTotal present, $recommendedFailed failed"
+    Write-Output "Required: $requiredPresent/$requiredTotal present, $requiredFailed failed"
 
     switch ($exitCode) {
         0 { Write-Output 'Result: OK (all manifest files are present)' }
-        1 { Write-Output 'Result: REQUIRED FILES ARE MISSING OR INVALID (exit 1)' }
-        default { Write-Output 'Result: RECOMMENDED FILES ARE MISSING OR INVALID (exit 2)' }
+        default { Write-Output 'Result: ORIGINAL FILES ARE MISSING OR INVALID (exit 1)' }
     }
 }
 

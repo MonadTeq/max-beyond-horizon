@@ -2,10 +2,9 @@
   "schema": 1,
   "product": "M.A.X.: Beyond Rust Horizon",
   "original_root": "The original M.A.X. folder that contains MAX.RES. The Windows installer is placed in a subfolder of this folder.",
-  "description": "Original M.A.X. (Interplay, 1996) files that the remake reads in place. Required files are needed to start; recommended files enable the named content, and the client starts with a limited feature set without them. The lists are derived from installer/data-inventory.json (the loader-derived distribution inventory) without the project assets PATCHES.RES and maxint.json, which the installer ships.",
+  "description": "Original M.A.X. (Interplay, 1996) files that the remake reads in place. Every group is required: the original-files check reports any missing or invalid file as a failure. The lists are derived from installer/data-inventory.json (the loader-derived distribution inventory) without the project assets PATCHES.RES and maxint.json, which the installer ships.",
   "severity": {
-    "required": "The client cannot start without these files.",
-    "recommended": "The client starts without these files, but the listed content is missing or falls back to a limited mode."
+    "required": "The original-files check requires every file of the group."
   },
   "not_required": [
     {
@@ -51,7 +50,7 @@
     {
       "id": "worlds",
       "title": "Planet maps",
-      "severity": "recommended",
+      "severity": "required",
       "description": "Planet surface maps (*.WRL). The client reads the selected planet map from the data folder (SNOW_1.WRL by default) and falls back to a map resource inside MAX.RES when present; without a map the surface cannot be shown.",
       "patterns": [
         "SNOW_*.WRL",
@@ -89,7 +88,7 @@
     {
       "id": "missions",
       "title": "Missions and briefings",
-      "severity": "recommended",
+      "severity": "required",
       "description": "Campaign, training and scenario saves referenced by the mission descriptors in PATCHES.RES, the DESCR* briefings and the campaign epilogue WIN9.CAM. Without them the mission list is empty or incomplete.",
       "patterns": [
         "SAVE*.CAM",
@@ -231,7 +230,7 @@
     {
       "id": "video",
       "title": "Videos",
-      "severity": "recommended",
+      "severity": "required",
       "description": "Interplay MVE videos: MAXINT.MVE is the intro, MAXMVE1.MVE and MAXMVE2.MVE are the mission videos referenced by the descriptors.",
       "patterns": [
         "*.MVE"
@@ -245,7 +244,7 @@
     {
       "id": "music",
       "title": "Music",
-      "severity": "recommended",
+      "severity": "required",
       "description": "Music tracks (*.MSC) referenced by MAX.RES. The retail data set does not ship BKG7_MSC, BKG8_MSC and BKG9_MSC; the client skips the absent tracks by design.",
       "patterns": [
         "*.MSC"
@@ -269,7 +268,7 @@
     {
       "id": "portraits",
       "title": "Portrait animations",
-      "severity": "recommended",
+      "severity": "required",
       "description": "Portrait FLIC animations (*.FLC) referenced by the F_* resources in MAX.RES. Without them the unit panels fall back to static sprites.",
       "patterns": [
         "*.FLC"
@@ -351,7 +350,7 @@
     {
       "id": "sound",
       "title": "Sound effects",
-      "severity": "recommended",
+      "severity": "required",
       "description": "Sound clips (*.SPW) referenced by MAX.RES. Without them the game runs silently.",
       "patterns": [
         "*.SPW"
