@@ -3,8 +3,10 @@
 The complete inventory of the 93 `UnitType` entries of
 *M.A.X.: Beyond Rust Horizon*, packaged as `game-assets/ui/units`. The page is
 split into three sections — **Units** (`UNT.*`), **Buildings & stationary
-structures** (`BLD.*`) and **Effects & decorations** (`EFF.*`) — each entry
-linked to a portrait frame in `i/<ID>.png`.
+structures** (`BLD.*`) and **Effects & decorations** (`EFF.*`). Each entry is
+linked to a portrait frame in `i/<ID>.png`; units and buildings also link the
+first sprite frame in `i/sprite/<ID>.png` (the Sprite column). Effects have
+sprites as well, but their table has no Sprite column.
 
 Cross-checked against the **current Rust client**, not the oracle:
 
@@ -109,6 +111,7 @@ Remarks:
 | Buildings & stationary (`BLD.*`) | **35** |
 | Effects & decorations (`EFF.*`) | **20** |
 | With a frame (`i/<ID>.png`) | **92** |
+| With a sprite in the Sprite column (`i/sprite/<ID>.png`) | **72** |
 | Without a frame (TODO-i) | **1** |
 
 ## Frames
@@ -132,6 +135,24 @@ The additional image sources per entry (sprite `SC_UNITS`, shadow `S_*`, FLC
 `F_*`, the HD remaster) are listed in [Image sources](#image-sources). The
 isolation shots (a real in-game capture of each unit, per AGENTS.md rule 8) are
 deferred to the next phase.
+
+## Sprites
+
+The **Sprite** column of the Units and Buildings tables links
+`i/sprite/<ID>.png` — the first (main) frame of the `SC_UNITS` sprite. The
+files were copied from the per-token sprite frames (2026-12-15):
+
+| Source | Path | Meaning |
+|---|---|---|
+| unit / building | `game-assets/units/<TOKEN>/sprites/frame_000.png` | first frame of the `SC_UNITS` sprite sheet |
+| effect (not shown) | `game-assets/effects/<TOKEN>/sprites/frame_000.png` | first frame of the effect sprite |
+
+The `SC_UNITS` token and the sheet geometry are in [Image sources](#image-sources);
+the extracted sheet is `game-assets/{units,effects}/sprites/<TOKEN>_<W>x<H>_<F>f.png`.
+All 72 units and buildings that have a sprite are covered; `UNT.0001`
+(`MASTER`) has no sprite (`no sprite` badge). The 20 effects also have sprites,
+but the Effects table deliberately omits the Sprite column. Clicking a Sprite
+image opens the same lightbox as the Image column (native size, pixelated).
 
 ## TODO-i
 
@@ -259,8 +280,10 @@ Notes on the sources:
 
 * The **sprite** column is the `SC_UNITS` token; the extracted sheet lives at
   `game-assets/{units,effects}/sprites/<TOKEN>_<W>x<H>_<F>f.png` and the per-frame
-  frames at `game-assets/{units,effects}/<TOKEN>/sprites/frame_*.png`. The `D_*`
-  data resource behind the token is in `<TOKEN>/unit.json` (`sources.data`).
+  frames at `game-assets/{units,effects}/<TOKEN>/sprites/frame_*.png`. The
+  inventory's Sprite column links the first of those frames (`i/sprite/<ID>.png`);
+  the effect frames are not shown. The `D_*` data resource behind the token is
+  in `<TOKEN>/unit.json` (`sources.data`).
 * The **FLC** column is the `F_*` animation in `MAX.RES` (its `.FLC` file is in
   `<TOKEN>/unit.json` → `animation.source_file`). Effects, decorations and the
   story decorations have no FLC (`flics_animation = INVALID_ID`).
