@@ -26,6 +26,9 @@ impl QaRunner {
 
         let mut ctx = UiContext::new(Box::new(QaMenuClient), 640, 480);
         ctx.player_name = "Commander".to_string();
+        // Headless captures have no SDL hardware cursor: the frame carries the
+        // software copy (`Cursor_RenderToBuffer`), so the QA goldens show it.
+        ctx.frame_cursor = true;
         // The QA driver is transport-free: the packet-28 discovery round is
         // disabled (port 0) and the join list is the deterministic `QaMenuClient`
         // table, so a host running on the developer machine cannot change a golden

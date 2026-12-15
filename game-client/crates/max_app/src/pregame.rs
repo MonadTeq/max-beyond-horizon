@@ -395,6 +395,23 @@ pub fn draw_stage(
     status: &str,
     mouse: Option<(i32, i32)>,
 ) {
+    draw_stage_with_cursor(buffer, stage, assets, status, mouse, true);
+}
+
+/// The same draw path with an explicit software-cursor switch.
+///
+/// `frame_cursor = false` is the interactive window: the SDL hardware cursor
+/// is the only mouse pointer, so no second (in-frame) cursor may be painted.
+/// `frame_cursor = true` is a headless capture (QA/golden): there is no window
+/// and the frame carries the cursor (`Cursor_RenderToBuffer`).
+pub fn draw_stage_with_cursor(
+    buffer: &mut max_render::buffer::RgbaBuffer,
+    stage: &PreGameStage,
+    assets: Option<&crate::assets::Assets>,
+    status: &str,
+    mouse: Option<(i32, i32)>,
+    frame_cursor: bool,
+) {
     let dark = max_render::buffer::Rgba::rgb(12, 14, 18);
 
     match stage {
@@ -412,15 +429,13 @@ pub fn draw_stage(
                 buffer.fill(dark);
                 return;
             };
+            let cursors = if frame_cursor {
+                assets.cursors.as_ref()
+            } else {
+                None
+            };
 
-            landing.draw(
-                buffer,
-                menu,
-                assets.cursors.as_ref(),
-                assets.chrome.as_ref(),
-                status,
-                mouse,
-            );
+            landing.draw(buffer, menu, cursors, assets.chrome.as_ref(), status, mouse);
         }
         PreGameStage::Finished => buffer.fill(dark),
     }

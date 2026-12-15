@@ -16,6 +16,9 @@ impl QaRunner {
                 if let Screen::PreGame(flow) = &mut self.screen {
                     if let crate::pregame::PreGameStage::Landing(landing) = &mut flow.stage {
                         landing.cursor = max_core::geo::Point::new(grid_x, grid_y);
+                        // The scripted grid move is the QA form of a map click:
+                        // the site marker and proximity bands become visible.
+                        landing.site_selected = true;
                         landing.status.clear();
                     }
                 }

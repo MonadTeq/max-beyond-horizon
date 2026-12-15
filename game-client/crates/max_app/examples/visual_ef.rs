@@ -65,6 +65,7 @@ fn main() {
         height: 480,
         status,
         mouse: mouse.map(|(x, y)| Point::new(x, y)),
+        frame_cursor: true,
         focus: 0,
         app: Some(&app),
         missions: None,

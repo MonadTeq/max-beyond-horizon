@@ -438,3 +438,54 @@ fn the_fallback_requires_the_same_position() {
         "a press inside the radius is a repeat"
     );
 }
+
+/// `Cursor_ComputeScale` (`cursor.cpp:360-384`): the hardware cursor follows the
+/// drawable/logical scale of the frame, the smaller axis (letterbox) winning.
+#[test]
+fn the_hardware_cursor_scales_with_the_presentation() {
+    use super::state::cursor_presentation_scale;
+
+    assert_eq!(cursor_presentation_scale((640, 480), (640, 480)), 1.0);
+    assert_eq!(cursor_presentation_scale((640, 480), (1280, 960)), 2.0);
+    // 640×480 fitted into 1600×900: height-limited, 1.875.
+    assert!((cursor_presentation_scale((640, 480), (1600, 900)) - 1.875).abs() < f32::EPSILON);
+    assert_eq!(cursor_presentation_scale((640, 480), (0, 0)), 1.0);
+    assert_eq!(cursor_presentation_scale((0, 0), (1280, 960)), 1.0);
+}
+
+/// `Cursor_CreateScaledSurface` (`cursor.cpp:83-144`): nearest-neighbour
+/// enlargement keeps every source pixel as a block and scales the hotspot with
+/// the same factor.
+#[test]
+fn the_hardware_cursor_image_is_scaled_nearest_neighbour() {
+    use super::state::{scale_cursor_coordinate, scale_cursor_rgba};
+
+    let pixel = |value: u8| [value, value + 1, value + 2, 255];
+    let mut rgba = Vec::new();
+
+    for value in [10u8, 20, 30, 40] {
+        rgba.extend_from_slice(&pixel(value));
+    }
+
+    let (scaled, width, height) = scale_cursor_rgba(&rgba, 2, 2, 2.0);
+    assert_eq!((width, height), (4, 4));
+
+    let at = |x: u32, y: u32| -> [u8; 4] {
+        let offset = (y as usize * width as usize + x as usize) * 4;
+        [
+            scaled[offset],
+            scaled[offset + 1],
+            scaled[offset + 2],
+            scaled[offset + 3],
+        ]
+    };
+
+    assert_eq!(at(0, 0), pixel(10));
+    assert_eq!(at(1, 0), pixel(10));
+    assert_eq!(at(2, 0), pixel(20));
+    assert_eq!(at(3, 1), pixel(20));
+    assert_eq!(at(0, 2), pixel(30));
+    assert_eq!(at(3, 3), pixel(40));
+    assert_eq!(scale_cursor_coordinate(3, 2.0), 6);
+    assert_eq!(scale_cursor_coordinate(3, 1.875), 6);
+}

@@ -204,7 +204,14 @@ impl UiSessionSink<'_> {
 
         // The one start-phase draw path (`pregame::draw_stage`), the same the
         // local `Screen::PreGame` arm uses.
-        max_app::pregame::draw_stage(&mut self.buffer, stage, app.assets(), status, self.mouse);
+        max_app::pregame::draw_stage_with_cursor(
+            &mut self.buffer,
+            stage,
+            app.assets(),
+            status,
+            self.mouse,
+            false,
+        );
 
         // The oracle's wait box over the confirmed landing screen
         // (`WAITING_TEXT`, `Remote_SiteSelectMenu`): the network-only overlay.
@@ -223,6 +230,7 @@ impl UiSessionSink<'_> {
             height: self.buffer.height(),
             status,
             mouse: self.mouse.map(|(x, y)| max_render::ui::Point::new(x, y)),
+            frame_cursor: false,
             focus: 0,
             app: Some(app),
             missions: None,
@@ -345,6 +353,7 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
             height: self.buffer.height(),
             status: &self.status,
             mouse: None,
+            frame_cursor: false,
             focus: 0,
             app: Some(app),
             missions: None,
@@ -499,6 +508,7 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
                     height: self.buffer.height(),
                     status,
                     mouse: self.mouse.map(|(x, y)| max_render::ui::Point::new(x, y)),
+                    frame_cursor: false,
                     focus: 0,
                     app: Some(app),
                     missions: None,
@@ -512,6 +522,7 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
                 height: self.buffer.height(),
                 status,
                 mouse: None,
+                frame_cursor: false,
                 focus: 0,
                 app: Some(app),
                 missions: None,
@@ -628,6 +639,7 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
                 height: self.buffer.height(),
                 status: &self.status,
                 mouse: None,
+                frame_cursor: false,
                 focus: 0,
                 app: None,
                 missions: None,
@@ -642,6 +654,7 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
             height: self.buffer.height(),
             status: &self.status,
             mouse: None,
+            frame_cursor: false,
             focus: 0,
             app: None,
             missions: None,

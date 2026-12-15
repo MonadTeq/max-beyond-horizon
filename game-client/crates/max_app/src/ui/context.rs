@@ -512,6 +512,10 @@ pub struct UiContext {
     pub status: String,
     /// Mouse position (for hover).
     pub mouse: Option<Point>,
+    /// Draw the software mouse cursor into the frame. `false` in the interactive
+    /// window (the SDL hardware cursor is the only pointer); `true` in headless
+    /// captures (QA/golden), where no window cursor exists.
+    pub frame_cursor: bool,
     /// Main menu focus (`0..=2`).
     pub focus: usize,
     /// Default player name (`--player`) for M-SP setup.
@@ -578,6 +582,7 @@ impl UiContext {
             height,
             status: String::new(),
             mouse: None,
+            frame_cursor: false,
             focus: 0,
             player_name: "Player".to_string(),
             world_dir: std::path::PathBuf::from("origins/max-original"),
@@ -622,6 +627,7 @@ impl UiContext {
             height: self.height,
             status: &self.status,
             mouse: self.mouse,
+            frame_cursor: self.frame_cursor,
             focus: self.focus,
             app,
             missions: self.missions.as_deref(),
@@ -750,6 +756,9 @@ pub struct ScreenView<'a, D: Dispatcher = LocalDispatcher> {
     pub status: &'a str,
     /// Mouse position.
     pub mouse: Option<Point>,
+    /// Draw the software cursor into the frame (headless captures only; the
+    /// interactive window shows the SDL hardware cursor).
+    pub frame_cursor: bool,
     /// Main menu focus.
     pub focus: usize,
     /// Match state for [`Screen::InSession`] — the dispatcher of the match.

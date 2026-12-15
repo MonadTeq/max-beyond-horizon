@@ -25,7 +25,10 @@
 //!   makes it the `GameManager_SelectedUnit` (`game_manager.cpp:1366-1398`), so
 //!   the chosen cell carries the selection frame. `MASTER` has no body sprite in
 //!   the game data, so the port draws the team marker of that type inside the
-//!   frame ([`LandingScreen::draw_site_marker`]).
+//!   frame ([`LandingScreen::draw_site_marker`]). The port shows the marker and
+//!   the proximity bands only after the player has chosen a point
+//!   ([`LandingScreen::site_selected`]): the default `START_POSITIONS` cell is
+//!   only the initial cursor position, not a selected landing site.
 //! * `GameManager_DrawUnitSelector` is the blinking 3×3 corner frame around the
 //!   selected cell; the scan/range rings stay off — the oracle draws them only
 //!   for a unit in `ORDER_STATE_EXECUTING_ORDER`/`MOVE_GETTING_PATH`/
@@ -52,9 +55,10 @@
 //!   `proximity_range` (14), each at `n × 64` world pixels, drawn as the
 //!   `Gfx_RenderCircle` midpoint outline ([`LandingScreen::draw_proximity_zones`]).
 //! * The C++ message window (one line, palette darkening).
-//! * The cursor `CURSOR_UNIT_GO`/`NO_GO`/`HAND` — both in the SDL layer (`main.rs`) and in
-//!   the frame (for headless QA shots, like `Cursor_RenderToBuffer` in
-//!   `screendump.cpp`).
+//! * The cursor `CURSOR_UNIT_GO`/`NO_GO`/`HAND` — in the interactive window the SDL
+//!   layer sets the single hardware cursor (`update_window_cursor`), while the
+//!   headless QA frames get the software copy (`Cursor_RenderToBuffer` in
+//!   `screendump.cpp`) through `draw_stage_with_cursor`.
 //! * The point check — [`max_core::setup::is_valid_starting_position`]
 //!   (`GameManager_IsValidStartingPosition`): 4×4 around the selected cell.
 //! * `Enter`/`Done` — confirm, `Esc`/`Cancel` — cancel.
@@ -155,6 +159,11 @@ pub struct LandingScreen {
     pub terrain: Option<TerrainAtlas>,
     /// Current point under the cursor (`starting_position`).
     pub cursor: Point,
+    /// Whether the player has chosen a point (`click`, arrow step, confirm or
+    /// the scripted `landing grid`). The `MASTER` site marker and the proximity
+    /// bands are drawn only from that moment on: the initial `START_POSITIONS`
+    /// cell is the default cursor position, not a selected site.
+    pub site_selected: bool,
     /// Status line.
     pub status: String,
 }
@@ -184,6 +193,7 @@ impl LandingScreen {
             surface,
             terrain,
             cursor,
+            site_selected: false,
             status: String::new(),
         }
     }
@@ -251,9 +261,13 @@ impl LandingScreen {
     }
 
     /// Moves the cursor (clamped to the map).
+    ///
+    /// A keyboard move chooses a candidate point too, so it counts as a
+    /// selection and the site marker becomes visible.
     pub fn step(&mut self, dx: i32, dy: i32) {
         self.cursor.x = (i32::from(self.cursor.x) + dx).clamp(1, i32::from(MAP_WIDTH) - 4) as i16;
         self.cursor.y = (i32::from(self.cursor.y) + dy).clamp(1, i32::from(MAP_HEIGHT) - 4) as i16;
+        self.site_selected = true;
         self.status.clear();
     }
 
@@ -281,6 +295,7 @@ impl LandingScreen {
         };
 
         self.cursor = point;
+        self.site_selected = true;
 
         if self.cursor_valid() {
             self.status = format!("Landing site: {},{}", self.cursor.x + 1, self.cursor.y + 1);
@@ -294,6 +309,7 @@ impl LandingScreen {
     /// Confirmation of the current point (`Enter`/`Done`).
     pub fn confirm(&mut self) -> LandingAction {
         if self.cursor_valid() {
+            self.site_selected = true;
             self.status = format!("Landing site: {},{}", self.cursor.x + 1, self.cursor.y + 1);
             LandingAction::Confirm
         } else {
@@ -335,15 +351,11 @@ impl LandingScreen {
 
         painted += self.draw_map(frame);
 
-        // `GameManager_DrawProximityZones` of the site select: the two
-        // concentric distance bands around the chosen cell, under the marker.
-        painted += self.draw_proximity_zones(frame, palette);
-
-        // The temporary `MASTER` site marker over the chosen cell
-        // (`GameManager_SelectSite`, `game_manager.cpp:1366-1398`).
-        if let Some(chrome) = chrome.filter(|chrome| chrome.is_ready()) {
-            painted += self.draw_site_marker(frame, chrome);
-        }
+        // The default `START_POSITIONS` cell is only the initial cursor
+        // position: the site marker and the proximity bands around it appear
+        // only after the player chooses a point (a map click, an arrow step, a
+        // valid confirmation or the scripted `landing grid`).
+        painted += self.draw_site_selection(frame, palette, chrome);
 
         // `MessageManager_DrawMessage` is the last element over the map in
         // normal point selection (`MASTER` has no scan/range rings in the
@@ -351,8 +363,10 @@ impl LandingScreen {
         // `GameManager_RenderScanRangeIndicators`, `game_manager.cpp:936-941`).
         painted += self.draw_message(frame, palette);
 
-        // C++ cursor (`Cursor_RenderToBuffer` in `screendump.cpp`): in the live UI it
-        // is set by the SDL layer, and it gets into the frame for headless QA shots.
+        // C++ cursor (`Cursor_RenderToBuffer` in `screendump.cpp`): only a
+        // headless capture draws it into the frame. The interactive window
+        // passes `cursors = None` and shows the single SDL hardware cursor, so
+        // the two cursors are never visible at once.
         if let (Some(cursors), Some((x, y))) = (cursors, mouse) {
             painted += self.draw_cursor(frame, cursors, palette, x, y);
         }
@@ -464,6 +478,34 @@ impl LandingScreen {
             palette.rgba(COLOR_YELLOW),
             LANDING_AREA,
         );
+
+        painted
+    }
+
+    /// The visible site selection: the proximity bands and the `MASTER` marker.
+    ///
+    /// Nothing is painted until the player has chosen a point
+    /// ([`Self::site_selected`]); the default cursor position alone is not a
+    /// selection.
+    fn draw_site_selection(
+        &self,
+        frame: &mut RgbaBuffer,
+        palette: &crate::panels::UiPalette,
+        chrome: Option<&crate::chrome::Chrome>,
+    ) -> u32 {
+        if !self.site_selected {
+            return 0;
+        }
+
+        // `GameManager_DrawProximityZones` of the site select: the two
+        // concentric distance bands around the chosen cell, under the marker.
+        let mut painted = self.draw_proximity_zones(frame, palette);
+
+        // The temporary `MASTER` site marker over the chosen cell
+        // (`GameManager_SelectSite`, `game_manager.cpp:1366-1398`).
+        if let Some(chrome) = chrome.filter(|chrome| chrome.is_ready()) {
+            painted += self.draw_site_marker(frame, chrome);
+        }
 
         painted
     }

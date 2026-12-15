@@ -53,6 +53,7 @@ fn landing_accepts_only_4x4_land() {
     landing.cursor = Point::new(20, 20);
     assert!(landing.cursor_valid());
     assert_eq!(landing.confirm(), LandingAction::Confirm);
+    assert!(landing.site_selected, "a valid confirmation is a selection");
 
     landing.cursor = Point::new(51, 20);
     assert!(!landing.cursor_valid());
@@ -83,6 +84,7 @@ fn valid_click_confirms_and_invalid_click_only_moves() {
     // A valid cell — C++ confirms the choice immediately.
     assert_eq!(landing.click(x, y), LandingAction::Confirm);
     assert_eq!(landing.cursor, Point::new(30, 22));
+    assert!(landing.site_selected);
 
     // An invalid one — only moves the point.
     let water_x = LANDING_AREA.ulx + 51 * LANDING_CELL + 2;
@@ -102,6 +104,10 @@ fn arrows_move_the_cursor_within_the_map() {
     landing.cursor = Point::new(5, 5);
     landing.step(1, 0);
     assert_eq!(landing.cursor, Point::new(6, 5));
+    assert!(
+        landing.site_selected,
+        "an arrow step chooses a candidate point"
+    );
 
     landing.step(-100, -100);
     assert_eq!(landing.cursor, Point::new(1, 1), "кламп по краю карты");
@@ -355,5 +361,73 @@ fn the_site_select_covers_the_panel_and_marks_the_chosen_cell() {
         marker.get(cx + 40, cy),
         Some(Rgba::rgb(1, 2, 3)),
         "the marker stays on the chosen cell"
+    );
+}
+
+#[test]
+fn the_site_selection_waits_for_the_first_click() {
+    let mut landing = LandingScreen::new(TeamId::RED, 0, surface());
+    assert!(
+        !landing.site_selected,
+        "the default cell is not a selection"
+    );
+
+    let palette = zone_palette();
+    let mut frame = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
+    assert_eq!(
+        landing.draw_site_selection(&mut frame, &palette, None),
+        0,
+        "no marker and no proximity bands before the first click"
+    );
+
+    // A click on a water cell is invalid for the landing (the point still moves),
+    // but it is the player's choice: the marker and the bands become visible.
+    let x = LANDING_AREA.ulx + 51 * LANDING_CELL + 2;
+    let y = LANDING_AREA.uly + 22 * LANDING_CELL + 2;
+    assert_eq!(landing.click(x, y), LandingAction::None);
+    assert!(landing.site_selected);
+    assert!(
+        landing.draw_site_selection(&mut frame, &palette, None) > 0,
+        "the chosen cell gets the marker and the proximity bands"
+    );
+}
+
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn the_window_draw_path_does_not_paint_the_software_cursor() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let Some(assets) = real_assets() else {
+        return;
+    };
+    let landing = LandingScreen::new(TeamId::RED, 0, surface());
+    let stage = crate::pregame::PreGameStage::Landing(landing);
+
+    let mouse = Some((
+        LANDING_AREA.ulx + 30 * LANDING_CELL + 2,
+        LANDING_AREA.uly + 22 * LANDING_CELL + 2,
+    ));
+    let mut headless = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
+    let mut window = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
+    let mut no_mouse = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
+
+    crate::pregame::draw_stage_with_cursor(&mut headless, &stage, Some(&assets), "", mouse, true);
+    crate::pregame::draw_stage_with_cursor(&mut window, &stage, Some(&assets), "", mouse, false);
+    crate::pregame::draw_stage_with_cursor(&mut no_mouse, &stage, Some(&assets), "", None, false);
+
+    assert_eq!(
+        window.pixels(),
+        no_mouse.pixels(),
+        "the interactive window path must not paint a second (software) cursor"
+    );
+    assert_ne!(
+        headless.pixels(),
+        window.pixels(),
+        "a headless capture still gets the software cursor for its golden frame"
     );
 }

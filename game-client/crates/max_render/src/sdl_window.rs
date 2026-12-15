@@ -357,10 +357,11 @@ pub struct SdlWindow {
     /// (`sdl_window::is_double_click`).
     last_click: Option<input::ClickSample>,
     /// A layout or visibility change asks for one extra frame.
-    /// Cursor cache: key (`CursorId | frame << 8`) → SDL cursor.
-    cursors: HashMap<u32, Cursor>,
+    /// Cursor cache: (key `CursorId | frame << 8 | bar << 16`, scale in 1/100)
+    /// → SDL cursor.
+    cursors: HashMap<(u32, u32), Cursor>,
     /// Which key is currently installed (the SDL cursor lives in this cache).
-    active_cursor: Option<u32>,
+    active_cursor: Option<(u32, u32)>,
     /// The SDL context is kept last: Rust fields are dropped in declaration
     /// order, so the window/cursors are destroyed **before** `SDL_Quit`.
     _sdl: sdl3::Sdl,

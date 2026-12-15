@@ -612,6 +612,7 @@ fn menu_frame_bytes_do_not_depend_on_the_window_geometry() {
                 height: FRAME_HEIGHT,
                 status,
                 mouse: None,
+                frame_cursor: false,
                 focus: 0,
                 app: None,
                 missions: None,

@@ -142,6 +142,7 @@ fn main() -> anyhow::Result<()> {
             height: 480,
             status: "Click a planet - the World field stays a numeric fallback",
             mouse: Some(max_render::ui::Point::new(cell.x + 8, cell.y + 8)),
+            frame_cursor: true,
             focus: 0,
             app: Some(&app),
             missions: None,

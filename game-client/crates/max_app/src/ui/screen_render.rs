@@ -268,12 +268,13 @@ impl Screen {
                 if let (Some(_menu_assets), true) = (menu_assets, native_frame) {
                     // The one start-phase draw path: the network start-phase frame
                     // calls the same function (`crate::pregame::draw_stage`).
-                    crate::pregame::draw_stage(
+                    crate::pregame::draw_stage_with_cursor(
                         buffer,
                         &flow.stage,
                         view.app.and_then(|app| app.assets()),
                         view.status,
                         mouse,
+                        view.frame_cursor,
                     );
                     return;
                 }

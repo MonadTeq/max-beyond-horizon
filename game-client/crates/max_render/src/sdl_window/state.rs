@@ -323,10 +323,15 @@ impl SdlWindow {
 
     /// Sets the cursor from an RGBA8 frame with a hotspot (`SDL_CreateColorCursor`).
     ///
-    /// `key` is the frame identifier (`CursorId | frame << 8`): SDL cursors
-    /// are cached, so a repeated call with the same key does nothing. Thus
-    /// the animated `PTR_PATH` (10 frames) does not recreate the cursor every tick.
-    /// Transparent pixels (`alpha == 0`) remain transparent.
+    /// `key` is the frame identifier (`CursorId | frame << 8 | bar << 16`): SDL
+    /// cursors are cached, so a repeated call with the same key and scale does
+    /// nothing. Thus the animated `PTR_PATH` (10 frames) does not recreate the
+    /// cursor every tick. Transparent pixels (`alpha == 0`) remain transparent.
+    ///
+    /// The frame is scaled to the presentation (`Cursor_ComputeScale` /
+    /// `Cursor_CreateScaledSurface`, `cursor.cpp:83-144, 360-384`): on a
+    /// `640×480` frame shown in a `1280×960` window the hardware cursor is
+    /// twice the logical size, exactly like the frame it points at.
     #[allow(clippy::too_many_arguments)]
     pub fn set_cursor_rgba(
         &mut self,
@@ -337,11 +342,15 @@ impl SdlWindow {
         hot_x: i32,
         hot_y: i32,
     ) -> Result<(), WindowError> {
-        if self.active_cursor == Some(key) {
+        let scale = cursor_presentation_scale(self.base_size, self.output_size());
+        let scale_key = (scale * 100.0).round() as u32;
+        let cache_key = (key, scale_key);
+
+        if self.active_cursor == Some(cache_key) {
             return Ok(());
         }
 
-        if let std::collections::hash_map::Entry::Vacant(e) = self.cursors.entry(key) {
+        if let std::collections::hash_map::Entry::Vacant(e) = self.cursors.entry(cache_key) {
             if width == 0 || height == 0 {
                 return Err(WindowError::new("cursor", "Р Р…РЎС“Р В»Р ВµР Р†Р С•Р в„– РЎР‚Р В°Р В·Р СР ВµРЎР‚ Р С”РЎС“РЎР‚РЎРѓР С•РЎР‚Р В°"));
             }
@@ -355,14 +364,19 @@ impl SdlWindow {
                 ));
             }
 
-            let mut surface = Surface::new(width, height, PixelFormat::RGBA32)
+            let (scaled, scaled_width, scaled_height) =
+                scale_cursor_rgba(rgba, width, height, scale);
+            let scaled_hot_x = scale_cursor_coordinate(hot_x, scale);
+            let scaled_hot_y = scale_cursor_coordinate(hot_y, scale);
+
+            let mut surface = Surface::new(scaled_width, scaled_height, PixelFormat::RGBA32)
                 .map_err(|error| WindowError::new("cursor_surface", error))?;
             let pitch = surface.pitch() as usize;
-            let row_bytes = width as usize * 4;
+            let row_bytes = scaled_width as usize * 4;
 
             surface.with_lock_mut(|pixels: &mut [u8]| {
-                for y in 0..height as usize {
-                    let source = &rgba[y * row_bytes..(y + 1) * row_bytes];
+                for y in 0..scaled_height as usize {
+                    let source = &scaled[y * row_bytes..(y + 1) * row_bytes];
                     let start = y * pitch;
 
                     if start + row_bytes <= pixels.len() {
@@ -371,17 +385,81 @@ impl SdlWindow {
                 }
             });
 
-            let cursor = Cursor::from_surface(surface, hot_x, hot_y)
+            let cursor = Cursor::from_surface(surface, scaled_hot_x, scaled_hot_y)
                 .map_err(|error| WindowError::new("cursor_create", error))?;
 
             e.insert(cursor);
         }
 
-        if let Some(cursor) = self.cursors.get(&key) {
+        if let Some(cursor) = self.cursors.get(&cache_key) {
             cursor.set();
-            self.active_cursor = Some(key);
+            self.active_cursor = Some(cache_key);
         }
 
         Ok(())
     }
+}
+
+/// Scale of the hardware cursor: drawable pixels per logical game pixel, the
+/// smaller of the two axes (letterbox fit) — `Cursor_ComputeScale`
+/// (`cursor.cpp:360-384`).
+///
+/// A zero or missing logical/drawable size falls back to `1.0`, the same
+/// conservative default as the oracle.
+pub(super) fn cursor_presentation_scale(base: (u32, u32), output: (u32, u32)) -> f32 {
+    if base.0 == 0 || base.1 == 0 || output.0 == 0 || output.1 == 0 {
+        return 1.0;
+    }
+
+    let scale_x = output.0 as f32 / base.0 as f32;
+    let scale_y = output.1 as f32 / base.1 as f32;
+
+    scale_x.min(scale_y)
+}
+
+/// Nearest-neighbour scaled copy of an RGBA cursor
+/// (`Cursor_CreateScaledSurface`, `cursor.cpp:83-144`).
+///
+/// Returns `(scaled_pixels, width, height)`; the caller already validated the
+/// source length and the non-zero size.
+pub(super) fn scale_cursor_rgba(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    scale: f32,
+) -> (Vec<u8>, u32, u32) {
+    if width == 0 || height == 0 {
+        return (Vec::new(), 0, 0);
+    }
+
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let scaled_width = (((width as f32 * scale) + 0.5) as u32).max(1);
+    let scaled_height = (((height as f32 * scale) + 0.5) as u32).max(1);
+    let mut scaled = vec![0u8; scaled_width as usize * scaled_height as usize * 4];
+
+    for y in 0..scaled_height {
+        let source_y = ((y as f32 / scale) as u32).min(height - 1);
+
+        for x in 0..scaled_width {
+            let source_x = ((x as f32 / scale) as u32).min(width - 1);
+            let source = (source_y as usize * width as usize + source_x as usize) * 4;
+            let target = (y as usize * scaled_width as usize + x as usize) * 4;
+
+            if source + 4 <= rgba.len() {
+                scaled[target..target + 4].copy_from_slice(&rgba[source..source + 4]);
+            }
+        }
+    }
+
+    (scaled, scaled_width, scaled_height)
+}
+
+/// Scales a cursor hotspot like `Cursor_CreateHardwareCursor`
+/// (`cursor.cpp:166-167`): `static_cast<int32_t>(value * scale + 0.5f)`.
+pub(super) fn scale_cursor_coordinate(value: i32, scale: f32) -> i32 {
+    ((value as f32) * scale + 0.5f32) as i32
 }
