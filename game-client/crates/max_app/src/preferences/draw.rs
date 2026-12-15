@@ -245,13 +245,9 @@ impl PreferencesDialog {
     }
     /// Draws the video rows (`SETUPPIC` only).
     ///
-    /// The idiom is the dialog's own: a `GOLD` caption, the alternatives in
-    /// `BRIGHT_YELLOW`, the running one inside a one-pixel box (the selector
-    /// idiom of `GameConfigMenu::DrawSelector`) on the `Antialiasing` row. The
-    /// `Resolution` and `GPU adapter` rows are **cyclic** buttons — the standard
-    /// game button (`BLANK_UP/DN`) with the running value as the caption — and
-    /// the anti-aliasing row is drawn dim while the running scale is `S = 1`,
-    /// where there is no HD frame to smooth.
+    /// The idiom is the dialog's own: a `GOLD` caption on the left and a
+    /// **cyclic** game button (`BLANK_UP/DN`, 200×29) on the right, showing the
+    /// running value (`Resolution`, `Filter`, `GPU adapter`).
     pub(crate) fn draw_video_rows(
         &self,
         frame: &mut RgbaBuffer,
@@ -282,43 +278,14 @@ impl PreferencesDialog {
             &VideoRow::Resolution.current_caption(self.video),
         );
 
-        // `Antialiasing`: one cell per option, inert at `S = 1`.
-        let row = VideoRow::AntiAliasing;
-        let enabled = row.is_enabled(self.video);
-        let selected = row.selected(self.video).unwrap_or(0);
-        // The oracle's match-setup screen draws every alternative in one
-        // color and marks the chosen one with a box (`DrawSelector`); a
-        // green fill with a green outline would merge the glyphs.
-        let color = if enabled {
-            BRIGHT_YELLOW
-        } else {
-            // Inert row: `S = 1` keeps the effect off, so the options are
-            // shown, but greyed out in the field text color.
-            (EDIT_TEXT, EDIT_TEXT, EDIT_TEXT)
-        };
-
-        for index in 0..row.option_count() {
-            let local = video_option_rect(row, index);
-            let rect = PixelRect::new(
-                WINDOW_ULX + local.ulx,
-                WINDOW_ULY + local.uly,
-                local.width,
-                local.height,
-            );
-
-            painted += draw_label_box(
-                frame,
-                palette,
-                rect,
-                &row.option_caption(index),
-                color,
-                false,
-            );
-
-            if enabled && index == selected {
-                painted += draw_option_box(frame, palette, rect);
-            }
-        }
+        // `Filter`: the cyclic button showing `nearest` or `linear`.
+        painted += draw_dialog_button(
+            frame,
+            palette,
+            button,
+            video_filter_rect(),
+            &VideoRow::Filter.current_caption(self.video),
+        );
 
         // `GPU adapter`: the cyclic button showing `Auto` or the running adapter.
         painted += draw_dialog_button(
@@ -501,31 +468,6 @@ pub(crate) fn draw_label_box(
     }
 
     1
-}
-
-/// One-pixel box around the chosen video option — the selector idiom of the
-/// oracle's own match-setup screen (`GameConfigMenu::DrawSelector`, color `0xFF`).
-pub(crate) fn draw_option_box(frame: &mut RgbaBuffer, palette: &UiPalette, rect: PixelRect) -> u32 {
-    let color = palette.rgba(0xFF);
-    let x0 = rect.ulx - 2;
-    let y0 = rect.uly - 1;
-    let x1 = rect.ulx + rect.width + 1;
-    let y1 = rect.uly + rect.height;
-    let mut painted = 0;
-
-    for x in x0..=x1 {
-        frame.set(x, y0, color);
-        frame.set(x, y1, color);
-        painted += 2;
-    }
-
-    for y in y0..=y1 {
-        frame.set(x0, y, color);
-        frame.set(x1, y, color);
-        painted += 2;
-    }
-
-    painted
 }
 
 /// Dialog button: `up` picture + `FONT5` label (`Button::SetCaption`).

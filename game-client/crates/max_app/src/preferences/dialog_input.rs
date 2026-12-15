@@ -76,9 +76,9 @@ impl PreferencesDialog {
         }
 
         // The video rows of `SETUPPIC`: the choice applies at once (the driver
-        // rebuilds the window for a resolution or switches the anti-aliasing mode
-        // of the output layer). The rows are not part of the `Cancel` snapshot —
-        // they are presentation, not `preferences.ini` values.
+        // rebuilds the window for a resolution and switches the presentation
+        // filter). The rows are not part of the `Cancel` snapshot — they are
+        // presentation, not `preferences.ini` values.
         if let Some(adapter) = self.adapter_choice_at(lx, ly) {
             return PreferencesAction::GpuAdapter(adapter);
         }
@@ -196,8 +196,7 @@ impl PreferencesDialog {
             }
             Key::Char(' ') => {
                 // Video rows are focused like any other row: Space advances the
-                // cyclic Resolution/GPU adapter cells / turns on the next
-                // anti-aliasing mode.
+                // cyclic Resolution/Filter/GPU adapter buttons.
                 if let Some(row) = self.focused_video() {
                     if row == VideoRow::GpuAdapter {
                         return match self.cycle_adapter(1) {

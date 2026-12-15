@@ -481,9 +481,10 @@ a silent default. The priority **CLI > jsonc > default**: `--bloom off|on`,
 ### 4.2 `Setup → Graphics` — glow rows removed (owner decision 2026-12-15)
 
 The owner removed the three glow rows (`Glow:`, `Glow intensity:`,
-`Glow radius:`) from the `Setup` dialog on 2026-12-15. The video block is now
-`Resolution` (a cyclic button), `Antialiasing`, `GPU adapter` (a cyclic button);
-`VideoRow::ALL` has three positions.
+`Glow radius:`) from the `Setup` dialog on 2026-12-15, and replaced the
+anti-aliasing row with a cyclic `Filter` (`nearest`/`linear`) button later that
+day. The video block is now `Resolution`, `Filter`, `GPU adapter` (three cyclic
+buttons); `VideoRow::ALL` has three positions.
 
 - The glow stays available through `settings.jsonc` and the CLI
   (`display.bloom`, `bloom_intensity`, `bloom_radius`, the flash and fuel keys —
@@ -492,7 +493,8 @@ The owner removed the three glow rows (`Glow:`, `Glow intensity:`,
   longer edits it. At `S = 1` it is fixed off by `VideoChoice::new_target`
   (§4.3), as before.
 - The dialog applies the other video choices until exit; only the
-  `GPU adapter` row rewrites the file (the AA convention).
+  `GPU adapter` row rewrites the file (the AA convention). Anti-aliasing is no
+  longer a dialog row: `settings.jsonc`/`--aa` select it.
 
 ### 4.3 Conflict resolution and S = 1
 
@@ -571,7 +573,7 @@ The automatic ones (`cargo nextest run -p max_render -p max_app
 | snapshot/CRC do not depend on the bloom | `presentation_gate::bloom_does_not_change_the_snapshot_or_digest` (following the AA gate) |
 | parsing: `"off"/"on"`, intensities 0–100, radii 1–4; foreign values — an error | `settings_tests::the_settings_file_carries_bloom_*`, `settings_tests::unsupported_display_bloom_values_are_rejected`, `main_tests::bloom_flags_*` |
 | the file round-trip (all the bloom keys survive the `gpu_adapter` rewrite) | `settings_tests::the_bloom_keys_survive_the_gpu_adapter_rewrite` |
-| the glow rows are absent from `Setup` (three rows: `Resolution`, `Antialiasing`, `GPU adapter`) | `preferences_tests::the_video_block_has_no_glow_rows`, `preferences_tests::setup_video_rows_fit_the_free_block` |
+| the glow rows are absent from `Setup` (three rows: `Resolution`, `Filter`, `GPU adapter`) | `preferences_tests::the_video_block_has_no_glow_rows`, `preferences_tests::setup_video_rows_fit_the_free_block` |
 | the emissive tests: fire/teal — yes; flashes (4 colors) — yes, the white core/UI — no; fuel (3 greens) — yes, the green team hull/the dark hatching — no; smoke (all 6 grays), the dark phases, the beacons 9–16, the water `GREEN_1`/`SNOW_1`, the green 31 — no | `bloom_tests::the_factory_set_*`, `the_flash_set_*`, `the_fuel_set_*`, `the_emissive_constants_*` |
 | the regions: the measured UI colors outside the zones (the chrome highlight `(255,255,147)`, the portrait `(131,187,27)`/`(23,99,135)`) — **no**; the targets inside the zones (fire/teal/flashes in `MAIN_MAP`, the 3 bars `BARFUEL` + `VERTFUEL` + `SMBRFUEL`) — **yes**; the bounds are half-open; `BloomRegions::none()` — an empty mask | `bloom_tests::the_mask_regions_keep_the_ui_out_and_the_targets_in` |
 | the per-frame classes: `for_frame(true,true)` = the documented regions, `(false,false)` = an empty mask, `(true,false)` — the map only, `(false,true)` — the fuel only | `bloom_tests::the_per_frame_class_gate_empties_only_its_group` |

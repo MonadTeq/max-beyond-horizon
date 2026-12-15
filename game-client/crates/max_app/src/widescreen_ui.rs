@@ -63,13 +63,7 @@ pub(crate) fn resolve_layout(
     config: &max_app::AppConfig,
 ) -> WideFrame {
     let enabled = resolved.widescreen.enabled_for(resolved.resolution);
-    let layout = if enabled {
-        let (width, height) = resolved.resolution.map_or((16, 9), |target| target.size());
-
-        WideLayout::for_aspect(width, height)
-    } else {
-        WideLayout::native()
-    };
+    let layout = resolved.widescreen.layout_for(resolved.resolution);
 
     // `--width/--height` (the legacy custom full-screen frame) keeps its own
     // logical size when widescreen is off; the 640×480 default is the native

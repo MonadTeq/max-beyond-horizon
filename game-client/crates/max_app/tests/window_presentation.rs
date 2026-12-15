@@ -10,14 +10,15 @@
 use std::path::Path;
 
 use max_app::preferences::{
-    video_resolution_rect, Preferences, PreferencesAction, PreferencesDialog, PreferencesInfo,
-    PreferencesVariant, VideoRow, WINDOW_ULX, WINDOW_ULY,
+    video_filter_rect, video_resolution_rect, Preferences, PreferencesAction, PreferencesDialog,
+    PreferencesInfo, PreferencesVariant, VideoRow, WINDOW_ULX, WINDOW_ULY,
 };
-use max_app::settings::{resolve, CliPresentation, Settings, VideoChoice};
+use max_app::settings::{resolve, CliPresentation, Settings, VideoChoice, WidescreenSetting};
 use max_app::ui::InputEvent;
 use max_app::{App, AppConfig};
 use max_render::presentation::ScreenGeometry;
-use max_render::render_scale::{AaMode, RenderScale};
+use max_render::render_scale::{AaMode, PresentationFilter, RenderScale};
+use max_render::widescreen::WideLayout;
 use max_render::window_resolution::TargetResolution;
 use max_render::{FRAME_HEIGHT, FRAME_WIDTH};
 
@@ -167,53 +168,40 @@ fn the_dialog_choice_matches_the_resolved_presentation() {
         // `S = 1` forces anti-aliasing off in both paths.
         assert_eq!(presentation.aa, resolved.aa);
         assert_eq!(presentation.aa, AaMode::Off);
+        // The default presentation filter is `nearest`, the same in both paths.
+        assert_eq!(presentation.filter, resolved.filter);
     }
 }
 
-/// The anti-aliasing row follows the output-layer rule: it is inert at `S = 1`
-/// and reports `Off`/`FXAA`/`SMAA` in HD.
+/// The `Filter` row is a cyclic `nearest`/`linear` button: a click toggles the
+/// running filter and the dialog caption follows it.
 #[test]
-fn the_antialiasing_row_needs_hd_and_reports_the_choice() {
-    let mut pixel_perfect = setup_dialog(VideoChoice::new_target(
-        TargetResolution::R640x480,
-        AaMode::Off,
-    ));
-    let aa_rect = max_app::preferences::video_aa_option_rect(1);
-    let click_aa = |dialog: &mut PreferencesDialog| {
+fn the_filter_button_cycles_nearest_and_linear() {
+    let mut dialog = setup_dialog(VideoChoice::default());
+    let rect = video_filter_rect();
+    let click_filter = |dialog: &mut PreferencesDialog| {
         dialog.input(InputEvent::MouseClick(
-            WINDOW_ULX + aa_rect.ulx + aa_rect.width / 2,
-            WINDOW_ULY + aa_rect.uly + aa_rect.height / 2,
+            WINDOW_ULX + rect.ulx + rect.width / 2,
+            WINDOW_ULY + rect.uly + rect.height / 2,
         ))
     };
 
-    assert_eq!(
-        click_aa(&mut pixel_perfect),
-        PreferencesAction::None,
-        "S = 1 keeps aa = Off (golden 1:1 byte-for-byte)"
-    );
+    assert_eq!(dialog.video().filter, PresentationFilter::Nearest);
 
-    let mut hd = setup_dialog(VideoChoice::new_target(
-        TargetResolution::R1280x960,
-        AaMode::Off,
-    ));
     assert_eq!(
-        click_aa(&mut hd),
-        PreferencesAction::Video(VideoChoice::new_target(
-            TargetResolution::R1280x960,
-            AaMode::Fxaa
-        ))
+        click_filter(&mut dialog),
+        PreferencesAction::Video(VideoChoice::default().with_filter(PresentationFilter::Linear))
     );
-    assert_eq!(hd.video().aa, AaMode::Fxaa);
+    assert_eq!(dialog.video().filter, PresentationFilter::Linear);
+    assert_eq!(VideoRow::Filter.current_caption(dialog.video()), "linear");
 
-    // Back to a `S = 1` target: the mode is dropped with the HD geometry.
-    let mut dialog = setup_dialog(hd.video());
-    for _ in 0..TargetResolution::COUNT {
-        if dialog.video().resolution == TargetResolution::R640x480 {
-            break;
-        }
-        click_resolution(&mut dialog);
-    }
-    assert_eq!(dialog.video().aa, AaMode::Off);
+    // The keyboard reaches the same button (Tab + Space).
+    dialog.focus_video(VideoRow::Filter);
+    assert_eq!(
+        dialog.input(InputEvent::Key(max_app::ui::Key::Char(' '))),
+        PreferencesAction::Video(VideoChoice::default().with_filter(PresentationFilter::Nearest))
+    );
+    assert_eq!(dialog.video().filter, PresentationFilter::Nearest);
 }
 
 /// The precedence is enforced end to end: a CLI presentation flag replaces the
@@ -312,8 +300,8 @@ fn a_setup_video_choice_does_not_touch_the_simulation() {
     }
 }
 
-/// The rows name exactly the nine standard targets and the three anti-aliasing
-/// modes; the hidden legacy alias is not a dialog position.
+/// The rows name exactly the nine standard targets and the two presentation
+/// filters; the hidden legacy alias is not a dialog position.
 #[test]
 fn the_setup_dialog_names_the_nine_window_targets() {
     let captions: Vec<String> = (0..TargetResolution::COUNT)
@@ -335,19 +323,19 @@ fn the_setup_dialog_names_the_nine_window_targets() {
         ]
     );
 
-    let aa: Vec<String> = (0..3)
-        .map(|index| VideoRow::AntiAliasing.option_caption(index))
+    let filters: Vec<String> = (0..2)
+        .map(|index| VideoRow::Filter.option_caption(index))
         .collect();
-    assert_eq!(aa, ["Off", "FXAA", "SMAA"]);
+    assert_eq!(filters, ["nearest", "linear"]);
 
-    // The legacy alias displays its caption but has no cell position.
+    // The legacy alias displays its caption but has no button position.
     let legacy = VideoChoice::new_target(TargetResolution::Legacy2560x1920, AaMode::Off);
     assert_eq!(VideoRow::Resolution.selected(legacy), None);
     assert_eq!(VideoRow::Resolution.current_caption(legacy), "2560x1920");
 }
 
-/// The `SETUPPIC` block is pinned inside the panel: the cyclic cell and the AA
-/// cells never leave the free area, and `PREFSPIC` (no room) has no video rows.
+/// The `SETUPPIC` block is pinned inside the panel: the three cyclic buttons
+/// never leave the free area, and `PREFSPIC` (no room) has no video rows.
 #[test]
 fn the_video_rows_live_in_the_free_setuppic_block() {
     let setup = setup_dialog(VideoChoice::new_target(
@@ -385,7 +373,7 @@ fn the_video_rows_live_in_the_free_setuppic_block() {
     );
 }
 
-/// The cyclic cell is exactly the nine standard positions: every click reports
+/// The cyclic button is exactly the nine standard positions: every click reports
 /// the next target in the table order and wraps to `640x480`.
 #[test]
 fn the_resolution_cell_cycles_the_nine_positions() {
@@ -404,6 +392,38 @@ fn the_resolution_cell_cycles_the_nine_positions() {
         );
         assert_eq!(dialog.video().resolution, expected);
     }
+}
+
+/// A `Setup` resolution change keeps widescreen: the wide frame is re-resolved
+/// from the launch switch and the selected target instead of staying frozen at
+/// the launch target's frame.
+#[test]
+fn widescreen_survives_a_setup_resolution_change() {
+    let mut app = App::new(AppConfig::default());
+
+    // Launch at the 640x480 target with widescreen on: W1 of a 4:3 target is the
+    // native 640x480 identity.
+    app.apply_widescreen_layout(WidescreenSetting::On, Some(TargetResolution::R640x480));
+    assert!(app.wide_layout().is_native());
+
+    // The Setup `Resolution` button selects a 16:9 target; widescreen stays on
+    // and the frame widens to that target's aspect.
+    let chosen = choose_resolution_in_the_setup_dialog(TargetResolution::R1280x720);
+    app.apply_widescreen_layout(WidescreenSetting::On, Some(chosen.resolution));
+    let wide = WideLayout::for_aspect(1280, 720);
+
+    assert_eq!(wide.frame_size(), (854, 480));
+    assert_eq!(app.wide_layout(), &wide);
+    assert_eq!(app.viewport().screen(), (854, 480));
+    assert_eq!(app.map_rect(), wide.map_rect());
+
+    // The switch is the only state: Off stays native, Auto follows the aspect.
+    app.apply_widescreen_layout(WidescreenSetting::Off, Some(TargetResolution::R1920x1080));
+    assert!(app.wide_layout().is_native());
+    app.apply_widescreen_layout(WidescreenSetting::Auto, Some(TargetResolution::R640x480));
+    assert!(app.wide_layout().is_native());
+    app.apply_widescreen_layout(WidescreenSetting::Auto, Some(TargetResolution::R1920x1080));
+    assert_eq!(app.wide_layout(), &WideLayout::for_aspect(1920, 1080));
 }
 
 /// The repository ships a valid, documented template; it must stay readable by

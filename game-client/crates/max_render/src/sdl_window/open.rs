@@ -351,13 +351,13 @@ impl SdlWindow {
             return Ok(());
         }
 
-        self.reopen(render_scale, WindowSize::Scale(scale), None)
+        self.reopen(render_scale, WindowSize::Scale(scale), None, self.base_size)
     }
 
     /// Re-opens the window at a standard `resolution` target **in place**.
     ///
-    /// Presentation only (the `Setup` dialog's `Resolution` cell): the window is
-    /// rebuilt at exactly [`TargetResolution::size`] points with the render
+    /// Presentation only (the `Setup` dialog's `Resolution` button): the window
+    /// is rebuilt at exactly [`TargetResolution::size`] points with the render
     /// frame of [`TargetResolution::render_scale`], and the geometry, the
     /// letterbox and the mouse transform follow. A failure leaves the running
     /// window untouched. See [`Self::new_with_resolution`] for the layout.
@@ -365,7 +365,28 @@ impl SdlWindow {
         &mut self,
         resolution: TargetResolution,
     ) -> Result<(), WindowError> {
-        if self.resolution == Some(resolution) && self.size() == resolution.size() {
+        let frame = self.base_size;
+
+        self.reopen_with_resolution_frame(resolution, frame)
+    }
+
+    /// Re-opens the window at a standard `resolution` target and resolves a new
+    /// content frame `frame`.
+    ///
+    /// The `Setup` resolution change also re-resolves the widescreen layout: a
+    /// 4:3 launch frame must become the wide `(W, 480)` frame of the selected
+    /// 16:9 target (and back). The resolved frame replaces [`Self::base_size`]
+    /// in the same successful swap; a failed reopen keeps the old window and
+    /// its frame. Presentation only.
+    pub fn reopen_with_resolution_frame(
+        &mut self,
+        resolution: TargetResolution,
+        frame: (u32, u32),
+    ) -> Result<(), WindowError> {
+        if self.resolution == Some(resolution)
+            && self.size() == resolution.size()
+            && self.base_size == frame
+        {
             return Ok(());
         }
 
@@ -373,6 +394,7 @@ impl SdlWindow {
             resolution.render_scale(),
             WindowSize::Exact(resolution.width(), resolution.height()),
             Some(resolution),
+            frame,
         )
     }
 
@@ -382,8 +404,9 @@ impl SdlWindow {
         render_scale: RenderScale,
         size: WindowSize,
         resolution: Option<TargetResolution>,
+        frame: (u32, u32),
     ) -> Result<(), WindowError> {
-        let (width, height) = self.base_size;
+        let (width, height) = frame;
         let video = self
             ._sdl
             .video()
@@ -432,7 +455,10 @@ impl SdlWindow {
         let _ = self.take_window();
         self.output = WindowOutput::Idle(window);
         self.render_scale = render_scale;
-        self.present_size = self.base_size;
+        // The content frame is resolved together with the target: a wider
+        // logical frame (widescreen) is part of the same successful swap.
+        self.base_size = frame;
+        self.present_size = frame;
         self.resolution = resolution;
         // The rebuilt window starts windowed at the requested size; when it was
         // fullscreen, that size is the one to restore on the next leave.

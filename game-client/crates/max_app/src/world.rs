@@ -3,6 +3,7 @@
 //! Split from `lib` under HR-2.2; behaviour-neutral.
 
 use super::*;
+use max_render::window_resolution::TargetResolution;
 
 impl<D: Dispatcher> App<D> {
     /// Game assets (`None` before [`App::init_assets`]).
@@ -42,6 +43,25 @@ impl<D: Dispatcher> App<D> {
                 .set_view_size(area.width as u32, area.height as u32);
         } else {
             self.viewport.set_view_size(width, height);
+        }
+    }
+    /// Re-resolves the wide logical frame for `setting` at `target` and installs
+    /// it on the application.
+    ///
+    /// The `Setup` dialog calls this when its `Resolution` row changes the
+    /// target: the wide frame must follow the new target, not keep the launch
+    /// target's frame (a launch at a 4:3 target with widescreen on must widen
+    /// again when the player selects a 16:9 target). Presentation only — the
+    /// camera centre/zoom, the simulation and the snapshot/CRC are untouched.
+    pub fn apply_widescreen_layout(
+        &mut self,
+        setting: WidescreenSetting,
+        target: Option<TargetResolution>,
+    ) {
+        let layout = setting.layout_for(target);
+
+        if *self.wide_layout() != layout {
+            self.set_wide_layout(layout);
         }
     }
     /// Whether the 1:1 window chrome is active (`FRAMEPIC` and the frame at the

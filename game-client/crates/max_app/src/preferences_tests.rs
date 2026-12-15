@@ -1,5 +1,7 @@
 use super::*;
 
+use max_render::render_scale::AaMode;
+
 /// The main-menu `Options` window shows the default match mode of a fresh game:
 /// turn-based (owner decision 2026-12-03), like `LocalSetup::default`.
 #[test]
@@ -616,10 +618,10 @@ fn click_resolution(dialog: &mut PreferencesDialog) -> PreferencesAction {
     ))
 }
 
-/// A click on an anti-aliasing cell through the real dialog hit test.
-fn click_aa(dialog: &mut PreferencesDialog, index: usize) -> PreferencesAction {
+/// A click on the cyclic `Filter` button through the real dialog hit test.
+fn click_filter(dialog: &mut PreferencesDialog) -> PreferencesAction {
     let rect = dialog
-        .video_option_screen_rect(VideoRow::AntiAliasing, index)
+        .video_option_screen_rect(VideoRow::Filter, 0)
         .expect("the Setup dialog has video rows");
 
     dialog.input(InputEvent::MouseClick(
@@ -740,19 +742,20 @@ fn cycle_to_resolution(dialog: &mut PreferencesDialog, target: TargetResolution)
 fn the_video_block_has_no_glow_rows() {
     assert_eq!(
         VideoRow::ALL,
-        [
-            VideoRow::Resolution,
-            VideoRow::AntiAliasing,
-            VideoRow::GpuAdapter,
-        ]
+        [VideoRow::Resolution, VideoRow::Filter, VideoRow::GpuAdapter,]
     );
     assert!(!VideoRow::ALL.iter().any(|row| row.label().contains("Glow")));
+    assert!(
+        !VideoRow::ALL
+            .iter()
+            .any(|row| row.label().contains("Antialiasing")),
+        "the anti-aliasing row was replaced by Filter"
+    );
 }
 
 /// The video block sits in the free `SETUPPIC` area: the three rows fit their
 /// captions, do not overlap, and the whole block is inside the panel above the
-/// `Done`/`Cancel` row. `Resolution` and `GPU adapter` are the standard
-/// 200×29 game buttons; `Antialiasing` keeps its three 14 px cells.
+/// `Done`/`Cancel` row. All three rows are the standard 200×29 game buttons.
 #[test]
 fn setup_video_rows_fit_the_free_block() {
     let dialog = dialog(PreferencesVariant::Setup);
@@ -761,11 +764,7 @@ fn setup_video_rows_fit_the_free_block() {
 
     assert_eq!(
         VideoRow::ALL,
-        [
-            VideoRow::Resolution,
-            VideoRow::AntiAliasing,
-            VideoRow::GpuAdapter,
-        ]
+        [VideoRow::Resolution, VideoRow::Filter, VideoRow::GpuAdapter,]
     );
     assert_eq!(VideoRow::ALL.len(), 3);
     assert_eq!(VIDEO_ROW_STEP, 32, "the three rows fit the 150 px block");
@@ -823,33 +822,24 @@ fn setup_video_rows_fit_the_free_block() {
     assert_eq!(adapter.height, VIDEO_BUTTON_HEIGHT);
     assert!(adapter.ulx + adapter.width <= WINDOW_WIDTH - 25);
 
-    // `Antialiasing` is the only multi-cell row: its cells follow each other,
-    // stay on their own row and fit their captions.
-    let row = VideoRow::AntiAliasing;
-    let mut right = VIDEO_OPTIONS_X;
-
-    for index in 0..row.option_count() {
-        let rect = video_option_rect(row, index);
-
-        assert_eq!(rect.ulx, right, "{row:?} cells follow each other");
-        assert_eq!(
-            rect.uly,
-            VIDEO_TOP + row.index() as i32 * VIDEO_ROW_STEP,
-            "{row:?} stays on its row"
-        );
-        assert_eq!(rect.height, VIDEO_ROW_HEIGHT);
-        assert!(
-            font.text_width(&row.option_caption(index)) <= rect.width,
-            "{row:?} option {index} does not fit"
-        );
-
-        right = rect.ulx + rect.width + VIDEO_OPTION_GAP;
-    }
-
-    assert!(
-        right - VIDEO_OPTION_GAP <= WINDOW_WIDTH - 25,
-        "{row:?} runs off the panel"
+    // `Filter` is the same standard game button on the middle row.
+    let filter = video_filter_rect();
+    assert_eq!(filter, video_option_rect(VideoRow::Filter, 0));
+    assert_eq!(filter, video_option_rect(VideoRow::Filter, 1));
+    assert_eq!(filter.ulx, VIDEO_OPTIONS_X);
+    assert_eq!(
+        filter.uly,
+        VIDEO_TOP + VideoRow::Filter.index() as i32 * VIDEO_ROW_STEP
     );
+    assert_eq!(filter.width, VIDEO_BUTTON_WIDTH);
+    assert_eq!(filter.height, VIDEO_BUTTON_HEIGHT);
+    for label in ["nearest", "linear"] {
+        assert!(
+            font.text_width(label) <= filter.width,
+            "the Filter button does not fit {label}"
+        );
+    }
+    assert!(filter.ulx + filter.width <= WINDOW_WIDTH - 25);
 
     // The rows do not overlap each other.
     for pair in VideoRow::ALL.windows(2) {
@@ -1006,58 +996,55 @@ fn the_tab_order_reaches_the_video_rows() {
     );
 }
 
-/// Anti-aliasing needs HD geometry: the row is inert at `S = 1` and reports the
-/// mode in HD; going back to a pixel-perfect target drops it.
+/// The `Filter` row is a cyclic `nearest`/`linear` button: a click toggles the
+/// caption, the keyboard cycles it both ways, and a resolution change keeps the
+/// running filter.
 #[test]
-fn antialiasing_needs_hd_and_reports_the_choice() {
-    // The launch default is pixel-perfect, so the AA row starts disabled; the
-    // HD target enables it (the pixel-perfect frame has no HD geometry to smooth).
-    assert!(!VideoChoice::default().is_hd());
-    assert!(!VideoRow::AntiAliasing.is_enabled(VideoChoice::default()));
-
+fn the_filter_button_cycles_nearest_and_linear() {
     let mut dialog = dialog(PreferencesVariant::Setup);
+    dialog.set_video(VideoChoice::default());
+    assert_eq!(dialog.video().filter, PresentationFilter::Nearest);
+    assert_eq!(
+        VideoRow::Filter.current_caption(dialog.video()),
+        "nearest",
+        "the button shows the default filter"
+    );
+
+    let linear =
+        PreferencesAction::Video(VideoChoice::default().with_filter(PresentationFilter::Linear));
+    assert_eq!(click_filter(&mut dialog), linear);
+    assert_eq!(dialog.video().filter, PresentationFilter::Linear);
+    assert_eq!(
+        VideoRow::Filter.current_caption(dialog.video()),
+        "linear",
+        "the button shows the running filter"
+    );
+
+    // The focused button cycles with `Space`/`Right` and goes back with `Left`.
+    dialog.focus_video(VideoRow::Filter);
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Char(' '))),
+        PreferencesAction::Video(VideoChoice::default().with_filter(PresentationFilter::Nearest))
+    );
+    assert_eq!(dialog.input(InputEvent::Key(Key::Right)), linear);
+    assert_eq!(
+        dialog.input(InputEvent::Key(Key::Left)),
+        PreferencesAction::Video(VideoChoice::default().with_filter(PresentationFilter::Nearest))
+    );
+
+    // A resolution change keeps the filter: the target cycle preserves it.
+    dialog.set_video(VideoChoice::default().with_filter(PresentationFilter::Linear));
+    cycle_to_resolution(&mut dialog, TargetResolution::R1280x720);
+    assert_eq!(dialog.video().filter, PresentationFilter::Linear);
+    assert_eq!(dialog.video().resolution, TargetResolution::R1280x720);
+
+    // The filter is independent of the render scale, including `S = 1`.
+    assert!(VideoRow::Filter.is_enabled(dialog.video()));
     dialog.set_video(VideoChoice::new_target(
         TargetResolution::R640x480,
         AaMode::Off,
     ));
-    assert!(!VideoRow::AntiAliasing.is_enabled(dialog.video()));
-    assert_eq!(click_aa(&mut dialog, 1), PreferencesAction::None);
-    assert_eq!(dialog.video().aa, AaMode::Off);
-
-    cycle_to_resolution(&mut dialog, TargetResolution::R1280x960);
-    assert!(dialog.video().is_hd());
-    assert_eq!(
-        click_aa(&mut dialog, 1),
-        PreferencesAction::Video(VideoChoice::new_target(
-            TargetResolution::R1280x960,
-            AaMode::Fxaa
-        ))
-    );
-    assert_eq!(dialog.video().aa, AaMode::Fxaa);
-    assert_eq!(
-        click_aa(&mut dialog, 2),
-        PreferencesAction::Video(VideoChoice::new_target(
-            TargetResolution::R1280x960,
-            AaMode::Smaa
-        ))
-    );
-    assert_eq!(dialog.video().aa, AaMode::Smaa);
-
-    // The AA row is keyboard-operable too.
-    dialog.focus_video(VideoRow::AntiAliasing);
-    assert_eq!(
-        dialog.input(InputEvent::Key(Key::Char(' '))),
-        PreferencesAction::Video(VideoChoice::new_target(
-            TargetResolution::R1280x960,
-            AaMode::Off
-        ))
-    );
-
-    cycle_to_resolution(&mut dialog, TargetResolution::R640x480);
-    assert_eq!(
-        dialog.video(),
-        VideoChoice::new_target(TargetResolution::R640x480, AaMode::Off)
-    );
+    assert!(VideoRow::Filter.is_enabled(dialog.video()));
 }
 
 /// The in-game `PREFSPIC` dialog has no video block (its free space is filled by
@@ -1080,8 +1067,8 @@ fn the_in_game_dialog_has_no_video_rows() {
     assert!(!matches!(action, PreferencesAction::Video(_)));
 }
 
-/// The option captions are exactly the nine standard window targets and the
-/// three anti-aliasing modes; the button captions follow the running value.
+/// The option captions are exactly the nine standard window targets and the two
+/// filters; the button captions follow the running value.
 #[test]
 fn setup_video_captions_cover_the_shipped_settings() {
     let resolutions: Vec<String> = (0..VIDEO_RESOLUTIONS.len())
@@ -1102,14 +1089,22 @@ fn setup_video_captions_cover_the_shipped_settings() {
         ]
     );
 
-    let modes: Vec<String> = (0..3)
-        .map(|index| VideoRow::AntiAliasing.option_caption(index))
+    let filters: Vec<String> = (0..VIDEO_FILTERS.len())
+        .map(|index| VideoRow::Filter.option_caption(index))
         .collect();
-    assert_eq!(modes, ["Off", "FXAA", "SMAA"]);
+    assert_eq!(filters, ["nearest", "linear"]);
 
     let hd = VideoChoice::new_target(TargetResolution::R1920x1440, AaMode::Smaa);
     assert_eq!(VideoRow::Resolution.selected(hd), Some(8));
-    assert_eq!(VideoRow::AntiAliasing.selected(hd), Some(2));
+    assert_eq!(
+        VideoRow::Filter.selected(hd),
+        Some(0),
+        "the default filter is the nearest position"
+    );
+    assert_eq!(
+        VideoRow::Filter.selected(hd.with_filter(PresentationFilter::Linear)),
+        Some(1)
+    );
     assert_eq!(
         VideoRow::Resolution.selected(VideoChoice::default()),
         Some(0),
@@ -1119,6 +1114,11 @@ fn setup_video_captions_cover_the_shipped_settings() {
         VideoRow::Resolution.current_caption(VideoChoice::default()),
         "640x480",
         "the button shows the default target"
+    );
+    assert_eq!(
+        VideoRow::Filter.current_caption(VideoChoice::default()),
+        "nearest",
+        "the Filter button shows the default filter"
     );
     assert_eq!(
         VideoRow::Resolution.current_caption(hd),

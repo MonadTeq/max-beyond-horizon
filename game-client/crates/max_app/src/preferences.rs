@@ -28,31 +28,32 @@
 //! `Player Name`, above the button row): `Resolution` — a **cyclic button** over
 //! the nine standard window targets of `window-resolutions.md` (`640x480`,
 //! `800x600`, `1024x768`, `1280x960`, `1280x720`, `1366x768`, `1600x900`,
-//! `1920x1080`, `1920x1440`; click/Space/Left/Right advances it) — `Antialiasing`
-//! — `Off`, `FXAA`, `SMAA` — and `GPU adapter` — a **cyclic button** over `Auto`
-//! and the adapters SDL reported. The two buttons are the standard game button
-//! (`BLANK_UP/DN`, 200×29) with the running value as the caption. The glow rows
-//! of `bloom-design.md` §4.2 were removed from the dialog at the owner's request
-//! (2026-12-15); the glow remains available through `settings.jsonc` and the CLI.
-//! The hidden `2560x1920` alias is a launch-only value: it is displayed truthfully
-//! but has no button position. It replaces the retired SDL window menu
-//! (`File`/`Settings`), so the window chrome is gone and the game keeps exactly
-//! one place for the presentation settings.
+//! `1920x1080`, `1920x1440`; click/Space/Left/Right advances it), `Filter` — a
+//! **cyclic button** over `nearest` and `linear` (the filter of the final
+//! swapchain blit, `widescreen-and-filter-design.md` §F2) — and `GPU adapter` —
+//! a **cyclic button** over `Auto` and the adapters SDL reported. All three rows
+//! are the standard game button (`BLANK_UP/DN`, 200×29) with the running value
+//! as the caption. The glow rows of `bloom-design.md` §4.2 and the anti-aliasing
+//! row were removed from the dialog at the owner's request (2026-12-15); both
+//! remain available through `settings.jsonc` and the CLI. The hidden `2560x1920`
+//! alias is a launch-only value: it is displayed truthfully but has no button
+//! position. It replaces the retired SDL window menu (`File`/`Settings`), so the
+//! window chrome is gone and the game keeps exactly one place for the
+//! presentation settings.
 //!
 //! * The rows show and set the **running** presentation (`TargetResolution` +
-//!   `AaMode`), the same values the driver's `apply_video`/`set_aa` handle.
-//!   They are not part of `preferences.ini` and never rewrite `settings.jsonc`.
+//!   `PresentationFilter`), the same values the driver's `apply_video`/
+//!   `set_filter` handle. They are not part of `preferences.ini` and never
+//!   rewrite `settings.jsonc`.
 //! * At launch the value still comes from **CLI > `settings.jsonc` > default**
 //!   ([`crate::settings::resolve`]); a choice in the dialog overrides the running
 //!   window for the rest of the session (until the next launch).
 //! * The choice is applied **at once** (`PreferencesAction::Video` →
 //!   `Transition::SetVideo`): a target reopens the window at its exact `W×H`
-//!   points with the target's render scale, the anti-aliasing switches the
-//!   output layer. `Done`/`Cancel` only save/restore the `preferences.ini`
-//!   values, so `Cancel` does not undo a video choice — presentation only,
-//!   exactly like the removed menu.
-//! * `S = 1` keeps `aa = Off`: the anti-aliasing row is inert (and drawn dim)
-//!   while a pixel-perfect target is selected.
+//!   points with the target's render scale and re-resolves the wide frame, the
+//!   filter switches the output layer. `Done`/`Cancel` only save/restore the
+//!   `preferences.ini` values, so `Cancel` does not undo a video choice —
+//!   presentation only, exactly like the removed menu.
 //!
 //! # Layout (verbatim `OptionsMenu::Init`)
 //!
@@ -216,7 +217,7 @@ use max_core::save::IniPreferences;
 use max_core::team::{TeamId, TeamKind};
 use max_core::universe::Dispatcher;
 use max_render::buffer::{PixelRect, RgbaBuffer};
-use max_render::render_scale::AaMode;
+use max_render::render_scale::PresentationFilter;
 use max_render::text::{draw_text_gnw_centered, draw_text_gnw_shadowed, GnwFontId};
 use max_render::window_resolution::TargetResolution;
 
@@ -256,8 +257,8 @@ pub use self::keys::PrefKey;
 pub use self::keys::PreferencesVariant;
 pub use self::model::Preferences;
 pub use self::model::PreferencesInfo;
-pub use self::video::video_aa_option_rect;
 pub use self::video::video_adapter_rect;
+pub use self::video::video_filter_rect;
 pub use self::video::video_label_rect;
 pub use self::video::video_option_rect;
 pub use self::video::video_resolution_rect;
@@ -316,50 +317,43 @@ const NAME_H: i32 = 17;
 // has an empty block below `Player Name` (row y = 213, 20 px tall) and above the
 // `Done`/`Cancel`/`?` row (y = 383). The port puts the presentation settings
 // there — the same values the removed SDL window menu used to switch — in the
-// dialog's own row idiom: a gold caption on the left, the alternatives on the
-// right, the chosen one boxed. This is a documented port-only addition to the
+// dialog's own row idiom: a gold caption on the left and the running value on a
+// game button on the right. This is a documented port-only addition to the
 // oracle layout (like the player-name field of the match setup screen); the
 // in-game `PREFSPIC` fills that block with its own rows and keeps no video rows.
 //
-// Three rows (`Resolution` button, `Antialiasing` cells, `GPU adapter` button)
-// at a 32 px step: the two buttons are the standard 200×29 game button
-// (`BLANK_UP/DN`) and the anti-aliasing row keeps its 14 px cells, so the last
-// button ends at `250 + 2·32 + 29 = 343 < 383`. The earlier hint lines of the
-// video rows are gone — their content lives in the comments of `settings.jsonc`.
-// The three `Glow*` rows of `bloom-design.md` §4.2 were removed from the dialog
-// at the owner's request (2026-12-15); the glow stays available through the
+// Three rows (`Resolution`, `Filter`, `GPU adapter`), all cyclic buttons at a
+// 32 px step: every row is the standard 200×29 game button (`BLANK_UP/DN`), so
+// the last button ends at `250 + 2·32 + 29 = 343 < 383`. The earlier hint lines
+// of the video rows are gone — their content lives in the comments of
+// `settings.jsonc`. The three `Glow*` rows of `bloom-design.md` §4.2 and the
+// anti-aliasing row were removed from the dialog at the owner's request
+// (2026-12-15); the glow and the anti-aliasing stay available through the
 // settings file and the CLI.
 
 /// Top of the first video row (the free block of `SETUPPIC`).
 pub const VIDEO_TOP: i32 = 250;
 /// Vertical step between the video rows.
 pub const VIDEO_ROW_STEP: i32 = 32;
-/// Height of the `Antialiasing` option cells (the `FONT5` cell plus padding).
-pub const VIDEO_ROW_HEIGHT: i32 = 14;
-/// Width of the standard game button of the `Resolution`/`GPU adapter` rows
-/// (`BLANK_UP/DN`).
+/// Width of the standard game button of every video row (`BLANK_UP/DN`).
 pub const VIDEO_BUTTON_WIDTH: i32 = 200;
-/// Height of the standard game button of the `Resolution`/`GPU adapter` rows
-/// (`BLANK_UP/DN`).
+/// Height of the standard game button of every video row (`BLANK_UP/DN`).
 pub const VIDEO_BUTTON_HEIGHT: i32 = 29;
 /// Left edge of a video caption (`ulx == 25`, like the C++ rows).
 pub const VIDEO_LABEL_X: i32 = 25;
 /// Left edge of the video controls (right of the captions).
 pub const VIDEO_OPTIONS_X: i32 = 130;
-/// Horizontal gap between two option cells.
-pub const VIDEO_OPTION_GAP: i32 = 8;
-/// Inner padding of an option cell around its caption.
-pub const VIDEO_CELL_PADDING: i32 = 3;
 
 /// The nine standard window targets, in dialog order (`window-resolutions.md`).
 ///
-/// The hidden `2560x1920` alias is **not** in this list: the `Resolution` cell is
-/// a cyclic cell over the nine positions, so the alias is only reachable from
-/// the CLI/`settings.jsonc` (a window launched there shows its caption but no
-/// cell position is marked).
+/// The hidden `2560x1920` alias is **not** in this list: the `Resolution` button
+/// is a cyclic button over the nine positions, so the alias is only reachable
+/// from the CLI/`settings.jsonc` (a window launched there shows its caption but
+/// no button position is marked).
 pub const VIDEO_RESOLUTIONS: [TargetResolution; 9] = TargetResolution::ALL;
-/// The three anti-aliasing modes, in dialog order (`gpu-aa-design.md`).
-pub const VIDEO_AA_MODES: [AaMode; 3] = AaMode::ALL;
+/// The two filters of the `Filter` row, in dialog order
+/// (`widescreen-and-filter-design.md` §F2).
+pub const VIDEO_FILTERS: [PresentationFilter; 2] = PresentationFilter::ALL;
 
 /// Caption of the `Auto` position of the GPU adapter row.
 pub const VIDEO_ADAPTER_AUTO: &str = "Auto";

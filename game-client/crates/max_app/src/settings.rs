@@ -96,6 +96,7 @@ use max_render::gpu_adapter::AUTO_ADAPTER;
 use max_render::render_scale::{
     AaMode, PresentationFilter, PresentationMode, PresentationModeError, RenderScale,
 };
+use max_render::widescreen::WideLayout;
 use max_render::window_resolution::TargetResolution;
 
 // The `settings` body is split by concern into private child
@@ -172,6 +173,27 @@ impl WidescreenSetting {
             Self::Auto => target.is_none_or(TargetResolution::is_wide),
         }
     }
+
+    /// The wide logical-frame layout of `target` under this switch (W1,
+    /// aspect-fit).
+    ///
+    /// The launch and every later `Setup` resolution change resolve the layout
+    /// through this one rule, so the wide frame follows the new target instead of
+    /// keeping the launch target's frame. Without a named target the aspect is
+    /// 16:9 (the desktop fit of the launch); `Off`, and `Auto` for a 4:3 target,
+    /// give the native 640×480 identity.
+    pub fn layout_for(self, target: Option<TargetResolution>) -> WideLayout {
+        if !self.enabled_for(target) {
+            return WideLayout::native();
+        }
+
+        let (width, height) = match target {
+            Some(target) => target.size(),
+            None => (16, 9),
+        };
+
+        WideLayout::for_aspect(width, height)
+    }
 }
 
 /// Presentation scale of a launch that names no scale: pixel-perfect `S = 1`
@@ -184,8 +206,8 @@ impl WidescreenSetting {
 /// golden 1:1 references are drawn in exactly this mode.
 pub const DEFAULT_RENDER_SCALE: RenderScale = RenderScale::PixelPerfect;
 
-/// One video setting as the `Setup` dialog edits it: the standard window target
-/// and the output-layer anti-aliasing mode.
+/// One video setting as the `Setup` dialog edits it: the standard window target,
+/// the presentation filter and the output-layer anti-aliasing mode.
 ///
 /// A **presentation** choice, not a saved preference: `settings.jsonc` and the
 /// CLI select the value at launch (`CLI > jsonc > default`), the dialog changes
@@ -198,6 +220,10 @@ pub const DEFAULT_RENDER_SCALE: RenderScale = RenderScale::PixelPerfect;
 /// the nine standard targets; the hidden `2560×1920` alias is accepted as a
 /// launch value but is not offered by the dialog ([`TargetResolution::ALL`]).
 ///
+/// The filter is the `Filter` row (`nearest`/`linear`); the dialog no longer
+/// offers anti-aliasing, but the choice still carries the running mode so a
+/// resolution change does not silently drop it.
+///
 /// The default is pixel-perfect 1:1 ([`DEFAULT_RENDER_SCALE`]): `640×480`, the
 /// historical frame, so a fresh install starts without the HD render frame
 /// (owner decision 2026-12-10). HD is an explicit choice of the dialog or of a
@@ -207,11 +233,14 @@ pub struct VideoChoice {
     /// The window target (size in points + the derived render scale).
     pub resolution: TargetResolution,
     /// The output-layer anti-aliasing mode; always [`AaMode::Off`] at `S = 1`
-    /// (the pixel-perfect frame has no HD geometry to smooth).
+    /// (the pixel-perfect frame has no HD geometry to smooth). Kept in the
+    /// choice so a resolution/filter change preserves the launch mode.
     pub aa: AaMode,
     /// The factory-light glow; always [`BloomSettings::off`] at `S = 1` (the
     /// pixel-perfect frame and its golden stay byte-for-byte).
     pub bloom: BloomSettings,
+    /// The user filter of the final swapchain blit (`nearest`/`linear`).
+    pub filter: PresentationFilter,
 }
 
 impl Default for VideoChoice {
@@ -227,7 +256,7 @@ impl Default for VideoChoice {
 impl VideoChoice {
     /// A choice of the `resolution` target with the `S = 1` rule applied:
     /// anti-aliasing and the glow are forced off unless the target's render
-    /// scale is HD.
+    /// scale is HD; the filter starts at `nearest`.
     pub const fn new_target(resolution: TargetResolution, aa: AaMode) -> Self {
         Self {
             resolution,
@@ -237,6 +266,7 @@ impl VideoChoice {
                 AaMode::Off
             },
             bloom: BloomSettings::off(),
+            filter: PresentationFilter::Nearest,
         }
     }
 
@@ -253,9 +283,11 @@ impl VideoChoice {
     }
 
     /// The same choice with another window target; the anti-aliasing mode and
-    /// the glow are kept only if the new target can carry them (`S > 1`).
+    /// the glow are kept only if the new target can carry them (`S > 1`); the
+    /// filter is independent of the render scale and is always kept.
     pub const fn with_target(self, resolution: TargetResolution) -> Self {
         let mut choice = Self::new_target(resolution, self.aa);
+        choice.filter = self.filter;
 
         if resolution.render_scale().is_hd() {
             choice.bloom = self.bloom;
@@ -272,6 +304,7 @@ impl VideoChoice {
                 resolution: self.resolution,
                 aa,
                 bloom: self.bloom,
+                filter: self.filter,
             })
         } else {
             None
@@ -286,9 +319,21 @@ impl VideoChoice {
                 resolution: self.resolution,
                 aa: self.aa,
                 bloom,
+                filter: self.filter,
             })
         } else {
             None
+        }
+    }
+
+    /// The same choice with another presentation filter; independent of the
+    /// render scale, so there is no `None` case.
+    pub const fn with_filter(self, filter: PresentationFilter) -> Self {
+        Self {
+            resolution: self.resolution,
+            aa: self.aa,
+            bloom: self.bloom,
+            filter,
         }
     }
 
@@ -318,7 +363,7 @@ impl VideoChoice {
             window_scale: None,
             fullscreen: false,
             auto_scale: false,
-            filter: PresentationFilter::Nearest,
+            filter: self.filter,
             widescreen: WidescreenSetting::Off,
         }
     }

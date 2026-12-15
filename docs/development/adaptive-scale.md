@@ -51,7 +51,7 @@ is paid for only when it is explicitly selected.
 (both in the menu and in a session). In auto mode the rule is re-evaluated on a
 resize, `Alt+Enter`/`--fullscreen` and a monitor change; with the v0.3 rule the
 answer stays `1`, so no HD layer is loaded and no frame buffer is reallocated.
-An explicit `Setup` choice (Resolution/Antialiasing) is a real switch: it pins
+An explicit `Setup` choice (Resolution/Filter) is a real switch: it pins
 `S` for the rest of the run and stops the automatic rule until the next launch.
 
 `S = 1` forcibly disables anti-aliasing and the glow (the pixel-perfect frame and

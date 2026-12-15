@@ -128,6 +128,7 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
         render_scale,
         resolved.aa,
         resolved.bloom,
+        resolved.widescreen,
         resolved.gpu_adapter.clone(),
         resolved.window_scale,
         resolved.fullscreen,

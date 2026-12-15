@@ -1,4 +1,4 @@
-//! Preferences video rows: adapters, resolution and AA choices.
+//! Preferences video rows: adapters, resolution and filter choices.
 //!
 //! Split from `preferences` under HR-2.2; behaviour-neutral.
 
@@ -6,7 +6,8 @@ use super::*;
 
 impl PreferencesDialog {
     /// Seeds the video rows with the presentation the window currently runs
-    /// (the driver reads it from the SDL window: `RenderScale` + `AaMode`).
+    /// (the driver reads it from the SDL window: `TargetResolution`, the
+    /// presentation filter and the output-layer modes).
     pub fn with_video(mut self, video: VideoChoice) -> Self {
         self.video = video;
 
@@ -135,20 +136,12 @@ impl PreferencesDialog {
             return None;
         }
 
-        if video_resolution_rect().contains(lx, ly) {
-            // The cyclic cell: a click advances to the next standard target.
-            return VideoRow::Resolution.cycle(self.video, 1);
-        }
-
-        // The `Antialiasing` row is inert at `S = 1`: a click on it reports no
-        // choice, the options stay drawn but greyed out.
-        if !VideoRow::AntiAliasing.is_enabled(self.video) {
-            return None;
-        }
-
-        for index in 0..VideoRow::AntiAliasing.option_count() {
-            if video_option_rect(VideoRow::AntiAliasing, index).contains(lx, ly) {
-                return VideoRow::AntiAliasing.apply(self.video, index);
+        // Every video row is one cyclic button: a click advances it to the next
+        // position (`Resolution`, `Filter`). The adapter row is handled before
+        // this call (it is not part of `VideoChoice`).
+        for row in [VideoRow::Resolution, VideoRow::Filter] {
+            if video_option_rect(row, 0).contains(lx, ly) {
+                return row.cycle(self.video, 1);
             }
         }
 

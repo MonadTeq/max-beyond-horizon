@@ -10,8 +10,9 @@ pub enum VideoRow {
     /// `Resolution`: a **cyclic** button over the nine standard targets
     /// (click/Space/Left/Right advances it, caption `WxH`).
     Resolution,
-    /// `Antialiasing`: `Off` / `FXAA` / `SMAA`.
-    AntiAliasing,
+    /// `Filter`: a **cyclic** button over `nearest` and `linear` (click/Space/
+    /// Left/Right advances it, caption the running filter name).
+    Filter,
     /// `GPU adapter`: one **cyclic** button over `Auto` and the Vulkan adapters
     /// SDL reported (click/Space/Left/Right advances it). The adapter is not a
     /// [`VideoChoice`] field — the names are runtime data of the device probe —
@@ -22,14 +23,15 @@ pub enum VideoRow {
 
 impl VideoRow {
     /// The three rows, top to bottom. The glow rows of `bloom-design.md` §4.2
-    /// were removed from the dialog at the owner's request (2026-12-15).
-    pub const ALL: [Self; 3] = [Self::Resolution, Self::AntiAliasing, Self::GpuAdapter];
+    /// and the anti-aliasing row were removed from the dialog at the owner's
+    /// request (2026-12-15).
+    pub const ALL: [Self; 3] = [Self::Resolution, Self::Filter, Self::GpuAdapter];
 
     /// Row position in [`Self::ALL`] (the `y` step of the block).
     pub const fn index(self) -> usize {
         match self {
             Self::Resolution => 0,
-            Self::AntiAliasing => 1,
+            Self::Filter => 1,
             Self::GpuAdapter => 2,
         }
     }
@@ -38,20 +40,20 @@ impl VideoRow {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Resolution => "Resolution:",
-            Self::AntiAliasing => "Antialiasing:",
+            Self::Filter => "Filter:",
             Self::GpuAdapter => "GPU adapter:",
         }
     }
 
-    /// Number of options in the row (the cyclic positions / the option cells).
+    /// Number of options in the row (the cyclic positions).
     ///
-    /// The `GPU adapter` row is a single cyclic button like `Resolution`, so it
-    /// reports `1`; [`PreferencesDialog::adapter_caption`] and
+    /// The `GPU adapter` row is a single cyclic button like `Resolution` and
+    /// `Filter`, so it reports `1`; [`PreferencesDialog::adapter_caption`] and
     /// [`PreferencesDialog::cycle_adapter`] own its option list (the probe data).
     pub const fn option_count(self) -> usize {
         match self {
             Self::Resolution => TargetResolution::COUNT,
-            Self::AntiAliasing => VIDEO_AA_MODES.len(),
+            Self::Filter => VIDEO_FILTERS.len(),
             Self::GpuAdapter => 1,
         }
     }
@@ -62,7 +64,7 @@ impl VideoRow {
 
         match self {
             Self::Resolution => VIDEO_RESOLUTIONS[index].label().to_string(),
-            Self::AntiAliasing => VIDEO_AA_MODES[index].menu_label().to_string(),
+            Self::Filter => VIDEO_FILTERS[index].label().to_string(),
             Self::GpuAdapter => VIDEO_ADAPTER_AUTO.to_string(),
         }
     }
@@ -76,7 +78,7 @@ impl VideoRow {
     pub fn current_caption(self, current: VideoChoice) -> String {
         match self {
             Self::Resolution => current.resolution.label().to_string(),
-            Self::AntiAliasing => current.aa.menu_label().to_string(),
+            Self::Filter => current.filter.label().to_string(),
             Self::GpuAdapter => VIDEO_ADAPTER_AUTO.to_string(),
         }
     }
@@ -89,20 +91,21 @@ impl VideoRow {
             Self::Resolution => VIDEO_RESOLUTIONS
                 .iter()
                 .position(|target| *target == current.resolution),
-            Self::AntiAliasing => VIDEO_AA_MODES.iter().position(|aa| *aa == current.aa),
+            Self::Filter => VIDEO_FILTERS
+                .iter()
+                .position(|filter| *filter == current.filter),
             Self::GpuAdapter => Some(0),
         }
     }
 
     /// The choice option `index` selects, or `None` when the row cannot change
-    /// the running presentation: anti-aliasing needs HD geometry, so its options
-    /// are inert at `S = 1`; the GPU adapter is not part of [`VideoChoice`].
+    /// the running presentation: the GPU adapter is not part of [`VideoChoice`].
     pub fn apply(self, current: VideoChoice, index: usize) -> Option<VideoChoice> {
         let index = index.min(self.option_count() - 1);
 
         match self {
             Self::Resolution => Some(current.with_target(VIDEO_RESOLUTIONS[index])),
-            Self::AntiAliasing => current.with_aa(VIDEO_AA_MODES[index]),
+            Self::Filter => Some(current.with_filter(VIDEO_FILTERS[index])),
             Self::GpuAdapter => None,
         }
     }
@@ -112,13 +115,8 @@ impl VideoRow {
     ///
     /// A legacy target that is not a cell position starts the cycle before the
     /// first cell, so a click on it selects `640x480` and Left selects the last
-    /// target (`1920x1440`). `None` when the row is inert (anti-aliasing at
-    /// `S = 1`).
+    /// target (`1920x1440`).
     pub fn cycle(self, current: VideoChoice, delta: i32) -> Option<VideoChoice> {
-        if !self.is_enabled(current) {
-            return None;
-        }
-
         let count = self.option_count() as i32;
         let index = match self.selected(current) {
             Some(index) => (index as i32 + delta).rem_euclid(count) as usize,
@@ -129,15 +127,11 @@ impl VideoRow {
         self.apply(current, index)
     }
 
-    /// The row can change the running presentation.
-    pub fn is_enabled(self, current: VideoChoice) -> bool {
+    /// The row can change the running presentation. All three rows are always
+    /// usable: the filter applies at every scale and the adapter probe is lazy.
+    pub fn is_enabled(self, _current: VideoChoice) -> bool {
         match self {
-            Self::Resolution => true,
-            // `S = 1` has no HD frame to smooth: the row is drawn but inert.
-            Self::AntiAliasing => current.is_hd(),
-            // The adapter exists whenever a GPU device does; `Auto` is always a
-            // valid choice, so the row stays usable even with no probe.
-            Self::GpuAdapter => true,
+            Self::Resolution | Self::Filter | Self::GpuAdapter => true,
         }
     }
 }
@@ -155,6 +149,15 @@ pub fn video_resolution_rect() -> PixelRect {
     )
 }
 
+/// Local rectangle of the cyclic `Filter` button.
+///
+/// The same standard game button as `Resolution`, on the middle row.
+pub fn video_filter_rect() -> PixelRect {
+    let y = VIDEO_TOP + VideoRow::Filter.index() as i32 * VIDEO_ROW_STEP;
+
+    PixelRect::new(VIDEO_OPTIONS_X, y, VIDEO_BUTTON_WIDTH, VIDEO_BUTTON_HEIGHT)
+}
+
 /// Local rectangle of the cyclic `GPU adapter` button.
 ///
 /// The same standard game button as `Resolution`; the caption is `Auto` or the
@@ -165,67 +168,23 @@ pub fn video_adapter_rect() -> PixelRect {
     PixelRect::new(VIDEO_OPTIONS_X, y, VIDEO_BUTTON_WIDTH, VIDEO_BUTTON_HEIGHT)
 }
 
-/// Local rectangle of option `index` of the `Antialiasing` row (the cells follow
-/// each other from [`VIDEO_OPTIONS_X`] with [`VIDEO_OPTION_GAP`] between them and
-/// the chosen one is boxed).
-pub(crate) fn video_cell_rect(row: VideoRow, captions: &[String], index: usize) -> PixelRect {
-    let font = LABEL_FONT.font();
-    let index = index.min(captions.len().saturating_sub(1));
-    let y = VIDEO_TOP + row.index() as i32 * VIDEO_ROW_STEP;
-    let mut x = VIDEO_OPTIONS_X;
-
-    for (position, caption) in captions.iter().enumerate() {
-        let width = font.text_width(caption) + VIDEO_CELL_PADDING * 2;
-
-        if position == index {
-            return PixelRect::new(x, y, width, VIDEO_ROW_HEIGHT);
-        }
-
-        x += width + VIDEO_OPTION_GAP;
-    }
-
-    PixelRect::new(VIDEO_OPTIONS_X, y, 1, VIDEO_ROW_HEIGHT)
-}
-
-/// The captions of a row's option cells, in dialog order.
-pub(crate) fn video_row_captions(row: VideoRow) -> Vec<String> {
-    (0..row.option_count())
-        .map(|index| row.option_caption(index))
-        .collect()
-}
-
-/// Local rectangle of anti-aliasing option `index` (three cells side by side).
-pub fn video_aa_option_rect(index: usize) -> PixelRect {
-    video_cell_rect(
-        VideoRow::AntiAliasing,
-        &video_row_captions(VideoRow::AntiAliasing),
-        index,
-    )
-}
-
 /// Local rectangle of a video option.
 ///
-/// `Resolution` and `GPU adapter` are single cyclic buttons, so `index` is
-/// ignored there; `Antialiasing` keeps one cell per option.
-pub fn video_option_rect(row: VideoRow, index: usize) -> PixelRect {
+/// Every row is one cyclic button, so `index` is ignored.
+pub fn video_option_rect(row: VideoRow, _index: usize) -> PixelRect {
     match row {
         VideoRow::Resolution => video_resolution_rect(),
-        VideoRow::AntiAliasing => video_aa_option_rect(index),
+        VideoRow::Filter => video_filter_rect(),
         VideoRow::GpuAdapter => video_adapter_rect(),
     }
 }
 
-/// Local rectangle of a video caption, vertically centered on its control.
+/// Local rectangle of a video caption, vertically centered on its button.
 pub fn video_label_rect(row: VideoRow) -> PixelRect {
-    let height = match row {
-        VideoRow::Resolution | VideoRow::GpuAdapter => VIDEO_BUTTON_HEIGHT,
-        VideoRow::AntiAliasing => VIDEO_ROW_HEIGHT,
-    };
-
     PixelRect::new(
         VIDEO_LABEL_X,
         VIDEO_TOP + row.index() as i32 * VIDEO_ROW_STEP,
         VIDEO_OPTIONS_X - VIDEO_LABEL_X - 6,
-        height,
+        VIDEO_BUTTON_HEIGHT,
     )
 }

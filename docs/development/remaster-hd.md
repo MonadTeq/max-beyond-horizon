@@ -423,16 +423,17 @@ cancelled): the mode `aa ∈ {Off, Fxaa, Smaa}` (`AaMode`), the frame is always
 - `aa = Smaa` — three passes **at the frame resolution** (edge detection → blend
   weights with the `AreaTex`/`SearchTex` LUTs → neighbor blending), then the same
   nearest blit. It is more expensive than FXAA by **0.10 ms at `S=2`** and **0.12 ms
-  at `S=4`** (measured by `gpu_aa --bench`, `profiling.md`), so the mode is enabled as
-  a regular `Setup → Antialiasing` choice;
+  at `S=4`** (measured by `gpu_aa --bench`, `profiling.md`), so the mode is selectable
+  through `display.aa`/`--aa` (the `Setup` dialog no longer edits anti-aliasing;
+  its `Filter` row replaced the AA row);
 - **uniform (whole-frame)**: the whole `640·S × 480·S` frame is antialiased (the
   window shows the game frame itself, without the menu bar), and the window is not
   reopened when the mode changes;
 - `settings.jsonc` — `display.aa` (`"off"`/`"fxaa"`/`"smaa"`; the numbers of the
   former SSAA are a launch error), CLI — `--aa off|fxaa|smaa`, GUI — the main-menu
-  `Setup` dialog (`Resolution`/`Antialiasing`/`GPU adapter`,
+  `Setup` dialog (`Resolution`/`Filter`/`GPU adapter`,
   `crate::preferences`); the launch priority is **CLI > jsonc > default Off**;
-  the `Resolution`/`Antialiasing` choice lasts until exit, the **`GPU adapter`**
+  the `Resolution`/`Filter` choice lasts until exit, the **`GPU adapter`**
   choice is written to `settings.jsonc` (`display.gpu_adapter`) and survives a launch;
 - GPU adapter: SDL 3.5 chooses the Vulkan adapter itself and exposes only the class
   (`high-performance`/`low-power`); the `GPU adapter` row shows the adapter **names**

@@ -111,12 +111,14 @@ named) resolves to pixel-perfect `S = 1` (`adaptive_scale.rs:37-52`).
 ### 2.3 Setup dialog — a real resolution UI (port-only)
 
 The `Setup` dialog (`SETUPPIC`) has a **port-only** video block
-(`preferences.rs:25-52`) with six rows (`preferences/video.rs:9-39`):
-`Resolution` (cyclic over the nine targets), `Antialiasing`, `Glow`,
-`Glow intensity`, `Glow radius`, `GPU adapter`. A resolution choice is applied
-**at once** (reopens the window at the exact size); the in-game `PREFSPIC`
-variant has no video rows (`preferences.rs:25-26`, `preferences/app.rs:291`).
-The video rows never rewrite `settings.jsonc` (`settings.rs:73-76`).
+(`preferences.rs:25-52`) with three cyclic-button rows (`preferences/video.rs`):
+`Resolution` (over the nine targets), `Filter` (`nearest`/`linear`), and
+`GPU adapter` (over the probed adapters). A resolution choice is applied
+**at once** (reopens the window at the exact size and re-resolves the wide
+frame from the launch widescreen switch); the in-game `PREFSPIC` variant has no
+video rows (`preferences.rs:25-26`, `preferences/app.rs:291`). The video rows
+never rewrite `settings.jsonc` (`settings.rs:73-76`), except the `GPU adapter`
+row, which persists `display.gpu_adapter`.
 
 ### 2.4 Window resize
 
@@ -146,7 +148,7 @@ but as a **two-state** borderless toggle rather than Klei's three-state
 | `scale_quality` 0/1 = nearest/linear present filter | `settings.cpp:156`, `svga.cpp:208-224` | `--filter nearest|linear` / `display.filter` — `main.rs:265`, `settings.rs:434` |
 | `Alt+Enter` fullscreen toggle (runtime, not persisted) | `input.cpp:306-310`, `svga.cpp:565-650` | Same — `sdl_window/input.rs:237-240`, `:299-304` |
 | Window resize → SDL letterbox only (cursor re-scale), no re-render | `input.cpp:285-288`, `svga.cpp:191-194` | Resize → `refresh_layout` + fractional re-fit, re-presented — `sdl_window/input.rs:413-418` |
-| **No** in-game resolution/UI picker (only `enhanced_graphics`) | `optionsmenu.hpp:70-107` | **Yes** — `Setup` video rows: `Resolution` + `Antialiasing` + `Glow*` + `GPU adapter` — `preferences/video.rs:9-39` |
+| **No** in-game resolution/UI picker (only `enhanced_graphics`) | `optionsmenu.hpp:70-107` | **Yes** — `Setup` video rows: `Resolution` + `Filter` + `GPU adapter` — `preferences/video.rs` |
 
 ---
 

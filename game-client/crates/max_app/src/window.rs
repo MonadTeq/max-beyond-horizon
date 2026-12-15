@@ -6,6 +6,9 @@ use super::*;
 use crate::hd_setup::{log_gpu_sprites_engaged, log_gpu_sprites_fallback};
 use max_render::frame_scale::{FRAME_HEIGHT, FRAME_WIDTH};
 
+#[cfg(feature = "sdl")]
+mod video;
+
 /// Presentation resources of the interactive window.
 ///
 /// One owner for the SDL window, the HD layers and the buffers they draw into,
@@ -38,6 +41,10 @@ pub(crate) struct WindowPresentation {
     /// Requested factory-light glow (`bloom-design.md`); kept so a temporary
     /// `S = 1` from the adaptive rule can restore it in HD.
     bloom: max_render::BloomSettings,
+    /// Resolved widescreen switch of the launch (`--widescreen` /
+    /// `display.widescreen`). A `Setup` resolution change re-resolves the wide
+    /// frame from it, so changing the target never silently drops widescreen.
+    widescreen: WidescreenSetting,
     /// HD layers of the current scale; `None` in pixel-perfect (nothing loaded).
     hd: Option<max_app::HdPresenter>,
     /// `--gpu-sprites` opt-in: compose the map area `under → sprites → over` on
@@ -91,6 +98,7 @@ impl WindowPresentation {
         render_scale: max_render::RenderScale,
         aa: AaMode,
         bloom: max_render::BloomSettings,
+        widescreen: WidescreenSetting,
         gpu_adapter: Option<String>,
         window_scale: Option<u32>,
         fullscreen: bool,
@@ -234,6 +242,7 @@ impl WindowPresentation {
             auto_scale,
             aa,
             bloom,
+            widescreen,
             hd,
             gpu_sprites,
             gpu_sprites_logged: None,
@@ -274,83 +283,6 @@ impl WindowPresentation {
         self.sprite_layers = None;
         self.hd_buffer =
             max_render::buffer::RgbaBuffer::new(self.base_size.0 * scale, self.base_size.1 * scale);
-    }
-
-    /// The video setting the window currently runs (rendered into the `Setup`
-    /// dialog rows).
-    ///
-    /// The target is the one the window was opened at, or — after a legacy
-    /// `--scale`/`--hd-scale` launch or a manual resize — the standard target of
-    /// the current point size (else of the running `S`). The dialog therefore
-    /// always shows a real standard target; a choice applies it fully.
-    pub(crate) fn video_choice(&self) -> max_app::settings::VideoChoice {
-        let target = match self.window.resolution() {
-            Some(target) if target.size() == self.window.size() => Some(target),
-            _ => TargetResolution::from_size(self.window.size().0, self.window.size().1)
-                .or_else(|| self.window.resolution())
-                .or_else(|| Some(TargetResolution::for_render_scale(self.render_scale))),
-        }
-        .unwrap_or(TargetResolution::R640x480);
-
-        let mut choice = max_app::settings::VideoChoice::new_target(target, self.window.aa());
-        // The glow is set by `display.bloom`/the CLI, not by a dialog row; the
-        // choice still carries the one the window really runs (off at `S = 1`
-        // by construction).
-        choice.bloom = self.window.bloom();
-
-        choice
-    }
-
-    /// Requests the factory-light glow of the presentation
-    /// (`display.bloom`/the CLI), without reopening the window.
-    ///
-    /// Presentation only: the [`App`]/session/screen state, the frame bytes and
-    /// the snapshot/CRC are untouched — the glow is an output-layer pass of
-    /// [`max_render::SdlWindow`], so it only changes what the window shows. At
-    /// `S = 1` the effect is forced off (`bloom-design.md` §4.3): the
-    /// pixel-perfect frame and its golden stay byte-for-byte.
-    pub(crate) fn set_bloom(&mut self, requested: max_render::BloomSettings) {
-        if !self.is_hd() {
-            if requested.is_on() {
-                println!(
-                    "UI: свечение недоступно при разрешении 1:1 (S=1) — остаётся off \
-                     (golden 1:1 байт-в-байт)"
-                );
-            }
-
-            self.bloom = max_render::BloomSettings::off();
-            self.window.set_bloom(self.bloom);
-
-            return;
-        }
-
-        self.bloom = requested;
-        self.window.set_bloom(requested);
-        log_bloom_mode(self.render_scale, self.window.bloom());
-    }
-
-    /// Switches the anti-aliasing mode without reopening the window
-    /// (`Setup → Antialiasing`).
-    ///
-    /// Presentation only: the [`App`]/session/screen state is untouched and no
-    /// buffer is reallocated — `aa` is applied by the output layer, so the frame
-    /// is the same bytes whatever the mode is. In pixel-perfect the mode is
-    /// forced to [`AaMode::Off`] — `S = 1` has no HD frame to smooth.
-    pub(crate) fn set_aa(&mut self, requested: AaMode) {
-        if !self.is_hd() {
-            if !requested.is_off() {
-                println!("UI: сглаживание доступно только в HD-режиме (S > 1) — остаётся off");
-            }
-
-            self.aa = AaMode::Off;
-            self.window.set_aa(AaMode::Off);
-
-            return;
-        }
-
-        self.aa = requested;
-        self.window.set_aa(requested);
-        log_aa_mode(self.render_scale, self.window.aa());
     }
 
     /// The Vulkan adapters the `Setup` dialog offers, by name.
@@ -625,7 +557,7 @@ impl WindowPresentation {
     /// The frame (`frame`, 640×480 at `S = 1`, `640·S × 480·S` in HD) is handed
     /// to the window **unchanged**: there is no window chrome and no composition,
     /// so the presented bytes are the bytes the game drew. The anti-aliasing
-    /// (`Setup → Antialiasing`) belongs to [`max_render::SdlWindow`] and is
+    /// (`display.aa`/`--aa`) belongs to [`max_render::SdlWindow`] and is
     /// applied to exactly these bytes: `aa = Off` stays the historical upload.
     pub(crate) fn present(
         &mut self,
@@ -720,73 +652,5 @@ impl WindowPresentation {
         }
 
         presented
-    }
-
-    /// Rebuilds the window and the render target for a `Setup` video choice.
-    ///
-    /// A dialog choice is explicit, so it also stops the adaptive rule
-    /// (`adaptive-scale.md`) for the rest of the run: the selected target and
-    /// its `S` are what the window presents until the next launch.
-    ///
-    /// Presentation only: the logical 640×480 coordinates, the [`App`] state,
-    /// the session and the screen machine are untouched. The standard target
-    /// [`VideoChoice::resolution`] fixes the point size of the window and its
-    /// render scale; the HD layers are reloaded for the new `S`, the
-    /// anti-aliasing mode is dropped when the new scale is `S = 1` and the frame
-    /// buffers are resized. A failure leaves the current window in place.
-    ///
-    /// The OS window is swapped through
-    /// [`max_render::SdlWindow::reopen_with_resolution`] and **not** through the
-    /// constructor: SDL3 allows only one `EventPump` alive at a time, so building
-    /// a second `SdlWindow` next to the running one fails with "an `EventPump`
-    /// instance is already alive" and leaves the old mode on screen.
-    pub(crate) fn apply_video(
-        &mut self,
-        video: max_app::settings::VideoChoice,
-        assets: Option<&max_app::Assets>,
-    ) -> Result<()> {
-        let target = video.resolution;
-        let scale = target.render_scale();
-
-        // A `Setup` choice is explicit: it fixes the target and its `S` and
-        // stops the adaptive rule for the rest of the run (`adaptive-scale.md`).
-        self.auto_scale = false;
-
-        // The window already presents this target (same point size, same `S`):
-        // only the anti-aliasing mode may differ, and the caller sets it.
-        if self.window.size() == target.size() && self.render_scale == scale {
-            return Ok(());
-        }
-
-        self.window
-            .reopen_with_resolution(target)
-            .map_err(|error| anyhow!("{error}"))?;
-
-        self.render_scale = scale;
-        // `S = 1` has no HD geometry to smooth and no HD frame to glow: the
-        // pixel-perfect frame stays byte-for-byte, so both are dropped with the
-        // HD layers (`bloom-design.md` §4.3).
-        if !scale.is_hd() {
-            self.window.set_aa(AaMode::Off);
-            self.window.set_bloom(max_render::BloomSettings::off());
-        }
-        self.hd = load_hd_presenter(assets, scale, &self.remaster_root);
-        self.ui_capture = None;
-        self.resize_buffers();
-
-        let (width, height) = self.base_size;
-        let (window_width, window_height) = self.window.size();
-
-        println!(
-            "UI: разрешение переключено на {} (S={}) — кадр {width}x{height}, \
-             окно {window_width}x{window_height} точек",
-            target.label(),
-            scale.label()
-        );
-        log_hd_mode(scale, &self.window, &self.remaster_root, self.hd.as_ref());
-        log_aa_mode(scale, self.window.aa());
-        log_bloom_mode(scale, self.window.bloom());
-
-        Ok(())
     }
 }

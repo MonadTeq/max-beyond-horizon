@@ -131,7 +131,8 @@ source + weights ──smaa_neighbor.frag──▶ target (RGBA8) ──blit─�
   and **0.161 ms** at `S=4` (≈ 0.054 ms); FXAA — 0.031/0.038 ms. That is, SMAA
   costs ~0.10 ms more than FXAA, which is 0.8 % of the 60 Hz budget, and it
   **does not drop fps** (the full report is in `profiling.md` §"AA bench").
-- Configuration: `--aa smaa` / `display.aa` / `Setup → Antialiasing → SMAA`;
+- Configuration: `--aa smaa` / `display.aa` (the Setup dialog no longer edits
+  anti-aliasing; its `Filter` row replaced the AA row);
   `SdlWindow::aa()` returns the effective mode (after a fallback — `Off`).
 - The LUTs are loaded **once** per device (a separate command buffer on the
   first SMAA frame), the edges/weights textures are recreated together with the

@@ -86,6 +86,11 @@ native 640×480 layout anchored at the top-left in a wide frame.
   `TargetResolution::is_wide()`; without a named target the desktop fit is
   assumed wide).
 - Priority: **CLI > settings.jsonc > default Off** (`settings::resolve`).
+- A `Resolution` choice in the main-menu `Setup` dialog re-resolves the wide
+  frame from the launch switch and the selected target
+  (`WidescreenSetting::layout_for`): the frame follows the new target, `On` keeps
+  the wide frame for a 16:9 target, `Auto` follows the new aspect, and `Off`
+  stays native.
 - `--width/--height` (the legacy custom full-screen frame) keeps its old frame
   when widescreen is off; widescreen explicitly replaces the frame with W1.
 - Widescreen is presentation only and never reaches `max_core`.
@@ -141,7 +146,9 @@ the golden 1:1 frame are untouched.
 
 - CLI: `--filter nearest|linear`.
 - `settings.jsonc`: `display.filter` — `"nearest"` (default) / `"linear"`.
-- Priority: **CLI > settings.jsonc > default Nearest**.
+- Priority: **CLI > settings.jsonc > default Nearest**. The main-menu `Setup`
+  dialog's `Filter` row (a cyclic `nearest`/`linear` button) changes the running
+  filter on the fly; `Cancel` does not undo it (presentation only).
 - `SdlWindow` stores the resolved filter (`set_presentation_filter`) and forwards
   it to a running or lazily created `GpuPresenter`.
 - Validation: `display.filter`/`--filter` values outside the two names are

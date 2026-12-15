@@ -24,10 +24,9 @@
 // display.resolution, and window.scale cannot be combined with
 // display.resolution (the target already sets the exact window size);
 // --resolution cannot be combined with --scale.
-// The file is read once at launch; choosing a resolution, antialiasing or glow
-// in the main-menu Setup dialog (Resolution / Antialiasing / Glow*) applies on
-// the fly but does not rewrite the file — to keep the choice across launches,
-// set it here.
+// The file is read once at launch; choosing a resolution or filter in the
+// main-menu Setup dialog (Resolution / Filter) applies on the fly but does not
+// rewrite the file — to keep the choice across launches, set it here.
 //
 // Format — JSONC: // and /* … */ comments and trailing commas are allowed.
 // Unknown sections and keys are a launch error (protection against typos).
@@ -80,8 +79,9 @@
     // At S = 1 (including the 640x480, 800x600, 1024x768, 1280x720, 1366x768,
     // 1600x900 targets) antialiasing is forced to "off" (1:1 golden,
     // byte-for-byte).
-    // The --aa off|fxaa|smaa flag replaces this value; the main-menu Setup
-    // dialog (Antialiasing) changes it on the fly (the file is not rewritten).
+    // The --aa off|fxaa|smaa flag replaces this value. The Setup dialog no
+    // longer offers anti-aliasing (the Filter row replaced it), so the file or
+    // the CLI selects it; the dialog does not rewrite the file.
     "aa": "off",
 
     // Soft glow (bloom-design.md):
@@ -120,9 +120,9 @@
     // A value out of range is a launch error (not a silent default). The flags
     // --bloom off|on, --bloom-intensity N, --bloom-radius N,
     // --bloom-flash-intensity N, --bloom-flash-radius N, --bloom-fuel-intensity N
-    // replace these values; the Glow:/Glow intensity:/Glow radius: rows of the
-    // main-menu Setup dialog change the base values on the fly (the file is not
-    // rewritten).
+    // replace these values; the glow rows are no longer in the Setup dialog, so
+    // the file or the CLI selects the glow (the dialog does not rewrite the
+    // file).
     "bloom": "off",
     "bloom_intensity": 50,
     "bloom_radius": 2,
@@ -139,7 +139,8 @@
     //               the golden 1:1 frame are unchanged — only the swapchain
     //               blit is filtered.
     // A downscale (k < 1, the adaptive super-sampling path) stays linear
-    // whatever this value is. The --filter flag replaces this value.
+    // whatever this value is. The --filter flag replaces this value; the Setup
+    // dialog's Filter row changes it on the fly (the file is not rewritten).
     "filter": "nearest",
 
     // Widescreen tactical map (widescreen-and-filter-design.md §F1), model W1
@@ -150,7 +151,9 @@
     //   false    — the original 640x480 frame (default);
     //   true     — the wide logical frame;
     //   "auto"   — on when the window target is wider than 4:3.
-    // The --widescreen flag replaces this value. W2 (full-area) is a follow-up.
+    // The --widescreen flag replaces this value. A Setup resolution change
+    // re-resolves the frame from this switch, so the wide frame follows the
+    // selected target. W2 (full-area) is a follow-up.
     "widescreen": false,
 
     // GPU adapter (Vulkan) on which the AA path creates its device
