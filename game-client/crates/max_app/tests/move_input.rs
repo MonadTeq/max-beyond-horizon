@@ -313,6 +313,7 @@ fn enter_confirms_the_landing_site_and_starts_the_game() {
         surface: Some(surface),
         terrain: None,
         status: String::new(),
+        landing_confirm_pending: false,
     };
     let mut screen = Screen::PreGame(flow);
     let mut ctx = UiContext::new(Box::new(DummyClient), 640, 480);
@@ -594,6 +595,7 @@ fn interactive_landing_keeps_the_generator_off_the_mining_station_cell() {
         surface: Some(surface.clone()),
         terrain: None,
         status: String::new(),
+        landing_confirm_pending: false,
     };
     flow.commit_landing();
 

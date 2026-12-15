@@ -212,6 +212,22 @@ impl Screen {
 
         Transition::None
     }
+    /// One frame of the start-phase animations.
+    ///
+    /// The landing ring expansion runs on the real frame clock; a valid click
+    /// confirms when it ends (the blocking `GameManager_DrawProximityZones` of the
+    /// oracle). Returns `StartLocal` when that ends the last landing phase.
+    pub fn advance_start_phases(&mut self, dt: f32) -> Transition {
+        let Self::PreGame(flow) = self else {
+            return Transition::None;
+        };
+
+        if flow.advance_landing_animation(dt) && flow.finished() {
+            return Transition::StartLocal(Box::new(flow.setup.clone()));
+        }
+
+        Transition::None
+    }
     /// `Multiplayer Menu` input (`menu_multiplayer_menu_loop`).
     ///
     /// Working: `Join Network Game` (Horizon game list), `Hot Seat Game`

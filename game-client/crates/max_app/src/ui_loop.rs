@@ -556,6 +556,7 @@ pub(crate) fn run_ui(cli: &Cli) -> Result<()> {
             }
         }
 
+        advance_start_phases(&mut app, &mut ctx, &mut screen, frame_dt);
         // C3: the audio track of the `Introduction` movie and of the story video.
         // The chunks were decoded together with the frames; queue them in order (the
         // oracle's `sndAdd`), gated by `disable_movie`/`movie_level`.

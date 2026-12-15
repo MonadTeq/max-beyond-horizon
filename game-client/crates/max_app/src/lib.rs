@@ -91,6 +91,7 @@ pub mod repairshopmenu;
 pub mod reports;
 pub mod researchmenu;
 pub mod resource_metrics;
+pub mod ring_anim;
 pub mod saveload;
 pub mod scroll;
 pub mod selfdestruct;

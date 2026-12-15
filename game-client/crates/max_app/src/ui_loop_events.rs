@@ -4,6 +4,60 @@
 
 use super::*;
 
+/// Starts a local match with the given setup and enters its session screen.
+///
+/// The same entry is used by the input transitions and by the start-phase frame
+/// clock when a deferred landing click completes its ring expansion.
+pub(crate) fn start_local_match(
+    app: &mut App<max_core::universe::LocalDispatcher>,
+    ctx: &mut UiContext,
+    screen: &mut Screen,
+    setup: &max_app::local::LocalSetup,
+) {
+    // M-SP: start of a local match (Options → Planet → Players).
+    match app.start_local_game(setup) {
+        Ok(()) => {
+            ctx.status = String::new();
+            *screen = Screen::InSession {
+                request: SessionRequest {
+                    game_id: "local".to_string(),
+                    password: None,
+                    endpoint: None,
+                },
+            };
+            // `GameManager_LandingSequence.OpenPanel()`
+            // (`game_manager.cpp:1907`): the first frame of the match
+            // uncovers the left panel with `IOPEN0` and starts the
+            // arrival zoom 4 → 64.
+            app.begin_match_landing_sequence();
+        }
+        Err(error) => {
+            eprintln!("maxgame: local game: {error}");
+            ctx.status = format!("Local game: {error}");
+            // The start failed (e.g., no planet data for the
+            // phases) — we return to the menu instead of staying on the
+            // empty PreGame screen.
+            *screen = Screen::MainMenu;
+        }
+    }
+}
+
+/// Advances the start-phase presentation clock (the landing ring expansion) and
+/// applies the resulting transition.
+pub(crate) fn advance_start_phases(
+    app: &mut App<max_core::universe::LocalDispatcher>,
+    ctx: &mut UiContext,
+    screen: &mut Screen,
+    dt: f32,
+) {
+    // A valid click confirms when the expansion ends
+    // (`GameManager_DrawProximityZones`).
+    let transition = screen.advance_start_phases(dt);
+    if let Transition::StartLocal(setup) = transition {
+        start_local_match(app, ctx, screen, &setup);
+    }
+}
+
 /// Handles one batch of window events. `true` asks the caller to leave the loop.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn handle_window_events(
@@ -237,32 +291,7 @@ pub(crate) fn handle_window_events(
                 }
             }
             Transition::StartLocal(setup) => {
-                // M-SP: start of a local match (Options → Planet → Players).
-                match app.start_local_game(&setup) {
-                    Ok(()) => {
-                        ctx.status = String::new();
-                        *screen = Screen::InSession {
-                            request: SessionRequest {
-                                game_id: "local".to_string(),
-                                password: None,
-                                endpoint: None,
-                            },
-                        };
-                        // `GameManager_LandingSequence.OpenPanel()`
-                        // (`game_manager.cpp:1907`): the first frame of the match
-                        // uncovers the left panel with `IOPEN0` and starts the
-                        // arrival zoom 4 → 64.
-                        app.begin_match_landing_sequence();
-                    }
-                    Err(error) => {
-                        eprintln!("maxgame: local game: {error}");
-                        ctx.status = format!("Local game: {error}");
-                        // The start failed (e.g., no planet data for the
-                        // phases) — we return to the menu instead of staying on the
-                        // empty PreGame screen.
-                        *screen = Screen::MainMenu;
-                    }
-                }
+                start_local_match(app, ctx, screen, &setup);
             }
             Transition::LoadSave { path, setup } => {
                 // `Load Game`/`Load Hot Seat Game` —

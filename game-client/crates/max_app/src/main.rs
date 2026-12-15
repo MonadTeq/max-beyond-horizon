@@ -88,7 +88,7 @@ mod ui_loop_events;
 mod ui_loop_step;
 
 #[cfg(feature = "sdl")]
-use ui_loop_events::handle_window_events;
+use ui_loop_events::{advance_start_phases, handle_window_events};
 #[cfg(feature = "sdl")]
 use ui_loop_step::step_local_session;
 

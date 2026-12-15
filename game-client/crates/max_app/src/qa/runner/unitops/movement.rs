@@ -17,8 +17,10 @@ impl QaRunner {
                     if let crate::pregame::PreGameStage::Landing(landing) = &mut flow.stage {
                         landing.cursor = max_core::geo::Point::new(grid_x, grid_y);
                         // The scripted grid move is the QA form of a map click:
-                        // the site marker and proximity bands become visible.
+                        // the site marker and proximity bands become visible, and
+                        // the ring expansion starts from its first step.
                         landing.site_selected = true;
+                        landing.start_ring_expansion();
                         landing.status.clear();
                     }
                 }

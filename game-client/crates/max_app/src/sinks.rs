@@ -99,6 +99,12 @@ pub(crate) struct UiSessionSink<'a> {
     /// confirmed screen is repainted from this copy, so the window neither freezes
     /// nor falls back to a black frame (`SessionFrame::mission_setup_wait_frame`).
     pub(crate) last_stage: Option<max_app::PreGameStage>,
+    /// When the previous start-phase frame was drawn — the real `dt` of the
+    /// landing proximity ring expansion (`GameManager_DrawProximityZones`).
+    ///
+    /// The start-phase loop is not paced at 60 Hz, so the expansion follows the
+    /// wall-clock frame time instead of a fixed step.
+    pub(crate) setup_frame_at: Option<std::time::Instant>,
 }
 
 #[cfg(feature = "sdl")]
@@ -161,11 +167,22 @@ impl UiSessionSink<'_> {
 
         // Remember the screen the player is looking at: the phase repaints it while
         // it waits for the peers' packet 12. The landing screen owns the planet
-        // surface and the `.WRL` atlas, so it is cached only when the stage changes,
-        // never per frame.
-        let changed = self.last_stage.as_ref().is_none_or(|cached| {
-            std::mem::discriminant(cached) != std::mem::discriminant(&flow.stage)
-        });
+        // surface and the `.WRL` atlas, so it is cached when the stage or the
+        // landing selection changes, never per animation frame.
+        let changed = match (&self.last_stage, &flow.stage) {
+            (
+                Some(max_app::PreGameStage::Landing(cached)),
+                max_app::PreGameStage::Landing(current),
+            ) => {
+                cached.team != current.team
+                    || cached.cursor != current.cursor
+                    || cached.site_selected != current.site_selected
+            }
+            (Some(cached), current) => {
+                std::mem::discriminant(cached) != std::mem::discriminant(current)
+            }
+            (None, _) => true,
+        };
         if changed {
             self.last_stage = Some(flow.stage.clone());
         }
@@ -180,9 +197,15 @@ impl UiSessionSink<'_> {
     /// no local screens: no planet data) nothing is presented — the window keeps its
     /// last frame instead of falling back to a dark one.
     fn draw_wait_screen(&mut self, app: &mut App<NetworkDispatcher>) {
-        let Some(stage) = self.last_stage.take() else {
+        let Some(mut stage) = self.last_stage.take() else {
             return;
         };
+
+        // The confirmed site is shown with the settled rings while the peers'
+        // records are pending (`GameManager_DrawProximityZones` has ended).
+        if let max_app::PreGameStage::Landing(landing) = &mut stage {
+            landing.advance_ring_expansion(1.0);
+        }
 
         self.draw_mission_setup(app, &stage, MISSION_SETUP_WAITING_STATUS, true);
         self.last_stage = Some(stage);
@@ -432,6 +455,17 @@ impl max_app::session::SessionFrame<NetworkDispatcher> for UiSessionSink<'_> {
         }
 
         self.presentation.sync_auto_scale(app.assets());
+
+        // The landing proximity ring expansion follows the real frame time; a
+        // valid click confirms when it ends (the oracle's blocking
+        // `GameManager_DrawProximityZones`).
+        let now = std::time::Instant::now();
+        let dt = self
+            .setup_frame_at
+            .map_or(0.0, |at| (now - at).as_secs_f32().min(0.25));
+        self.setup_frame_at = Some(now);
+        flow.advance_landing_animation(dt);
+
         self.render_mission_setup(app, flow);
 
         running

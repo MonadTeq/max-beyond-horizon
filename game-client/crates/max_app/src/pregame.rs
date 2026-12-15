@@ -84,6 +84,10 @@ pub struct PreGameFlow {
     pub terrain: Option<max_render::terrain::TerrainAtlas>,
     /// Status line between screens.
     pub status: String,
+    /// A valid map click waits for the proximity ring expansion before the point
+    /// is committed (`GameManager_DrawProximityZones` runs before the site select
+    /// returns).
+    pub landing_confirm_pending: bool,
 }
 
 /// Start phase plan for humans: slot descending order (as in C++), for each —
@@ -118,6 +122,7 @@ impl PreGameFlow {
             surface,
             terrain,
             status: String::new(),
+            landing_confirm_pending: false,
         };
 
         flow.advance();
@@ -222,6 +227,8 @@ impl PreGameFlow {
 
     /// Completes point selection: the cell goes into the match settings.
     pub fn commit_landing(&mut self) {
+        self.landing_confirm_pending = false;
+
         if let PreGameStage::Landing(landing) = &self.stage {
             let index = usize::from(landing.team.0) % 4;
 
@@ -229,6 +236,32 @@ impl PreGameFlow {
         }
 
         self.advance();
+    }
+
+    /// Advances the proximity ring expansion of the current landing screen.
+    ///
+    /// A valid click is confirmed only after its expansion ends, like the
+    /// blocking `GameManager_DrawProximityZones` of the oracle. `dt = 0` leaves
+    /// the frame untouched (the settled radii). `true` — the landing phase
+    /// completed and the queue moved on.
+    pub fn advance_landing_animation(&mut self, dt: f32) -> bool {
+        let complete = match &mut self.stage {
+            PreGameStage::Landing(landing) => {
+                landing.advance_ring_expansion(dt);
+                self.landing_confirm_pending
+                    && landing.site_selected
+                    && !landing.ring_expansion_running()
+            }
+            _ => false,
+        };
+
+        if !complete {
+            return false;
+        }
+
+        self.commit_landing();
+
+        true
     }
 
     /// Cancels the whole chain: returns the form to the `Players` screen.
@@ -345,6 +378,7 @@ pub fn apply_input(flow: &mut PreGameFlow, event: InputEvent, press_armed: bool)
             }
         }
         PreGameInput::LandingConfirm => {
+            flow.landing_confirm_pending = false;
             let ok = match &mut flow.stage {
                 PreGameStage::Landing(landing) => landing.confirm() == LandingAction::Confirm,
                 _ => false,
@@ -358,6 +392,8 @@ pub fn apply_input(flow: &mut PreGameFlow, event: InputEvent, press_armed: bool)
             }
         }
         PreGameInput::LandingStep(dx, dy) => {
+            flow.landing_confirm_pending = false;
+
             if let PreGameStage::Landing(landing) = &mut flow.stage {
                 landing.step(dx, dy);
             }
@@ -372,11 +408,19 @@ pub fn apply_input(flow: &mut PreGameFlow, event: InputEvent, press_armed: bool)
 
             match action {
                 LandingAction::Confirm => {
+                    flow.landing_confirm_pending = false;
                     flow.commit_landing();
                     PreGameOutcome::Confirmed
                 }
+                LandingAction::Expanding => {
+                    flow.landing_confirm_pending = true;
+                    PreGameOutcome::None
+                }
                 LandingAction::Cancel => PreGameOutcome::Back,
-                LandingAction::None => PreGameOutcome::None,
+                LandingAction::None => {
+                    flow.landing_confirm_pending = false;
+                    PreGameOutcome::None
+                }
             }
         }
     }
@@ -452,3 +496,7 @@ pub fn phase_team_order(setup: &LocalSetup) -> Vec<TeamId> {
         .rev()
         .collect()
 }
+
+#[cfg(test)]
+#[path = "pregame_tests.rs"]
+mod tests;

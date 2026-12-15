@@ -81,8 +81,9 @@ fn valid_click_confirms_and_invalid_click_only_moves() {
     let x = LANDING_AREA.ulx + 30 * LANDING_CELL + 2;
     let y = LANDING_AREA.uly + 22 * LANDING_CELL + 2;
 
-    // A valid cell — C++ confirms the choice immediately.
-    assert_eq!(landing.click(x, y), LandingAction::Confirm);
+    // A valid cell — C++ confirms the choice immediately. The port first plays
+    // the proximity ring expansion, so the confirmation is pending.
+    assert_eq!(landing.click(x, y), LandingAction::Expanding);
     assert_eq!(landing.cursor, Point::new(30, 22));
     assert!(landing.site_selected);
 
@@ -197,6 +198,92 @@ fn the_landing_site_gets_the_red_and_yellow_proximity_circles() {
         frame.get(cx + 30, cy),
         Some(background),
         "the bands are outlines, not a filled disc"
+    );
+}
+
+#[test]
+fn a_clicked_site_expands_the_proximity_circles_one_cell_per_tick() {
+    let mut landing = LandingScreen::new(TeamId::RED, 0, surface());
+    let palette = zone_palette();
+    let x = LANDING_AREA.ulx + 30 * LANDING_CELL + 2;
+    let y = LANDING_AREA.uly + 22 * LANDING_CELL + 2;
+
+    assert_eq!(landing.click(x, y), LandingAction::Expanding);
+    assert!(landing.ring_expansion_running());
+
+    let half = LANDING_CELL / 2;
+    let cx = LANDING_AREA.ulx + 30 * LANDING_CELL + half;
+    let cy = LANDING_AREA.uly + 22 * LANDING_CELL + half;
+    let red = palette.rgba(crate::overlays::COLOR_RED);
+    let yellow = palette.rgba(crate::overlays::COLOR_YELLOW);
+
+    // The frame at `dt = 0` (QA/golden/headless) keeps the settled picture.
+    let mut settled = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
+    landing.draw_proximity_zones(&mut settled, &palette);
+    assert_eq!(
+        settled.get(cx + EXCLUDE_RANGE * LANDING_CELL, cy),
+        Some(red)
+    );
+    assert_eq!(
+        settled.get(cx + PROXIMITY_RANGE * LANDING_CELL + 1, cy),
+        Some(yellow)
+    );
+
+    // One step: both rings are one cell from the site.
+    assert_eq!(landing.advance_ring_expansion(0.02), Some(1));
+    let mut first = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
+    landing.draw_proximity_zones(&mut first, &palette);
+    assert_eq!(
+        first.get(cx + LANDING_CELL, cy),
+        Some(red),
+        "the red RANGE ring starts at one cell"
+    );
+    assert_eq!(
+        first.get(cx + LANDING_CELL + 1, cy),
+        Some(yellow),
+        "the yellow SCAN ring starts at one cell plus one pixel"
+    );
+    assert_eq!(
+        first.get(cx + EXCLUDE_RANGE * LANDING_CELL, cy),
+        Some(Rgba::rgb(1, 2, 3)),
+        "the settled radii are not drawn yet"
+    );
+
+    // Three steps: the red ring reaches `exclude_range`; the yellow still grows.
+    landing.advance_ring_expansion(0.064);
+    let mut third = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
+    landing.draw_proximity_zones(&mut third, &palette);
+    assert_eq!(
+        third.get(cx + EXCLUDE_RANGE * LANDING_CELL, cy),
+        Some(red),
+        "the red RANGE ring stops at exclude_range"
+    );
+    assert_eq!(
+        third.get(cx + 3 * LANDING_CELL + 1, cy),
+        Some(yellow),
+        "the yellow SCAN ring is at three cells"
+    );
+
+    // Four steps: the red ring stays at three cells, the yellow goes on.
+    landing.advance_ring_expansion(0.042);
+    let mut fourth = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
+    landing.draw_proximity_zones(&mut fourth, &palette);
+    assert_eq!(fourth.get(cx + EXCLUDE_RANGE * LANDING_CELL, cy), Some(red));
+    assert_eq!(
+        fourth.get(cx + 4 * LANDING_CELL + 1, cy),
+        Some(yellow),
+        "the yellow SCAN ring keeps one-cell steps"
+    );
+
+    // The full sequence: 14 steps held for 42 ms each.
+    landing.advance_ring_expansion(0.6);
+    assert!(!landing.ring_expansion_running());
+    let mut end = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
+    landing.draw_proximity_zones(&mut end, &palette);
+    assert_eq!(end.get(cx + EXCLUDE_RANGE * LANDING_CELL, cy), Some(red));
+    assert_eq!(
+        end.get(cx + PROXIMITY_RANGE * LANDING_CELL + 1, cy),
+        Some(yellow)
     );
 }
 

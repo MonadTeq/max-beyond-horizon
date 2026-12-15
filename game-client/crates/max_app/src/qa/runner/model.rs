@@ -125,6 +125,28 @@ impl QaRunner {
 
         result
     }
+    /// Starts a local match from the start-phase result.
+    ///
+    /// Determinism of the QA/golden lane: a live "Start" draws a fresh match seed
+    /// (`owner-bugs-2026-12-07.md` §3), so the headless driver pins the historical
+    /// seed 0 the scenario bank and the golden frames were recorded with.
+    pub(crate) fn start_local(&mut self, setup: Box<LocalSetup>) -> Result<Flow, String> {
+        let mut setup = setup;
+        setup.seed = 0;
+        self.app
+            .start_local_game(&setup)
+            .map_err(|error| format!("start_local_game: {error}"))?;
+        self.screen = Screen::InSession {
+            request: SessionRequest {
+                game_id: "local".to_string(),
+                password: None,
+                endpoint: None,
+            },
+        };
+        self.ctx.status = String::new();
+
+        Ok(Flow::Continue)
+    }
     /// Sends an event to the current screen and executes the transition.
     pub(crate) fn send_inner(&mut self, event: InputEvent) -> Result<Flow, String> {
         if matches!(self.screen, Screen::InSession { .. }) {
@@ -200,26 +222,7 @@ impl QaRunner {
 
         match transition {
             Transition::None => Ok(Flow::Continue),
-            Transition::StartLocal(setup) => {
-                // Determinism of the QA/golden lane: a live "Start" draws a fresh
-                // match seed (`owner-bugs-2026-12-07.md` §3), so the headless driver
-                // pins the historical seed 0 the scenario bank and the golden frames
-                // were recorded with.
-                let mut setup = setup;
-                setup.seed = 0;
-                self.app
-                    .start_local_game(&setup)
-                    .map_err(|error| format!("start_local_game: {error}"))?;
-                self.screen = Screen::InSession {
-                    request: SessionRequest {
-                        game_id: "local".to_string(),
-                        password: None,
-                        endpoint: None,
-                    },
-                };
-                self.ctx.status = String::new();
-                Ok(Flow::Continue)
-            }
+            Transition::StartLocal(setup) => self.start_local(setup),
             Transition::LoadSave { path, setup } => {
                 // `Load Game`/`Load Hot Seat Game` →
                 // `GameManager_GameLoop(GAME_STATE_10_LOAD_GAME)` (`menu.cpp:2409-2411`,
@@ -404,6 +407,12 @@ impl QaRunner {
                 self.screen = Screen::GameOver;
                 self.ctx.status = "Game over — Enter/Esc returns to the menu".to_string();
             }
+        }
+
+        // The landing proximity ring expansion of the start phases runs on the
+        // same fixed 1/60 s frame clock; a valid click confirms when it ends.
+        if let Transition::StartLocal(setup) = self.screen.advance_start_phases(1.0 / 60.0) {
+            self.start_local(setup)?;
         }
 
         self.prepare();

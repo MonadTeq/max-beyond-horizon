@@ -1,0 +1,57 @@
+# landing-anim.qa - the landing-site proximity ring expansion.
+#
+# `GameManager_DrawProximityZones` grows the red RANGE ring 1 -> 3 cells and the
+# yellow SCAN ring 1 -> 14 cells, one cell per 42 ms tick, after the site is
+# chosen and before the site select returns. A valid map click starts the port's
+# frame clock and confirms the point when the expansion ends; the frames below
+# capture the intermediate radii.
+#
+#   cargo run -p max_app --no-default-features --example qa_run -- \
+#       ../qa/scripts/landing-anim.qa ../qa/out/landing-anim
+
+# --- Main menu -> Options -> Planet -> Players -> Clan -> Mobilize ------------
+shot main-menu
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 240 110       # Turn Timers: No Limit
+click 500 100       # Play Mode: Turn Based
+setup done
+assert screen=Planet
+setup done
+assert screen=Players
+players 0 human
+players 1 computer
+players 2 none
+players 3 none
+click 541 105       # the RED clan flag opens CLANSEL
+assert screen=Clan
+click 91 237        # the Musashi card
+key ESC
+assert screen=Players
+setup done
+assert screen=Mobilize
+mobilize done
+assert screen=Landing
+
+# --- A real click on the valid cell (30,22) ----------------------------------
+# Frame coordinates: MAIN_MAP (180,18) + cell 30,22 x 4 px + the cell center.
+shot landing-anim-before
+click 302 108
+shot landing-anim-00        # dt = 0: the settled radii
+tick 1
+shot landing-anim-01        # ~17 ms: the first cell
+tick 2
+shot landing-anim-02        # ~50 ms: step 2
+tick 4
+shot landing-anim-03        # ~117 ms: step 3 (the red ring is at 3 cells)
+tick 6
+shot landing-anim-04        # ~217 ms: step 6
+tick 6
+shot landing-anim-05        # ~317 ms: step 8
+tick 8
+shot landing-anim-06        # ~450 ms: step 11
+tick 8
+shot landing-anim-07        # ~583 ms: step 14
+tick 2
+assert screen=InGame

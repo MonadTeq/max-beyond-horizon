@@ -30,10 +30,12 @@
 //!   ([`LandingScreen::site_selected`]): the default `START_POSITIONS` cell is
 //!   only the initial cursor position, not a selected landing site.
 //! * `GameManager_DrawUnitSelector` is the blinking 3×3 corner frame around the
-//!   selected cell; the scan/range rings stay off — the oracle draws them only
-//!   for a unit in `ORDER_STATE_EXECUTING_ORDER`/`MOVE_GETTING_PATH`/
-//!   `READY_TO_EXECUTE_ORDER` or `ORDER_BUILD` (`:936-941`), while the temporary
-//!   `MASTER` is spawned in `ORDER_IDLE`.
+//!   selected cell. The scan/range rings are drawn too: the gate
+//!   `GameManager_RenderScanRangeIndicators` tests `GetOrderState()`, not
+//!   `GetOrder()` (`game_manager.cpp:936-941`); the temporary `MASTER` is
+//!   constructed in `ORDER_STATE_EXECUTING_ORDER` (`unitinfo.cpp:202`) and
+//!   `SetOrder(ORDER_IDLE)` changes only the order, so its rings render during
+//!   the site select.
 //! * The message — `MessageManager_DrawMessage` (`_(dfe1)` =
 //!   "Select starting location."): a window in the top-left corner of the map area
 //!   (`+0,+10`), the background is a darkening of the map pixels by palette
@@ -54,6 +56,7 @@
 //!   ring of radius `exclude_range` (3) and a yellow SCAN ring of radius
 //!   `proximity_range` (14), each at `n × 64` world pixels, drawn as the
 //!   `Gfx_RenderCircle` midpoint outline ([`LandingScreen::draw_proximity_zones`]).
+//!   The rings expand one cell per 42 ms tick ([`RingExpansion`]).
 //! * The C++ message window (one line, palette darkening).
 //! * The cursor `CURSOR_UNIT_GO`/`NO_GO`/`HAND` — in the interactive window the SDL
 //!   layer sets the single hardware cursor (`update_window_cursor`), while the
@@ -66,8 +69,9 @@
 //!
 //! # Differences from C++ (deliberate)
 //!
-//! * A click on a valid cell immediately confirms the choice (like C++), but in the QA
-//!   driver `landing grid` moves the point without a click, to take a shot.
+//! * A valid click confirms the point after the ring expansion
+//!   (`GameManager_DrawProximityZones`); the QA `landing grid` moves the point
+//!   without a click, to take a shot.
 //! * The `Cancel`/`Done` buttons of the bottom row are removed — they are not in C++.
 //! * `GameManager_HandleProximityOverlaps`/`GameManager_CheckLandingZones` (the
 //!   overlap negotiation between human teams) are not ported. The oracle draws the
@@ -92,6 +96,7 @@ use max_render::text::{draw_text_gnw, draw_text_gnw_shadowed, GnwFontId};
 
 use crate::menu::MenuAssets;
 use crate::overlays::{draw_circle_in, COLOR_RED, COLOR_YELLOW};
+use crate::ring_anim::RingExpansion;
 
 /// Cell size on the point-selection screen — zoom 4 of the original
 /// (`GameManager_UpdateMainMapView(MAP_VIEW_ZOOM, 4, …)`).
@@ -142,6 +147,8 @@ pub enum LandingAction {
     None,
     /// The point was chosen and confirmed.
     Confirm,
+    /// A valid point was clicked: confirm it after the ring expansion.
+    Expanding,
     /// The player cancelled the choice.
     Cancel,
 }
@@ -166,6 +173,8 @@ pub struct LandingScreen {
     pub site_selected: bool,
     /// Status line.
     pub status: String,
+    /// Proximity ring expansion clock (`GameManager_DrawProximityZones`); frame-only.
+    ring_expansion: RingExpansion,
 }
 
 impl LandingScreen {
@@ -195,7 +204,25 @@ impl LandingScreen {
             cursor,
             site_selected: false,
             status: String::new(),
+            ring_expansion: RingExpansion::new(),
         }
+    }
+
+    /// Starts (or restarts) the proximity ring expansion — the oracle's
+    /// `GameManager_DrawProximityZones` on a site selection.
+    pub fn start_ring_expansion(&mut self) {
+        self.ring_expansion.start();
+    }
+
+    /// Advances the expansion by the real frame time; `dt = 0` keeps the settled
+    /// picture ([`RingExpansion::advance`]).
+    pub fn advance_ring_expansion(&mut self, dt: f32) -> Option<u32> {
+        self.ring_expansion.advance(dt)
+    }
+
+    /// Whether the expansion still runs.
+    pub fn ring_expansion_running(&self) -> bool {
+        self.ring_expansion.is_running()
     }
 
     /// Path to the planet `.WRL` (`None` — no name/file).
@@ -269,6 +296,7 @@ impl LandingScreen {
         self.cursor.y = (i32::from(self.cursor.y) + dy).clamp(1, i32::from(MAP_HEIGHT) - 4) as i16;
         self.site_selected = true;
         self.status.clear();
+        self.start_ring_expansion();
     }
 
     /// Converts a frame point into a map cell ([`LANDING_AREA`] area).
@@ -285,10 +313,9 @@ impl LandingScreen {
 
     /// Handling of a click on the map.
     ///
-    /// Like C++ (`game_manager.cpp:6718-6727`): a click on a valid cell immediately
-    /// confirms the choice (`CURSOR_UNIT_GO`), a click on an invalid one only
-    /// moves the point and writes the status (`CURSOR_UNIT_NO_GO`). Clicks outside the map
-    /// area are ignored.
+    /// Like C++ (`game_manager.cpp:6718-6727`): a click on a valid cell returns
+    /// [`LandingAction::Expanding`]; an invalid one only moves the point and writes
+    /// the status (`CURSOR_UNIT_NO_GO`). Clicks outside the map area are ignored.
     pub fn click(&mut self, x: i32, y: i32) -> LandingAction {
         let Some(point) = Self::screen_to_grid(x, y) else {
             return LandingAction::None;
@@ -296,10 +323,11 @@ impl LandingScreen {
 
         self.cursor = point;
         self.site_selected = true;
+        self.start_ring_expansion();
 
         if self.cursor_valid() {
             self.status = format!("Landing site: {},{}", self.cursor.x + 1, self.cursor.y + 1);
-            LandingAction::Confirm
+            LandingAction::Expanding
         } else {
             self.status = "Invalid landing site: need 4x4 land".to_string();
             LandingAction::None
@@ -358,8 +386,7 @@ impl LandingScreen {
         painted += self.draw_site_selection(frame, palette, chrome);
 
         // `MessageManager_DrawMessage` is the last element over the map in
-        // normal point selection (`MASTER` has no scan/range rings in the
-        // interactive loop: its order state does not satisfy
+        // normal point selection (`MASTER` renders its scan/range rings through
         // `GameManager_RenderScanRangeIndicators`, `game_manager.cpp:936-941`).
         painted += self.draw_message(frame, palette);
 
@@ -430,13 +457,17 @@ impl LandingScreen {
     ///
     /// The oracle loops `proximity_range = 1 .. ini_proximity_range` and sets the
     /// temporary `MASTER` attributes to `ATTRIB_SCAN = proximity_range` and
-    /// `ATTRIB_RANGE = min(proximity_range, ini_exclude_range)`, so the settled
-    /// picture is two concentric circles around the chosen cell:
+    /// `ATTRIB_RANGE = min(proximity_range, ini_exclude_range)`, drawing the
+    /// current radii on every iteration, so the settled picture is two concentric
+    /// circles around the chosen cell:
     ///
     /// * the red RANGE ring of radius `exclude_range` (3 cells) — the hard ban
     ///   band (`COLOR_RED`, `GameManager_RenderScanRangeIndicators:947-954`);
     /// * the yellow SCAN ring of radius `proximity_range` (14 cells) — the warning
     ///   band (`COLOR_YELLOW`, `:956-958`).
+    ///
+    /// While [`RingExpansion`] reports a step, the rings use `min(step, radius)`
+    /// cells; `dt = 0` keeps the settled radii.
     ///
     /// `GameManager_DrawCircle` multiplies the cell radius by `GFX_MAP_TILE_SIZE`
     /// (64) and scales it to the site-select zoom 4, i.e. `n × 4` screen pixels,
@@ -457,6 +488,13 @@ impl LandingScreen {
         let cx = LANDING_AREA.ulx + i32::from(self.cursor.x) * LANDING_CELL + half;
         let cy = LANDING_AREA.uly + i32::from(self.cursor.y) * LANDING_CELL + half;
         let zoom = LANDING_CELL;
+        let (range_radius, scan_radius) = match self.ring_expansion.step() {
+            Some(step) => (
+                step.min(EXCLUDE_RANGE as u32) as i32,
+                step.min(PROXIMITY_RANGE as u32) as i32,
+            ),
+            None => (EXCLUDE_RANGE, PROXIMITY_RANGE),
+        };
         let mut painted = 0;
 
         // `GameManager_DrawCircle(unit, …, ATTRIB_RANGE, COLOR_RED)`.
@@ -464,7 +502,7 @@ impl LandingScreen {
             frame,
             cx,
             cy,
-            EXCLUDE_RANGE * zoom,
+            range_radius * zoom,
             palette.rgba(COLOR_RED),
             LANDING_AREA,
         );
@@ -474,7 +512,7 @@ impl LandingScreen {
             frame,
             cx,
             cy,
-            PROXIMITY_RANGE * zoom + 1,
+            scan_radius * zoom + 1,
             palette.rgba(COLOR_YELLOW),
             LANDING_AREA,
         );
@@ -519,11 +557,8 @@ impl LandingScreen {
     /// in the game data (`UNIT_TYPES_WITHOUT_SPRITE_DATA`), and the port draws
     /// such a unit as its team marker; the marker plus the blinking selection
     /// frame is therefore the visible pointer over the cell the player chooses.
-    ///
-    /// The scan/range rings stay off: the oracle draws them only for a unit in
-    /// `ORDER_STATE_EXECUTING_ORDER`/`MOVE_GETTING_PATH`/`READY_TO_EXECUTE_ORDER`
-    /// or `ORDER_BUILD` (`game_manager.cpp:936-941`), while the temporary `MASTER`
-    /// is spawned in `ORDER_IDLE`.
+    /// The scan/range rings are drawn separately by
+    /// [`Self::draw_proximity_zones`], as in the oracle.
     fn draw_site_marker(&self, frame: &mut RgbaBuffer, chrome: &crate::chrome::Chrome) -> u32 {
         let palette = crate::panels::UiPalette::from_big_image(&chrome.frame);
         let half = LANDING_CELL / 2;
