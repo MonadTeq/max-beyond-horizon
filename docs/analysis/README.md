@@ -14,6 +14,7 @@ verification against the C++ port.
 | [mine-build-displacement-oracle.md](mine-build-displacement-oracle.md) | Mine build: the builder is displaced off the site and the placed building stays (`PrepareConstructionSite`/`StepMoveUnit`, `SpawnNewUnit`, `BuildingReady`); the port's inversion (building spawned on `target_grid` instead of the tape) and what to change |
 | [build-site-placement-oracle.md](build-site-placement-oracle.md) | Construction site (`LRGTAPE`/`LRGSLAB`/`LRGCONES`) must not show on an unbuildable cell: validation before the site (`UnitsManager_IssueBuildOrder`), the ghost cursor (`MoveUnitAndParent`/`CURSOR_MAP2`), and resource shortage (no complex gate — the site is placed, work stops later); the port's ghost drawn on invalid cells and the missing 1× on-hand-raw pre-check |
 | [landing-proximity-ring-animation.md](landing-proximity-ring-animation.md) | The landing-site ring animation: `GameManager_DrawProximityZones` expands the red RANGE ring 1→3 and the yellow SCAN ring 1→14 one cell per ≈ 42 ms tick; the port draws only the settled rings and needs the expansion clock (plus a correction that the rings do render, contrary to `landing.rs:32-36`) |
+| [units-catalog-preview-corner-flic.md](units-catalog-preview-corner-flic.md) | The units catalog `Preview` column: the in-game top-left preview is the `WINDOW_CORNER_FLIC` 128×128 window drawing the `F_*` FLC (not the `P_*` portrait, not `A_*`), frame 0 through the window palette `FRAMEPIC`; where to generate it |
 
 ## Where the RE materials live
 
