@@ -298,6 +298,57 @@ impl<D: Dispatcher> App<D> {
 
         Some(action)
     }
+    /// Whether the mission-goal modal is open (`GameManager_MenuClickChatGoalButton`
+    /// → `MessageManager_DrawMessage(..., MESSAGE_BOX_MODAL)`).
+    pub fn goal_dialog(&self) -> Option<&dialog::DialogMenu> {
+        self.goal_dialog.as_ref()
+    }
+    /// Opens the mission-goal modal with `"{title}\n\n{description}"`
+    /// (`game_manager.cpp:3907-3913`) in a `DialogMenu`.
+    ///
+    /// `false` — a modal is already open, the match is a network game, or the
+    /// mission has no description (the oracle shows nothing in those cases). The
+    /// modal does not pause the match: the oracle's `DialogMenu::Run` keeps
+    /// processing the game while it is open (`dialogmenu.cpp:198-217`).
+    pub fn open_goal_dialog(&mut self) -> bool {
+        if self.goal_dialog.is_some() || self.state_ref().network_game() {
+            return false;
+        }
+        let Some(text) = self
+            .mission_goal
+            .as_ref()
+            .filter(|goal| !goal.description().is_empty())
+            .map(mission::MissionGoal::text)
+        else {
+            return false;
+        };
+        let area = self.map_rect();
+
+        self.goal_dialog = Some(
+            dialog::DialogMenu::new(&text, helpmenu::HelpPlacement::Game, false).with_area(area),
+        );
+        true
+    }
+    /// Input in the mission-goal modal; `OK`/`Enter`/`Esc` close it.
+    pub fn goal_dialog_input(&mut self, event: InputEvent) -> Option<dialog::DialogAction> {
+        let mut dialog = self.goal_dialog.take()?;
+        let action = dialog.input(event);
+
+        match action {
+            dialog::DialogAction::None => {
+                self.goal_dialog = Some(dialog);
+            }
+            dialog::DialogAction::Close => {
+                self.play_sfx(if matches!(event, InputEvent::Key(ui::Key::Escape)) {
+                    sfx::Sfx::Cancel
+                } else {
+                    sfx::Sfx::Done
+                });
+            }
+        }
+
+        Some(action)
+    }
     /// The open exit confirmation, if any.
     pub fn exit_dialog(&self) -> Option<&crate::exit_dialog::ExitDialog> {
         self.exit_dialog.as_ref()

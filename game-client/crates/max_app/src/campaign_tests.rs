@@ -59,3 +59,31 @@ fn victory_advance_moves_to_the_next_mission_and_keeps_the_high_water_mark() {
     );
     assert!(victory_advance(0, 1, &prefs).is_none());
 }
+
+/// `menu.cpp:518-545`: winning missions 1…8 unlocks the next one every time,
+/// until the ninth mission completes the campaign and writes nothing.
+#[test]
+fn winning_every_campaign_mission_unlocks_the_chain_until_the_last() {
+    let mut prefs = Preferences::default();
+
+    for index in 0..8 {
+        let advance = victory_advance(index, 9, &prefs)
+            .unwrap_or_else(|| panic!("mission {} must have a successor", index + 1));
+
+        assert_eq!(advance.game_file_number, index as i32 + 2);
+        assert_eq!(advance.last_campaign, index as i32 + 2);
+
+        prefs.game_file_number = advance.game_file_number;
+        prefs.last_campaign = advance.last_campaign;
+    }
+
+    assert_eq!(
+        prefs.last_campaign, 9,
+        "all nine campaign missions are unlocked after mission 8"
+    );
+    assert!(
+        victory_advance(8, 9, &prefs).is_none(),
+        "winning the last mission completes the campaign"
+    );
+    assert_eq!(prefs.last_campaign, 9, "the completed campaign stays at 9");
+}

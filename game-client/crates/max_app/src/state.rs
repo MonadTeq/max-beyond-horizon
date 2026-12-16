@@ -104,6 +104,9 @@ impl<D: Dispatcher> App<D> {
             preferences: Preferences::default(),
             campaign_mission_count: None,
             campaign_mission_index: None,
+            mission_goal: None,
+            mission_registry: None,
+            goal_dialog: None,
             preferences_dialog: None,
             build_marker_step: 0,
             build_marker_elapsed: 0.0,
@@ -166,6 +169,10 @@ impl<D: Dispatcher> App<D> {
         // mission start / V70 load records the new one right after this install
         // (`campaign::`). The mission count of the registry stays known.
         self.campaign_mission_index = None;
+        // The goal belongs to the replaced match; the mission start / V70 load
+        // records the new one right after this install (`mission::`).
+        self.mission_goal = None;
+        self.goal_dialog = None;
         self.build_menu = None;
         self.save_load = None;
         // `GameManager_InitGame` (`game_manager.cpp:3053`): a new match targets the
@@ -374,6 +381,8 @@ impl<D: Dispatcher> App<D> {
         );
 
         self.assets = Some(assets);
+        // The lazily built mission registry follows the loaded `PATCHES.RES`.
+        self.mission_registry = None;
 
         // `WINDOW_MAIN_MAP` (180,18) 448×448: with the 1:1 chrome the map is drawn
         // into that window of the 640×480 frame, so the camera view is the map

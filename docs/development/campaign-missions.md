@@ -336,3 +336,41 @@ wiring files (ui.rs/main.rs/qa/runner.rs), so a clean split into two commits was
 impossible — they were committed as a single commit 863c61f. Attribution is preserved
 by separate test files: progression — campaign_progress.rs, story screens — mission_story.rs.
 On a future refactoring of the UI wiring — split them.
+
+## Stage 3c implementation (2026-12-16, Developer) — the GOAL button
+
+The `docs/analysis/campaign-oracle.md` §3–§4 audit: the mission chain (§1) and the
+nine mission win/loss rules (§2) were already in place; the left-panel **GOAL**
+button was not ported. This stage ports it.
+
+- **Oracle.** `GameManager_MenuInitButtons` (`game_manager.cpp:7794-7800`) shows
+  `CHAT_OFF`/"Chat" when the mission description is empty or the game is a network
+  game, otherwise `GOAL_OFF`/"Goal" (`_(ea1a)`/`_(cdbf)`).
+  `GameManager_MenuClickChatGoalButton` (`game_manager.cpp:3898-3916`): a network
+  game opens the chat window; a single-player mission with a description opens the
+  modal `"{title}\n\n{description}"` (`MessageManager_DrawMessage(..., MESSAGE_BOX_INFO,
+  MESSAGE_BOX_MODAL)` → `DialogMenu::Run`). The goal text is the descriptor's
+  `title`/`description` (`DESCR*.CAM` in the original).
+- **Application state** (`max_app::mission`): `MissionGoal` (title + description +
+  `text()`), `App::mission_goal`, `App::shows_goal_button` (description non-empty and
+  not a network game). The mission start records the descriptor goal; a V70 load
+  resolves the goal by the header category + 1-based index from the mission registry
+  (`MissionManager::GetMission`), built lazily from `PATCHES.RES`. Presentation only —
+  the goal and the modal never enter `snapshot_bytes`/CRC.
+- **Panel** (`panels`): `Panels` keeps both the `CHAT_OFF/CHAT_ON` and
+  `GOAL_OFF/GOAL_ON` pairs; `draw` selects one and draws the `"Chat"`/`"Goal"` label
+  with the dynamic caption position (`PanelButton::chat_goal_caption`,
+  `PanelButton::caption_position_for`).
+- **Goal modal** (`dialogs`, `ui/input_session`): `App::goal_dialog` is a
+  `DialogMenu` with the oracle text, left-aligned (`center_align_text = false`); it
+  is modal for input (the map, panels, shortcuts and pause are blocked) but does not
+  pause the match (`DialogMenu::Run` keeps processing the game in C++). `OK`/`Enter`/
+  `Esc` close it. Drawn in the full-screen, 1:1 chrome and HD modal paths.
+- **Gates.** `max_core/tests/campaign_goals.rs` pins the win/loss rule of all nine
+  campaign missions against the decoded `winloss_conditions`; the campaign unit test
+  `winning_every_campaign_mission_unlocks_the_chain_until_the_last` covers the
+  1→…→9 chain and the campaign completion; `max_app/tests/campaign_goal.rs` covers
+  the GOAL button state, the modal text on the click, the GOAL/CHAT picture swap, the
+  goal resolved from a V70 header and the CHAT state for a network game and a custom
+  save. QA scenario `qa/scripts/campaign-goal.qa` with the golden frames
+  `qa/golden/campaign-goal/` (GOAL panel, goal modal, panel after closing).

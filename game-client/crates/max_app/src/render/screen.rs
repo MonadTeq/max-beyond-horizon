@@ -234,6 +234,7 @@ impl<D: Dispatcher> App<D> {
         self.draw_help(frame);
         self.draw_self_destruct(frame);
         self.draw_pause_dialog(frame);
+        self.draw_goal_dialog(frame);
         self.draw_desync_menu(frame);
     }
     /// Draws one 1:1 UI layer into an empty buffer and composites it over the
@@ -388,6 +389,8 @@ impl<D: Dispatcher> App<D> {
         self.draw_self_destruct(&mut frame);
         // Pause dialog (PauseMenu_Menu -> DialogMenu, Alt+P) — over everything.
         self.draw_pause_dialog(&mut frame);
+        // Mission-goal modal (`MessageManager_DrawMessage` → `DialogMenu`).
+        self.draw_goal_dialog(&mut frame);
         // Desync popup (`DesyncMenu`) — the topmost modal on a CRC-45 mismatch.
         self.draw_desync_menu(&mut frame);
 
@@ -518,6 +521,8 @@ impl<D: Dispatcher> App<D> {
         self.draw_self_destruct(&mut frame);
         // Pause dialog (PauseMenu_Menu -> DialogMenu, Alt+P) — over everything.
         self.draw_pause_dialog(&mut frame);
+        // Mission-goal modal (`MessageManager_DrawMessage` → `DialogMenu`).
+        self.draw_goal_dialog(&mut frame);
         // Desync popup (`DesyncMenu`) — the topmost modal on a CRC-45 mismatch.
         self.draw_desync_menu(&mut frame);
 

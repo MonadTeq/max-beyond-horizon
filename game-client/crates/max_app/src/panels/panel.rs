@@ -45,12 +45,16 @@ impl Panels {
             ("NEXT_OF", "NEXT_ON", layout::NEXT_BUTTON),
             ("HELP_OF", "HELP_ON", layout::HELP_BUTTON),
             ("REPT_OFF", "REPT_ON", layout::REPORTS_BUTTON),
-            ("CHAT_OFF", "CHAT_ON", layout::CHAT_BUTTON),
         ] {
             if let Some(pair) = pair(up, down) {
                 aux.push((pair, rect));
             }
         }
+
+        // The CHAT/GOAL slot: both pairs are loaded, the session picks one
+        // (`GameManager_MenuInitButtons`, `game_manager.cpp:7794-7800`).
+        let chat = pair("CHAT_OFF", "CHAT_ON");
+        let goal = pair("GOAL_OFF", "GOAL_ON");
 
         Some(Self {
             files: pair("FILES_OF", "FILES_ON")?,
@@ -72,6 +76,8 @@ impl Panels {
             minimap_2x: pair("MIN2X_OF", "MIN2X_ON")?,
             minimap_tnt: pair("MINFL_OF", "MINFL_ON")?,
             aux,
+            chat,
+            goal,
             // Optional (C++ loads them only with STATUS enabled).
             status_icons: StatusIcons {
                 disabled: simple("IL_DSBLD"),
@@ -246,15 +252,40 @@ impl Panels {
             let image = if pressed { &pair.down } else { &pair.up };
             painted += self.blit(frame, palette, image, rect.ulx, rect.uly, true);
         }
+        // CHAT/GOAL slot: the caption and the picture follow the same session rule
+        // (`GameManager_MenuInitButtons`, `game_manager.cpp:7794-7800`).
+        let goal_shown = app.shows_goal_button();
+        let slot = if goal_shown {
+            self.goal.as_ref()
+        } else {
+            self.chat.as_ref()
+        };
+        if let Some(pair) = slot {
+            let pressed = crate::press::pressed(layout::CHAT_BUTTON);
+            let image = if pressed { &pair.down } else { &pair.up };
+            painted += self.blit(
+                frame,
+                palette,
+                image,
+                layout::CHAT_BUTTON.ulx,
+                layout::CHAT_BUTTON.uly,
+                true,
+            );
+        }
         for button in [
             PanelButton::Prev,
             PanelButton::Done,
             PanelButton::Next,
             PanelButton::Reports,
-            PanelButton::Chat,
         ] {
             draw_panel_caption(frame, palette, button, crate::press::pressed(button.rect()));
         }
+        draw_chat_goal_caption(
+            frame,
+            palette,
+            goal_shown,
+            crate::press::pressed(layout::CHAT_BUTTON),
+        );
 
         // Toggle grid: the checked/pressed picture and its `FontColor(0xA2, 0xA3, 0x24)`
         // label (`GameManager_MenuClick*Button` → `SetRestState(rest_state)`).

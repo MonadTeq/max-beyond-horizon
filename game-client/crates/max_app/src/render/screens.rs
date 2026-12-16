@@ -296,6 +296,19 @@ impl<D: Dispatcher> App<D> {
 
         dialog.draw(frame, self.assets().and_then(|a| a.help.as_ref()), fallback);
     }
+    /// Draws the mission-goal modal (`game_manager.cpp:3898-3916`): the oracle's
+    /// `MessageManager_DrawMessage(..., MESSAGE_BOX_MODAL)` is a `DialogMenu`.
+    pub(crate) fn draw_goal_dialog(&self, frame: &mut RgbaBuffer) {
+        let Some(dialog) = self.goal_dialog() else {
+            return;
+        };
+        let fallback = self.assets().and_then(UiPalette::from_assets).or_else(|| {
+            self.assets()
+                .and_then(|assets| assets.menu.as_ref().map(|menu| menu.palette))
+        });
+
+        dialog.draw(frame, self.assets().and_then(|a| a.help.as_ref()), fallback);
+    }
     /// Draws the open `BuildMenu` over the frame (P2).
     pub(crate) fn draw_build_menu(&self, frame: &mut RgbaBuffer) {
         let (Some(menu), Some(assets)) = (self.build_menu(), self.assets()) else {

@@ -174,6 +174,16 @@ impl PanelButton {
         }
     }
 
+    /// Caption of the chat/goal slot: `"Chat"` (`_(ea1a)`) or `"Goal"` (`_(cdbf)`)
+    /// — `GameManager_MenuInitButtons` (`game_manager.cpp:7794-7800`).
+    pub const fn chat_goal_caption(goal: bool) -> &'static str {
+        if goal {
+            "Goal"
+        } else {
+            "Chat"
+        }
+    }
+
     /// Label font: End Turn — FONT_5, the rest — FONT_2
     /// (`GameManager_MenuInitButtons`).
     pub const fn caption_font(self) -> GnwFontId {
@@ -238,10 +248,15 @@ impl PanelButton {
     /// they are **not** added to the label position (adding `y` back was the
     /// former defect that pushed every label down by `y` pixels).
     pub fn caption_position(self) -> (i32, i32) {
+        self.caption_position_for(self.caption().unwrap_or(""))
+    }
+
+    /// [`Self::caption_position`] for an explicit caption text — the CHAT/GOAL
+    /// slot swaps its label (`"Chat"`/`"Goal"`), so the centering area follows it.
+    pub fn caption_position_for(self, caption: &str) -> (i32, i32) {
         let rect = self.rect();
         let font = self.caption_font().font();
         let (offset_x, offset_y) = self.caption_offset();
-        let caption = self.caption().unwrap_or("");
 
         button_caption_position(rect, offset_x, offset_y, font, caption)
     }

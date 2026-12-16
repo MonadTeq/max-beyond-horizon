@@ -7,6 +7,7 @@ use super::*;
 // The `input_session` body is split by concern into private child
 // modules (HR-2.2); their items are re-exported below, so the
 // `crate::input_session::*` paths are unchanged.
+mod goal_dialog;
 mod input_modal;
 
 pub(crate) use self::chat_build::session_chat_window;
@@ -114,6 +115,13 @@ where
                 Transition::None
             }
         };
+    }
+
+    // Mission-goal modal (`GameManager_MenuClickChatGoalButton` → the modal
+    // `MessageBox` → `DialogMenu::Run`): it consumes the input before the
+    // quick-build shortcuts, pause and the map/panels.
+    if app.goal_dialog().is_some() {
+        return goal_dialog::session_goal_input(app, event);
     }
 
     // Debug quick-build panel/preview (`QWKBUILD`, `QuickBuild_Menu`) and the

@@ -43,14 +43,12 @@ pub(crate) fn gnw_modal_event<T: PartialEq>(
     }
 }
 
-/// The `OK` and scroll buttons of a `DialogMenu` (pause dialog).
-pub(crate) fn pause_dialog_control<D: Dispatcher>(
-    app: &App<D>,
+/// The `OK` and scroll buttons of a `DialogMenu` (pause and goal modals).
+pub(crate) fn dialog_control(
+    dialog: &crate::dialog::DialogMenu,
     x: i32,
     y: i32,
 ) -> Option<PixelRect> {
-    let dialog = app.pause_dialog()?;
-
     if dialog.ok_rect().contains(x, y) {
         return Some(dialog.ok_rect());
     }
@@ -64,6 +62,15 @@ pub(crate) fn pause_dialog_control<D: Dispatcher>(
     } else {
         None
     }
+}
+
+/// The `OK` and scroll buttons of the pause dialog (`DialogMenu`).
+pub(crate) fn pause_dialog_control<D: Dispatcher>(
+    app: &App<D>,
+    x: i32,
+    y: i32,
+) -> Option<PixelRect> {
+    dialog_control(app.pause_dialog()?, x, y)
 }
 
 /// The `OK`/`Cancel` buttons of the quick save/load `OKCancelMenu`.

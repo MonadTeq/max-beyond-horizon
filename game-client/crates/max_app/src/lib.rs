@@ -187,7 +187,7 @@ pub use mem::{
     memory_line, process_cpu_time, process_memory, system_total_memory_bytes, ProcessCpuTime,
     ProcessMemory,
 };
-pub use mission::MissionStart;
+pub use mission::{MissionGoal, MissionStart};
 pub use mobilize::Mobilization;
 pub use net::{
     run_network, run_network_with_sink, DirectEndpoint, LobbyInfo, NetFrame, NetworkOptions,
@@ -463,6 +463,18 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// [`App::adopt_universe`]. The victory wrap-up advances from it. Not part of the
     /// snapshot/CRC.
     pub(crate) campaign_mission_index: Option<usize>,
+    /// Goal of the current mission — `Mission::GetTitle` + `Mission::GetDescription`
+    /// (`mission.cpp:433-434`), the text of the left-panel GOAL button and its
+    /// modal (`game_manager.cpp:7794-7800`, `:3907-3913`). Presentation only: it
+    /// never enters the snapshot/CRC.
+    pub(crate) mission_goal: Option<mission::MissionGoal>,
+    /// Mission registry used to resolve the goal of a save-loaded mission by its
+    /// V70 header (`MissionManager::GetMission`). Built lazily from `PATCHES.RES`;
+    /// presentation data, not part of the snapshot/CRC.
+    pub(crate) mission_registry: Option<std::sync::Arc<max_assets::MissionRegistry>>,
+    /// Open mission-goal modal (`MessageManager_DrawMessage(..., MESSAGE_BOX_MODAL)`
+    /// → `DialogMenu`). Not part of the snapshot/CRC.
+    pub(crate) goal_dialog: Option<dialog::DialogMenu>,
     /// Open `Preferences` dialog (panel button, C++ `OptionsMenu`).
     /// Not part of the snapshot/CRC — this is UI.
     pub(crate) preferences_dialog: Option<PreferencesDialog>,

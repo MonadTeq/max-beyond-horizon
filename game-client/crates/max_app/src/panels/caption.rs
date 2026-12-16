@@ -37,6 +37,33 @@ pub fn draw_panel_caption_colored(
     draw_panel_caption_colored_shifted(frame, palette, button, base, outline, shadow, 0, 0);
 }
 
+/// Label of the chat/goal slot — `"Chat"` or `"Goal"` by session
+/// (`GameManager_MenuInitButtons`, `game_manager.cpp:7794-7800`), with the same
+/// up/down colours and geometry as any panel button.
+pub fn draw_chat_goal_caption(
+    frame: &mut RgbaBuffer,
+    palette: &UiPalette,
+    goal: bool,
+    pressed: bool,
+) {
+    let button = PanelButton::Chat;
+    let caption = PanelButton::chat_goal_caption(goal);
+    let (base, outline, shadow) = button.caption_colors(pressed);
+    let font = button.caption_font().font();
+    let (x, y) = button.caption_position_for(caption);
+
+    draw_text_gnw_shadowed(
+        frame,
+        x,
+        y,
+        font,
+        caption,
+        palette.rgba(base),
+        palette.rgba(outline),
+        palette.rgba(shadow),
+    );
+}
+
 /// [`draw_panel_caption`] at a shifted button position: the widescreen layout
 /// moves the right-anchored End Turn button with the frame edge.
 pub fn draw_panel_caption_shifted(

@@ -31,12 +31,52 @@
 //! count (`crate::campaign`), the victory wrap-up advances them.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use max_assets::{MissionDescriptor, MissionRegistry};
+use max_core::universe::Dispatcher;
 use max_core::victory::MissionCategory;
 
 use crate::local::LocalSetup;
 use crate::App;
+
+/// Human-readable goal of the current mission — `Mission::GetTitle` +
+/// `Mission::GetDescription` (`mission.cpp:433-434`).
+///
+/// The left panel shows the GOAL button for a single-player mission whose
+/// description is not empty, and the click opens a modal with
+/// `"{title}\n\n{description}"` (`game_manager.cpp:3898-3916`). Presentation only:
+/// the goal never enters `snapshot_bytes`/CRC.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissionGoal {
+    title: String,
+    description: String,
+}
+
+impl MissionGoal {
+    /// Goal of a decoded mission descriptor.
+    pub(crate) fn from_descriptor(descriptor: &MissionDescriptor) -> Self {
+        Self {
+            title: descriptor.title_text().to_owned(),
+            description: descriptor.description_text().to_owned(),
+        }
+    }
+
+    /// `Mission::GetTitle`.
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    /// `Mission::GetDescription`.
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+
+    /// `std::format("{}\n\n{}", title, description)` — the GOAL modal text.
+    pub fn text(&self) -> String {
+        format!("{}\n\n{}", self.title, self.description)
+    }
+}
 
 /// What [`App::start_mission_from_registry`] started.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -215,6 +255,11 @@ impl App {
         let category = self.state_ref().mission_category();
         let mission_index = self.state_ref().mission_index();
 
+        // The descriptor the menu loaded owns the goal text (`Mission::GetTitle`/
+        // `GetDescription`), even when its header disagrees with the registry
+        // position (`mission.cpp:263`-level warning only).
+        self.mission_goal = Some(MissionGoal::from_descriptor(descriptor));
+
         if category != descriptor.category {
             tracing::warn!(
                 "{}: the descriptor category {:?} differs from the save header {:?}",
@@ -238,5 +283,61 @@ impl App {
             mission_index,
             path: path.to_path_buf(),
         })
+    }
+}
+
+impl<D: Dispatcher> App<D> {
+    /// The mission goal of the current match (`Mission::GetTitle`/`GetDescription`).
+    pub fn mission_goal(&self) -> Option<&MissionGoal> {
+        self.mission_goal.as_ref()
+    }
+
+    /// Whether the left-panel auxiliary slot shows **GOAL** instead of **CHAT** —
+    /// `GameManager_MenuInitButtons` (`game_manager.cpp:7794-7800`): the mission
+    /// description is not empty and the match is not a network game.
+    pub fn shows_goal_button(&self) -> bool {
+        !self.state_ref().network_game()
+            && self
+                .mission_goal
+                .as_ref()
+                .is_some_and(|goal| !goal.description.is_empty())
+    }
+
+    /// Resolves the goal of the mission named by the V70 header
+    /// (`saveload.cpp:772`): category + 1-based index → registry descriptor.
+    ///
+    /// Called by the save loader after the world is installed. The registry is
+    /// built lazily from the loaded `PATCHES.RES` (`MissionManager::GetMission`);
+    /// without game data the goal stays unknown and the panel keeps **CHAT**.
+    pub(crate) fn refresh_mission_goal(&mut self) {
+        if self.mission_registry.is_none() {
+            let Some(assets) = self.assets.as_ref() else {
+                self.mission_goal = None;
+                return;
+            };
+            let data_dir = self
+                .config
+                .max_res
+                .parent()
+                .map(std::path::Path::to_path_buf)
+                .unwrap_or_default();
+
+            self.mission_registry = Some(Arc::new(MissionRegistry::from_archive(
+                &assets.patches_res,
+                data_dir,
+            )));
+        }
+
+        let category = self.state_ref().mission_category();
+        let mission_index = self.state_ref().mission_index();
+        let goal = mission_index.checked_sub(1).and_then(|index| {
+            self.mission_registry
+                .as_deref()?
+                .missions(category)
+                .get(usize::from(index))
+                .map(MissionGoal::from_descriptor)
+        });
+
+        self.mission_goal = goal;
     }
 }

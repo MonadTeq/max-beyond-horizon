@@ -534,6 +534,9 @@ impl App {
             } else {
                 None
             };
+        // The left-panel GOAL button follows the loaded mission descriptor
+        // (`Mission::GetTitle`/`GetDescription`).
+        self.refresh_mission_goal();
         self.hud.clear();
         self.hud.push_log("Local game loaded from a V70 save");
         // `GAME_STATE_10_LOAD_GAME` resumes at the saved active team without

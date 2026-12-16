@@ -134,8 +134,9 @@ where
         }
         PanelButton::Chat => {
             // `GameManager_MenuClickChatGoalButton` (`game_manager.cpp:3898-3916`):
-            // in a network game the `CHATWNDO` window, in a single game the mission
-            // goal box (not ported — the HUD log carries the notice).
+            // a network game opens the `CHATWNDO` window; a single-player mission
+            // with a description opens the goal box in a modal. An empty description
+            // shows nothing (the same branch in the oracle).
             if app.session_channel().is_lockstep() {
                 if app.open_chat_menu() {
                     app.hud_mut().push_log("Chat");
@@ -143,8 +144,7 @@ where
                     app.hud_mut().push_log("Chat: the window is already open");
                 }
             } else {
-                app.hud_mut()
-                    .push_log("Chat: the mission goal box is not ported");
+                app.open_goal_dialog();
             }
             return Transition::None;
         }

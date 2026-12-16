@@ -529,6 +529,7 @@ pub(crate) fn open_window_cursor<D: max_core::universe::Dispatcher>(
         || app.unit_stats().is_some()
         || app.self_destruct().is_some()
         || app.pause_dialog().is_some()
+        || app.goal_dialog().is_some()
         || app.save_load().is_some()
         || app.preferences_dialog().is_some()
         || app.help_screen().is_some();

@@ -1,0 +1,25 @@
+# campaign-goal.qa — the left-panel GOAL button in a single-player campaign
+# (`GameManager_MenuInitButtons`, `game_manager.cpp:7794-7800`) and its modal
+# (`GameManager_MenuClickChatGoalButton`, `game_manager.cpp:3898-3916`).
+#
+#   cargo run -q -p max_app --no-default-features --example qa_run -- \
+#       ../qa/scripts/campaign-goal.qa ../qa/out/campaign-goal
+#   cargo run -q -p max_app --no-default-features --example qa_golden_check -- \
+#       ../qa/out/campaign-goal ../qa/golden/campaign-goal
+#
+# SAVE1.CAM is campaign mission 1 (`SC_C0001`), which has a description.
+
+# In-game: the CHAT slot shows `GOAL_OFF` and the caption "Goal".
+load SAVE1.CAM
+assert screen=InGame
+shot goal-button
+
+# A single-player mission with a description opens the goal modal:
+# `title + "\n\n" + description` (the DESCR1.CAM objective).
+click 126 261
+shot goal-dialog
+
+# Esc closes the modal; the session stays in the match.
+key ESC
+assert screen=InGame
+shot goal-button-after

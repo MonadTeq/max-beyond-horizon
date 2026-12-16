@@ -118,7 +118,8 @@
       "preconditions": "Single player, turn based, RED landed at (30, 22), one computer team, turn 1",
       "snapshot_digest": "sha256:f9f34775366681f5ce7600df2fb34a7d3756cf184296bad4d8856c6f40cf4261",
       "bound_tests": [
-        "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_turn1"
+        "game-client/crates/max_app/tests/qa_saves.rs::fixture_sp_turn1",
+        "game-client/crates/max_app/tests/campaign_goal.rs::a_custom_save_without_a_description_keeps_chat"
       ]
     },
     {

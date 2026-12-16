@@ -85,6 +85,7 @@ pub use self::buttons::PanelState;
 pub use self::buttons::StatIcons;
 pub use self::buttons::StatusIcons;
 pub use self::caption::caption_pixels;
+pub use self::caption::draw_chat_goal_caption;
 pub use self::caption::draw_panel_caption;
 pub use self::caption::draw_panel_caption_colored;
 pub use self::caption::draw_panel_caption_colored_shifted;
@@ -193,6 +194,14 @@ pub struct Panels {
     /// pointer is held; the released state is already baked into `FRAMEPIC` for the
     /// `*_OF` pictures that lie exactly where the chrome draws them.
     aux: Vec<(ButtonPair, PixelRect)>,
+    /// The chat/goal slot (`MENU_GUI_ITEM_CHAT_BUTTON`, index 10): the oracle
+    /// swaps `CHAT_OFF/ON` for `GOAL_OFF/ON` per session
+    /// (`GameManager_MenuInitButtons`, `game_manager.cpp:7794-7800`); both pairs
+    /// are kept and [`crate::App::shows_goal_button`] picks one at draw time.
+    chat: Option<ButtonPair>,
+    /// `GOAL_OFF`/`GOAL_ON` — the same slot for a single-player mission with a
+    /// description.
+    goal: Option<ButtonPair>,
     /// `STATUS` overlay icons (`IL_DSBLD`/`IL_SPEED`/`IL_SHOTS`).
     pub status_icons: StatusIcons,
     /// Statistics row pips (`SI_*`/`EI_*`, `GameManager_DrawInfoDisplayRowIcons`).

@@ -1226,6 +1226,14 @@ fn panels_load_and_paint_every_region() {
         .assets()
         .and_then(|assets| assets.panels.as_ref())
         .expect("панели");
+    assert!(
+        panels.chat.is_some(),
+        "CHAT_OFF/CHAT_ON must load for the CHAT state"
+    );
+    assert!(
+        panels.goal.is_some(),
+        "GOAL_OFF/GOAL_ON must load for the GOAL state"
+    );
     let mut frame = RgbaBuffer::filled(640, 480, Rgba::rgb(1, 2, 3));
 
     let painted = panels.draw(&mut frame, &app);
