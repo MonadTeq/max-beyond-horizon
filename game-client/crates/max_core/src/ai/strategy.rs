@@ -73,9 +73,10 @@ mod strategy_observations;
 mod strategy_threat;
 mod strategy_turn;
 
+pub(crate) use self::strategy_attack::calculate_projected_damage;
 pub(crate) use self::strategy_attack::get_damage_potential;
 pub(crate) use self::strategy_attack::get_damage_potential_map;
-pub(crate) use self::strategy_attack::get_predicted_attack;
+pub(crate) use self::strategy_attack::get_projected_damage;
 pub use self::strategy_attack::ATTACK_TASK_LIMIT_MAX;
 pub use self::strategy_attack::ATTACK_TASK_LIMIT_MIN;
 pub use self::strategy_attack::ATTACK_VALUE;

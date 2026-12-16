@@ -51,7 +51,8 @@ CRC/replay unchanged; 385 tests green.
    plants/army, `RollTeamMissionSupplies`). — **closed in A.3** (except
    `RollTeamMissionSupplies`; see below).
 4. **Combat** (`EvaluateAssault`, `GetRequiredDamage`/`GetProjectedDamage`,
-   the target census, `IsReconUnitAvailable`, `IsAttackUnderControl`).
+   the target census, `IsReconUnitAvailable`, `IsAttackUnderControl`). —
+   **closed in A.4** (2026-12-16; deliberate deviations remain, see below).
 5. **Research/upgrades** (`DetermineResearchProjects`, `ChooseUpgrade`). —
    **closed in A.5** (see below).
 6. **Reconnaissance and the fleet** (`TaskExplore`, `AttemptTransport`, sea tasks). —
@@ -119,14 +120,15 @@ seed the decision path diverges, as expected at this stage. The `p7`/replay vect
 (without the AI) did not change. Tests: 274 unit + 136 integration, all green.
 
 
-## Phase A.4 — combat: the reserve and the assault (in progress)
+## Phase A.4 — combat: the reserve and the assault (closed)
 
 Ported (the modules `ai/attack.rs`, `ai/tasks/combat.rs`, `ai/strategy.rs`,
 `ai/tasks/mod.rs`):
 
 - **`TaskAttackReserve`**: the `units` pool, `IsUnitUsable`, `AddUnit` (the
   accumulation and the handover to the nearest suitable task — `Attack`/`KillUnit`),
-  `Execute` (`AiAttack_EvaluateAssault` → `evaluate_attack` + `ChaseAttacker`),
+  `Execute` (`AiAttack_EvaluateAssault` → the retreat/frontal/approach gate +
+  `ChaseAttacker`),
   `EndTurn` (reload/repair/upgrade), `RemoveSelf`/`RemoveUnit`; the task is
   created in `AiPlayer::init_tasks` together with the manager and the defense
   reserve (`aiplayer.cpp:2183-2187`); the reserve accepts only armed mobile
@@ -172,12 +174,52 @@ Ported (the modules `ai/attack.rs`, `ai/tasks/combat.rs`, `ai/strategy.rs`,
   `CheckReactions` conditions (`taskwaittoattack.cpp:41-82`) — without this the
   assault spawned thousands of wait tasks.
 
-The deliberate deviations: no `TransporterMap` (march/transport), no full
-`AiAttack_EvaluateAssault` and attack merging (`CopyTargets`);
-`attack_zone_reached` is defined as "the leader within the firing range", not
-arriving at the attack cell; `TaskSupportAttack` is not created at >5 secondary
-targets; `GetTotalProjectedDamage` in `IsAttackUnderControl` uses the damage
-fixed at the unit entry.
+The deliberate deviations: no `TransporterMap` (march/transport) and no attack
+merging (`CopyTargets`); `AiPlayer_TerrainDistanceField` is replaced by the
+squared grid distance; `attack_zone_reached` is defined as "the leader within
+the firing range", not arriving at the attack cell; `TaskSupportAttack` is not
+created at >5 secondary targets; `GetTotalProjectedDamage` in
+`IsAttackUnderControl` uses the damage fixed at the unit entry.
+
+### 2026-12-16 — assault gate, frontal attack, projected damage (closed)
+
+- **`AiAttack_EvaluateAssault`** (`aiattack.cpp:852`) is ported as
+  `ai/attack/attack_assault.rs::evaluate_assault`: `SelectTargetToAttack` at
+  `range + speed`, the sabotage/attacker site choice, the reaction-fire
+  projection, the `projected_damage > attack_potential || projected_damage >=
+  hits` branch, target cooldown, `Task_RetreatIfNecessary`,
+  `FindAttackSupport` and the coordinated `TaskFrontalAttack` handover.
+  `TaskAttackReserve::Execute` now calls it in place of the direct
+  `evaluate_attack`; the reserve's `TaskMove` callback re-enters the same gate.
+- **`TaskFrontalAttack::IssueOrders`** (`taskfrontalattack.cpp:67`) is ported in
+  `ai/tasks/combat/frontal_attack.rs`: best-attacker selection by
+  `((ARMOR × 4 + hits) × 12) / TURNS`, the minimal-return-fire site, the summed
+  `CalculateProjectedDamage`, the total-to-enemy profitability test, `units2`
+  skipping, retreat and `Finish`. `Init` recruits via `GetProjectedDamage`,
+  `EndTurn`/`Execute` issue orders, and the move-finished callback re-enters the
+  loop. `FrontalAttack` no longer shares the old fixed-site stub.
+- **`AiPlayer_CalculateProjectedDamage`/`GetProjectedDamage`**
+  (`aiplayer.cpp:4271,4331`) replace the `rounds × damage` shortcut: the range
+  is scan-capped, the distance gate and the `MOVE_AND_FIRE` / speed-per-round
+  shot accounting are applied, and the caution-level reach adds the next-turn
+  shots. The readiness, valid-target, `shots > 0`, caution/move-and-fire and
+  `TASK_PRIORITY_FRONTAL_ATTACK` gates are in place. `AiAttack_IsAttackProfitable`
+  now sums the **friendly** team's predicted damage (`AiPlayer::get_predicted_attack`)
+  as the oracle does.
+- **CRC.** The six `phase5_ai_*` digests did **not** change. The `SAVE1.CAM`
+  five-tick demo moved only the AI task/order state (`state_digest` `0xB148` →
+  `0xF576`, `replay_digest_crc` `0xA4E5` → `0x317D`; packet-45 checksum
+  `0x408A` and snapshot length 789965 unchanged). Triage: the demo's first
+  computer turn runs the reserve through the newly ported assault gate, so its
+  task composition changes; the unit state does not. Tests:
+  `max_core::ai::tasks::combat::tests::projected_damage_accounts_for_reach_and_the_scan_cap`,
+  `…::an_unprofitable_assault_retreats_instead_of_charging`,
+  `…::frontal_attack_issue_orders_engages_a_target_in_range`.
+- **Gates (2026-12-16).** `cargo nextest run --profile ci` — 3858 passed,
+  28 skipped; `cargo fmt --check`, the workspace `cargo clippy` gate and the
+  repository lock scripts green; `qa_golden_check` on the regenerated `ai-turn`,
+  `production`, `sp-tb`, `combat-tb` and `missile-line` frames — no
+  out-of-tolerance frame.
 
 Control scenario (20 turns, a 24×24 map, a red base + 3 tanks + a scout, the
 green building has 500 hits; `ai_init` + `ai_setup_strategy`):

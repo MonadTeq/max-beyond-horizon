@@ -199,7 +199,7 @@ pub(crate) fn attack_reserve_execute(
         return false;
     }
 
-    if attack::evaluate_attack(ctx.tm, ctx.world, unit, true) {
+    if attack::evaluate_assault(ctx.tm, ctx.world, unit, Some(header.id)) {
         true
     } else {
         attack_reserve_chase_attacker(ctx, header, unit)

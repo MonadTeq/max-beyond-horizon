@@ -66,6 +66,17 @@ impl TaskKind {
         state.caution_level = caution_level;
         Self::Move(Box::new(state))
     }
+    /// `TaskFrontalAttack::TaskFrontalAttack(team, spotted_unit, caution_level)`.
+    pub fn frontal_attack(spotted_unit: u32, site: Point, caution_level: CautionLevel) -> Self {
+        Self::FrontalAttack {
+            movement_in_progress: false,
+            spotted_unit: Some(spotted_unit),
+            units1: Vec::new(),
+            units2: Vec::new(),
+            caution_level,
+            site,
+        }
+    }
     /// `TaskRetreat::TaskRetreat(unit, task, priority, caution_level)`.
     pub fn retreat(unit: UnitId, _task: Option<u32>, caution_level: CautionLevel) -> Self {
         Self::Retreat {

@@ -119,8 +119,12 @@ pub(crate) fn is_attack_profitable_with(
     damage_to_enemy: i32,
     is_desperation_attack: bool,
 ) -> bool {
-    let projected_damage =
-        crate::ai::strategy::get_predicted_attack(world, friendly_unit, caution_level);
+    let projected_damage = crate::ai::strategy::calculate_projected_damage(
+        world,
+        friendly_unit,
+        enemy_unit,
+        caution_level,
+    );
 
     let damage_to_friendly = estimate_attack_value(friendly_unit, damage_to_friendly);
     let mut damage_to_enemy = damage_to_enemy;
@@ -157,8 +161,11 @@ pub(crate) fn is_attack_profitable(
     caution_level: CautionLevel,
     is_desperation_attack: bool,
 ) -> bool {
-    let projected_damage =
-        crate::ai::strategy::get_predicted_attack(world, enemy_unit, caution_level);
+    let projected_damage = world.ai.players[friendly_unit.team.0 as usize].get_predicted_attack(
+        world,
+        enemy_unit,
+        caution_level,
+    );
 
     is_attack_profitable_with(
         world,

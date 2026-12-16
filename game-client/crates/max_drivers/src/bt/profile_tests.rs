@@ -332,10 +332,10 @@ fn the_plants_and_mine_targets_follow_the_strategy_table() {
     );
 }
 
-/// The first-factory branch raises the strategy's own factory, not always the light
-/// plant (`docs/ai/build-strategy-oracle.md` §2 B3): `AIRPLT` for Air, `SHIPYARD` for
-/// Sea, the missile/tank `LANDPLT` for Missiles/TankHorde, `TRAINHAL` for Espionage;
-/// CombinedArms keeps the oracle's `LIGHTPLT` first (A1).
+/// The strategy's own factory is profile data for the starting-plant stand-in
+/// (`docs/ai/build-strategy-oracle.md` §2 B3): `AIRPLT` for Air, `SHIPYARD` for Sea,
+/// the missile/tank `LANDPLT` for Missiles/TankHorde, `TRAINHAL` for Espionage. The
+/// live first factory is the shared `LIGHTPLT` → `LANDPLT` bootstrap (§4 G1).
 #[test]
 fn the_main_plant_is_the_strategys_own_factory() {
     let expected = [
@@ -356,7 +356,7 @@ fn the_main_plant_is_the_strategys_own_factory() {
 
         assert_eq!(
             profile.main_plant, plant,
-            "{strategy:?} must start {plant:?} first"
+            "{strategy:?} must field {plant:?} as its own factory"
         );
         assert!(
             max_core::is_factory(profile.main_plant),
@@ -365,10 +365,9 @@ fn the_main_plant_is_the_strategys_own_factory() {
         );
     }
 
-    // CombinedArms is the exception the task calls out: the oracle's shared
-    // `LIGHTPLT` bootstrap stays first, and the `plants` list still expands into
-    // `LANDPLT` (A1 §3.6). The Air profile starts the plant its signature units come
-    // from, and that plant is also its only expansion entry.
+    // The profile data still records the strategy's own factory even though the live
+    // tree now raises the shared `LIGHTPLT` → `LANDPLT` bootstrap for every profile
+    // (§4 G1). CombinedArms expands into `LANDPLT`; Air's expansion entry is `AIRPLT`.
     assert_eq!(
         StrategyProfile::for_strategy(AiStrategy::CombinedArms).plants,
         &[UnitType::HeavyVehiclePlant],

@@ -19,7 +19,7 @@ pub fn init(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) -> b
             true
         }
         TaskKind::KillUnit(_) => true,
-        TaskKind::FrontalAttack { .. } => true,
+        TaskKind::FrontalAttack { .. } => frontal_attack_init(kind, ctx, header),
         TaskKind::WaitToAttack { .. } => wait_to_attack_init(kind, ctx, header),
         TaskKind::Retreat { .. } => {
             retreat_run(kind, ctx, header);
@@ -91,11 +91,10 @@ pub fn end_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) 
         }
         // `Task::BeginTurn()` calls `EndTurn()` (`task.cpp:631`), so classes
         // without their own `BeginTurn` override (WaitToAttack, Retreat,
-        // Escort) use their turn-end helper here. The `EndTurn`
-        // implementations of FrontalAttack/SupportAttack/AttackReserve are not
-        // ported yet; their reduced begin-turn helpers are reused as before.
+        // Escort) use their turn-end helper here. `TaskFrontalAttack` has its
+        // own `EndTurn` (`IssueOrders` or `Finish`).
         TaskKind::FrontalAttack { .. } => {
-            frontal_attack_begin_turn(kind, ctx, header);
+            frontal_attack_end_turn(kind, ctx, header);
             true
         }
         TaskKind::WaitToAttack { .. } => {
@@ -274,6 +273,7 @@ pub fn execute(
             ctx.tm.task_execute(ctx.world, kill_task, unit)
         }
         TaskKind::WaitToAttack { .. } => false,
+        TaskKind::FrontalAttack { .. } => frontal_attack_execute(kind, ctx, header, unit),
         TaskKind::AttackReserve { .. } => attack_reserve_execute(kind, ctx, header, unit),
         TaskKind::DefenseReserve { .. } => {
             defense_reserve_begin_turn(kind, ctx, header);

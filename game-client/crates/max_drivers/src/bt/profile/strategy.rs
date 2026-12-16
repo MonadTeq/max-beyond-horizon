@@ -44,17 +44,13 @@ impl StrategyProfile {
         profile
     }
 
-    /// The strategy's **main plant** — the factory the first-factory branch raises when
-    /// the base has no producer (`FactoryMissing`).
-    ///
-    /// The oracle's shared bootstrap is `LIGHTPLT` → `LANDPLT`
-    /// (`taskmanagebuildings.cpp:1015-1021`, `docs/ai/build-strategy-oracle.md` §2 B3).
-    /// A strategy with its own factory arm starts that factory instead of the light
-    /// plant, so the slot can field its signature units: `AIRPLT` for `Air`,
-    /// `SHIPYARD` for `Sea`, the missile/tank `LANDPLT` for `Missiles`/`TankHorde`, and
-    /// `TRAINHAL` for `Espionage`. `CombinedArms` (the default profile the training
-    /// gates pin) and the light-plant strategies keep the oracle's `LIGHTPLT` first
-    /// (`docs/ai/strategies-oracle.md` §3.6, A1).
+    /// The strategy's **own factory** — profile data used by the training fixture's
+    /// starting-plant stand-in and pinned by the profile tests. The live tree no
+    /// longer uses it for the first factory: every profile raises the oracle's shared
+    /// `LIGHTPLT` → `LANDPLT` bootstrap (`taskmanagebuildings.cpp:1015-1021`,
+    /// `bt/tree.rs::factory_branches`). The value keeps the signature factory the
+    /// strategy fields: `AIRPLT` for `Air`, `SHIPYARD` for `Sea`, the missile/tank
+    /// `LANDPLT` for `Missiles`/`TankHorde`, and `TRAINHAL` for `Espionage`.
     const fn main_plant_of(strategy: AiStrategy) -> UnitType {
         match strategy {
             AiStrategy::Air => UnitType::AirUnitsPlant,

@@ -20,7 +20,7 @@
 
 use std::collections::BTreeSet;
 
-use max_core::enums::{unit_flags, UnitOrder, UnitOrderState, UnitType};
+use max_core::enums::{unit_flags, AiStrategy, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::input::{Command, Packet09TeamState, Packet10UpgradeUnitType};
 use max_core::observer::{AiVisibleEventKind, ViewEnemyUnit, ViewPhaseKind, ViewUnit};
@@ -314,6 +314,63 @@ fn unmined_resources(blackboard: &AiBlackboard) -> Vec<Point> {
     cells
 }
 
+/// The factory branches of one profile: the shared `LIGHTPLT` → `LANDPLT`
+/// bootstrap (`taskmanagebuildings.cpp:1015-1021`) followed by the strategy's
+/// plant expansion (`:1071-1142`).
+///
+/// The first `AIRPLT`/`SHIPYARD`/`TRAINHAL` is unconditional; the expansion
+/// demand is `floor(factory_count / 3)`, halved for `FastAttack` (divisor `6`),
+/// and `Missiles` has no strategy plant arm. See
+/// `docs/ai/build-strategy-oracle.md` §4 G1/G2.
+pub(crate) fn factory_branches(profile: &StrategyProfile) -> Vec<Node> {
+    let mut branches = Vec::new();
+
+    for plant in [UnitType::LightVehiclePlant, UnitType::HeavyVehiclePlant] {
+        branches.push(Node::Sequence(vec![
+            Node::Condition(Condition::BuildingCountBelow {
+                unit_type: plant,
+                count: 1,
+            }),
+            Node::Action(Action::BuildBuilding { unit_type: plant }),
+        ]));
+    }
+
+    for plant in profile.plants {
+        if matches!(
+            plant,
+            UnitType::AirUnitsPlant | UnitType::Shipyard | UnitType::TrainingHall
+        ) {
+            branches.push(Node::Sequence(vec![
+                Node::Condition(Condition::BuildingCountBelow {
+                    unit_type: *plant,
+                    count: 1,
+                }),
+                Node::Action(Action::BuildBuilding { unit_type: *plant }),
+            ]));
+        }
+    }
+
+    let expansion_divisor = match profile.strategy {
+        AiStrategy::Missiles | AiStrategy::Random => 0,
+        AiStrategy::FastAttack => 6,
+        _ => 3,
+    };
+
+    if expansion_divisor > 0 {
+        for plant in profile.plants {
+            branches.push(Node::Sequence(vec![
+                Node::Condition(Condition::PlantExpansionBelow {
+                    unit_type: *plant,
+                    divisor: expansion_divisor,
+                }),
+                Node::Action(Action::BuildBuilding { unit_type: *plant }),
+            ]));
+        }
+    }
+
+    branches
+}
+
 // The `tree` body is split by concern into private child
 // modules (HR-2.2); their items are re-exported below, so the
 // `crate::bt::tree::*` paths are unchanged.
@@ -356,3 +413,4 @@ pub use self::economy::MINE_GOLD_REFINERY_SHARE;
 pub use self::economy::MINE_GOLD_SHARE;
 use self::endgame::finish_off;
 use self::endgame::finish_target;
+pub(crate) use self::factory_branches as profile_factory_branches;

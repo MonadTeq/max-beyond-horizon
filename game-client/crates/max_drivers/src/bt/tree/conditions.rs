@@ -146,6 +146,17 @@ pub enum Condition {
         /// How many of them the slot should own at least.
         count: usize,
     },
+    /// The slot's expansion demand for a plant: `floor(factory_count / divisor)`
+    /// (`PlanNextBuildJob`, `taskmanagebuildings.cpp:1071` — `total_unit_count / 3`,
+    /// halved for FastAttack). A factory count below the divisor creates no demand;
+    /// the shared `LIGHTPLT`/`LANDPLT` bootstrap and the first-plant branch cover
+    /// the opening factories.
+    PlantExpansionBelow {
+        /// Factory type the strategy expands.
+        unit_type: UnitType,
+        /// The oracle's divisor (`3`, or `6` for the halved FastAttack demand).
+        divisor: usize,
+    },
     /// An own surveyor can still be ordered and a resource cell is not mined yet.
     SurveyorIdle {
         /// Cycle 4: when the slot knows **no** resource cell at all, walk the surveyor
@@ -308,6 +319,22 @@ pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
                 .filter(|unit| unit.unit_type == unit_type)
                 .count()
                 < count
+        }
+        Condition::PlantExpansionBelow { unit_type, divisor } => {
+            let factory_count = blackboard.own_producers().len();
+
+            if divisor == 0 {
+                return false;
+            }
+
+            let demand = factory_count / divisor;
+            let owned = blackboard
+                .own_units()
+                .iter()
+                .filter(|unit| unit.unit_type == unit_type)
+                .count();
+
+            owned < demand
         }
         Condition::SurveyorIdle { explore } => {
             blackboard

@@ -1,53 +1,7 @@
-//! Frontal attack, wait-to-attack, escort and retreat life cycles.
+//! Wait-to-attack, escort and retreat life cycles.
 //! Split from `combat` under HR-2.2; behaviour-neutral.
 
 use super::*;
-
-// ---------------------------------------------------------------------------
-// TaskFrontalAttack
-// ---------------------------------------------------------------------------
-
-pub(crate) fn frontal_attack_begin_turn(
-    kind: &mut TaskKind,
-    ctx: &mut TaskCtx<'_>,
-    header: TaskHeader,
-) {
-    let TaskKind::FrontalAttack {
-        units1,
-        units2,
-        site,
-        movement_in_progress,
-        ..
-    } = kind
-    else {
-        return;
-    };
-
-    units1.retain(|unit| ctx.unit(*unit).map(|info| info.hits > 0).unwrap_or(false));
-    units2.retain(|unit| ctx.unit(*unit).map(|info| info.hits > 0).unwrap_or(false));
-
-    if units1.is_empty() && units2.is_empty() {
-        ctx.remove_self(header.id);
-        return;
-    }
-
-    if *movement_in_progress {
-        return;
-    }
-
-    *movement_in_progress = true;
-
-    for unit_id in units1.clone() {
-        if let Some(info) = ctx.unit(unit_id) {
-            if info.orders == UnitOrder::Await {
-                let priority = ctx.priority_of(header.id);
-                let move_kind =
-                    TaskKind::move_to(unit_id, *site, 0, CautionLevel::AvoidNextTurnsFire);
-                ctx.append_task(info.team, Some(header.id), priority, move_kind);
-            }
-        }
-    }
-}
 
 // ---------------------------------------------------------------------------
 // TaskWaitToAttack

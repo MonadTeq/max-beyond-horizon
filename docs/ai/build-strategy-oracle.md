@@ -83,9 +83,9 @@ The `Directive → profile` path of the strategic layer
 `apply_directive` writes `blackboard.current_strategy`, and the tree is rebuilt
 with `training_tree_for(profile)`.
 
-## 4. What the driver does NOT do (the gaps)
+## 4. What the driver did not do (the gaps; G1/G2 and G4 closed)
 
-### G1 — the `LIGHTPLT` + `LANDPLT` bootstrap is not reproduced
+### G1 — the `LIGHTPLT` + `LANDPLT` bootstrap is not reproduced (closed 2026-12-16)
 
 The oracle's `PlanNextBuildJob` always raises `LIGHTPLT` **then** `LANDPLT`
 (`taskmanagebuildings.cpp:1015-1021`) before any strategy arm. The driver has
@@ -101,7 +101,17 @@ plant list is `[LightVehiclePlant, HeavyVehiclePlant]`, `tables.rs:577-578`)
 ends up with both bootstrap factories; every other strategy lacks the `LIGHTPLT`
 and/or the `LANDPLT` the oracle always builds.
 
-### G2 — expansion plants are `count == 1`, not the oracle's demand
+**Closed (2026-12-16).** The training tree now extends its branches with
+`profile_factory_branches` (`bt/tree.rs::factory_branches`): two unconditional
+`BuildingCountBelow(..., 1)` → `BuildBuilding` sequences, `LightVehiclePlant` then
+`HeavyVehiclePlant`, run before the strategy plant arm for every profile. The old
+`FactoryMissing → main_plant` fallback is removed from the live tree; `main_plant`
+remains profile data for the starting-loadout stand-in and the profile tests. The
+training tests `a_slot_without_a_factory_orders_the_light_plant`,
+`the_air_profile_starts_with_the_light_plant_bootstrap` and
+`the_missiles_profile_starts_with_the_light_plant_bootstrap` pin the shared order.
+
+### G2 — expansion plants are `count == 1`, not the oracle's demand (closed 2026-12-16)
 
 The `profile.plants` loop (`driver.rs:332-340`) gates every plant at
 `BuildingCountBelow(plant, 1)` — exactly **one** plant of each listed type, no
@@ -111,6 +121,14 @@ so Air/Sea/Espionage expand to *several* plants ("one first, then mass",
 `:1084-1089,1095-1100,1134-1139`) while the driver stops at one. FastAttack's
 half-and-half split collapses to `[LightVehiclePlant, HeavyVehiclePlant]`
 (`tables.rs:577-578`) — correct as a *type* list, but not as the halved demand.
+
+**Closed (2026-12-16).** `Condition::PlantExpansionBelow { unit_type, divisor }`
+computes the demand as `factory_count / divisor`: divisor `3` for the
+normal arm, `6` for FastAttack (the oracle's `total_unit_count / 3` and its
+`/ 2`), and no expansion branch for Missiles/Random. `AIRPLT`/`SHIPYARD`/`TRAINHAL`
+keep the oracle's unconditional first-plant branch. The training test
+`a_six_factory_base_expands_the_light_plant_by_demand` pins the six-factory
+Defensive case that the fixed `count == 1` gate missed.
 
 ### G3 — the starting loadout and the initial gold are absent from the driver
 
@@ -165,25 +183,28 @@ it is recorded for the bit-for-bit cross-check.
 | Espionage | LIGHTPLT + LANDPLT + TRAINHAL (mass); Infiltrators | G1 (only TRAINHAL — no LIGHTPLT/LANDPLT), G2 (one TRAINHAL) |
 | Random | resolved via the clan before building | none (resolved in `for_clan`) |
 
-## 6. What to change
+The G1/G2 entries above describe the gap before the 2026-12-16 closure recorded
+in §4 and §6.
 
-1. **G1 — reproduce the oracle's `LIGHTPLT` + `LANDPLT` bootstrap.** The
-   driver currently relies on the fixture's single signature plant and a
-   `FactoryMissing → LightVehiclePlant` fallback (`driver.rs:319-326`) that the
-   fixture makes unreachable. Replace that with two unconditional base-factory
-   branches in `training_tree_for` — `BuildingCountBelow(LightVehiclePlant, 1) →
-   BuildBuilding(LightVehiclePlant)` then `BuildingCountBelow(HeavyVehiclePlant, 1)
-   → BuildBuilding(HeavyVehiclePlant)` (the oracle's `:1015-1021` order) — before
-   the strategy plant loop. This gives every strategy the two base factories it
-   currently misses (the `LIGHTPLT` for Air/Sea/TankHorde/CombinedArms/Missiles/
+## 6. What to change (status)
+
+1. **G1 — reproduce the oracle's `LIGHTPLT` + `LANDPLT` bootstrap (closed
+   2026-12-16).** The tree now uses `profile_factory_branches` (`bt/tree.rs`):
+   `BuildingCountBelow(LightVehiclePlant, 1) → BuildBuilding(LightVehiclePlant)`
+   then `BuildingCountBelow(HeavyVehiclePlant, 1) → BuildBuilding` (the oracle's
+   `:1015-1021` order) before the strategy arm, for every profile. The old
+   `FactoryMissing → main_plant` fallback that the fixture made unreachable is
+   removed from the live tree. This gives every strategy the two base factories
+   it missed (the `LIGHTPLT` for Air/Sea/TankHorde/CombinedArms/Missiles/
    Espionage, the `LANDPLT` for Air/Sea/Defensive/ScoutHorde/Espionage).
-2. **G2 — make the plant expansion demand real.** Replace the fixed
-   `BuildingCountBelow(plant, 1)` with a demand derived from the factory count
-   (the oracle's `total_unit_count / 3`, halved for FastAttack). A minimal cut:
-   add a per-plant `count` (not just a type) to `profile.plants`, e.g.
-   `[(LightVehiclePlant, N), (HeavyVehiclePlant, M)]`, and gate each on that
-   count. The `FastAttack` halving and the Air/Sea/Espionage "one first, then
-   mass" both follow.
+2. **G2 — make the plant expansion demand real (closed 2026-12-16).** The fixed
+   `BuildingCountBelow(plant, 1)` is replaced by
+   `Condition::PlantExpansionBelow { unit_type, divisor }`: the demand is
+   `factory_count / 3` for the normal arm and `factory_count / 6` for FastAttack
+   (the oracle's `total_unit_count / 3` then `/ 2`); Missiles/Random add no
+   expansion branch, and `AIRPLT`/`SHIPYARD`/`TRAINHAL` keep the unconditional
+   first-plant branch. The `FastAttack` halving and the Air/Sea/Espionage "one
+   first, then mass" both follow.
 3. **G3 — port the starting channel into the driver** (deferred until the
    `SiteSelect`/`Deploy` phases reach the driver; the strategic layer already
    records the pre-deploy/supply gap in

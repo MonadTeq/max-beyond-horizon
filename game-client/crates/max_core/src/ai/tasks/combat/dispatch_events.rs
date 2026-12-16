@@ -30,12 +30,9 @@ pub fn move_finished(
 
             true
         }
-        TaskKind::FrontalAttack {
-            movement_in_progress,
-            ..
-        } => {
-            *movement_in_progress = false;
-            false
+        TaskKind::FrontalAttack { .. } => {
+            frontal_attack_move_finished(kind, ctx, header, unit, result);
+            true
         }
         TaskKind::Retreat { .. } => {
             if result == crate::ai::task::TASKMOVE_RESULT_BLOCKED
@@ -45,8 +42,17 @@ pub fn move_finished(
             }
             true
         }
+        TaskKind::AttackReserve { .. } => {
+            if (result != crate::ai::task::TASKMOVE_RESULT_SUCCESS
+                || !attack::evaluate_assault(ctx.tm, ctx.world, unit, Some(header.id)))
+                && ctx.ready_to_take_orders(unit)
+            {
+                attack_reserve_chase_attacker(ctx, header, unit);
+            }
+
+            true
+        }
         TaskKind::SupportAttack { .. }
-        | TaskKind::AttackReserve { .. }
         | TaskKind::DefenseReserve { .. }
         | TaskKind::Escort { .. } => {
             let _ = (ctx, header, unit, result);

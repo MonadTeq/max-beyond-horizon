@@ -58,6 +58,226 @@ fn projected_damage_uses_attack_potential_and_rounds() {
     );
 }
 
+/// `AiPlayer_CalculateProjectedDamage`/`GetProjectedDamage` (`aiplayer.cpp:4271`,
+/// `:4331`): the shot count follows the range/speed/rounds movement accounting,
+/// the scan caps the range of an unseen target, and the caution level extends the
+/// reach. The old `rounds * damage` shortcut ignored all three.
+#[test]
+fn projected_damage_accounts_for_reach_and_the_scan_cap() {
+    let mut world = state();
+    let attacker = spawn(&mut world, UnitType::Tank, TeamId::RED, Point::new(5, 5));
+    let target = spawn(&mut world, UnitType::Tank, TeamId::GREEN, Point::new(9, 5));
+
+    let rounds = world
+        .unit(attacker)
+        .expect("attacker")
+        .base_values
+        .get_attribute(ATTRIB_ROUNDS);
+    let damage = crate::combat::get_attack_damage(
+        world.unit(attacker).expect("attacker"),
+        world.unit(target).expect("target"),
+        0,
+    );
+
+    world.unit_mut(attacker).expect("attacker").shots = rounds as u8;
+    {
+        let mut target_info = world.unit(target).expect("target").clone();
+        target_info.set_visible_to_team(TeamId::RED, true);
+        world.write_unit(target, target_info);
+    }
+
+    let a = world.unit(attacker).expect("attacker").clone();
+    let t = world.unit(target).expect("target").clone();
+
+    assert_eq!(
+        crate::ai::strategy::get_projected_damage(&world, &a, &t, CautionLevel::AvoidNextTurnsFire,),
+        damage * 4,
+        "distance 4 (range 4) with caution 2: two movement shots plus the two next-turn shots"
+    );
+
+    world.unit_mut(attacker).expect("attacker").shots = 1;
+    let a = world.unit(attacker).expect("attacker").clone();
+    let one_shot =
+        crate::ai::strategy::get_projected_damage(&world, &a, &t, CautionLevel::AvoidNextTurnsFire);
+    assert_eq!(
+        one_shot,
+        damage * 3,
+        "one current shot plus the two next-turn shots, not the full `rounds * damage`"
+    );
+
+    world.unit_mut(attacker).expect("attacker").shots = rounds as u8;
+    world.unit_mut(target).expect("target").grid = Point::new(10, 5);
+    let t = world.unit(target).expect("target").clone();
+
+    assert_eq!(
+        crate::ai::strategy::get_projected_damage(&world, &a, &t, CautionLevel::AvoidNextTurnsFire,),
+        0,
+        "a target one cell beyond the weapon range is not projected, even though the tank can move"
+    );
+
+    let long_range = spawn(
+        &mut world,
+        UnitType::MissileCrawler,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let far_target = spawn(
+        &mut world,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(28, 20),
+    );
+    world.unit_mut(long_range).expect("long range").shots = 1;
+    {
+        let mut target_info = world.unit(far_target).expect("target").clone();
+        target_info.set_visible_to_team(TeamId::RED, true);
+        world.write_unit(far_target, target_info);
+    }
+    let long_range_info = world.unit(long_range).expect("long range").clone();
+    let far_info = world.unit(far_target).expect("target").clone();
+    let far_damage = crate::combat::get_attack_damage(&long_range_info, &far_info, 0);
+
+    assert_eq!(
+        crate::ai::strategy::get_projected_damage(
+            &world,
+            &long_range_info,
+            &far_info,
+            CautionLevel::AvoidNextTurnsFire,
+        ),
+        far_damage * 2,
+        "a visible target at distance 8 lies inside the missile crawler's range 10"
+    );
+
+    {
+        let mut target_info = world.unit(far_target).expect("target").clone();
+        target_info.set_visible_to_team(TeamId::RED, false);
+        world.write_unit(far_target, target_info);
+    }
+    let hidden_info = world.unit(far_target).expect("target").clone();
+
+    assert_eq!(
+        crate::ai::strategy::get_projected_damage(
+            &world,
+            &long_range_info,
+            &hidden_info,
+            CautionLevel::AvoidNextTurnsFire,
+        ),
+        0,
+        "the unseen target's range is capped by the scan (4), so distance 8 is not projected"
+    );
+}
+
+/// `TaskFrontalAttack::Init`/`EndTurn` (`taskfrontalattack.cpp:67,329`): the
+/// group task recruits a ready attacker and its turn-end `IssueOrders` calls
+/// `AiAttack_EvaluateAttack`, issuing the real attack order. The old stub moved
+/// every `Await` unit to a fixed site without evaluating the exchange.
+#[test]
+fn frontal_attack_issue_orders_engages_a_target_in_range() {
+    let mut world = state();
+    let attacker = spawn(&mut world, UnitType::Tank, TeamId::RED, Point::new(5, 5));
+    let target = spawn(
+        &mut world,
+        UnitType::Engineer,
+        TeamId::GREEN,
+        Point::new(8, 5),
+    );
+    {
+        let mut info = world.unit(attacker).expect("attacker").clone();
+        info.shots = info.base_values.get_attribute(ATTRIB_ROUNDS) as u8;
+        world.write_unit(attacker, info);
+    }
+    {
+        let mut info = world.unit(target).expect("target").clone();
+        info.set_visible_to_team(TeamId::RED, true);
+        world.write_unit(target, info);
+    }
+    spot(&mut world, target, TeamId::RED);
+
+    let mut tm = crate::ai::task_manager::TaskManager::new();
+    let task_id = tm.append_task(
+        &mut world,
+        crate::ai::task::Task::new(
+            0,
+            TeamId::RED,
+            None,
+            crate::ai::task::TASK_PRIORITY_FRONTAL_ATTACK,
+            TaskKind::frontal_attack(0, Point::new(8, 5), CautionLevel::AvoidNextTurnsFire),
+        ),
+    );
+
+    let units = match &tm.task(task_id).expect("frontal task").kind {
+        TaskKind::FrontalAttack { units1, .. } => units1.clone(),
+        _ => panic!("frontal task"),
+    };
+    assert_eq!(units, vec![attacker], "Init must recruit the ready tank");
+
+    tm.task_end_turn(&mut world, task_id);
+
+    assert_eq!(
+        world.unit(attacker).expect("attacker").orders,
+        UnitOrder::MoveToAttack,
+        "IssueOrders must evaluate and engage the target in range"
+    );
+}
+
+/// `AiAttack_EvaluateAssault` (`aiattack.cpp:852`): an unprofitable assault (the
+/// return fire at the firing site exceeds the enemy damage) must create
+/// `TaskRetreat` instead of marching into a head-on attack.
+#[test]
+fn an_unprofitable_assault_retreats_instead_of_charging() {
+    let mut world = state();
+    let attacker = spawn(&mut world, UnitType::Tank, TeamId::RED, Point::new(5, 5));
+    let target = spawn(
+        &mut world,
+        UnitType::GunTurret,
+        TeamId::GREEN,
+        Point::new(11, 5),
+    );
+
+    // Every cell visible, so the threat map is not masked out by the heat-map
+    // visibility pass; the target is spotted by the red player.
+    for team in 0..4 {
+        let complete = Box::new([1i8; crate::geo::MAP_TILES]);
+        let empty = Box::new([0i8; crate::geo::MAP_TILES]);
+        world.ai.heat_maps[team].load_v70(&complete, &empty, &empty);
+    }
+
+    {
+        let mut attacker_info = world.unit(attacker).expect("attacker").clone();
+        attacker_info.hits = 1;
+        attacker_info.shots = attacker_info.base_values.get_attribute(ATTRIB_ROUNDS) as u8;
+        world.write_unit(attacker, attacker_info);
+    }
+    {
+        let mut target_info = world.unit(target).expect("target").clone();
+        target_info.shots = target_info.base_values.get_attribute(ATTRIB_ROUNDS) as u8;
+        world.write_unit(target, target_info);
+    }
+
+    spot(&mut world, target, TeamId::RED);
+
+    let mut tm = crate::ai::task_manager::TaskManager::new();
+    let result = crate::ai::attack::evaluate_assault(&mut tm, &mut world, attacker, None);
+
+    assert!(result, "the retreat order is the assault gate's result");
+    assert!(
+        tm.tasks()
+            .iter()
+            .any(|task| matches!(task.kind, TaskKind::Retreat { .. })),
+        "the gate must create a retreat task, tasks: {:?}",
+        tm.tasks()
+            .iter()
+            .map(|task| task.get_name())
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        !tm.tasks()
+            .iter()
+            .any(|task| { task.parent.is_none() && matches!(task.kind, TaskKind::Move(_)) }),
+        "an unprofitable assault must not issue a parentless approach move"
+    );
+}
+
 #[test]
 fn target_flags_without_attacker_match_cpp_bits() {
     let world = GameState::new();

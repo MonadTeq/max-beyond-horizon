@@ -204,7 +204,6 @@ impl AiPlayer {
         result
     }
     /// `AiPlayer::GetPredictedAttack` (`aiplayer.cpp:3307`).
-    #[allow(dead_code)] // Oracle trace: C++ parity, no gameplay caller yet.
     pub(crate) fn get_predicted_attack(
         &self,
         world: &GameState,
@@ -231,51 +230,123 @@ impl AiPlayer {
 // Free `AiPlayer_*` functions
 // ---------------------------------------------------------------------------
 
-/// `AiPlayer_CalculateProjectedDamage` (`aiplayer.cpp`): the damage the target
-/// will deal back to a friendly unit.
-#[allow(dead_code)] // Oracle trace: C++ parity, no gameplay caller yet.
+/// `AiPlayer_CalculateProjectedDamage` (`aiplayer.cpp:4271`) — the damage
+/// `friendly` can land on `enemy` with the shots it can still fire.
+///
+/// The C++ terrain distance field is not part of the port (P5); its
+/// `GetMinimumRange` gate is therefore the squared grid distance, the same
+/// substitution the attack layer already documents.
+#[allow(dead_code)] // Oracle trace: called through `get_projected_damage`.
 pub(crate) fn calculate_projected_damage(
     world: &GameState,
     friendly: &UnitInfo,
     enemy: &UnitInfo,
     caution_level: CautionLevel,
 ) -> i32 {
-    let _ = caution_level;
+    let mut range = friendly
+        .base_values
+        .get_attribute(crate::unit_values::ATTRIB_RANGE);
 
-    if !crate::access::is_valid_attack_target(world, enemy, friendly) {
-        return 0;
+    if !enemy.is_visible_to_team(friendly.team) {
+        range = range.min(
+            friendly
+                .base_values
+                .get_attribute(crate::unit_values::ATTRIB_SCAN),
+        );
     }
 
-    let rounds = enemy
-        .base_values
-        .get_attribute(crate::unit_values::ATTRIB_ROUNDS);
-    let damage = crate::combat::get_attack_damage(enemy, friendly, 0);
+    let distance = crate::access::squared_distance(friendly.grid, enemy.grid);
 
-    rounds * damage
-}
-
-/// `AiPlayer_GetProjectedDamage` — expected damage from `friendly` to `enemy`.
-pub(crate) fn get_projected_damage(
-    world: &GameState,
-    friendly: &UnitInfo,
-    enemy: &UnitInfo,
-    caution_level: CautionLevel,
-) -> i32 {
-    let _ = caution_level;
-
-    if !crate::access::is_valid_attack_target(world, friendly, enemy) {
+    if distance > range * range {
         return 0;
     }
 
     let rounds = friendly
         .base_values
         .get_attribute(crate::unit_values::ATTRIB_ROUNDS);
-    let damage = crate::combat::get_attack_damage(friendly, enemy, 0);
+    let base_speed = friendly
+        .base_values
+        .get_attribute(crate::unit_values::ATTRIB_SPEED);
+    let move_and_fire = friendly
+        .base_values
+        .get_attribute(crate::unit_values::ATTRIB_MOVE_AND_FIRE);
+    let opponent = world.ai.settings.opponent;
+    let mut shots = 0;
 
-    rounds * damage
+    if move_and_fire != 0 && opponent >= crate::enums::Opponent::Average as u8 {
+        let speed = i32::from(friendly.speed);
+        let distance_limit = speed / 2 + range;
+        if distance <= distance_limit * distance_limit {
+            shots = i32::from(friendly.shots);
+        }
+    } else if rounds > 0 {
+        shots = i32::from(friendly.shots);
+
+        while shots > 0 {
+            let distance_limit = i32::from(friendly.speed) - (base_speed * shots) / rounds + range;
+
+            if distance <= distance_limit * distance_limit {
+                break;
+            }
+
+            shots -= 1;
+        }
+    }
+
+    if caution_level as u8 > CautionLevel::AvoidReactionFire as u8 {
+        range += i32::from(friendly.speed);
+    }
+
+    if caution_level as u8 > CautionLevel::AvoidReactionFire as u8 && distance <= range * range {
+        shots += (rounds).min(i32::from(friendly.ammo) - shots);
+    }
+
+    if shots > 0 {
+        shots * crate::combat::get_attack_damage(friendly, enemy, 0)
+    } else {
+        0
+    }
 }
 
-/// `AiPlayer::GetPredictedAttack` for the team.
+/// `AiPlayer_GetProjectedDamage` (`aiplayer.cpp:4331`) — the `friendly` gate
+/// around the shot accounting: ready, valid target, shot available, the
+/// caution/move-and-fire rule and the task-priority cut.
+pub(crate) fn get_projected_damage(
+    world: &GameState,
+    friendly: &UnitInfo,
+    enemy: &UnitInfo,
+    caution_level: CautionLevel,
+) -> i32 {
+    if friendly.shots == 0
+        || !crate::ai::task::task_is_ready_to_take_orders(world, friendly.id)
+        || !crate::access::is_valid_attack_target(world, friendly, enemy)
+    {
+        return 0;
+    }
+
+    if caution_level == CautionLevel::AvoidReactionFire
+        && friendly
+            .base_values
+            .get_attribute(crate::unit_values::ATTRIB_MOVE_AND_FIRE)
+            == 0
+    {
+        return 0;
+    }
+
+    if let Some(task_id) = world.ai.task_manager.unit_task(friendly.id) {
+        if let Some(task) = world.ai.task_manager.task(task_id) {
+            if task.compare_priority(world, crate::ai::task::TASK_PRIORITY_FRONTAL_ATTACK) <= 0 {
+                return 0;
+            }
+        }
+    }
+
+    calculate_projected_damage(world, friendly, enemy, caution_level)
+}
+
+/// `AiPlayer::GetPredictedAttack` for the team — the free-function form of the
+/// `AiPlayer` method kept for the oracle trace.
+#[allow(dead_code)] // Oracle trace: callers use `AiPlayer::get_predicted_attack`.
 pub(crate) fn get_predicted_attack(
     world: &GameState,
     unit: &UnitInfo,

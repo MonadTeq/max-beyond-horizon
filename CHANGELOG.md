@@ -18,6 +18,25 @@
 
 ### Added
 
+- **The AI evaluates the return fire before an assault, and the live driver builds its base by strategy.**
+  The builtin core now ports `AiAttack_EvaluateAssault`
+  (`aiattack.cpp:852`, `ai/attack/attack_assault.rs`), the coordinated
+  `TaskFrontalAttack::IssueOrders` loop (`ai/tasks/combat/frontal_attack.rs`) and the
+  scan/reach/shot-accounted `CalculateProjectedDamage`/`GetProjectedDamage`
+  (`aiplayer.cpp:4271,4331`); `TaskAttackReserve::Execute` runs the gate, retreats on
+  an unprofitable exchange and hands a group assault to the frontal attack. The
+  training driver raises the shared `LIGHTPLT` → `LANDPLT` bootstrap for every
+  strategy and derives the expansion demand from the factory count
+  (`bt/tree.rs::factory_branches`, `Condition::PlantExpansionBelow`). Tests:
+  `projected_damage_accounts_for_reach_and_the_scan_cap`,
+  `an_unprofitable_assault_retreats_instead_of_charging`,
+  `frontal_attack_issue_orders_engages_a_target_in_range`,
+  `a_six_factory_base_expands_the_light_plant_by_demand` and the updated plant
+  bootstrap tests. The six phase-5 AI CRC pins are unchanged; the `SAVE1.CAM`
+  five-tick demo moved only its AI-state digests (`0xB148/0xA4E5` →
+  `0xF576/0x317D`, packet-45 checksum `0x408A` unchanged) because the reserve's
+  first turn now runs the assault gate.
+
 - **`maxgame.exe` carries the project icon in its PE resources.** `max_app/build.rs`
   embeds `game-assets/game-icon.ico` through `winres` — `rc.exe` on MSVC and `windres`
   on GNU — for Windows targets only, so the shared asset bank keeps the single icon

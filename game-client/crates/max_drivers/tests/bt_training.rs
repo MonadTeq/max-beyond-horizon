@@ -446,6 +446,55 @@ fn a_slot_without_a_factory_orders_the_light_plant() {
     );
 }
 
+/// `taskmanagebuildings.cpp:1071`: the expansion demand is `floor(factory_count / 3)`,
+/// so six factories of a `Defensive` slot need a second light plant; the fixed
+/// `count == 1` branch of the old tree left the base at one.
+#[test]
+fn a_six_factory_base_expands_the_light_plant_by_demand() {
+    let mut universe = land_world();
+    let profile = StrategyProfile::for_strategy(AiStrategy::Defensive);
+    let constructor = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+
+    for (unit_type, site) in [
+        (UnitType::LightVehiclePlant, Point::new(24, 24)),
+        (UnitType::HeavyVehiclePlant, Point::new(26, 24)),
+        (UnitType::HeavyVehiclePlant, Point::new(28, 24)),
+        (UnitType::AirUnitsPlant, Point::new(24, 26)),
+        (UnitType::Shipyard, Point::new(26, 26)),
+        (UnitType::TrainingHall, Point::new(28, 26)),
+    ] {
+        spawn(&mut universe, unit_type, TeamId::RED, site);
+    }
+
+    // The only deposit is covered, so the mine branch has nothing to do and the
+    // expansion branch is reached.
+    put_resource(&mut universe, Point::new(31, 31), 20, ResourceKind::Raw);
+    spawn(
+        &mut universe,
+        UnitType::MiningStation,
+        TeamId::RED,
+        Point::new(30, 30),
+    );
+
+    let site = walk_to_the_site_and_build_with(
+        &mut universe,
+        constructor,
+        UnitType::LightVehiclePlant,
+        profile,
+    );
+
+    assert!(
+        chebyshev(site, Point::new(24, 24)) <= heuristics::SITE_SEARCH_RADIUS
+            || chebyshev(site, Point::new(26, 24)) <= heuristics::SITE_SEARCH_RADIUS,
+        "the extra light plant stands next to the factory row: {site:?}"
+    );
+}
+
 /// `analysis/glow-clan-landing.md` §2.4: a slot whose clan is `The Chosen` and that
 /// names no explicit strategy plays the `Air` profile, so after the oracle's first
 /// factory (`LIGHTPLT`) the expansion raises the **air plant** — not the
@@ -472,14 +521,20 @@ fn the_air_clan_expands_to_the_air_plant() {
         TeamId::RED,
         Point::new(20, 20),
     );
-    // The first factory of every base is the light plant (the oracle's
-    // `ChooseStrategicBuildOrders` never touches it); a mine covers the only deposit
-    // so the expand branch has nothing to do.
+    // The first two factories of every base are the light plant and the heavy plant
+    // (`taskmanagebuildings.cpp:1015-1021`); a mine covers the only deposit so the
+    // expand branch has nothing to do.
     spawn(
         &mut universe,
         UnitType::LightVehiclePlant,
         TeamId::RED,
         Point::new(24, 24),
+    );
+    spawn(
+        &mut universe,
+        UnitType::HeavyVehiclePlant,
+        TeamId::RED,
+        Point::new(27, 24),
     );
     put_resource(&mut universe, Point::new(31, 31), 20, ResourceKind::Raw);
     spawn(
@@ -504,20 +559,13 @@ fn the_air_clan_expands_to_the_air_plant() {
     );
 }
 
-/// `docs/ai/build-strategy-oracle.md` §2 B3 / task item (1): with no factory at all
-/// the `Air` profile raises its own plant (`AIRPLT`), not the light plant — so the
-/// slot's signature aircraft become buildable. CombinedArms keeps the oracle's
-/// `LIGHTPLT` first (`a_slot_without_a_factory_orders_the_light_plant`).
+/// `docs/ai/build-strategy-oracle.md` §4 G1 / `taskmanagebuildings.cpp:1015-1021`:
+/// with no factory at all every strategy raises the shared `LIGHTPLT` bootstrap
+/// first, even `Air` (whose signature plant `AIRPLT` follows after `LANDPLT`).
 #[test]
-fn the_air_profile_starts_the_air_plant() {
+fn the_air_profile_starts_with_the_light_plant_bootstrap() {
     let mut universe = land_world();
     let profile = StrategyProfile::for_strategy(AiStrategy::Air);
-
-    assert_eq!(
-        profile.main_plant,
-        UnitType::AirUnitsPlant,
-        "the first-factory branch of the Air profile raises AIRPLT"
-    );
 
     let constructor = spawn(
         &mut universe,
@@ -527,7 +575,7 @@ fn the_air_profile_starts_the_air_plant() {
     );
 
     // A mine already covers the only deposit: the expand branch has nothing to do, so
-    // the first-factory branch is reached.
+    // the bootstrap branch is reached.
     put_resource(&mut universe, Point::new(31, 31), 20, ResourceKind::Raw);
     spawn(
         &mut universe,
@@ -539,29 +587,23 @@ fn the_air_profile_starts_the_air_plant() {
     let site = walk_to_the_site_and_build_with(
         &mut universe,
         constructor,
-        UnitType::AirUnitsPlant,
+        UnitType::LightVehiclePlant,
         profile,
     );
 
     assert!(
         chebyshev(site, Point::new(30, 30)) <= heuristics::SITE_SEARCH_RADIUS,
-        "the air plant site stands next to the only own building: {site:?}"
+        "the light plant site stands next to the only own building: {site:?}"
     );
 }
 
-/// `docs/ai/build-strategy-oracle.md` §2 B3 / task item (1): the `Missiles` profile
-/// starts the missile-capable plant (`LANDPLT`, the factory that builds the
-/// MissileCrawler/RocketLauncher) instead of the light plant.
+/// `docs/ai/build-strategy-oracle.md` §4 G1: the `Missiles` profile also raises the
+/// shared `LIGHTPLT` then `LANDPLT` bootstrap; the heavy plant is its own factory,
+/// but the bootstrap order is not skipped for it.
 #[test]
-fn the_missiles_profile_starts_the_missile_plant() {
+fn the_missiles_profile_starts_with_the_light_plant_bootstrap() {
     let mut universe = land_world();
     let profile = StrategyProfile::for_strategy(AiStrategy::Missiles);
-
-    assert_eq!(
-        profile.main_plant,
-        UnitType::HeavyVehiclePlant,
-        "the Missiles profile starts the plant that builds its signature army"
-    );
 
     let constructor = spawn(
         &mut universe,
@@ -581,13 +623,13 @@ fn the_missiles_profile_starts_the_missile_plant() {
     let site = walk_to_the_site_and_build_with(
         &mut universe,
         constructor,
-        UnitType::HeavyVehiclePlant,
+        UnitType::LightVehiclePlant,
         profile,
     );
 
     assert!(
         chebyshev(site, Point::new(30, 30)) <= heuristics::SITE_SEARCH_RADIUS,
-        "the missile plant site stands next to the only own building: {site:?}"
+        "the light plant site stands next to the only own building: {site:?}"
     );
 }
 

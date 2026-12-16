@@ -65,9 +65,18 @@ fn simulation_visual(app: &App, id: max_core::UnitId) -> (f32, f32) {
 /// packet-45 checksum and the replay digest move with the units' orders, the snapshot
 /// digest with the AI state (`0xFFE8/0xA96F/0xC93D` → `0xB148/0x408A/0xA4E5`), and the
 /// snapshot is 47 bytes shorter (790012 → 789965).
-const SAVE1_FIVE_TICK_STATE_DIGEST: u16 = 0xB148;
+///
+/// Re-pinned (2026-12-16, the assault gate): `TaskAttackReserve::Execute` now runs
+/// `AiAttack_EvaluateAssault` (`aiattack.cpp:852`) instead of calling
+/// `AiAttack_EvaluateAttack` directly. On the demo's first computer turn the reserve
+/// takes the oracle's assault path, so its task/order bookkeeping changes. Units,
+/// turn, packet-45 checksum and snapshot length stay; the snapshot digest moves with
+/// the AI state and the replay digest with the changed reserve orders
+/// (`0xB148/0x408A/0xA4E5` → `0xF576/0x408A/0x317D`). The phase-5 AI scenarios did
+/// not shift.
+const SAVE1_FIVE_TICK_STATE_DIGEST: u16 = 0xF576;
 const SAVE1_FIVE_TICK_STATE_CHECKSUM: u16 = 0x408A;
-const SAVE1_FIVE_TICK_REPLAY_CRC: u16 = 0xA4E5;
+const SAVE1_FIVE_TICK_REPLAY_CRC: u16 = 0x317D;
 const SAVE1_FIVE_TICK_UNITS: usize = 312;
 const SAVE1_FIVE_TICK_TURN: i32 = 1;
 const SAVE1_FIVE_TICK_SNAPSHOT_LEN: usize = 789_965;

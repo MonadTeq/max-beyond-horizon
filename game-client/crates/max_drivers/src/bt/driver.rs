@@ -41,7 +41,7 @@ use crate::manifest::DriverManifest;
 use crate::manifest::{DriverCaps, DriverKind, Fairness};
 
 use super::profile::StrategyProfile;
-use super::tree::{Action, Condition, Node, UnitRole};
+use super::tree::{profile_factory_branches, Action, Condition, Node, UnitRole};
 
 /// Id of the reference behavior-tree driver (`LocalSetup::team_drivers` selector).
 pub const BT_DRIVER_ID: &str = "plugin.bt-tree";
@@ -109,8 +109,8 @@ pub const DEFAULT_ENGAGEMENT_RANGE: i16 = 8;
 /// ├─ build_order Sequence[ FactoryNeedsUnit, ArmedUnitsBelow(profile.army),
 /// │                        ProduceUnit(Combat, profile) ]
 /// ├─ build_order Sequence[ FactoryNeedsUnit, ProduceUnit(Economy, profile) ]
-/// ├─ eco         Sequence[ FactoryMissing, BuildBuilding(profile.main_plant) ]
-/// ├─ expansion   Sequence[ BuildingCountBelow(plant, 1), BuildBuilding(plant) ]  × profile.plants
+/// ├─ eco         Sequence[ BuildingCountBelow(LIGHTPLT/LANDPLT, 1), BuildBuilding ]  (bootstrap)
+/// ├─ expansion   Sequence[ PlantExpansionBelow(plant, divisor), BuildBuilding(plant) ]  × profile.plants
 /// ├─ eco         Sequence[ PowerShortage, BuildBuilding(PowerGenerator) ]
 /// ├─ eco         Sequence[ PowerShortage, BuildBuilding(PowerStation) ]
 /// ├─ defence     Sequence[ BuildingCountBelow(structure, 1), BuildBuilding(structure) ]
@@ -340,33 +340,12 @@ pub fn training_tree_for(profile: StrategyProfile) -> Node {
                 profile,
             }),
         ]),
-        // 8. Eco, the first factory of every base. The oracle raises `LIGHTPLT` first
-        //    (`taskmanagebuildings.cpp:1015-1021`); the profile carries the factory the
-        //    strategy actually fields — `AIRPLT` for Air, `SHIPYARD` for Sea,
-        //    `LANDPLT` for Missiles/TankHorde, `TRAINHAL` for Espionage — and
-        //    `CombinedArms` keeps the oracle's `LIGHTPLT` first (A1, the default
-        //    profile the training gates pin; `docs/ai/build-strategy-oracle.md` §2 B3).
-        //    The strategy's own expansion plants stay in the branch list below.
-        Node::Sequence(vec![
-            Node::Condition(Condition::FactoryMissing),
-            Node::Action(Action::BuildBuilding {
-                unit_type: profile.main_plant,
-            }),
-        ]),
     ]);
 
-    // 9. Expansion, the strategy's own plant (§2.1: `AIRPLT` for Air, `SHIPYARD` for
-    //    Sea, `LANDPLT` for the tank/combined-arms strategies, `TRAINHAL` for
-    //    Espionage, `LIGHTPLT` for Defensive/ScoutHorde).
-    for plant in profile.plants {
-        branches.push(Node::Sequence(vec![
-            Node::Condition(Condition::BuildingCountBelow {
-                unit_type: *plant,
-                count: 1,
-            }),
-            Node::Action(Action::BuildBuilding { unit_type: *plant }),
-        ]));
-    }
+    // 8. Eco, the shared factory bootstrap and the strategy's plant expansion
+    //    (`taskmanagebuildings.cpp:1015-1021,1071-1142`, G1/G2 of
+    //    `docs/ai/build-strategy-oracle.md` §4).
+    branches.extend(profile_factory_branches(&profile));
 
     // 10. Eco, power: the generators first (2 fuel → 1 power), a station when the
     //    builder cannot raise generators.
