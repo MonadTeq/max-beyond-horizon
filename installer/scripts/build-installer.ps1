@@ -118,4 +118,6 @@ $buildInfo = [pscustomobject]@{
     contains_remaster = $false
     staging_report = $stagingReport
 }
-$buildInfo | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $OutputDir 'build-info.json') -Encoding UTF8
+$buildInfoText = $buildInfo | ConvertTo-Json -Depth 4
+# UTF-8 without BOM: the release gate parses build-info.json with jq.
+[System.IO.File]::WriteAllText((Join-Path $OutputDir 'build-info.json'), $buildInfoText, (New-Object System.Text.UTF8Encoding($false)))

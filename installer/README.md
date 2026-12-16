@@ -223,38 +223,40 @@ refuses to run when the icon is missing.
 powershell -ExecutionPolicy Bypass -File installer\scripts\test-g3.ps1
 ```
 
-The work root is `%TEMP%\maxgame-g3` (outside the repository on purpose: the client
-searches the executable's ancestors for a data marker, and a checkout above the work root
-would shadow the fake original). The gate builds a stand-in for the player's original
-installation (a copy of `origins/max-original`, which has no `PATCHES.RES` and no
-`maxint.json`) and checks:
+The gate runs **without the licensed original game data**. The work root is
+`%TEMP%\maxgame-g3` (outside the repository on purpose: the client searches the
+executable's ancestors for a data marker, and a checkout above the work root would
+shadow the fake original). It builds a synthetic stand-in that holds only a placeholder
+`MAX.RES` (the installer requires `MAX.RES` in the parent of the install folder) and
+checks:
 
 * the manifest lists exactly the 507 original files of the inventory (the project
   assets `PATCHES.RES` and `maxint.json` excluded), marks every group required
   (no recommended category), and carries the inventory size and SHA-256 of
   `MAX.RES` and `COLOR.PAL`;
-* the checker exits 0 on the complete original, 1 when any group is missing or
-  a key file is corrupted, and its compact report names the missing files;
-* the setup's `/CHECKORIGINAL` mode returns the same codes for the same folders
-  and installs nothing;
+* the checker exits 1 on an empty catalog (the missing-file warning) and on a
+  partial catalog, and its compact report names the missing files and an invalid
+  key file;
+* the setup's `/CHECKORIGINAL` mode returns 1 for the same folders and installs
+  nothing;
 * a silent install into an original folder with missing original files still
   succeeds (the warning does not block the installation);
 * the setup is small — no original data and no remaster in the package;
 * a silent install into `<original>\BRH`, the installed payload,
   its hashes against the inventory and the absence of `data/` and `remaster/`;
-* the companion `maxint.json` next to `MAXINT.MVE` and the untouched original `MAX.RES`;
-* the client launched from the install folder: `--new-game` loads `MAX.RES`/the planet map
-  from the original and `PATCHES.RES` from the package, `--demo` runs a save from the
-  original, and the client writes `logs/` into the install folder;
-* the player data in the install folder: a `--uat --demo` run writes the slot-10 autosave
-  and the per-turn saves there, and nothing new appears next to the original `MAX.RES`;
+* the companion `maxint.json` next to `MAXINT.MVE` and the untouched placeholder
+  original `MAX.RES`;
 * the desktop shortcut only with `/SHORTCUT` (target, working folder, `--patches`,
   `--user-dir`) and no Start Menu folder;
 * an upgrade that keeps `settings.jsonc` and the player data;
-* an uninstall that removes the client and leaves the original data, the player data
+* an uninstall that removes the client and leaves the player data
   (`saves/`, `missions/`, `preferences.ini`) and the companion `maxint.json` in place;
 * a silent install outside the original folder being refused (exit code 2, nothing installed);
 * the absence of ARP entries and the untouched oracles.
+
+The full end-to-end checks that run the client on the real original data set (loading
+`MAX.RES`/the maps, saving into the install folder) need the licensed original and are
+not part of the release gate.
 
 ## Linux: the portable tar.gz + AppImage (stage 4)
 

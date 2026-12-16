@@ -10,39 +10,33 @@ name: Release
 #
 # The tag is the only release trigger; a manual run needs the tag name.
 #
+# The release ships ONE platform: the Windows NSIS installer
+# (MAXGAME-<ver>-setup.exe). The licensed original game data (MAX.RES,
+# COLOR.PAL, the maps, the media, the missions) is not in git and is never
+# restored here: the installer package carries the client and the project
+# assets only, and the player installs it into a subfolder of their own M.A.X.
+# folder (owner decision 2026-12-12, distro-installers.md §D).
+#
 # Jobs and gates:
-#   inventory  G1  asset_inventory -> data-inventory.json: 0 differences against
-#                  installer/data-inventory.json, two byte-identical runs,
-#                  oracles untouched. Also the G5.2 tag/tree/version check.
 #   test-report G2  nextest `report` lane -> HTML report -> test-report-release
 #                  artifact; `publish` waits for it.
 #   windows    G3  native MSVC + vcpkg SDL3 (build-windows-ui.ps1) -> client
-#                  package (stage.ps1: game.exe + SDL3 + PATCHES.RES +
-#                  maxint.json + docs) -> makensis -> MAXGAME-<ver>-setup.exe ->
-#                  silent install/upgrade/uninstall smoke (test-g3.ps1). The
-#                  Windows package carries NO original game data and NO HD
-#                  remaster: the player installs it into a subfolder of their
-#                  own M.A.X. folder and the client reads that folder in place
-#                  (owner decision 2026-12-12, distro-installers.md §D).
-#   linux      G4  Docker (Ubuntu 22.04 + Rust 1.94.0) -> tar.xz + AppImage
-#                  (build-distro.sh) -> unpack/run/AppImage smoke (gate-g4.sh).
-#   publish    G5.1 combined SHA256SUMS over every artifact -> GitHub Release
-#                  with the CHANGELOG [<ver>] section -> published assets checked.
+#                  package (stage.ps1: the 10-file payload; PATCHES.RES and
+#                  maxint.json come from the origins/max-cpp-port submodule and
+#                  are verified against the committed installer/data-inventory.json)
+#                  -> makensis -> MAXGAME-<ver>-setup.exe -> test-g3.ps1
+#                  (installer gate without the licensed original data) ->
+#                  SHA256SUMS. The job also runs the G5.2 tag/tree/version check.
+#   publish    G5.1  verifies SHA256SUMS, builds the release notes from the
+#                  CHANGELOG [<ver>] section -> GitHub Release -> published
+#                  assets checked.
 #
-# The Linux package keeps the data and the mandatory HD remaster; both are
-# rebuilt in the platform job by qa/tools/remaster-encode (build-distro.sh), so
-# the packages never depend on a developer's local target/ directory.
-#
-# The licensed original game data (`origins/max-original/`) is not in git either (owner
-# decision: only the owner's licensed copy may be used). Every job below restores
-# it from the Actions cache keyed by `MAX_ORIGINAL_DATA_CACHE_KEY` and then runs a
-# preflight: an empty cache is a hard, explicit failure ("add the licensed
-# original as a secret/cache"), never a silent staging step with missing data.
-# For the Windows job the restored tree is the stand-in for the player's
-# original installation: test-g3.ps1 installs the package into a subfolder of a
-# copy of it.
-# Seed the cache from a self-hosted runner that holds `origins/max-original/` — see
-# origins/max-original/README.md, section "CI / релиз".
+# The original game data is not in git either (owner decision: only the owner's
+# licensed copy may be used). Staging reads the two project assets from the
+# max-cpp-port submodule (recursive checkout) and verifies them against the
+# committed installer/data-inventory.json; the inventory is NOT regenerated
+# from MAX.RES in CI. test-g3.ps1 uses a synthetic placeholder MAX.RES to
+# exercise the installer without the licensed data.
 #
 # Artifacts are NOT signed: signing/secrets are the owner decision D4
 # (distro-installers.md §E) and remain a documented placeholder in `publish`.
@@ -71,170 +65,8 @@ env:
   # `github.event.inputs` is empty on a tag push; the ref name is the tag there.
   RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
   RUST_TOOLCHAIN: '1.94.0'
-  # Key of the Actions cache holding the licensed `origins/max-original/` tree. The
-  # default is stable; a repo variable can point at a reseeded cache.
-  MAX_ORIGINAL_DATA_CACHE_KEY: ${{ vars.MAX_ORIGINAL_DATA_CACHE_KEY || 'origins/max-original-v1' }}
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # G1: the distribution manifest cannot drift from the loaders.
-  # ---------------------------------------------------------------------------
-  inventory:
-    name: G1 inventory (data-inventory.json)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout the release tag with both read-only oracles
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ env.RELEASE_TAG }}
-          fetch-depth: 0
-          submodules: recursive
-
-      - name: Restore the licensed original game data (not in git)
-        uses: actions/cache/restore@v4
-        with:
-          path: origins/max-original
-          key: ${{ env.MAX_ORIGINAL_DATA_CACHE_KEY }}
-          fail-on-cache-miss: false
-
-      - name: Keep the tracked origins/max-original/README.md (the cache carries a copy)
-        run: git checkout -- origins/max-original/README.md
-
-      - name: 'Preflight: the licensed original game data is present'
-        run: |
-          set -euo pipefail
-          missing=()
-          for path in origins/max-original/MAX.RES origins/max-cpp-port/assets/PATCHES.RES origins/max-cpp-port/assets/maxint.json; do
-            [ -f "$path" ] || missing+=("$path")
-          done
-          if [ "${#missing[@]}" -ne 0 ]; then
-            echo "::error::G1: the licensed original game data is missing: ${missing[*]}"
-            echo "::error::add the licensed original as a secret/cache: origins/max-original/ is not in git."
-            echo "::error::Seed the Actions cache key '${MAX_ORIGINAL_DATA_CACHE_KEY}' from a self-hosted runner that has the owner's copy (origins/max-original/README.md, section 'CI / релиз')."
-            exit 1
-          fi
-          echo "G1 preflight OK: origins/max-original/MAX.RES + origins/max-cpp-port/assets/{PATCHES.RES,maxint.json}"
-
-      - name: Install Rust ${{ env.RUST_TOOLCHAIN }}
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-
-      - name: 'Gate G5.2: annotated tag, clean tree, version consistency'
-        run: |
-          set -euo pipefail
-          git fetch --force --tags origin
-          if [ "$(git cat-file -t "refs/tags/${RELEASE_TAG}")" != "tag" ]; then
-            echo "::error::G5.2: ${RELEASE_TAG} is not an annotated tag; create it with git tag -a"
-            exit 1
-          fi
-          if [ -n "$(git status --porcelain)" ]; then
-            echo "::error::G5.2: the working tree is dirty; a release tag is cut on a clean tree only"
-            git status --short
-            exit 1
-          fi
-          version="$(sed -n 's/^pub const DISPLAY_VERSION: &str = "\(.*\)";$/\1/p' game-client/crates/max_app/src/version.rs | head -n 1)"
-          if [ -z "$version" ] || [ "$RELEASE_TAG" != "v$version" ]; then
-            echo "::error::G5.2: tag ${RELEASE_TAG} does not match DISPLAY_VERSION '${version:-<none>}'"
-            exit 1
-          fi
-          if ! grep -qF "\$Version = '${version}'" installer/scripts/build-installer.ps1; then
-            echo "::error::G5.2: build-installer.ps1 does not produce version ${version}"
-            exit 1
-          fi
-          echo "G5.2 OK: ${RELEASE_TAG} = v${version}, tree clean, installer version matches"
-
-      - name: 'Gate G1: rebuild the manifest from the oracles twice'
-        run: |
-          set -euo pipefail
-          inventory=installer/data-inventory.json
-          # Hard links keep the 368 MiB of game data out of the runner's disk
-          # copy. Symlinks would not work: asset_inventory scans the directory with
-          # DirEntry::file_type(), which does not follow links, so every symlinked
-          # file would look like a non-file and the manifest would lose it.
-          data_dir="$PWD/.tmp/inventory-data"
-          rm -rf "$data_dir"
-          mkdir -p "$data_dir"
-
-          # The manifest is built over the union of the two read-only oracles —
-          # the same source roots stage.ps1 and build-distro.sh read.
-          # origins/max-original wins over origins/max-cpp-port/assets on a name clash.
-          while IFS= read -r rel; do
-            src=""
-            for root in "$PWD/origins/max-original" "$PWD/origins/max-cpp-port/assets"; do
-              if [ -f "$root/$rel" ]; then
-                src="$root/$rel"
-                break
-              fi
-            done
-            if [ -z "$src" ]; then
-              echo "::error::G1: no oracle source for $rel (origins/max-original/ and origins/max-cpp-port/assets/ are both missing it)"
-              echo "::error::the licensed original data was not restored; add the licensed original as a secret/cache (origins/max-original/README.md)"
-              exit 1
-            fi
-            ln "$src" "$data_dir/$rel"
-          done < <(jq -r '.files[].path' "$inventory")
-
-          expected="$(jq -r '.totals.files' "$inventory")"
-          linked="$(find "$data_dir" -maxdepth 1 -type f | wc -l)"
-          echo "G1: $linked hard-linked oracle files (the manifest lists $expected)"
-          test "$linked" = "$expected"
-
-          cd game-client
-          cargo run --quiet --locked -p max_assets --example asset_inventory -- \
-            "$data_dir" --out "$RUNNER_TEMP/inventory-run1.json"
-          cargo run --quiet --locked -p max_assets --example asset_inventory -- \
-            "$data_dir" --out "$RUNNER_TEMP/inventory-run2.json"
-
-          cmp "$RUNNER_TEMP/inventory-run1.json" "$RUNNER_TEMP/inventory-run2.json"
-          echo "G1: two runs are byte-identical (deterministic manifest)"
-
-          if ! diff -u ../installer/data-inventory.json "$RUNNER_TEMP/inventory-run1.json"; then
-            echo "::error::G1: data-inventory.json drifted from the oracle data (0 differences required)"
-            exit 1
-          fi
-          echo "G1: manifest matches installer/data-inventory.json (0 differences)"
-
-      - name: 'Gate G1: oracles untouched'
-        run: |
-          set -euo pipefail
-          dirty="$(git status --porcelain -- origins/max-original origins/max-cpp-port origins/max-original-dasm)"
-          if [ -n "$dirty" ]; then
-            echo "::error::G1: the oracles are modified"
-            echo "$dirty"
-            exit 1
-          fi
-          echo "G1 OK: origins/max-original/, origins/max-cpp-port/, origins/max-original-dasm/ are clean"
-
-      - name: Write the G1 evidence report
-        run: |
-          set -euo pipefail
-          mkdir -p release-assets
-          jq -n \
-            --arg gate G1 \
-            --arg tag "$RELEASE_TAG" \
-            --arg commit "$GITHUB_SHA" \
-            --arg manifest_sha256 "$(sha256sum installer/data-inventory.json | cut -d' ' -f1)" \
-            --arg generated_sha256 "$(sha256sum "$RUNNER_TEMP/inventory-run1.json" | cut -d' ' -f1)" \
-            --argjson files "$(jq '.totals.files' installer/data-inventory.json)" \
-            --argjson bytes "$(jq '.totals.bytes' installer/data-inventory.json)" \
-            '{schema: 1, gate: $gate, tag: $tag, commit: $commit,
-              manifest: "installer/data-inventory.json",
-              manifest_sha256: $manifest_sha256,
-              generated_sha256: $generated_sha256,
-              deterministic: true, differences: 0,
-              files: $files, bytes: $bytes, oracles_untouched: true}' \
-            > release-assets/inventory-report.json
-          cat release-assets/inventory-report.json
-
-      - name: Upload the G1 evidence
-        uses: actions/upload-artifact@v4
-        with:
-          name: inventory-release
-          path: release-assets/inventory-report.json
-          if-no-files-found: error
-
   # ---------------------------------------------------------------------------
   # G2: the release test lane and its HTML report artifact. The report is a
   # release gate: `publish` waits for it, so a tag with a failing suite does not
@@ -295,41 +127,48 @@ jobs:
   # G3: the Windows client package and the NSIS installer. The package carries
   # the client and the project assets only; the player's original M.A.X. folder
   # is the data source (owner decision 2026-12-12, distro-installers.md §D).
+  # No licensed original game data is restored or required: PATCHES.RES and
+  # maxint.json come from the origins/max-cpp-port submodule and are verified
+  # against the committed installer/data-inventory.json.
   # ---------------------------------------------------------------------------
   windows:
     name: G3 Windows NSIS installer
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
-      - name: Checkout the release tag (SDL3 + Klei oracle submodules)
+      - name: Checkout the release tag (SDL3 + max-cpp-port submodules)
         uses: actions/checkout@v4
         with:
           ref: ${{ env.RELEASE_TAG }}
           fetch-depth: 0
           submodules: recursive
 
-      - name: Restore the licensed original game data (not in git)
-        uses: actions/cache/restore@v4
-        with:
-          path: origins/max-original
-          key: ${{ env.MAX_ORIGINAL_DATA_CACHE_KEY }}
-          fail-on-cache-miss: false
-
-      - name: 'Preflight: the licensed original game data is present'
+      - name: 'Gate G5.2: annotated tag, clean tree, version consistency'
         shell: pwsh
         run: |
-          $missing = @(
-            'origins\max-original\MAX.RES',
-            'origins\max-cpp-port\assets\PATCHES.RES',
-            'origins\max-cpp-port\assets\maxint.json'
-          ) | Where-Object { -not (Test-Path -LiteralPath $_) }
-          if ($missing) {
-            Write-Host "::error::the licensed original game data is missing: $($missing -join ', ')"
-            Write-Host "::error::add the licensed original as a secret/cache: origins/max-original/ is not in git."
-            Write-Host "::error::Seed the Actions cache key '$env:MAX_ORIGINAL_DATA_CACHE_KEY' from a self-hosted runner that has the owner's copy (origins/max-original/README.md, section 'CI / релиз')."
-            exit 1
+          $ErrorActionPreference = 'Stop'
+          git fetch --force --tags origin
+          if ($LASTEXITCODE -ne 0) { throw "git fetch failed ($LASTEXITCODE)" }
+          $tagType = (git cat-file -t "refs/tags/$env:RELEASE_TAG").Trim()
+          if ($tagType -ne 'tag') {
+            throw "G5.2: $env:RELEASE_TAG is not an annotated tag; create it with git tag -a"
           }
-          Write-Host "preflight OK: origins/max-original/MAX.RES + origins/max-cpp-port/assets/{PATCHES.RES,maxint.json}"
+          $dirty = git status --porcelain
+          if ($dirty) {
+            Write-Host $dirty
+            throw "G5.2: the working tree is dirty; a release tag is cut on a clean tree only"
+          }
+          $versionLine = Select-String -Path 'game-client\crates\max_app\src\version.rs' `
+            -Pattern '^pub const DISPLAY_VERSION: &str = "(.*)";$' | Select-Object -First 1
+          $version = if ($versionLine) { $versionLine.Matches[0].Groups[1].Value } else { '' }
+          if (-not $version -or $env:RELEASE_TAG -ne "v$version") {
+            throw "G5.2: tag $env:RELEASE_TAG does not match DISPLAY_VERSION '$version'"
+          }
+          $needle = "`$Version = '$version'"
+          if (-not (Select-String -Path 'installer\scripts\build-installer.ps1' -SimpleMatch $needle -Quiet)) {
+            throw "G5.2: build-installer.ps1 does not produce version $version"
+          }
+          Write-Host "G5.2 OK: $env:RELEASE_TAG = v$version, tree clean, installer version matches"
 
       - name: Install Rust ${{ env.RUST_TOOLCHAIN }} (MSVC)
         uses: dtolnay/rust-toolchain@master
@@ -374,7 +213,8 @@ jobs:
         shell: pwsh
         run: |
           $release = Join-Path $PWD 'bin\target\release'
-          & powershell -ExecutionPolicy Bypass -File installer\scripts\stage.ps1 -ReleaseDir $release
+          $inventory = Join-Path $PWD 'installer\data-inventory.json'
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File installer\scripts\stage.ps1 -ReleaseDir $release -Inventory $inventory
           if ($LASTEXITCODE -ne 0) { throw "stage.ps1 failed ($LASTEXITCODE)" }
 
       - name: Install NSIS 3.x
@@ -384,10 +224,10 @@ jobs:
       - name: Build MAXGAME-<version>-setup.exe (makensis)
         shell: pwsh
         run: |
-          & powershell -ExecutionPolicy Bypass -File installer\scripts\build-installer.ps1 -SkipStage
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File installer\scripts\build-installer.ps1 -SkipStage
           if ($LASTEXITCODE -ne 0) { throw "build-installer.ps1 failed ($LASTEXITCODE)" }
 
-      - name: 'Gate G3: silent install, upgrade, uninstall, oracles'
+      - name: 'Gate G3: payload, icons, shortcut, upgrade, uninstall, missing-original warning'
         shell: pwsh
         run: |
           $setup = Get-ChildItem 'installer\dist\MAXGAME-*-setup.exe' | Select-Object -First 1
@@ -395,14 +235,29 @@ jobs:
           & powershell -ExecutionPolicy Bypass -File installer\scripts\test-g3.ps1 -Setup $setup.FullName
           if ($LASTEXITCODE -ne 0) { throw "test-g3.ps1 failed ($LASTEXITCODE)" }
 
-      - name: Collect the release assets
+      - name: Collect the release assets (setup.exe + build-info.json + SHA256SUMS)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force release-assets | Out-Null
           Copy-Item 'installer\dist\MAXGAME-*-setup.exe' release-assets\
           Copy-Item 'installer\dist\build-info.json' release-assets\
-          Copy-Item 'bin\release\max_app-*-windows-x86_64-ui.zip' release-assets\
           Copy-Item (Join-Path $env:TEMP 'maxgame-g3\g3-result.json') release-assets\
+          $sums = @()
+          foreach ($asset in (Get-ChildItem release-assets -File | Sort-Object Name)) {
+            $hash = (Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $sums += "$hash  $($asset.Name)"
+          }
+          Set-Content -Path 'release-assets\SHA256SUMS' -Value $sums -Encoding ASCII
+          Push-Location release-assets
+          try {
+            foreach ($line in Get-Content SHA256SUMS) {
+              $hash, $name = $line -split '\s+', 2
+              if ((Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) {
+                throw "SHA256SUMS mismatch for $name"
+              }
+            }
+          }
+          finally { Pop-Location }
           Get-ChildItem release-assets | Select-Object Name, Length
 
       - name: Upload the Windows artifacts
@@ -413,120 +268,12 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
-  # G4: portable Linux tar archive and AppImage.
-  # ---------------------------------------------------------------------------
-  linux:
-    name: G4 Linux tar.xz + AppImage
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    env:
-      IMAGE: maxgame-linux-dist:release
-    steps:
-      - name: Checkout the release tag (SDL3 + Klei oracle submodules)
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ env.RELEASE_TAG }}
-          fetch-depth: 0
-          submodules: recursive
-
-      - name: Restore the licensed original game data (not in git)
-        uses: actions/cache/restore@v4
-        with:
-          path: origins/max-original
-          key: ${{ env.MAX_ORIGINAL_DATA_CACHE_KEY }}
-          fail-on-cache-miss: false
-
-      - name: 'Preflight: the licensed original game data is present'
-        run: |
-          set -euo pipefail
-          missing=()
-          for path in origins/max-original/MAX.RES origins/max-cpp-port/assets/PATCHES.RES origins/max-cpp-port/assets/maxint.json; do
-            [ -f "$path" ] || missing+=("$path")
-          done
-          if [ "${#missing[@]}" -ne 0 ]; then
-            echo "::error::the licensed original game data is missing: ${missing[*]}"
-            echo "::error::add the licensed original as a secret/cache: origins/max-original/ is not in git."
-            echo "::error::Seed the Actions cache key '${MAX_ORIGINAL_DATA_CACHE_KEY}' from a self-hosted runner that has the owner's copy (origins/max-original/README.md, section 'CI / релиз')."
-            exit 1
-          fi
-          echo "preflight OK: origins/max-original/MAX.RES + origins/max-cpp-port/assets/{PATCHES.RES,maxint.json}"
-
-      - name: Free disk space (Docker image, cargo target, 368 MiB of data)
-        run: |
-          set -euo pipefail
-          df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-          df -h /
-
-      - name: Build the packaging image (Ubuntu 22.04 + Rust 1.94.0 + appimagetool)
-        run: |
-          set -euo pipefail
-          docker build --progress=plain \
-            -t "$IMAGE" \
-            -f installer/linux/Dockerfile \
-            installer/linux
-
-      - name: Build the HD remaster + the Linux distribution (Docker)
-        run: |
-          set -euo pipefail
-          work="$RUNNER_TEMP/linux-dist"
-          rm -rf "$work"
-          mkdir -p "$work"
-          docker run --rm \
-            -v "$PWD:/src" \
-            -v "$work:/work" \
-            -e FEATURES=sdl-from-source,sound \
-            -e CARGO_HOME=/work/cargo-home \
-            -e CARGO_TARGET_DIR=/work/target/remaster-encode \
-            -w /src/qa/tools/remaster-encode \
-            "$IMAGE" bash -c '
-              set -euo pipefail
-              cargo run --release --locked -- sample --root /src --out /work/remaster-sources
-              cargo run --release --locked -- encode --root /src --sources /work/remaster-sources --out /src/target/remaster --verify
-              bash /src/installer/linux/build-distro.sh
-            '
-
-      - name: 'Gate G4: unpack, run headless, AppImage under Xvfb'
-        run: |
-          set -euo pipefail
-          work="$RUNNER_TEMP/linux-dist"
-          docker run --rm -v "$PWD:/src" -v "$work:/work" "$IMAGE" \
-            bash /src/installer/linux/gate-g4.sh
-          jq -e '.failed == 0' "$work/g4/g4-summary.json" >/dev/null
-          jq -r '"G4: \(.passed) passed, \(.failed) failed — \(.archive.name) + \(.appimage.name)"' \
-            "$work/g4/g4-summary.json"
-
-      - name: Collect the release assets
-        run: |
-          set -euo pipefail
-          work="$RUNNER_TEMP/linux-dist"
-          mkdir -p release-assets
-          archive="$(find "$work/out" -maxdepth 1 -type f \( -name 'maxgame-*-linux.tar.xz' -o -name 'maxgame-*-linux.tar.gz' \) -print -quit)"
-          appimage="$(find "$work/out" -maxdepth 1 -type f -name 'MAXGAME-*-x86_64.AppImage' -print -quit)"
-          if [ -z "$archive" ] || [ -z "$appimage" ]; then
-            echo "::error::the Linux build produced no tar archive or no AppImage"
-            exit 1
-          fi
-          cp "$archive" "$appimage" release-assets/
-          cp "$work/out/staging-report.json" release-assets/linux-staging-report.json
-          cp "$work/g4/g4-summary.json" release-assets/g4-summary.json
-          cp "$work/g4/g4.log" release-assets/g4.log
-          ls -l release-assets
-
-      - name: Upload the Linux artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-release
-          path: release-assets/
-          if-no-files-found: error
-
-  # ---------------------------------------------------------------------------
-  # G5.1: one SHA256SUMS over every artifact, the GitHub Release, and proof that
-  # every asset was published.
+  # G5.1: the SHA256SUMS check over the Windows installer, the GitHub Release,
+  # and proof that every asset was published.
   # ---------------------------------------------------------------------------
   publish:
     name: G5.1 publish (SHA256SUMS + GitHub Release)
-    needs: [inventory, test-report, windows, linux]
+    needs: [test-report, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -556,57 +303,51 @@ jobs:
             echo "::error::G5.2: tag ${RELEASE_TAG} does not match DISPLAY_VERSION '${version:-<none>}'"
             exit 1
           fi
+          if ! grep -qF "\$Version = '${version}'" installer/scripts/build-installer.ps1; then
+            echo "::error::G5.2: build-installer.ps1 does not produce version ${version}"
+            exit 1
+          fi
           echo "G5.2 OK: ${RELEASE_TAG} = v${version}"
 
-      - name: Download every release artifact
+      - name: Download the Windows release artifact
         uses: actions/download-artifact@v4
         with:
+          name: windows-release
           path: release-assets
-          merge-multiple: true
 
       - name: Show the downloaded artifacts
         run: ls -l release-assets
 
-      - name: 'Gate G5.1: combined SHA256SUMS over every artifact'
+      - name: 'Gate G5.1: verify the Windows installer assets'
         run: |
           set -euo pipefail
           cd release-assets
 
+          version="$(sed -n 's/^pub const DISPLAY_VERSION: &str = "\(.*\)";$/\1/p' ../game-client/crates/max_app/src/version.rs | head -n 1)"
           count() {
             find . -maxdepth 1 -type f -name "$1" | wc -l
           }
-          for pattern in 'MAXGAME-*-setup.exe' 'max_app-*-windows-x86_64-ui.zip' 'MAXGAME-*-x86_64.AppImage'; do
+          for pattern in 'MAXGAME-*-setup.exe' 'build-info.json' 'g3-result.json' 'SHA256SUMS'; do
             n="$(count "$pattern")"
             if [ "$n" -ne 1 ]; then
               echo "::error::G5.1: expected exactly one $pattern, found $n"
               exit 1
             fi
           done
-          archives="$(count 'maxgame-*-linux.tar.xz')"
-          if [ "$archives" -eq 0 ]; then
-            archives="$(count 'maxgame-*-linux.tar.gz')"
-          fi
-          if [ "$archives" -ne 1 ]; then
-            echo "::error::G5.1: expected exactly one Linux tar archive, found $archives"
+          if [ ! -f "MAXGAME-${version}-setup.exe" ]; then
+            echo "::error::G5.1: MAXGAME-${version}-setup.exe is missing"
             exit 1
           fi
-
-          mapfile -t files < <(find . -maxdepth 1 -type f \( \
-            -name 'MAXGAME-*-setup.exe' -o \
-            -name 'max_app-*-windows-x86_64-ui.zip' -o \
-            -name 'maxgame-*-linux.tar.xz' -o \
-            -name 'maxgame-*-linux.tar.gz' -o \
-            -name 'MAXGAME-*-x86_64.AppImage' \) -printf '%f\n' | sort)
-          printf '%s\n' "${files[@]}"
-          if [ "${#files[@]}" -ne 4 ]; then
-            echo "::error::G5.1: expected 4 distributables, got ${#files[@]}"
+          if ! grep -qF "  MAXGAME-${version}-setup.exe" SHA256SUMS; then
+            echo "::error::G5.1: SHA256SUMS does not cover the installer"
             exit 1
           fi
-
-          sha256sum "${files[@]}" > SHA256SUMS
-          cat SHA256SUMS
           sha256sum -c --strict SHA256SUMS
-          echo "G5.1: SHA256SUMS matches all ${#files[@]} artifacts"
+          jq -e --arg version "$version" '.version == $version' build-info.json >/dev/null
+          jq -e '.contains_original_data == false' build-info.json >/dev/null
+          jq -e '.contains_remaster == false' build-info.json >/dev/null
+          jq -e '.checks_failed == 0' g3-result.json >/dev/null
+          echo "G5.1: SHA256SUMS matches the Windows installer assets, G3 passed"
 
       - name: Build the release notes from CHANGELOG [<version>]
         run: |
@@ -623,52 +364,47 @@ jobs:
           fi
 
           setup="$(find release-assets -maxdepth 1 -type f -name 'MAXGAME-*-setup.exe' -printf '%f\n' -quit)"
-          zip="$(find release-assets -maxdepth 1 -type f -name 'max_app-*-windows-x86_64-ui.zip' -printf '%f\n' -quit)"
-          archive="$(find release-assets -maxdepth 1 -type f \( -name 'maxgame-*-linux.tar.xz' -o -name 'maxgame-*-linux.tar.gz' \) -printf '%f\n' -quit)"
-          appimage="$(find release-assets -maxdepth 1 -type f -name 'MAXGAME-*-x86_64.AppImage' -printf '%f\n' -quit)"
 
           {
-            echo "M.A.X.: Beyond Rust Horizon ${version} — Windows x86_64 + Linux x86_64"
+            echo "M.A.X.: Beyond Rust Horizon ${version} — Windows x86_64"
             echo
-            echo "Портативные поставки. Windows: клиент ставится в подкаталог каталога оригинальной"
-            echo "M.A.X. и читает данные оригинала на месте (данные и HD-ремастер в пакет не входят)."
-            echo "Linux: игра, данные и HD-ремастер — в одном каталоге, системная установка не нужна."
-            echo "Это пре-альфа (до 1.0 версию не поднимать)."
+            echo "Windows NSIS installer. The package contains the client and the project assets only"
+            echo "(\`PATCHES.RES\`, \`maxint.json\`); the original game data is not included."
+            echo "Install it into a subfolder of your original M.A.X. folder: the client reads"
+            echo "MAX.RES, COLOR.PAL, the maps, the media and the missions in place. The installer"
+            echo "warns about missing original files and never blocks the installation."
+            echo "This is pre-alpha (do not bump the version to 1.0 yet)."
             echo
             cat changelog-section.md
             echo
-            echo "## Артефакты"
+            echo "## Artifacts"
             echo
-            echo "| Файл | Платформа | Что внутри |"
+            echo "| File | Platform | Contents |"
             echo "|---|---|---|"
-            echo "| \`${setup}\` | Windows x86_64 | NSIS-мастер (RU/EN, штатные экраны MUI2): \`game.exe\` + SDL3 + \`PATCHES.RES\` + \`maxint.json\` + документация; данные оригинала не входят, установка — в подкаталог каталога оригинала, тихая установка \`/S /D=<каталог>\` |"
-            echo "| \`${zip}\` | Windows x86_64 | каталог клиента без установщика (MSVC + vcpkg SDL3, звук) |"
-            echo "| \`${archive}\` | Linux x86_64 | распаковал → \`./run.sh\` (или \`./maxgame\`); сейвы внутри каталога |"
-            echo "| \`${appimage}\` | Linux x86_64 | один файл; \`saves/\`/\`missions/\` — рядом с образом |"
+            echo "| \`${setup}\` | Windows x86_64 | NSIS wizard (RU/EN, stock MUI2 pages): \`game.exe\` + SDL3 + \`PATCHES.RES\` + \`maxint.json\` + documentation; original data is not included; silent install \`/S /D=<folder>\` |"
+            echo "| \`build-info.json\` | — | installer version, size, SHA-256 and payload list |"
+            echo "| \`g3-result.json\` | — | G3 installer-gate result (run without the licensed original data) |"
             echo
-            echo "## Контрольные суммы"
+            echo "## Checksums"
             echo
             echo '```'
             cat release-assets/SHA256SUMS
             echo '```'
             echo
-            echo "Проверка после скачивания: \`sha256sum -c SHA256SUMS\`."
+            echo "Verify after download: \`sha256sum -c SHA256SUMS\`."
             echo
-            echo "## Свидетельства гейтов"
+            echo "## Gate evidence"
             echo
-            echo "- G1 — \`inventory-report.json\`: \`data-inventory.json\` совпадает с оракулами, 0 расхождений, два прогона байт-в-байт."
-            echo "- G3 — \`g3-result.json\`: тихая установка в подкаталог оригинала, запуск клиента на данных оригинала, апгрейд, деинсталляция, оракулы не тронуты."
-            echo "- G4 — \`g4-summary.json\`, \`g4.log\`: распаковка, запуск из чужого CWD, AppImage под Xvfb."
-            echo "- Артефакты не подписаны: решение владельца D4 ещё открыто (distro-installers.md §E)."
+            echo "- G3 — \`g3-result.json\`: the installer gate passed without the licensed original data (payload, icons, shortcut, upgrade, uninstall, and the missing-original warning)."
+            echo "- Artifacts are unsigned: owner decision D4 is still open (distro-installers.md §E)."
           } > release-notes.generated.md
           cat release-notes.generated.md
 
       # TODO(D4) — signing is intentionally disabled until the owner decides on a
       # key/certificate (distro-installers.md §E, decision D4). When it lands:
       #   1. store the secrets (e.g. RELEASE_SIGNING_KEY, RELEASE_SIGNING_CERTIFICATE);
-      #   2. sign setup.exe with signtool, the AppImage with gpg, the archives with
-      #      gpg --detach-sign;
-      #   3. attach the *.sig/*.asc files and verify them after publication.
+      #   2. sign setup.exe with signtool;
+      #   3. attach the *.sig file and verify it after publication.
       # The size of this step is deliberately zero today: the release is unsigned.
       - name: Signing placeholder (owner decision D4 — not enabled)
         run: |
@@ -682,22 +418,12 @@ jobs:
           body_path: release-notes.generated.md
           prerelease: true
           draft: false
-          # The Linux archive is .tar.xz or .tar.gz (build-distro.sh keeps the
-          # smaller one), so one of the two patterns never matches.
-          fail_on_unmatched_files: false
+          fail_on_unmatched_files: true
           files: |
             release-assets/MAXGAME-*-setup.exe
-            release-assets/max_app-*-windows-x86_64-ui.zip
-            release-assets/maxgame-*-linux.tar.xz
-            release-assets/maxgame-*-linux.tar.gz
-            release-assets/MAXGAME-*-x86_64.AppImage
-            release-assets/SHA256SUMS
             release-assets/build-info.json
-            release-assets/linux-staging-report.json
-            release-assets/g4-summary.json
-            release-assets/g4.log
             release-assets/g3-result.json
-            release-assets/inventory-report.json
+            release-assets/SHA256SUMS
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -716,32 +442,19 @@ jobs:
           names="$(jq -r '.assets[].name' release-view.json | sort)"
           for required in \
             SHA256SUMS \
-            inventory-report.json \
             build-info.json \
-            linux-staging-report.json \
-            g4-summary.json \
             g3-result.json \
-            "MAXGAME-${version}-setup.exe" \
-            "MAXGAME-${version}-x86_64.AppImage"; do
+            "MAXGAME-${version}-setup.exe"; do
             if ! grep -qxF "$required" <<< "$names"; then
               echo "::error::G5.1: release asset is missing: $required"
               exit 1
             fi
           done
-          if ! grep -qE '^max_app-.*-windows-x86_64-ui\.zip$' <<< "$names"; then
-            echo "::error::G5.1: the Windows client zip is missing"
-            exit 1
-          fi
-          archive_count="$(jq -r '[.assets[].name | select(test("^maxgame-.*-linux\\.tar\\.(gz|xz)$"))] | length' release-view.json)"
-          if [ "$archive_count" -ne 1 ]; then
-            echo "::error::G5.1: expected exactly one published Linux archive, found $archive_count"
-            exit 1
-          fi
 
           mkdir -p verify
           gh release download "$RELEASE_TAG" --pattern SHA256SUMS --dir verify --clobber
           cmp verify/SHA256SUMS release-assets/SHA256SUMS
-          echo "G5.1 OK: release ${RELEASE_TAG} published all artifacts and SHA256SUMS"
+          echo "G5.1 OK: release ${RELEASE_TAG} published the Windows installer and SHA256SUMS"
 
       - name: Publish the gate summary
         if: always()
@@ -751,9 +464,8 @@ jobs:
             echo
             echo "| Gate | Job | Result |"
             echo "|---|---|---|"
-            echo "| G1 inventory | inventory | ${{ needs.inventory.result }} |"
+            echo "| G2 test report | test-report | ${{ needs.test-report.result }} |"
             echo "| G3 Windows NSIS | windows | ${{ needs.windows.result }} |"
-            echo "| G4 Linux | linux | ${{ needs.linux.result }} |"
             echo
-            echo "SHA256SUMS and the published assets are verified by the G5.1 steps above."
+            echo "The Windows installer, build-info.json and SHA256SUMS are verified by the G5.1 steps above."
           } >> "$GITHUB_STEP_SUMMARY"

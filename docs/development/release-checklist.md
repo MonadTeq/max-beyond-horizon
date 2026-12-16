@@ -7,9 +7,10 @@
 >
 > **The `0.1.28a` release is produced by the pipeline**
 > `.github/workflows/release.yml` (stage 5): CHANGELOG bump → the `v0.1.28a`
-> tag → the workflow builds and publishes the Windows NSIS, Linux
-> tar.xz/AppImage and `SHA256SUMS`. The current procedure and the G5.1/G5.2
-> gates — in the "0.1.28a — the release pipeline" section below.
+> tag → the workflow builds and publishes the Windows NSIS installer and
+> `SHA256SUMS`. The release ships no Linux packages and needs no original game
+> data. The current procedure and the G5.1/G5.2 gates — in the "0.1.28a — the
+> release pipeline" section below.
 
 Historical slice: **1.1.0** · slice date: **2026-11-16** · tag: **v1.1.0**
 (not created — created by the release manager; the command is prepared in
@@ -37,17 +38,19 @@ this release.
 
 | Job | What it does | Gate |
 |---|---|---|
-| `inventory` | `asset_inventory` over the oracle union twice → `data-inventory.json`; the tag/tree/version checks | G1 + G5.2 |
-| `windows` | MSVC + vcpkg SDL3 (`build-windows-ui.ps1`) → `stage.ps1` (the client package) → `makensis` (`build-installer.ps1`) → `MAXGAME-0.1.28a-setup.exe` | G3 (`test-g3.ps1`) |
-| `linux` | Docker (`linux/Dockerfile`, `build-distro.sh`) → `maxgame-0.1.28a-linux.tar.xz` + `MAXGAME-0.1.28a-x86_64.AppImage` | G4 (`gate-g4.sh`) |
-| `publish` | a single `SHA256SUMS`, release notes from `CHANGELOG [0.1.28a]`, the GitHub Release, the published-asset checks | G5.1 |
+| `test-report` | the nextest report lane and its HTML artifact | G2 |
+| `windows` | MSVC + vcpkg SDL3 (`build-windows-ui.ps1`) → `stage.ps1` (the 10-file payload; `PATCHES.RES`/`maxint.json` from the `origins/max-cpp-port` submodule, verified against the committed `installer/data-inventory.json`) → `makensis` → `MAXGAME-0.1.28a-setup.exe` → `test-g3.ps1` → `SHA256SUMS`; the tag/tree/version checks | G3 + G5.2 |
+| `publish` | verifies the Windows assets and `SHA256SUMS`, release notes from `CHANGELOG [0.1.28a]`, the GitHub Release, the published-asset checks | G5.1 |
 
-The Windows package carries the client and the project assets only (no original
-game data, no HD remaster): it is installed into a subfolder of the player's
-original M.A.X. folder (`development/distro-installers.md` §D, owner decision
-2026-12-12). The mandatory remaster (`target/remaster`) is not stored in git —
-the Linux job builds it: `qa/tools/remaster-encode` (`sample` + `encode
---verify`, the `--locked` pin).
+The release ships only the Windows installer. The package carries the client and
+the project assets only (no original game data, no HD remaster): it is installed
+into a subfolder of the player's original M.A.X. folder
+(`development/distro-installers.md` §D, owner decision 2026-12-12). The licensed
+original game data is not in git and is not restored in CI; staging reads the two
+project assets from the `origins/max-cpp-port` submodule and verifies them
+against the committed inventory. The Linux deliveries (stage 4) and the mandatory
+remaster (`target/remaster`) are built by their local scripts and are not part of
+`release.yml`.
 
 ### Release order (bump CHANGELOG → tag → workflow)
 
@@ -68,51 +71,50 @@ the Linux job builds it: `qa/tools/remaster-encode` (`sample` + `encode
       git tag -a v0.1.28a -m "M.A.X.: Beyond Rust Horizon 0.1.28a"
       git push origin v0.1.28a      # triggers release.yml
       gh run list --workflow release.yml --limit 1
-      gh run watch <run-id>         # inventory → windows/linux → publish
+      gh run watch <run-id>         # test-report / windows → publish (G5.1)
       ```
-- [ ] All jobs green: `inventory` (G1), `windows` (G3), `linux` (G4),
+- [ ] All jobs green: `test-report` (G2), `windows` (G3 + G5.2),
       `publish` (G5.1).
 - [ ] The wiki gate is green (G5.3): the Snapshot is current, every link is
       live, every tombstone is accounted for.
 - [ ] The release is published and verified:
       `gh release view v0.1.28a --json tagName,isPrerelease,assets`;
-      `isPrerelease: true`, the assets include `MAXGAME-0.1.28a-setup.exe`,
-      `max_app-*-windows-x86_64-ui.zip`, `maxgame-0.1.28a-linux.tar.xz`,
-      `MAXGAME-0.1.28a-x86_64.AppImage`, `SHA256SUMS` and the gate reports.
+      `isPrerelease: true`, the assets are `MAXGAME-0.1.28a-setup.exe`,
+      `build-info.json`, `g3-result.json` and `SHA256SUMS`.
 - [ ] The signature is **not** enabled — a TODO stub (owner decision D4,
       `development/distro-installers.md` §E).
 
 ### Gate G5.1 — the full run on the tag
 
-`publish` runs only after successful `inventory`/`windows`/`linux` (`needs`),
-i.e. G1/G3/G4 are already green. Then:
+`publish` runs only after successful `test-report`/`windows` (`needs`), i.e.
+G2/G3 are already green. Then:
 
-- [ ] a single `SHA256SUMS` is built over the four distributions and verified
-      with `sha256sum -c --strict` (exactly one `setup.exe`, one Windows zip,
-      one Linux tar archive, one AppImage);
+- [ ] the Windows job's `SHA256SUMS` is verified with `sha256sum -c --strict`
+      (exactly one `MAXGAME-0.1.28a-setup.exe`, `build-info.json`,
+      `g3-result.json` and `SHA256SUMS`);
 - [ ] the release notes are taken from `CHANGELOG [0.1.28a]` and attached to
       the release;
 - [ ] the GitHub Release is created from the tag (`prerelease`), the assets
       and `SHA256SUMS` are actually published: `gh release view` + comparing
       the downloaded `SHA256SUMS` with the local one;
-- [ ] the evidence is attached to the release: `inventory-report.json` (G1),
-      `g3-result.json` (G3), `g4-summary.json` + `g4.log` (G4),
-      `build-info.json`, `linux-staging-report.json`.
+- [ ] the evidence is attached to the release: `g3-result.json` (G3) and
+      `build-info.json`.
 
 ### Gate G5.2 — a tag only on a clean tree and a green regression
 
-- [x] The workflow check is implemented: in `inventory` — the tag is annotated
+- [x] The workflow check is implemented: in `windows` — the tag is annotated
   (`git cat-file -t` = `tag`), `git status --porcelain` is empty,
   `v<DISPLAY_VERSION>` matches the tag name, `build-installer.ps1` carries the
-  same version; in `publish` the same tag/tree/version checks are repeated
-  before publishing. On violation — the job fails before the build/publish.
+  same version; in `publish` the same tag/tree/version checks (including the
+  installer version) are repeated before publishing. On violation — the job
+  fails before the build/publish.
 - [ ] The regression after client changes (the link is fixed): before the
   tag, `ci.yml` (GitHub Actions) **and** `cicd/ci.sh` (the same run in
   Docker locally) are green on the tagged commit; `ci.yml`/`ci.sh` remain the
   only source of truth for the client's tests — `release.yml` does not
   duplicate them.
-- [ ] The oracles are untouched (checked in `inventory` and in G3,
-  `test-g3.ps1`).
+- [ ] The oracles are untouched (checked in the `windows` job's G5.2 step and
+  in G3, `test-g3.ps1`).
 
 ### Gate G5.3 — the wiki gate
 
@@ -137,10 +139,12 @@ Technical Writer; the sign-off is recorded here.
 | File | Source | Gate |
 |---|---|---|
 | `MAXGAME-0.1.28a-setup.exe` | `build-installer.ps1` (NSIS 3.x, stock MUI2 pages; the client package, no original data/remaster) | G3 |
-| `max_app-0.1.28-alpha-windows-x86_64-ui.zip` | `build-windows-ui.ps1` (the name — Cargo semver; the installer — the display version) | — |
-| `maxgame-0.1.28a-linux.tar.xz` | `build-distro.sh` (the smaller of tar.gz/tar.xz) | G4 |
-| `MAXGAME-0.1.28a-x86_64.AppImage` | `build-distro.sh` (appimagetool 1.9.1) | G4 |
-| `SHA256SUMS` | `publish` (all four files) | G5.1 |
+| `build-info.json` | `build-installer.ps1` (installer version, size, SHA-256, payload list) | — |
+| `g3-result.json` | `test-g3.ps1` (run without the licensed original data) | G3 |
+| `SHA256SUMS` | the `windows` job (setup.exe + build-info.json + g3-result.json) | G5.1 |
+
+The Windows UI zip (`build-windows-ui.ps1`) and the Linux packages (stage 4) remain
+local build outputs; `release.yml` does not publish them.
 
 ### Stage 5 limitations
 
@@ -150,8 +154,8 @@ Technical Writer; the sign-off is recorded here.
   the default path, the image tag in `build-linux-distro.ps1`) must be updated
   manually on the next bump; the workflow checks only `DISPLAY_VERSION` and
   `build-installer.ps1` and passes the setup/reports by explicit paths.
-- The Windows zip is the client directory without the installer; the full
-  delivery — `setup.exe`.
+- The release ships only the Windows `setup.exe`; the Windows zip and the Linux
+  packages are local build outputs.
 
 ## v1.1.0 — the final checklist (2026-11-16)
 
@@ -837,7 +841,7 @@ script):
 
 > For `0.1.28a` the tag is created per the "0.1.28a — the release pipeline"
 > section above: the `v0.1.28a` tag triggers `release.yml`, which itself
-> builds, checks (`G1`/`G3`/`G4`) and publishes the artifacts (`G5.1`). The
+> builds the Windows installer, checks it (`G3`) and publishes it (`G5.1`). The
 > section below is the historical manual 1.0.0 order.
 
 The tag is created only after green §2–§5 (and §6, if the Windows builds are
