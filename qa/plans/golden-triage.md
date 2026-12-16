@@ -1768,4 +1768,31 @@ golden, because GPU rasterization depends on the adapter; the golden remains
 the CPU contract). No field, freeze list, oracle, simulation snapshot or CRC pin
 changed.
 
+## 2026-12-16 — the radar need marking: the built-in AI scenarios
+
+**Diagnosis.** The built-in AI now ports `EvaluateNeedForRadar` /
+`FindSiteForRadar` (`taskmanagebuildings.cpp:1664-1725,2627-2668`,
+`ai/tasks/build/radar.rs`). The old simplification spent the opening on a RADAR
+whenever the team owned none and the mission still lasted; the oracle only
+plans one for an armed building no radar covers. In these QA setups GREEN starts
+without armed stationary buildings, so it no longer builds the opening RADAR and
+its strike arrives earlier / its production differs. This is an AI-behaviour
+consequence of the oracle rule, not a rendering or save/load change: the
+simulation CRCs of `phase5_ai_*` moved only their AI-state digest (triage in
+`ai-port-status.md` 2026-12-16).
+
+| Gate | Old | New | Reason |
+|---|---|---|---|
+| `research.qa` | PASS (the 12-turn build had no garrison) | **FAIL at turn 8** | the earlier AI strike ends the match before the Research Centre is finished; the scenario now spawns six Missile Crawlers at the landing (plus the original six before the 16 research turns) |
+| `research/research-done.png` | golden | re-shot | the new early garrison and the AI's different production are in the frame |
+| `save-load.qa` | PASS (`assert units>=29` after the post-load AI turn) | **FAIL (28 units)** | one RED unit falls in that AI turn; the load assertion (`assert units=29` right after `load`) still holds, the post-turn check is re-based to `units>=28` |
+| `sp-tb/sp-tb-turn4.png` | golden (0.862 % baseline drift under the threshold) | **2.320 % drift** | GREEN/BLUE no longer build the unconditional opening RADAR; their units at turn 4 differ. The frame is re-shot from the fresh `qa/out/sp-tb` run |
+
+The three frames/scenarios were refreshed after the diagnosis; the other stage-3
+scenarios and golden sets stayed at their previous state (only `research` and
+`save-load` failed, and only `sp-tb-turn4` crossed the 1 % threshold). No
+simulation CRC, oracle or rendering code was re-baselined here: the CRC pins
+are the deliberate `phase5_ai_*` and `SAVE1.CAM` re-pins recorded with the
+source commit.
+
 

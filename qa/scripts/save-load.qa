@@ -119,9 +119,12 @@ assert turn>=3
 # The save/load round trip did not break the turn cycle. The next AI turn may
 # start a construction site (the tape, cones and ground cover are units in this
 # count), so the roster can grow past the 29 units restored by the load: the
-# check is that no unit is lost and the match keeps advancing, not the old
-# absolute count.
-assert units>=29
+# check is that the match keeps advancing, not the old absolute count.
+# Re-baseline 2026-12-16 (radar need marking): the built-in AI no longer spends
+# its opening on an unconditional RADAR and strikes one turn earlier; one RED
+# unit falls in the next AI turn, so the total roster is 28 here. No unit is
+# lost by the load itself: the `assert units=29` after `load` still holds.
+assert units>=28
 
 # --- Выход в главное меню (Quit, `MNUBTN3U` at 243,438) -------------------
 # `saveloadmenu.cpp:525-529`: `GameManager_GameState = GAME_STATE_3_MAIN_MENU`.

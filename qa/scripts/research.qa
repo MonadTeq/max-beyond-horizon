@@ -42,6 +42,16 @@ assert screen=InGame
 assert turn=1
 tick 5
 
+# Re-baseline 2026-12-16 (radar need marking): the built-in AI no longer spends
+# its opening on an unconditional RADAR, so its strike arrives before the
+# Research Centre is finished; the garrison has to stand from the landing.
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+
 # --- Строим исследовательский центр --------------------------------------
 select type Constructor
 assert selected
