@@ -162,12 +162,13 @@ separated into ground/sea/anti-air/stealth pools exactly as the oracle does.
 ### 2.5 What to change — defense
 
 Nothing blocking. The eight-way split, the per-strategy rules, the threat-sized
-budgets and the land/sea building split are already 1:1. One pre-existing
-deviation is **not** domain-related and stays: the port's
-`defense_reserve_begin_turn` recruits the first suitable `MobileLandSea` unit
-directly (`tasks/combat/dispatch.rs:213-235`) because the oracle's unit offering
-(`TaskAttackReserve::AddUnit` handing the unit to the nearest accepting task) is
-not reproduced; the pool/budget semantics are unchanged.
+budgets and the land/sea building split are already 1:1. The former begin-turn
+direct recruit is closed (2026-12-17): `defense_reserve_begin_turn` only
+schedules the turn-end pass (`taskdefensereserve.cpp:295-299`), and recruitment
+runs through the oracle's indirect paths — `PlanDefenses` → `TaskObtainUnits`
+demand (`defense_manager.cpp:151-209`) and `TaskManager::FindTaskForUnit`
+offering to `DefenseManager::IsUnitUsable` (`task_manager.cpp:430-595`,
+`defense_manager.cpp:51-67`).
 
 ---
 

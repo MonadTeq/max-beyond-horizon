@@ -339,14 +339,18 @@ rule table through `TaskObtainUnits`. Full detail:
 
 Builtin **1:1** (`tasks/combat/defense_manager.rs`, `tasks/combat/defense_reserve.rs`);
 driver data (`bt/profile/reserve.rs` + the `ReserveBelowQuota` branch in
-`bt/tree/economy.rs`). Pinned by `defense_reserve_tests.rs` and `phase5_ai_combat.rs`.
+`bt/tree/economy.rs`). Recruitment is the oracle's indirect path: `PlanDefenses` rolls
+the manager weight table into the `TaskObtainUnits` demand list, and an available unit
+reaches the reserve through `TaskManager::FindTaskForUnit` → `DefenseManager::IsUnitUsable`
+(weight table + asset budget), never by a scan inside `defense_reserve_begin_turn`.
+Pinned by `defense_reserve_tests.rs` and `phase5_ai_combat.rs`.
 
 ### 4.3 Broken / not ported / diverges
 
-One pre-existing, **non-domain** deviation: `defense_reserve_begin_turn` recruits the
-first suitable `MobileLandSea` unit directly (`tasks/combat/dispatch.rs:213-235`) because
-the oracle's unit-offering handover (`TaskAttackReserve::AddUnit`) is not reproduced.
-Nothing blocking.
+None. The former begin-turn direct recruit is closed (2026-12-17):
+`defense_reserve_begin_turn` only schedules the turn-end pass
+(`taskdefensereserve.cpp:295-299`), and the handover and demand paths above recruit
+the reserve.
 
 ### 4.4 Root causes
 
@@ -433,7 +437,7 @@ coordination, not the ability to engage.
 |---|---|---|---|---|
 | **Economy** | `taskmanagebuildings.cpp:1011-1350,2189-2552`; `taskcreatebuilding.cpp`; `taskgetmaterials.cpp`; `taskgetresource.cpp`; `taskrendezvous.cpp`; `task.hpp:118-145` | `tasks/build/{plan,demand,assistants,connection,radar}.rs`; `tasks/create/*`; `tasks/misc/*`; `tasks/move_tasks/move_turn.rs` → `bt/tree/economy.rs`, `bt/tree.rs::factory_branches` | S1/S2/S3 (split complex), E-marking (`MarkBuildingAreas`/`MarkMiningAreas`), driver G3 — **all closed 2026-12-16** | **1 — closed** |
 | **Scouting** | `taskexplore.cpp:36-148`; `tasksurvey.cpp:42-140`; `taskautosurvey.cpp:35-257`; `tasksearchdestination.cpp:37-429`; `taskmanagebuildings.cpp:1664-1725,2627-2668` | `tasks/search/*`; `tasks/build/radar.rs`; `threat/*` → `bt/tree/economy.rs:525-692` | R2/R3 (accepted) | 3 |
-| **Defense** | `taskdefensereserve.cpp:34-45,184-264,301-418`; `defense_manager.cpp:51-209` | `tasks/combat/defense_{manager,reserve}.rs` → `bt/profile/reserve.rs` | begin-turn direct recruit (pre-existing) | 4 (nothing blocking) |
+| **Defense** | `taskdefensereserve.cpp:34-45,184-264,301-418`; `defense_manager.cpp:51-209` | `tasks/combat/defense_{manager,reserve}.rs` → `bt/profile/reserve.rs` | none — begin-turn direct recruit **closed 2026-12-17** | 4 — closed |
 | **Attack** | `taskattackreserve.cpp`; `taskattack.cpp:271-304,811-1240,2105-2201`; `tasksupportattack.cpp:34-273`; `taskkillunit.cpp`; `taskfrontalattack.cpp:67-290`; `aiattack.cpp:514-1086` | `tasks/combat/*`; `attack/*`; `build_orders/weights.rs` → `bt/tree/combat.rs` | march/transport, `attack_zone_reached`; attack merging/`TaskSupportAttack` — **closed 2026-12-16** | 2 (remaining) |
 
 ---
@@ -469,8 +473,10 @@ definition — one Developer task each, cross-checked against `taskattack.cpp`.
 budget) — port only when a water-crossing or long-search behaviour needs to be
 bit-for-bit.
 
-**4. Defense.** Nothing blocking; fold the begin-turn direct-recruit deviation into the
-attack-reserve offering handover if bit-for-bit parity is pursued.
+**4. Defense — closed 2026-12-17.** The begin-turn direct recruit was removed;
+`defense_reserve_begin_turn` only schedules the turn-end pass, and recruitment goes
+through `PlanDefenses` → `TaskObtainUnits` demand and the `TaskManager::FindTaskForUnit`
+offering against the manager weight table and budget.
 
 The order mirrors the phase A plan in [ai-port-status.md](../analysis/ai-port-status.md)
 §Phase A, with the economy first because the owner's three named symptoms (no base plan,

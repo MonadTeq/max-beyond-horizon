@@ -130,9 +130,13 @@ pub fn end_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) 
 /// `TaskDefenseReserve::BeginTurn` — the defense reserve at the site.
 ///
 /// The oracle's `BeginTurn` only schedules the turn-end pass
-/// (`taskdefensereserve.cpp:295-299`); the recruitment and the walk home are the
-/// port's `AddUnit`-offering stand-in (the task manager offers a unit to the closest
-/// task in `TaskAttackReserve::AddUnit`, which the port's `begin_turn` replaces).
+/// (`taskdefensereserve.cpp:295-299`). Recruitment is the oracle's indirect path:
+/// `TaskManager::FindTaskForUnit` (`task_manager.cpp:430`) offers an available
+/// unit to the closest task whose `IsUnitUsable` accepts it — for this task the
+/// manager weight table and the asset budget (`defense_manager.cpp:51-67`) — and
+/// `PlanDefenses` (`:151`) feeds the demand list of `TaskObtainUnits`. The walk
+/// home is the port's stand-in for the oracle's `Execute` → `SupportAttacker`
+/// (`taskdefensereserve.cpp:420-436`).
 pub(crate) fn defense_reserve_begin_turn(
     kind: &mut TaskKind,
     ctx: &mut TaskCtx<'_>,
@@ -165,30 +169,6 @@ pub(crate) fn defense_reserve_begin_turn(
 
         *site
     };
-
-    if defense_reserve_units(kind).is_empty() {
-        // Recruiting: the first suitable team unit.
-        let mut recruited = None;
-
-        for unit_id in ctx.list(UnitListKind::MobileLandSea) {
-            if defense_reserve_is_unit_usable(ctx.world, header, kind, unit_id)
-                && crate::ai::task::task_is_recruitable(
-                    ctx.tm,
-                    ctx.world,
-                    unit_id,
-                    header.team,
-                    ctx.priority_of(header.id),
-                )
-            {
-                recruited = Some(unit_id);
-                break;
-            }
-        }
-
-        if let Some(unit_id) = recruited {
-            defense_reserve_add_unit(kind, ctx, header, unit_id);
-        }
-    }
 
     for unit_id in defense_reserve_units(kind) {
         let Some(info) = ctx.unit(unit_id) else {

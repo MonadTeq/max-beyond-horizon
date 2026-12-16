@@ -2246,3 +2246,43 @@ Implemented per [ai-four-strategy-groups.md](../ai/ai-four-strategy-groups.md) �
   (the HD fallback test needs a larger test-thread stack on Windows: `RUST_MIN_STACK`);
   `cargo fmt --check`, the workspace `cargo clippy` gate (with the documented
   allowlist) and the repository locks green.
+
+## 2026-12-17 — defense: the reserve's indirect recruitment (the last defense deviation closed)
+
+Implemented per [ai-four-strategy-groups.md](../ai/ai-four-strategy-groups.md) §4: the
+pre-existing begin-turn direct recruit is removed from
+`tasks/combat/dispatch.rs::defense_reserve_begin_turn`. The function now does what
+`TaskDefenseReserve::BeginTurn` (`taskdefensereserve.cpp:295-299`) does — schedules the
+turn-end pass (the existing port walk home stays as the `Execute` → `SupportAttacker`
+stand-in). The reserve is filled only by the oracle's indirect recruitment:
+
+- `PlanDefenses` (`defense_manager.cpp:151-209`) rolls the manager `weight_table` into
+  the `TaskObtainUnits` demand list (`TaskObtainUnits::AddUnit(unit_type)`).
+- `TaskManager::FindTaskForUnit` (`task_manager.cpp:430-595`) offers an available unit
+  to the closest task whose `IsUnitUsable` accepts it; `TaskDefenseReserve::IsUnitUsable`
+  (`taskdefensereserve.cpp:268-278`) and `DefenseManager::IsUnitUsable`
+  (`defense_manager.cpp:51-67`) gate the unit type on the weight table and the asset
+  budget.
+
+- **Test.** `defense_reserve_tests::begin_turn_does_not_recruit_and_the_handover_enforces_the_weight_table`:
+  `BeginTurn` leaves the eight pools empty; the handover places a `Tank` through the
+  `CombinedArms` basic-land rule; a `Scout` outside every rule table is rejected.
+- **CRC.** The six phase-5 pins do not move:
+  `strategy` `0x5D62/0x9A54/0xA229`, `production` `0x8F04/0xF473/0xE386`,
+  `factory` `0x0A68/0x008D/0xDFC0`, `combat` `0xAFAE/0xA790/0x91D6`,
+  `research` `0x3936/0xE7DE/0x0E9A`, `recon` `0x2301/0x1088/0xF498` — the runtime
+  handover already delivered the same units as the removed scan in these scenarios, so
+  no re-pin is needed.
+- **QA/golden.** The 26 CI stage-3 `.qa` scenarios pass; the 20 CI golden checks report
+  **0 drift** (including `ai-turn`, `production`, `sp-tb`, `combat-tb`, `research` and
+  `research-help`). The four non-CI golden sets (`sp-full`, `hs-2`, `victory`,
+  `edge-cases`) show the documented pre-existing baseline drifts
+  (`qa/plans/golden-triage.md`; `sp-full`, `hs-2`, `victory` have no golden set in CI,
+  and the `edge-cases` set is not part of the golden gate).
+- **Gates.** `cargo nextest run --profile ci` with `RUST_MIN_STACK=16777216` (the HD
+  fallback test overflows the default Windows test stack): 3897 passed, 28 skipped
+  (1 flaky: `max_ai_llm::replay_without_llm::the_scripted_llm_is_reproducible_run_to_run`,
+  passed on the profile's retry); `cargo fmt --check`, the workspace `cargo clippy`
+  gate and the repository locks green.
+- **Docs.** The deviation notes in `ai-four-strategy-groups.md` §4.3/§6/§7 and
+  `ai-combat-domains-oracle.md` §2.5 are closed.

@@ -300,6 +300,84 @@ fn the_planned_quota_grows_with_the_asset_goal() {
     assert_eq!(small.unit_types.len(), small_requested.len());
 }
 
+/// The reserve's recruitment is the oracle's indirect handover: `BeginTurn`
+/// schedules only the turn-end pass (`taskdefensereserve.cpp:295-299`), and an
+/// available unit reaches the pool through `TaskManager::FindTaskForUnit`
+/// (`task_manager.cpp:430`) because its type is in a manager weight table and
+/// the pool is under budget (`defense_manager.cpp:51-67`). A type outside every
+/// weight table is not recruited by the same handover.
+#[test]
+fn begin_turn_does_not_recruit_and_the_handover_enforces_the_weight_table() {
+    let mut world = state(AiStrategy::CombinedArms);
+    let tank = world
+        .spawn_unit(UnitType::Tank, TeamId::RED, Point::new(10, 10), 0)
+        .expect("tank");
+    let scout = world
+        .spawn_unit(UnitType::Scout, TeamId::RED, Point::new(11, 10), 0)
+        .expect("scout");
+
+    // Full ammo: `FindTaskForUnit` would otherwise divert the units to a reload
+    // task before it offers them to the reserve.
+    for unit_id in [tank, scout] {
+        let rounds = world
+            .unit(unit_id)
+            .expect("unit")
+            .base_values
+            .get_attribute(crate::unit_values::ATTRIB_ROUNDS);
+        world.unit_mut(unit_id).expect("unit").ammo = rounds as u8;
+    }
+
+    world.with_task_manager(|tm, world| {
+        let kind = TaskKind::DefenseReserve {
+            managers: defense_reserve_new(world, TeamId::RED),
+            site: Point::new(10, 10),
+        };
+        let task_id = tm.append_task(
+            world,
+            crate::ai::task::Task::new(
+                0,
+                TeamId::RED,
+                None,
+                crate::ai::task::TASK_PRIORITY_DEFENSE_RESERVE,
+                kind,
+            ),
+        );
+
+        // `TaskDefenseReserve::BeginTurn`: only `RemindTurnEnd`, no direct recruit.
+        tm.task_begin_turn(world, task_id);
+        let reserved = match &tm.task(task_id).expect("reserve").kind {
+            kind @ TaskKind::DefenseReserve { .. } => defense_reserve_units(kind),
+            _ => panic!("reserve"),
+        };
+        assert!(
+            reserved.is_empty(),
+            "BeginTurn must not recruit by scanning units, got {reserved:?}"
+        );
+
+        // The oracle handover: `RemindAvailable` → `FindTaskForUnit` →
+        // `TaskDefenseReserve::AddUnit` through `DefenseManager::IsUnitUsable`.
+        tm.find_task_for_unit(world, tank);
+        assert_eq!(tm.unit_task(tank), Some(task_id));
+        let reserved = match &tm.task(task_id).expect("reserve").kind {
+            kind @ TaskKind::DefenseReserve { .. } => defense_reserve_units(kind),
+            _ => panic!("reserve"),
+        };
+        assert!(reserved.contains(&tank), "the handover must place the tank");
+
+        // `Scout` is in no `DefenseManager` weight table of the strategy.
+        tm.find_task_for_unit(world, scout);
+        assert_eq!(tm.unit_task(scout), None);
+        let reserved = match &tm.task(task_id).expect("reserve").kind {
+            kind @ TaskKind::DefenseReserve { .. } => defense_reserve_units(kind),
+            _ => panic!("reserve"),
+        };
+        assert!(
+            !reserved.contains(&scout),
+            "a type outside the weight table must not join the reserve"
+        );
+    });
+}
+
 /// `DefenseManager::IsUnitUsable` (`defense_manager.cpp:51`): a type outside the
 /// rule table is rejected, a full pool rejects a mobile unit but still takes a
 /// stationary one.
