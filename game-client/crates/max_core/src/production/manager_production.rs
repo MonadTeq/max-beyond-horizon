@@ -546,6 +546,16 @@ impl<'a> ProductionManager<'a> {
                 );
                 self.state.write_unit(id, builder);
 
+                // `if (GetTask()) GetTask()->AddUnit(*utility_unit)` (`unitinfo.cpp:3580`):
+                // the builder's AI task learns that the connector/road/platform is
+                // done, so `TaskCreateBuilding` finishes instead of building on the
+                // occupied site again.
+                if let Some(task_id) = self.state.ai.task_manager.unit_task(id) {
+                    self.state.with_task_manager(|task_manager, world| {
+                        task_manager.task_add_unit(world, task_id, spawned);
+                    });
+                }
+
                 return ProductionEvent {
                     builder: id,
                     unit_type,

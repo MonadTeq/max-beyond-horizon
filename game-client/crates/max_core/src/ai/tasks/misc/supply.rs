@@ -36,11 +36,13 @@ pub(crate) fn get_materials_end_turn(
     };
 
     let Some(requestor) = resource.requestor else {
+        release_source(ctx, header, resource);
         ctx.remove_self(header.id);
         return;
     };
 
     let Some(requestor_info) = ctx.unit(requestor) else {
+        release_source(ctx, header, resource);
         ctx.remove_self(header.id);
         return;
     };
@@ -48,101 +50,145 @@ pub(crate) fn get_materials_end_turn(
     let team = requestor_info.team;
     let needed = i32::from(*materials_needed);
 
+    // `TaskGetResource::EndTurn` (`taskgetresource.cpp:103`): the requestor
+    // owns this task; a rendezvous or another higher task on top means wait.
+    if ctx.tm.unit_task(requestor) != Some(header.id) {
+        return;
+    }
+
     // `TaskGetMaterials::EndTurn`: already on hand — the task is done
     // (`EventCargoTransfer` → `requestor->RemoveTask(this)`).
     if i32::from(requestor_info.storage) >= needed {
+        release_source(ctx, header, resource);
         ctx.set_parent(header.id, None);
         ctx.remove_self(header.id);
         return;
     }
 
-    // `ChooseSource` → `FindBuilding` + `FindTruck`.
+    // `if (source && requestor->GetTask() == this && source->storage <= 0)
+    // ReleaseSource();` (`taskgetmaterials.cpp:102`).
+    if let Some(source) = resource.source {
+        let empty = ctx
+            .unit(source)
+            .map(|info| info.storage <= 0)
+            .unwrap_or(true);
+
+        if empty {
+            release_source(ctx, header, resource);
+        }
+    }
+
+    // `ChooseSource` (`taskgetresource.cpp:24`): `FindBuilding` + `FindTruck`,
+    // the building/truck distance rule, and `source = supplier` when a truck is
+    // selected: a truck is the source of its own cargo, not a unit sent to a
+    // warehouse to load.
     if resource.source.is_none() {
-        resource.source = find_source_building(ctx, team, requestor);
+        let building = find_source_building(ctx, team, requestor);
+        let truck = find_truck(ctx, team, requestor, header.base_priority, header.id);
+
+        let supplier = match (building, truck) {
+            (Some(building), Some(truck)) => {
+                let building_distance = approximate_between(ctx, building, requestor);
+                let truck_distance = approximate_between(ctx, truck, requestor);
+
+                if truck_distance / 2 > building_distance {
+                    Some(building)
+                } else {
+                    Some(truck)
+                }
+            }
+            (Some(building), None) => Some(building),
+            (None, Some(truck)) => Some(truck),
+            (None, None) => None,
+        };
+
+        let Some(supplier) = supplier else {
+            return;
+        };
+
+        resource.supplier = Some(supplier);
+        resource.source = if Some(supplier) == building {
+            building
+        } else {
+            Some(supplier)
+        };
+
+        // `source->AddTask(this)` (`taskgetresource.cpp:51`).
+        if let Some(source) = resource.source {
+            ctx.attach(header.id, source);
+        }
     }
 
     let Some(source) = resource.source else {
         return;
     };
 
-    if resource.supplier.is_none() {
-        resource.supplier = find_truck(ctx, team, requestor).or(Some(source));
-    }
-
     let Some(supplier) = resource.supplier else {
         return;
     };
 
     let Some(supplier_info) = ctx.unit(supplier) else {
-        resource.supplier = None;
+        release_source(ctx, header, resource);
         return;
     };
 
-    let Some(source_info) = ctx.unit(source) else {
-        resource.source = None;
+    if ctx.unit(source).is_none() {
+        release_source(ctx, header, resource);
         return;
-    };
+    }
 
-    // The building itself delivers (`supplier == source`): wait for adjacency,
-    // then transfer the missing amount straight into the requestor.
-    if supplier == source {
-        if distance_squared(requestor_info.grid, source_info.grid) <= 2 {
-            if ctx.world.is_active_turn(team) {
-                do_transfer(ctx, source, requestor, needed);
-            }
-        } else {
-            let priority = ctx.priority_of(header.id);
-            let rendezvous = TaskKind::Rendezvous {
-                unit1: Some(source),
-                unit2: Some(requestor),
-                mode: crate::ai::tasks::RendezvousMode::Failed,
-            };
-            ctx.append_task(team, Some(header.id), priority, rendezvous);
+    // `TaskGetResource::EndTurn` (`taskgetresource.cpp:117-131`): wait for the
+    // supplier to be adjacent, then `DoTransfer`; otherwise bring the requestor
+    // and the supplier together through `TaskRendezvous`.
+    if crate::ai::task::task_is_adjacent(
+        &supplier_info,
+        requestor_info.grid.x,
+        requestor_info.grid.y,
+    ) {
+        if ctx.world.is_active_turn(team) {
+            do_transfer(ctx, source, requestor, needed);
         }
 
         return;
     }
 
-    // At the source: load (`ORDER_TRANSFER` order).
-    if distance_squared(supplier_info.grid, source_info.grid) <= 2 {
-        if i32::from(supplier_info.storage) < needed {
-            if supplier_info.orders == UnitOrder::Await {
-                if let Some(mut supplier_info) = ctx.unit(supplier) {
-                    supplier_info.transfer_cargo = *materials_needed as i16;
-                    supplier_info.parent_unit = Some(source);
-                    ctx.write_unit(supplier, supplier_info);
-                }
+    let priority = ctx.priority_of(header.id);
+    let rendezvous = TaskKind::Rendezvous {
+        unit1: Some(requestor),
+        unit2: Some(supplier),
+        mode: crate::ai::tasks::RendezvousMode::Failed,
+    };
+    ctx.append_task(team, Some(header.id), priority, rendezvous);
+}
 
-                ctx.set_new_order(supplier, UnitOrder::Transfer, UnitOrderState::Init);
-            }
-        } else {
-            // Transport to the requestor.
-            if supplier_info.orders == UnitOrder::Await {
-                let priority = ctx.priority_of(header.id);
-                let move_kind = TaskKind::move_to(
-                    supplier,
-                    requestor_info.grid,
-                    2,
-                    CautionLevel::AvoidNextTurnsFire,
-                );
-                ctx.append_task(team, Some(header.id), priority, move_kind);
-            }
-        }
-
-        return;
+/// `TaskGetResource::ReleaseSource` (`taskgetresource.cpp:78`): forget the
+/// source/supplier and drop this task from the source unit.
+fn release_source(
+    ctx: &mut TaskCtx<'_>,
+    header: TaskHeader,
+    resource: &mut crate::ai::tasks::GetResourceState,
+) {
+    if let Some(source) = resource.source.take() {
+        ctx.detach(header.id, source, false);
     }
 
-    // Move to the source.
-    if supplier_info.orders == UnitOrder::Await || supplier_info.orders == UnitOrder::Sentry {
-        let priority = ctx.priority_of(header.id);
-        let move_kind = TaskKind::move_to(
-            supplier,
-            source_info.grid,
-            2,
-            CautionLevel::AvoidNextTurnsFire,
-        );
-        ctx.append_task(team, Some(header.id), priority, move_kind);
-    }
+    resource.supplier = None;
+    resource.started = false;
+}
+
+/// `Access_GetApproximateDistance` between two units.
+fn approximate_between(ctx: &TaskCtx<'_>, first: UnitId, second: UnitId) -> i32 {
+    let Some(first) = ctx.unit(first) else {
+        return 0;
+    };
+    let Some(second) = ctx.unit(second) else {
+        return 0;
+    };
+
+    crate::access::approximate_distance(
+        i32::from(first.grid.x) - i32::from(second.grid.x),
+        i32::from(first.grid.y) - i32::from(second.grid.y),
+    )
 }
 
 /// `TaskGetMaterials::DoTransfer` (`taskgetmaterials.cpp:158`): the source hands

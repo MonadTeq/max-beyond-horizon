@@ -6,6 +6,9 @@
 //! (`BuildMenu_GetTurnsToBuild`, `BuildMenu_GetMaxPossibleBuildRate`),
 //! the `default.game_rules.lua` table (`max_builder_capability_list`).
 
+use max_core::ai::task::TASK_PRIORITY_BUILDING_CONNECTOR;
+use max_core::ai::tasks::create_building_state;
+use max_core::ai::TaskKind;
 use max_core::enums::{unit_flags, Surface, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::{Point, MAP_HEIGHT, MAP_WIDTH};
 use max_core::production::{
@@ -2419,6 +2422,70 @@ fn connector_is_finished_without_an_exit_task() {
         (builder.orders, builder.state),
         (UnitOrder::Await, UnitOrderState::ExecutingOrder),
         "the engineer is free right away (no path)"
+    );
+}
+
+/// `if (GetTask()) GetTask()->AddUnit(*utility_unit)` (`unitinfo.cpp:3580`):
+/// finishing a connector hands it to the builder's AI task, so the
+/// `TaskCreateBuilding` finishes and the engineer is released for the next
+/// connector. Without the handover the task stays alive on the occupied cell
+/// and asks for more material (the `save4.dta` repair loop).
+#[test]
+fn connector_completion_notifies_the_builders_ai_task() {
+    let mut state = state_with_gold(100);
+    for y in 0..MAP_HEIGHT {
+        for x in 0..MAP_WIDTH {
+            let _ = state.map_mut().surface.set(x, y, Surface::LAND);
+        }
+    }
+    let engineer = state
+        .spawn_unit(UnitType::Engineer, TeamId::RED, Point::new(10, 10), 0)
+        .expect("engineer");
+    state.unit_mut(engineer).expect("engineer").storage = 20;
+
+    let mut manager = state.production_manager(TeamId::RED);
+    manager
+        .enqueue(engineer, UnitType::Connector)
+        .expect("an engineer builds connectors");
+    let report = manager.commit(engineer).expect("site");
+    drop(manager);
+    let site = report.site;
+    stand_on_site(&mut state, engineer, site);
+
+    let task_id = state.ai_append_task(
+        TeamId::RED,
+        None,
+        TASK_PRIORITY_BUILDING_CONNECTOR,
+        TaskKind::CreateBuilding {
+            unit_type: UnitType::Connector,
+            site,
+            op_state: create_building_state::BUILDING,
+            builder: Some(engineer),
+            building: None,
+            manager: None,
+            needs_water_platforms: false,
+            tasks: Vec::new(),
+        },
+    );
+
+    for _ in 0..4 {
+        production_turn(&mut state);
+    }
+
+    assert_eq!(
+        count_type(&state, UnitType::Connector),
+        1,
+        "the connector appears on completion"
+    );
+
+    let snapshot = state.snapshot();
+    assert!(
+        snapshot.ai().task_manager.task(task_id).is_none(),
+        "the builder's TaskCreateBuilding finishes on the connector handover"
+    );
+    assert!(
+        snapshot.ai().task_manager.unit_task(engineer).is_none(),
+        "the engineer is released from the finished construction task"
     );
 }
 

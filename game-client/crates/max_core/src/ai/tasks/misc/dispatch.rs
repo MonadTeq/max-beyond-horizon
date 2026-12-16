@@ -34,7 +34,16 @@ pub(crate) fn check_assaults_begin_turn(
 // ---------------------------------------------------------------------------
 
 /// `Init` for misc classes.
-pub fn init(kind: &mut TaskKind, _ctx: &mut TaskCtx<'_>, _header: TaskHeader) -> bool {
+pub fn init(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) -> bool {
+    // `TaskGetResource::Init` (`taskgetresource.cpp:86`): the requestor owns the
+    // fetch task (`requestor->AddTask(this)`), so its top task is the fetch until
+    // the material is on hand.
+    if let TaskKind::GetMaterials { resource, .. } = kind {
+        if let Some(requestor) = resource.requestor {
+            ctx.attach(header.id, requestor);
+        }
+    }
+
     matches!(
         kind,
         TaskKind::GetMaterials { .. }
@@ -264,8 +273,15 @@ pub fn child_complete(
     child: u32,
 ) -> bool {
     match kind {
-        TaskKind::GetMaterials { .. }
-        | TaskKind::Repair { .. }
+        // `TaskGetResource::RendezvousResultCallback` (`taskgetresource.cpp:55`):
+        // the rendezvous ran `EndTurn` again, so the adjacent source transfers
+        // in the same turn instead of waiting for the next one.
+        TaskKind::GetMaterials { .. } => {
+            let _ = child;
+            get_resource_end_turn(kind, ctx, header);
+            true
+        }
+        TaskKind::Repair { .. }
         | TaskKind::Reload { .. }
         | TaskKind::Upgrade { .. }
         | TaskKind::RemoveRubble(_)

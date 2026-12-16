@@ -50,7 +50,26 @@ pub fn init(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) -> b
             find_path_run(kind, ctx, header);
             true
         }
-        TaskKind::Rendezvous { .. } => true,
+        TaskKind::Rendezvous { unit1, unit2, .. } => {
+            // `TaskRendezvous::Init` (`taskrendezvous.cpp:208`): both mobile
+            // units own the task; a stationary building (speed 0) does not.
+            for id in [*unit1, *unit2].into_iter().flatten() {
+                let mobile = ctx
+                    .unit(id)
+                    .map(|info| {
+                        info.base_values
+                            .get_attribute(crate::unit_values::ATTRIB_SPEED)
+                            > 0
+                    })
+                    .unwrap_or(false);
+
+                if mobile {
+                    ctx.attach(header.id, id);
+                }
+            }
+
+            true
+        }
         TaskKind::AssistMove { .. } => true,
         TaskKind::Transport { .. } => transport_init(kind, ctx, header),
         TaskKind::Dump { .. } => true,
@@ -286,33 +305,123 @@ pub(crate) fn search_destination_end_turn(
     ctx.remove_self(header.id);
 }
 
-/// `TaskRendezvous` — bring two units together (structurally).
+/// `TaskRendezvous` — bring two units together
+/// (`taskrendezvous.cpp`). `unit1` is the mover (the requestor), `unit2` is the
+/// target (the building/truck that supplies the material).
 pub(crate) fn rendezvous_end_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) {
     let TaskKind::Rendezvous { unit1, unit2, .. } = kind else {
         return;
     };
 
-    let (Some(first), Some(second)) = (*unit1, *unit2) else {
-        ctx.remove_self(header.id);
+    let (Some(mover), Some(target)) = (*unit1, *unit2) else {
+        rendezvous_finish(ctx, header, *unit1, *unit2);
         return;
     };
 
-    let (Some(a), Some(b)) = (ctx.unit(first), ctx.unit(second)) else {
-        ctx.remove_self(header.id);
+    let (Some(mover_info), Some(target_info)) = (ctx.unit(mover), ctx.unit(target)) else {
+        rendezvous_finish(ctx, header, Some(mover), Some(target));
         return;
     };
 
-    let distance = crate::access::squared_distance(a.grid, b.grid);
-
-    if distance <= 2 {
-        if let Some(parent) = header.parent {
-            ctx.tm.task_child_complete(ctx.world, parent, header.id);
-        }
-        ctx.remove_self(header.id);
+    // `Task_IsAdjacent(&*unit2, unit1->grid_x, unit1->grid_y)` — footprint-aware:
+    // a 2×2 building is adjacent from all of its border cells.
+    if crate::ai::task::task_is_adjacent(&target_info, mover_info.grid.x, mover_info.grid.y) {
+        rendezvous_finish(ctx, header, Some(mover), Some(target));
         return;
     }
 
+    if mover_info.orders != UnitOrder::Await {
+        return;
+    }
+
+    let Some(site) = rendezvous_site(ctx, &mover_info, &target_info) else {
+        return;
+    };
+
     let priority = ctx.priority_of(header.id);
-    let kind_move = TaskKind::move_to(second, a.grid, 0, CautionLevel::AvoidNextTurnsFire);
+    let kind_move = TaskKind::move_to(mover, site, 0, CautionLevel::AvoidAllDamage);
     ctx.append_task(header.team, Some(header.id), priority, kind_move);
+}
+
+/// `TaskRendezvous::Finish` (`taskrendezvous.cpp`): detach both units, run the
+/// parent callback, then drop this task.
+fn rendezvous_finish(
+    ctx: &mut TaskCtx<'_>,
+    header: TaskHeader,
+    mover: Option<UnitId>,
+    target: Option<UnitId>,
+) {
+    for unit in [mover, target].into_iter().flatten() {
+        ctx.detach(header.id, unit, false);
+    }
+
+    if let Some(parent) = header.parent {
+        if ctx.tm.has_task(parent) {
+            ctx.tm.task_child_complete(ctx.world, parent, header.id);
+        }
+    }
+
+    ctx.remove_self(header.id);
+}
+
+/// `TaskRendezvous_SearchLocation` (`taskrendezvous.cpp:27`): the accessible
+/// cell next to the target's footprint, closest to the mover. The oracle scans a
+/// small ring around the target (range 3 for a building, 2 for a unit,
+/// `taskrendezvous.cpp:35`); here the border ring of the footprint is scanned,
+/// which is exactly the adjacent set the finish check tests.
+fn rendezvous_site(ctx: &TaskCtx<'_>, mover: &UnitInfo, target: &UnitInfo) -> Option<Point> {
+    let size = if target.is_quad() { 2 } else { 1 };
+    let mut best: Option<(i32, Point)> = None;
+
+    for y in (target.grid.y - 1)..=(target.grid.y + size) {
+        for x in (target.grid.x - 1)..=(target.grid.x + size) {
+            // Inside the target's own footprint.
+            if x >= target.grid.x
+                && x < target.grid.x + size
+                && y >= target.grid.y
+                && y < target.grid.y + size
+            {
+                continue;
+            }
+
+            let site = Point::new(x, y);
+
+            if site.x < 0
+                || site.y < 0
+                || site.x >= crate::geo::MAP_WIDTH
+                || site.y >= crate::geo::MAP_HEIGHT
+            {
+                continue;
+            }
+
+            let reachable = crate::pathfinding::find_ground_path(
+                ctx.world,
+                mover,
+                site,
+                access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
+                0,
+            )
+            .is_some()
+                || crate::pathfinding::find_ground_path(
+                    ctx.world,
+                    mover,
+                    site,
+                    access::ACCESS_MODIFIER_ENEMY_SAME_CLASS_BLOCKS,
+                    0,
+                )
+                .is_some();
+
+            if !reachable {
+                continue;
+            }
+
+            let distance = crate::access::squared_distance(mover.grid, site);
+
+            if best.map(|(best, _)| distance < best).unwrap_or(true) {
+                best = Some((distance, site));
+            }
+        }
+    }
+
+    best.map(|(_, site)| site)
 }

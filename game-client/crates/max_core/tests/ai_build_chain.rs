@@ -33,6 +33,8 @@
 
 mod support;
 
+use max_core::ai::task::TASK_PRIORITY_GET_RESOURCE;
+use max_core::ai::tasks::GetResourceState;
 use max_core::ai::TaskKind;
 use max_core::enums::{AiStrategy, Opponent, UnitOrder, UnitType};
 use max_core::geo::Point;
@@ -235,6 +237,102 @@ fn ai_fetches_material_from_the_base_and_keeps_building() {
     assert!(
         types.contains(&UnitType::Habitat) || types.contains(&UnitType::HeavyVehiclePlant),
         "a powered base also adds its support block, built: {types:?}"
+    );
+}
+
+/// `TaskGetResource::ChooseSource` (`taskgetresource.cpp:24-51`): a raw-carrying
+/// mobile unit is the **source** of its own cargo; it is not sent to the
+/// warehouse to load. `TaskGetMaterials` of a connector builder in `save4.dta`
+/// took the engineer this way and never returned it to the connector plan.
+#[test]
+fn a_raw_carrying_truck_is_the_fetch_source_and_is_not_sent_to_the_dump() {
+    let mut state = strategy_state(AiStrategy::TankHorde, Opponent::Average);
+
+    let dump = spawn(
+        &mut state,
+        UnitType::MaterialStorage,
+        TeamId::RED,
+        Point::new(10, 10),
+    );
+    {
+        let unit = state.unit_mut(dump).expect("dump");
+        unit.storage = 40;
+        unit.orders = UnitOrder::Await;
+    }
+
+    let constructor = spawn(
+        &mut state,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(12, 10),
+    );
+    {
+        let unit = state.unit_mut(constructor).expect("constructor");
+        unit.storage = 0;
+        unit.orders = UnitOrder::Await;
+    }
+
+    let engineer = spawn(
+        &mut state,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(15, 10),
+    );
+    {
+        let unit = state.unit_mut(engineer).expect("engineer");
+        unit.storage = 4;
+        unit.orders = UnitOrder::Await;
+    }
+
+    state.ai_append_task(
+        TeamId::RED,
+        None,
+        TASK_PRIORITY_GET_RESOURCE,
+        TaskKind::GetMaterials {
+            resource: GetResourceState {
+                requestor: Some(constructor),
+                ..GetResourceState::default()
+            },
+            materials_needed: 20,
+        },
+    );
+    state.ai_task_end_turn(TeamId::RED);
+    state.execute_reminders();
+
+    let snapshot = state.snapshot();
+    let resource = snapshot
+        .ai()
+        .task_manager
+        .tasks()
+        .iter()
+        .find_map(|task| match &task.kind {
+            TaskKind::GetMaterials { resource, .. } => Some(resource.clone()),
+            _ => None,
+        })
+        .expect("the fetch task exists");
+
+    assert_eq!(
+        resource.source,
+        Some(engineer),
+        "the truck is the source of its own cargo (FindTruck / ChooseSource)"
+    );
+    assert_eq!(resource.supplier, Some(engineer));
+    assert!(
+        snapshot
+            .ai()
+            .task_manager
+            .tasks()
+            .iter()
+            .all(|task| !matches!(&task.kind, TaskKind::Move(move_state)
+                if move_state.unit == Some(engineer))),
+        "the truck must not be ordered to the warehouse to load"
+    );
+    assert!(
+        snapshot.ai().task_manager.tasks().iter().any(
+            |task| matches!(&task.kind, TaskKind::Rendezvous { unit1, unit2, .. }
+                if *unit1 == Some(constructor) && *unit2 == Some(engineer))
+        ),
+        "the requestor meets the truck through TaskRendezvous"
     );
 }
 

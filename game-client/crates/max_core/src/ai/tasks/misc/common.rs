@@ -102,10 +102,19 @@ pub(crate) fn find_source_building(
 /// (`taskgetmaterials.cpp:239`): any mobile land/sea unit of the team that
 /// carries raw material and waits for orders (`ORDER_AWAIT`, or a stopped
 /// `ORDER_MOVE`), other than the requestor itself.
+///
+/// A unit with a task is a candidate only when that task is not more urgent than
+/// the material request: `ComparePriority(GetPriority()) > 0`, or the same
+/// priority and another `TaskGetMaterials` with a higher id
+/// (`taskgetmaterials.cpp:255-273`). Without the filter the fetch takes a
+/// builder that is already committed to a more urgent construction (the
+/// connector chain), stalling the base.
 pub(crate) fn find_truck(
     ctx: &TaskCtx<'_>,
     team: crate::team::TeamId,
     requestor: UnitId,
+    request_priority: u16,
+    request_task: u32,
 ) -> Option<UnitId> {
     let requestor_grid = ctx.unit(requestor).map(|info| info.grid)?;
     let mut best: Option<(i32, UnitId)> = None;
@@ -123,6 +132,22 @@ pub(crate) fn find_truck(
                 || (info.orders == UnitOrder::Move && info.speed == 0))
         {
             continue;
+        }
+
+        if let Some(task_id) = ctx.tm.unit_task(id) {
+            let Some(task) = ctx.tm.task(task_id) else {
+                continue;
+            };
+
+            let comparison = task.compare_priority(ctx.world, request_priority);
+            let candidate = comparison > 0
+                || (comparison == 0
+                    && task.get_type() == crate::ai::task::TASK_TYPE_GET_MATERIALS
+                    && task.id > request_task);
+
+            if !candidate {
+                continue;
+            }
         }
 
         let distance = distance_squared(info.grid, requestor_grid);

@@ -205,9 +205,17 @@ pub fn move_finished(
             ctx.remove_self(header.id);
             true
         }
-        TaskKind::SearchDestination { .. } | TaskKind::Rendezvous { .. } => {
+        TaskKind::SearchDestination { .. } => {
             let _ = (unit, result);
             ctx.remove_self(header.id);
+            true
+        }
+        // `TaskRendezvous` run again after its child move: `PrimaryMoveFinishedCallback`
+        // (`taskrendezvous.cpp:143`) re-enters `Execute`, which finishes the task
+        // once the units are adjacent.
+        TaskKind::Rendezvous { .. } => {
+            let _ = (unit, result);
+            rendezvous_end_turn(kind, ctx, header);
             true
         }
         TaskKind::Dump { .. } => {
