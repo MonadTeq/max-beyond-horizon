@@ -107,7 +107,7 @@ Baseline (recorded earlier): NSIS 3.x; portability (nothing outside the install 
 | 2 | Portable structure (the `data` marker, the `settings.jsonc` priority) | G2: smoke — the game from the chosen directory reads/writes everything INSIDE it; a staging layout with 0 shortages |
 | 3 | NSIS installer (the client package → a subfolder of the original, `uninstall.exe`) | G3: the original-files manifest and checker (exit codes, warning, `/CHECKORIGINAL`, non-blocking warning), a silent install into `<original>\<subfolder>` with a synthetic placeholder `MAX.RES`, the payload carries no data/remaster, an upgrade keeps the settings and the player data, the uninstall removes only the client and keeps the player data, a silent install outside the original folder is refused; the release gate runs without the licensed original data |
 | 4 | Linux tar.gz (portable) + optionally AppImage | G4: unpacked → launched → the saves in the game directory; the AppImage launches |
-| 5 | CI `release.yml` on a v* tag (Windows NSIS installer, SHA256SUMS) | G5.1: a full run on the tag — G2/G3 green, SHA256SUMS matches, the Windows installer is published; G5.2: the tag only on a clean tree, the `ci.yml`/`ci.sh` regression green |
+| 5 | CI `release.yml` on a v* tag (Windows NSIS installer, SHA256SUMS) | G5.1: a full run on the tag — G3 green, SHA256SUMS matches, the Windows installer is published; G5.2: the tag only on a clean tree, the `ci.yml`/`ci.sh` regression green |
 
 Stage 3 is implemented: the payload — `installer/scripts/stage.ps1` (the client + `PATCHES.RES`/`maxint.json`, sha256 verified against `data-inventory.json`), the installer — `installer/installer.nsi` (stock MUI2 pages, the original-files warning and `/CHECKORIGINAL`), the original-files manifest and checker — `installer/original-files-manifest.json` + `installer/scripts/check-original-files.ps1`, the build — `installer/scripts/build-installer.ps1`, the gate — `installer/scripts/test-g3.ps1` (the work root is `%TEMP%\maxgame-g3`, outside the repository). The description — `installer/README.md`, the "Windows" sections.
 
@@ -117,9 +117,11 @@ Stage 5 is implemented: **`.github/workflows/release.yml`** — the only release
 
 | Job | What it does | Gate |
 |---|---|---|
-| `test-report` | the nextest report lane and its HTML artifact | G2 |
 | `windows` | the native MSVC + vcpkg SDL3 (`build-windows-ui.ps1`) → `stage.ps1` (the 10-file payload; `PATCHES.RES` and `maxint.json` come from the `origins/max-cpp-port` submodule and are verified against the committed `installer/data-inventory.json`) → `makensis` (`build-installer.ps1`) → `MAXGAME-0.1.28a-setup.exe` → `test-g3.ps1` → `SHA256SUMS`; the tag/tree/version check | G3 + G5.2 |
 | `publish` | verifies the Windows assets and `SHA256SUMS`, the release notes from `CHANGELOG [0.1.28a]`, the GitHub Release, a check of the published assets | G5.1: `sha256sum -c` matches, all the assets are published |
+
+The test suite is not repeated in `release.yml`: it runs in
+`.github/workflows/ci.yml` (and locally in `cicd/ci.sh`).
 
 The licensed original game data (`origins/max-original/`) is not in git and is not restored in CI: the build and the G3 gate need no original data. `test-g3.ps1` installs into a synthetic folder that holds only a placeholder `MAX.RES` and checks the missing-original warning; the checks that run the client on the real data set are not part of the release gate. The Linux deliveries (stage 4) and the mandatory HD remaster (`target/remaster`) are built by their local scripts and are not part of `release.yml`.
 
@@ -134,11 +136,11 @@ git status --short                 # empty (G5.2)
 git tag -a v0.1.28a -m "M.A.X.: Beyond Rust Horizon 0.1.28a"
 git push origin v0.1.28a           # triggers release.yml
 gh run list --workflow release.yml --limit 1
-gh run watch <run-id>              # G2 / G3 → publish (G5.1)
+gh run watch <run-id>              # windows / G3 → publish (G5.1)
 gh release view v0.1.28a --json assets
 ```
 
-**Gate G5.1** (in `publish`): the pipeline starts only on successful `test-report`/`windows`; the Windows job's `SHA256SUMS` covers `setup.exe`, `build-info.json` and `g3-result.json` and is verified with `sha256sum -c`; after the GitHub Release is created, it is verified that all the assets and `SHA256SUMS` are actually published (comparing the downloaded `SHA256SUMS` with the local one). The release is marked `prerelease` — the project is in pre-alpha.
+**Gate G5.1** (in `publish`): the pipeline starts only on successful `windows`; the Windows job's `SHA256SUMS` covers `setup.exe`, `build-info.json` and `g3-result.json` and is verified with `sha256sum -c`; after the GitHub Release is created, it is verified that all the assets and `SHA256SUMS` are actually published (comparing the downloaded `SHA256SUMS` with the local one). The release is marked `prerelease` — the project is in pre-alpha.
 
 **Gate G5.2**: the tag is created only on a clean tree. `release.yml` checks in `windows` the tag (`git cat-file -t` = `tag`), `git status --porcelain`, `v<DISPLAY_VERSION>` and the version in `build-installer.ps1`; in `publish` the same checks of the tag/tree/version are repeated before publication. The link with the regression: before the tag, green `.github/workflows/ci.yml` (GitHub) and `cicd/ci.sh` (local/Docker, stages 1–5) are mandatory on the tag commit — see `release-checklist.md` §0.1.28a (G5.2).
 

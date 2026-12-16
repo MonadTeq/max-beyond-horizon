@@ -38,9 +38,11 @@ this release.
 
 | Job | What it does | Gate |
 |---|---|---|
-| `test-report` | the nextest report lane and its HTML artifact | G2 |
 | `windows` | MSVC + vcpkg SDL3 (`build-windows-ui.ps1`) → `stage.ps1` (the 10-file payload; `PATCHES.RES`/`maxint.json` from the `origins/max-cpp-port` submodule, verified against the committed `installer/data-inventory.json`) → `makensis` → `MAXGAME-0.1.28a-setup.exe` → `test-g3.ps1` → `SHA256SUMS`; the tag/tree/version checks | G3 + G5.2 |
 | `publish` | verifies the Windows assets and `SHA256SUMS`, release notes from `CHANGELOG [0.1.28a]`, the GitHub Release, the published-asset checks | G5.1 |
+
+The test suite is not repeated in `release.yml`: it runs in
+`.github/workflows/ci.yml` (and locally in `cicd/ci.sh`).
 
 The release ships only the Windows installer. The package carries the client and
 the project assets only (no original game data, no HD remaster): it is installed
@@ -71,10 +73,9 @@ remaster (`target/remaster`) are built by their local scripts and are not part o
       git tag -a v0.1.28a -m "M.A.X.: Beyond Rust Horizon 0.1.28a"
       git push origin v0.1.28a      # triggers release.yml
       gh run list --workflow release.yml --limit 1
-      gh run watch <run-id>         # test-report / windows → publish (G5.1)
+      gh run watch <run-id>         # windows → publish (G5.1)
       ```
-- [ ] All jobs green: `test-report` (G2), `windows` (G3 + G5.2),
-      `publish` (G5.1).
+- [ ] All jobs green: `windows` (G3 + G5.2), `publish` (G5.1).
 - [ ] The wiki gate is green (G5.3): the Snapshot is current, every link is
       live, every tombstone is accounted for.
 - [ ] The release is published and verified:
@@ -86,8 +87,8 @@ remaster (`target/remaster`) are built by their local scripts and are not part o
 
 ### Gate G5.1 — the full run on the tag
 
-`publish` runs only after successful `test-report`/`windows` (`needs`), i.e.
-G2/G3 are already green. Then:
+`publish` runs only after successful `windows` (`needs`), i.e. G3 is already
+green. Then:
 
 - [ ] the Windows job's `SHA256SUMS` is verified with `sha256sum -c --strict`
       (exactly one `MAXGAME-0.1.28a-setup.exe`, `build-info.json`,
