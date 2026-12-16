@@ -77,7 +77,7 @@ the directories of types absent among the 93) is deleted — no garbage remains.
 | The fallback portraits (a sprite frame) | 20 |
 | The types without `portrait.png` at all | 0 |
 | The types with an FLC animation | **0** (0 different `.FLC`) |
-| The types with a HUD `preview.png` | **0** |
+| The types with a HUD preview | **0** (0 animated `.gif`, 0 static `.png`) |
 | The types without an animation | 20 |
 | The `SC_UNITS` cross-check | ✔ 93 entries, 465 fields |
 
@@ -122,10 +122,11 @@ file) is absent from the game data. Such types have no `animation/` directory
   `COLOR_256` palette, `animation.gif` is assembled by its own GIF89a encoder
   (`src/gif.rs`: LZW + the per-frame local palettes), the source `.FLC` is copied
   next to it.
-* **The HUD preview** `preview.png` — frame 0 of the same FLC, but with the frame
-  indices through the **window palette** (`FRAMEPIC`), 1:1 at the top-left of a
-  black 128×128 canvas: the `WINDOW_CORNER_FLIC` portrait the game shows when the
-  unit is selected (frozen on frame 0 by default).
+* **The HUD preview** — the same FLC frames with the indices through the **window
+  palette** (`FRAMEPIC`), 1:1 at the top-left of a black 128×128 canvas; a single
+  frame becomes `preview.png`, a multi-frame FLC becomes the looping `preview.gif`
+  at the game's 15 FPS: the `WINDOW_CORNER_FLIC` portrait the game shows when the
+  unit is selected (frozen on frame 0 until clicked).
 * **`sprite.json`** — 1:1 with `FrameInfo`: `image_base`, `image_count`,
   `turret_image_*`, `firing_image_*`, `connector_image_*`, `angle_offsets`,
   plus the sizes/hot points of every exported frame and the strip dimensions.
@@ -138,8 +139,8 @@ file) is absent from the game data. Such types have no `animation/` directory
 * the counters: 93 directories across both class roots (all `UnitType`), the
   number of `P_*` portraits, the fallback portraits and the FLC types are checked
   against the real data;
-* the PNG sizes match the sprite frames, `portrait.png` — 300×240, `preview.png` —
-  128×128;
+* the PNG sizes match the sprite frames, `portrait.png` — 300×240, the HUD previews
+  (`preview.png` / `preview.gif`) — 128×128;
 * `sprite.json` matches `D_*` (`image_base`/`image_count`/
   `turret_*`/`firing_*`/`connector_*`/`angle_offsets`) and the exported-frame
   count of each of the 92 sprite types;

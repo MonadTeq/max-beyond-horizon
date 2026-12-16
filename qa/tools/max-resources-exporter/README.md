@@ -15,7 +15,8 @@ game-assets/units/TANK/
 ├── connectors/         connector frames (if any)
 ├── shadow/             S_* shadow frames
 ├── portrait.png        P_* 300×240 (window palette) or a sprite fallback
-├── preview.png         the HUD corner portrait: FLC frame 0, window palette, 128×128
+├── preview.png         the HUD corner portrait: single-frame FLC, window palette, 128×128
+├── preview.gif         the HUD corner animation: multi-frame FLC, 15 FPS, looping
 ├── animation/          frame_000.png…, animation.gif, a copy of the source .FLC
 └── unit.json           type/name/flags/sources/sizes/animation presence
 ```
@@ -74,9 +75,11 @@ mismatch is an error, not a «silent» export under the wrong tags.
 * FLC — frame indices through the FLC's own `COLOR_256` palette (6-bit `×4`);
   `animation.gif` is written by its own GIF89a encoder (`src/gif.rs`: LZW,
   per-frame local palettes on change, looping);
-* `preview.png` — frame 0 of the same FLC, but with the indices through the
-  **window palette** (`FRAMEPIC`), 1:1 at the top-left of a black 128×128
-  canvas — the `WINDOW_CORNER_FLIC` HUD portrait (frozen on frame 0 by default);
+* `preview.png` / `preview.gif` — the same FLC frames with the indices through
+  the **window palette** (`FRAMEPIC`), 1:1 at the top-left of a black 128×128
+  canvas. A single-frame FLC becomes a static `preview.png`; a multi-frame FLC
+  becomes the looping `preview.gif` at the game's 15 FPS — the
+  `WINDOW_CORNER_FLIC` HUD portrait (frozen on frame 0 until clicked in the game);
 * `sheet.png` — a horizontal strip of the **body** frames aligned by the hot
   spot, as in [`game-assets/README.md`](../../../game-assets/README.md)
   §"The frame strip" (for `INFANTRY`/`COMMANDO` it is up to ~25 000 px wide — that
@@ -85,16 +88,16 @@ mismatch is an error, not a «silent» export under the wrong tags.
 ## Checks
 
 ```sh
-cargo test          # 24 unit tests + 7 integration ones on the real data
+cargo test          # 25 unit tests + 7 integration ones on the real data
 ```
 
 The integration tests (`tests/export.rs`) pin the real numbers: 93 types in the
 two class roots (73 units + 20 effects), 70 `P_*` portraits, 22 fallbacks
 (+`MASTER` without resources), 70 types with FLC,
 975/118/224/188/1357 body/turret/firing/connector/shadow frames; they also
-check the PNG sizes, the `sprite.json` ↔ `D_*` (`FrameInfo`) correspondence,
-the `animation.gif` validity and the idempotency of a repeated export (the same
-bytes, no junk). Without the game data (`origins/max-original/MAX.RES`) the integration
+check the PNG sizes, the animated preview GIF frame count, the `sprite.json` ↔
+`D_*` (`FrameInfo`) correspondence, the `animation.gif` validity and the
+idempotency of a repeated export (the same bytes, no junk). Without the game data (`origins/max-original/MAX.RES`) the integration
 tests are skipped.
 
 ## Modules

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Build the stationary turret previews for the units inventory catalog.
+"""Build the composite turret previews for the units inventory catalog.
 
 The four stationary turrets (GUNTURRT, ANTIAIR, ARTYTRRT, ANTIMSSL) share one
 empty hull frame in ``sprites/frame_000.png``: the mounting socket only. The
@@ -8,14 +8,20 @@ gun is a separate 8-frame turret sheet (``turret/frame_001.png`` onward),
 selected by ``turret_image_base`` + ``turret_angle``. Copying the body frame
 alone therefore produced four identical previews with no gun at all.
 
+The SCANNER (``UNT.0011``) is another composite unit: its body frame 0 is the
+hull without the spinning radar dish, which lives in the 16-frame turret sheet
+(``turret/frame_008.png`` onward, ``SPINNING_TURRET``). The body-only preview
+had no radar at all.
+
 This tool composes the canonical angle-0 preview the way the renderer draws
 it (``game-client/crates/max_app/src/render/sprites.rs``): the body and the
 turret are placed by their own hot spots around the same anchor, the turret
 anchor shifted by ``angle_offsets[0]``, and the turret is drawn over the hull.
-The canvas is the union of the two frame rectangles, so a barrel that reaches
-above the hull is kept rather than clipped.
+The canvas is the union of the two frame rectangles, so a barrel or a radar
+dish that reaches beyond the hull is kept rather than clipped.
 
-Output: ``game-assets/ui/units/i/sprite/BLD.0027.png`` .. ``BLD.0030.png``.
+Output: ``game-assets/ui/units/i/sprite/BLD.0027.png`` .. ``BLD.0030.png`` and
+``UNT.0011.png``.
 
 Usage (from the repository root):
     python game-client/tools/gen_stationary_turret_previews.py
@@ -37,6 +43,7 @@ TURRETS = (
     ("BLD.0028", "ANTIAIR"),
     ("BLD.0029", "ARTYTRRT"),
     ("BLD.0030", "ANTIMSSL"),
+    ("UNT.0011", "SCANNER"),
 )
 
 
@@ -49,10 +56,10 @@ def frame_entry(meta, index):
 
 
 def compose(unit_dir):
-    """Draw the hull and the angle-0 turret at their hot spots; return RGBA."""
+    """Draw the hull frame 0 and the angle-0 turret at their hot spots; return RGBA."""
     meta = json.loads((unit_dir / "sprites" / "sprite.json").read_text(encoding="utf-8"))
-    if int(meta["image_count"]) != 1:
-        raise SystemExit(f"{unit_dir}: expected one hull frame, got {meta['image_count']}")
+    if int(meta["image_count"]) < 1:
+        raise SystemExit(f"{unit_dir}: no hull frames")
     if int(meta["turret_image_count"]) < 1:
         raise SystemExit(f"{unit_dir}: no turret frames")
 

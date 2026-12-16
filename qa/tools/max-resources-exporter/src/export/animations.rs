@@ -2,10 +2,12 @@
 //!
 //! Split from `export` under HR-2.2; behaviour-neutral.
 
+use max_assets::flic::FlicFrame;
+
 use super::*;
 
-/// FLC export: PNG frames, `animation.gif`, the frame-0 HUD `preview.png`, a
-/// copy of the `.FLC`.
+/// FLC export: PNG frames, `animation.gif`, the HUD `preview.png` (single frame)
+/// or `preview.gif` (multi-frame), a copy of the `.FLC`.
 pub(super) fn export_animation(
     archive: &ResArchive,
     options: &ExportOptions,
@@ -40,9 +42,10 @@ pub(super) fn export_animation(
     let first_palette = flic_palette(&frames[0].palette);
     let mut local_palettes: Vec<Option<[[u8; 3]; 256]>> = Vec::with_capacity(frames.len());
 
-    // The HUD corner portrait: frame 0 through the window palette (FRAMEPIC),
-    // top-left on a black 128×128 canvas. The game freezes on frame 0 by default.
-    files.png("preview.png", &preview_frame_image(&frames[0], window));
+    // The HUD corner portrait: frames through the window palette (FRAMEPIC) on a
+    // 128×128 canvas. A multi-frame FLC becomes an animated GIF (15 FPS, looping);
+    // a single-frame FLC becomes a static PNG.
+    export_preview(files, &frames, window);
 
     for (index, frame) in frames.iter().enumerate() {
         let colors = flic_palette(&frame.palette);
@@ -86,6 +89,37 @@ pub(super) fn export_animation(
     }
 
     Ok((file_name, frames.len()))
+}
+
+/// Writes the HUD corner preview: `preview.gif` for a multi-frame FLC (looping
+/// at the game's 15 FPS) or `preview.png` for a single-frame FLC.
+fn export_preview(files: &mut UnitFiles, frames: &[FlicFrame], window: &[[u8; 3]; 256]) {
+    if frames.len() == 1 {
+        files.png("preview.png", &preview_frame_image(&frames[0], window));
+
+        return;
+    }
+
+    let preview_frames: Vec<Vec<u8>> = frames.iter().map(preview_frame_indices).collect();
+    let delay = gif::delay_from_ms(1000 / PREVIEW_FPS);
+    let gif_frames: Vec<GifFrame<'_>> = preview_frames
+        .iter()
+        .map(|indices| GifFrame {
+            indices,
+            local_palette: None,
+            delay_cs: delay,
+        })
+        .collect();
+
+    files.raw(
+        "preview.gif",
+        gif::encode(
+            PREVIEW_SIZE as u16,
+            PREVIEW_SIZE as u16,
+            window,
+            &gif_frames,
+        ),
+    );
 }
 
 /// Looks up the FLC file in the directory case-insensitively (`tank03.flc` → `TANK03.FLC`).

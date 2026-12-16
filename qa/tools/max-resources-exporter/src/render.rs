@@ -37,6 +37,9 @@ pub const PORTRAIT_WIDTH: u32 = 300;
 pub const PORTRAIT_HEIGHT: u32 = 240;
 /// The in-game HUD corner portrait window (`WINDOW_CORNER_FLIC`).
 pub const PREVIEW_SIZE: u32 = 128;
+/// The HUD corner animation rate (`GameManager_AdvanceFlic`,
+/// `TIMER_FPS_TO_MS(15)`); the FLC header speed field is not used.
+pub const PREVIEW_FPS: u32 = 15;
 
 /// An 8-bit color from a 6-bit palette component (`×4`, saturating).
 #[inline]
@@ -127,25 +130,34 @@ pub fn flic_frame_image(frame: &FlicFrame, colors: &[[u8; 3]; 256]) -> RgbaImage
     out
 }
 
+/// The HUD corner portrait buffer: an FLC frame, 1:1 at the top-left of a
+/// 128×128 canvas filled with palette index 0 (`COLOR_BLACK`). The indices are
+/// resolved through the window palette (`FRAMEPIC`), not the FLC's own palette.
+pub fn preview_frame_indices(frame: &FlicFrame) -> Vec<u8> {
+    let mut out = vec![0u8; (PREVIEW_SIZE * PREVIEW_SIZE) as usize];
+    let width = (frame.width as u32).min(PREVIEW_SIZE) as usize;
+    let height = (frame.height as u32).min(PREVIEW_SIZE) as usize;
+
+    for y in 0..height {
+        let source = y * frame.width;
+        let target = y * PREVIEW_SIZE as usize;
+
+        out[target..target + width].copy_from_slice(&frame.pixels[source..source + width]);
+    }
+
+    out
+}
+
 /// The HUD corner portrait: an FLC frame through the window palette, 1:1 at the
 /// top-left of a black 128×128 canvas (the `WINDOW_CORNER_FLIC` draw path).
 pub fn preview_frame_image(frame: &FlicFrame, colors: &[[u8; 3]; 256]) -> RgbaImage {
+    let indices = preview_frame_indices(frame);
     let mut out = RgbaImage::new(PREVIEW_SIZE, PREVIEW_SIZE);
 
-    for pixel in out.rgba.chunks_exact_mut(4) {
-        pixel.copy_from_slice(&[0, 0, 0, 255]);
-    }
+    for (position, index) in indices.iter().enumerate() {
+        let [red, green, blue] = colors[usize::from(*index)];
 
-    let width = (frame.width as u32).min(PREVIEW_SIZE);
-    let height = (frame.height as u32).min(PREVIEW_SIZE);
-
-    for y in 0..height {
-        for x in 0..width {
-            let index = frame.pixels[(y as usize) * frame.width + x as usize];
-            let [red, green, blue] = colors[usize::from(index)];
-
-            out.set_pixel(x, y, [red, green, blue, 255]);
-        }
+        out.rgba[position * 4..position * 4 + 4].copy_from_slice(&[red, green, blue, 255]);
     }
 
     out
@@ -347,8 +359,11 @@ mod tests {
         colors[1] = [255, 0, 0];
         colors[2] = [0, 255, 0];
         let image = preview_frame_image(&frame, &colors);
+        let indices = preview_frame_indices(&frame);
 
         assert_eq!((image.width, image.height), (PREVIEW_SIZE, PREVIEW_SIZE));
+        assert_eq!(indices.len(), (PREVIEW_SIZE * PREVIEW_SIZE) as usize);
+        assert_eq!(&indices[..4], &[1, 2, 0, 0]);
         assert_eq!(image.pixel(0, 0), Some([255, 0, 0, 255]));
         assert_eq!(image.pixel(1, 0), Some([0, 255, 0, 255]));
         assert_eq!(image.pixel(2, 0), Some([0, 0, 0, 255]));

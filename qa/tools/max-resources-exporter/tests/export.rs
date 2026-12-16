@@ -336,9 +336,14 @@ fn tank_has_body_turret_firing_shadow_portrait_and_animation() {
         "копия исходного FLC: {animation_files:?}"
     );
 
-    // The portrait is P_TANK 300×240; the HUD preview is the FLC frame 0 on 128×128.
+    // The portrait is P_TANK 300×240; the multi-frame HUD preview is a 128×128
+    // looping GIF with all 30 frames.
     assert_eq!(png_size(&dir.join("portrait.png")), (300, 240));
-    assert_eq!(png_size(&dir.join("preview.png")), (128, 128));
+    assert_eq!(
+        parse_gif(&fs::read(dir.join("preview.gif")).expect("preview.gif")),
+        (128, 128, 30)
+    );
+    assert!(!dir.join("preview.png").exists());
 
     // unit.json.
     let unit = read_json(&dir.join("unit.json"));
@@ -360,7 +365,7 @@ fn tank_has_body_turret_firing_shadow_portrait_and_animation() {
     assert_eq!(unit["portrait"]["height"], 240);
     assert_eq!(unit["animation"]["frames"], 30);
     assert_eq!(unit["animation"]["source_file"], "TANK03.FLC");
-    assert_eq!(unit["animation"]["preview"], "preview.png");
+    assert_eq!(unit["animation"]["preview"], "preview.gif");
 
     // A body frame is 44×45 (TANK's first frame), a turret frame is 24×38 (frame 8).
     assert_eq!(png_size(&dir.join("sprites/frame_000.png")), (44, 45));
@@ -537,6 +542,14 @@ fn animation_gif_is_a_valid_gif89a_with_flc_frames() {
     let bytes = fs::read(commtower.join("animation/animation.gif")).expect("COMMTWR animation.gif");
 
     assert_eq!(parse_gif(&bytes).2, 1, "у COMMTWR FLC из одного кадра");
+
+    // A single-frame FLC keeps the static PNG preview; no GIF is produced.
+    assert_eq!(png_size(&commtower.join("preview.png")), (128, 128));
+    assert!(!commtower.join("preview.gif").exists());
+    assert_eq!(
+        read_json(&commtower.join("unit.json"))["animation"]["preview"],
+        "preview.png"
+    );
 }
 
 #[test]
@@ -556,6 +569,7 @@ fn units_without_resources_are_exported_with_notes() {
     assert!(!master.join("sprites").exists());
     assert!(!master.join("animation").exists());
     assert!(!master.join("preview.png").exists());
+    assert!(!master.join("preview.gif").exists());
 
     let unit = read_json(&master.join("unit.json"));
 

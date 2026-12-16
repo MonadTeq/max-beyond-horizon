@@ -63,6 +63,8 @@ pub(super) fn write_manifest(path: &Path, report: &ExportReport) -> Result<()> {
 /// The class `README.md` — what was exported, how to regenerate it, statistics.
 pub(super) fn write_readme(path: &Path, report: &ExportReport, class: Class) -> Result<()> {
     let (body, turret, firing, connectors, shadow) = report.frame_totals();
+    let preview_gifs = report.units.iter().filter(|unit| unit.flc_frames > 1).count();
+    let preview_pngs = report.units.iter().filter(|unit| unit.flc_frames == 1).count();
     let without_portrait = report.tokens_without_portrait();
     let without_portrait_png = report.tokens_without_portrait_png();
     let without_animation = report.tokens_without_animation();
@@ -120,7 +122,10 @@ The units live in `game-assets/units/` with the same layout: one exporter, one\n
             out.push_str("│   ├── shadow/        the S_* shadow frames\n");
             out.push_str("│   ├── portrait.png   P_* 300×240 (the window palette) or a fallback\n");
             out.push_str(
-                "│   ├── preview.png    the HUD corner portrait: FLC frame 0, window palette, 128×128\n",
+                "│   ├── preview.png    the HUD corner portrait: single-frame FLC, window palette, 128×128\n",
+            );
+            out.push_str(
+                "│   ├── preview.gif    the HUD corner animation: multi-frame FLC, 15 FPS, looping\n",
             );
             out.push_str(
                 "│   ├── animation/     frame_000.png…, animation.gif, a copy of the .FLC\n",
@@ -216,8 +221,10 @@ the directories of types absent among the 93) is deleted — no garbage remains.
         report.flc_files()
     ));
     out.push_str(&format!(
-        "| The types with a HUD `preview.png` | **{}** |\n",
-        report.animations()
+        "| The types with a HUD preview | **{}** ({} animated `.gif`, {} static `.png`) |\n",
+        report.animations(),
+        preview_gifs,
+        preview_pngs
     ));
     out.push_str(&format!(
         "| The types without an animation | {} |\n",
@@ -299,10 +306,11 @@ file) is absent from the game data. Such types have no `animation/` directory\n\
         "  `COLOR_256` palette, `animation.gif` is assembled by its own GIF89a encoder\n",
         "  (`src/gif.rs`: LZW + the per-frame local palettes), the source `.FLC` is copied\n",
         "  next to it.\n",
-        "* **The HUD preview** `preview.png` — frame 0 of the same FLC, but with the frame\n",
-        "  indices through the **window palette** (`FRAMEPIC`), 1:1 at the top-left of a\n",
-        "  black 128×128 canvas: the `WINDOW_CORNER_FLIC` portrait the game shows when the\n",
-        "  unit is selected (frozen on frame 0 by default).\n",
+        "* **The HUD preview** — the same FLC frames with the indices through the **window\n",
+        "  palette** (`FRAMEPIC`), 1:1 at the top-left of a black 128×128 canvas; a single\n",
+        "  frame becomes `preview.png`, a multi-frame FLC becomes the looping `preview.gif`\n",
+        "  at the game's 15 FPS: the `WINDOW_CORNER_FLIC` portrait the game shows when the\n",
+        "  unit is selected (frozen on frame 0 until clicked).\n",
         "* **`sprite.json`** — 1:1 with `FrameInfo`: `image_base`, `image_count`,\n",
         "  `turret_image_*`, `firing_image_*`, `connector_image_*`, `angle_offsets`,\n",
         "  plus the sizes/hot points of every exported frame and the strip dimensions.\n\n",
@@ -317,8 +325,8 @@ file) is absent from the game data. Such types have no `animation/` directory\n\
         "* the counters: 93 directories across both class roots (all `UnitType`), the\n",
         "  number of `P_*` portraits, the fallback portraits and the FLC types are checked\n",
         "  against the real data;\n",
-        "* the PNG sizes match the sprite frames, `portrait.png` — 300×240, `preview.png` —\n",
-        "  128×128;\n",
+        "* the PNG sizes match the sprite frames, `portrait.png` — 300×240, the HUD previews\n",
+        "  (`preview.png` / `preview.gif`) — 128×128;\n",
         "* `sprite.json` matches `D_*` (`image_base`/`image_count`/\n",
         "  `turret_*`/`firing_*`/`connector_*`/`angle_offsets`) and the exported-frame\n",
         "  count of each of the 92 sprite types;\n",

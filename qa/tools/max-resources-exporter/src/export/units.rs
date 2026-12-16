@@ -334,7 +334,7 @@ pub(super) fn export_unit(
             "gif": "animation/animation.gif",
             "source_file": flc_file,
             "first_frame": "animation/frame_000.png",
-            "preview": "preview.png",
+            "preview": if flc_frames > 1 { "preview.gif" } else { "preview.png" },
         })
     } else {
         Value::Null
