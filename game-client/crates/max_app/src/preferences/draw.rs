@@ -314,9 +314,6 @@ pub(crate) fn layout(variant: PreferencesVariant, debug: bool) -> Vec<Row> {
         20
     };
     let font_height = LABEL_FONT.height();
-    // The `Video` slider moves under the `GPU adapter` button of `SETUPPIC`; the
-    // roll still advances, so every row below it keeps its oracle position.
-    let mut relocated_video_slider = None;
 
     for def in &DEFS {
         if !is_visible(variant, def.key) {
@@ -356,11 +353,6 @@ pub(crate) fn layout(variant: PreferencesVariant, debug: bool) -> Vec<Row> {
             y += 20;
         }
 
-        if variant == PreferencesVariant::Setup && def.key == PrefKey::MovieLevel {
-            relocated_video_slider = Some(build_row(def, VIDEO_SLIDER_TOP));
-            continue;
-        }
-
         // Owner request: the `Volume:` label of `SETUPPIC` is drawn on the collapsed
         // row, so its text shares the Y of the `Enhanced graphics` caption.
         let row_y = if variant == PreferencesVariant::Setup && def.key == PrefKey::MusicVolumeLabel
@@ -369,7 +361,15 @@ pub(crate) fn layout(variant: PreferencesVariant, debug: bool) -> Vec<Row> {
         } else {
             y
         };
-        let row = build_row(def, row_y);
+        // Owner request: `Auto-Save Enabled` is drawn in the right column under
+        // `Disable Video` on `SETUPPIC`; the oracle `ulx` above still advances the
+        // roll, so the fields below keep their oracle Y.
+        let ulx = if variant == PreferencesVariant::Setup && def.key == PrefKey::AutoSave {
+            SETUP_AUTOSAVE_ULX
+        } else {
+            def.ulx
+        };
+        let row = build_row(&Def { ulx, ..*def }, row_y);
 
         if def.kind == ControlKind::Label {
             // `window_uly -= 20 - (Text_GetHeight() + 3)`.
@@ -381,10 +381,6 @@ pub(crate) fn layout(variant: PreferencesVariant, debug: bool) -> Vec<Row> {
 
     if variant == PreferencesVariant::Setup {
         apply_setup_alignments(&mut rows);
-    }
-
-    if let Some(row) = relocated_video_slider {
-        rows.push(row);
     }
 
     rows

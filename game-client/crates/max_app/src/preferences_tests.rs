@@ -52,6 +52,23 @@ fn in_game_layout_matches_the_cpp_window_uly_algorithm() {
     assert_eq!(dialog.rows().len(), 23);
 }
 
+/// The `PREFSPIC` variant keeps the oracle columns: `Auto-Save Enabled` stays in
+/// the left column (`ulx = 25`, `optionsmenu.hpp:82`) and `Video` in the volume
+/// block (`y = 133`, `optionsmenu.hpp:80`). The Setup deviations do not leak in.
+#[test]
+fn in_game_preferences_keeps_the_oracle_columns() {
+    let dialog = dialog(PreferencesVariant::InGame);
+    let auto_save = dialog.row(PrefKey::AutoSave).expect("auto save");
+    let video = dialog.row(PrefKey::MovieLevel).expect("video slider");
+
+    assert_eq!(auto_save.x, 25);
+    assert_eq!(auto_save.rect.ulx, 25);
+    assert_eq!(auto_save.label.ulx, 50);
+    assert_eq!(auto_save.y, 153);
+    assert_eq!(video.x, 25);
+    assert_eq!(video.y, 133);
+}
+
 /// `SETUPPIC`: `Init` ends at the `preferences` section.
 #[test]
 fn setup_layout_stops_at_the_preferences_section() {
@@ -70,10 +87,11 @@ fn setup_layout_stops_at_the_preferences_section() {
 }
 
 /// Owner layout of `SETUPPIC`: the field boxes share the left edge of `Host
-/// Address`, the FX/Voice sliders share the right edge of `Music`, and the
-/// `Video` slider sits under the `GPU adapter` button.
+/// Address`, the FX/Voice sliders share the right edge of `Music`, the `Video`
+/// slider stays in the oracle volume block under `Voice`, and `Auto-Save
+/// Enabled` sits in the right column under `Disable Video`.
 #[test]
-fn setup_fields_and_sliders_share_the_requested_edges() {
+fn setup_fields_sliders_and_autosave_follow_the_owner_layout() {
     let dialog = dialog(PreferencesVariant::Setup);
 
     let host = dialog.row(PrefKey::HostAddress).expect("host address");
@@ -105,22 +123,31 @@ fn setup_fields_and_sliders_share_the_requested_edges() {
     let enhanced = dialog.row(PrefKey::EnhancedGraphics).expect("enhanced");
     assert_eq!(volume.y, enhanced.y);
 
-    // `Video` keeps its row roll but is drawn below the `GPU adapter` button.
-    let adapter = video_adapter_rect();
+    // `Video` is the fourth volume slider in the oracle block (`y = 133`), next
+    // to its `Disable Video` checkbox (`optionsmenu.hpp:80-81`).
+    let voice = dialog.row(PrefKey::VoiceLevel).expect("voice slider");
     let video = dialog.row(PrefKey::MovieLevel).expect("video slider");
-    assert_eq!(video.y, VIDEO_SLIDER_TOP);
-    assert!(
-        video.y >= adapter.uly + adapter.height,
-        "Video slider must be under the adapter button: {} < {}",
-        video.y,
-        adapter.uly + adapter.height
-    );
+    let disable_video = dialog.row(PrefKey::DisableMovie).expect("disable video");
+    assert_eq!(video.y, voice.y + 20, "Video follows Voice in the block");
+    assert_eq!(video.y, 133, "oracle optionsmenu.hpp:80");
+    assert_eq!(video.x, 25, "Video stays in the left column");
+    assert_eq!(video.label.ulx, 25);
+    assert_eq!(video.y, disable_video.y, "same row as Disable Video");
+    assert!(video.slider.is_some(), "Video keeps its slider groove");
     assert!(
         video.y + 20 <= 383,
         "the row stays above the dialog buttons"
     );
-    assert_eq!(dialog.row(PrefKey::AutoSave).expect("auto save").y, 153);
-    assert_eq!(dialog.row(PrefKey::DisableMovie).expect("checkbox").y, 133);
+
+    // `Auto-Save Enabled` moves right under `Disable Video`; its oracle row
+    // still advances the roll, so it keeps `y = 153` and the fields below keep
+    // their oracle positions.
+    let auto_save = dialog.row(PrefKey::AutoSave).expect("auto save");
+    assert_eq!(auto_save.y, 153);
+    assert_eq!(auto_save.y, disable_video.y + 20);
+    assert_eq!(auto_save.x, 210, "owner: right column");
+    assert_eq!(auto_save.rect.ulx, disable_video.rect.ulx);
+    assert_eq!(auto_save.label.ulx, 235);
 }
 
 /// The debug section (`invalid`) follows the C++ `Init` exactly: the in-game
