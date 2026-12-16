@@ -191,7 +191,17 @@ const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0xC68B, 0x36C8);
 /// RADAR plan leaves the task list (no armed stationary building covers/needs
 /// it); the assault sequence and the unit digests do not move. The AI state
 /// digest is `0xDCD3` → `0xB383`.
-const COMBAT_CRCS: (u16, u16, u16) = (0x4CCC, 0xC20A, 0xB383);
+///
+/// Repinned (2026-12-16, the attack land/sea domain switch —
+/// `ai-combat-domains-oracle.md` A1/A2, `taskattack.cpp:281-289,811-937`):
+/// `TaskAttack::BeginTurn` now runs `EvaluateLandAttack` and narrows
+/// `access_flags` to `AIR | LAND` for the spotted land facility (its
+/// `TRAINHAL` has no surviving sea composition after the surface-reach
+/// filter), so `UpdateReconUnit` requests the land spotter `Scout` instead of
+/// the sea `Escort` and the AI task list changes. The unit simulation does not:
+/// `state_checksum` (packet 45) and `replay_digest_crc` (including the RNG
+/// state) stay. Only the AI state digest moves — `0xB383` → `0x4B43`.
+const COMBAT_CRCS: (u16, u16, u16) = (0x4CCC, 0xC20A, 0x4B43);
 /// Pinned digests of the research scenario (A.5: upgrades + powered centre, 4
 /// rounds).
 ///

@@ -42,6 +42,7 @@ use crate::ai::task::{
 };
 
 mod attack_assessment;
+mod attack_land_sea;
 mod attack_leadership;
 mod attack_lifecycle;
 mod attack_reserve;
@@ -57,6 +58,7 @@ mod minor_tasks;
 
 pub(crate) use self::attack_assessment::attack_assess_enemy_units;
 pub(crate) use self::attack_assessment::attack_evaluate_readiness;
+pub(crate) use self::attack_land_sea::attack_evaluate_land_attack;
 pub(crate) use self::attack_leadership::attack_determine_leader;
 pub(crate) use self::attack_leadership::attack_is_attack_under_control;
 pub(crate) use self::attack_leadership::attack_move_units;

@@ -52,13 +52,9 @@ pub(crate) fn attack_begin_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, head
         return;
     };
 
-    if state.access_flags == 0 {
-        // `TaskAttack::Init` (`taskattack.cpp:271`).
-        state.access_flags = unit_flags::MOBILE_AIR_UNIT
-            | unit_flags::MOBILE_SEA_UNIT
-            | unit_flags::MOBILE_LAND_UNIT;
-    }
-
+    // The oracle creates the first kill task in the `TaskAttack` constructor;
+    // the port defers it to the first `BeginTurn`. Populate the primary targets
+    // before the land/sea switch so `EvaluateLandAttack` sees them.
     if state.kill_unit_task.is_none() && state.secondary_targets.is_empty() {
         let target_team = state.target_team.unwrap_or(header.team);
 
@@ -84,6 +80,19 @@ pub(crate) fn attack_begin_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, head
             state.kill_unit_task = None;
             attack_choose_first_target(ctx, state);
         }
+    }
+
+    // `TaskAttack::BeginTurn` (`taskattack.cpp:281-289`): on the first turn and
+    // with a 1/21 chance each later turn, decide land vs sea and narrow
+    // `access_flags`; air is always kept. The RNG roll is short-circuited on
+    // `ATTACK_STATE_INIT`, exactly like the oracle.
+    if state.op_state == attack_state::INIT || ctx.world.rng.generate_i32(21) == 0 {
+        let land_attack = attack_evaluate_land_attack(ctx, header, state);
+        state.access_flags = if land_attack {
+            unit_flags::MOBILE_AIR_UNIT | unit_flags::MOBILE_LAND_UNIT
+        } else {
+            unit_flags::MOBILE_AIR_UNIT | unit_flags::MOBILE_SEA_UNIT
+        };
     }
 
     attack_assess_enemy_units(ctx, header, state);

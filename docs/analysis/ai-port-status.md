@@ -151,6 +151,9 @@ Ported (the modules `ai/attack.rs`, `ai/tasks/combat.rs`, `ai/strategy.rs`,
 - **`TaskAttack`**: `AssessEnemyUnits` (target relevance, adding defenders
   through `IsDefenderDangerous`), `ChooseFirstTarget` (with rotation at the
   attack zone), `CopyTargets`/`RemoveTask` cleanup, `Init`/`GetCautionLevel`.
+  Since 2026-12-16 `BeginTurn` also runs the land/sea domain switch
+  (`EvaluateLandAttack` and the `AIR | LAND` / `AIR | SEA` narrowing,
+  `taskattack.cpp:281-289,811-937`; see the combat-domains section below).
 - **`EvaluateAttackReadiness`** and the parts: the secondary target census
   (`GetRequiredDamage`/`GetProjectedDamage`), `IsReconUnitAvailable`,
   `IsAnyTargetInRange`, `IsAttackUnderControl`, `IsTargetGroupInSight`,
@@ -440,7 +443,7 @@ different seed path" stays open: the tests pin only the equality for one seed.
 | `strategy` (A.2: the AyersHand clan → MISSILES) | 6 | `0xAD96` | `0xE9CA` | `0x9ED7` |
 | `production` (A.3: a bare base, building) | 12 | `0x4918` | `0x5536` | `0x8B7E` |
 | `factory` (A.1/A.3: a spotted tank → LANDPLT orders TANK) | 4 | `0x0A68` | `0xC68B` | `0x36C8` |
-| `combat` (A.4: a spotted TRAINHAL, assault) | 6 | `0x4CCC` | `0xC20A` | `0xB383` |
+| `combat` (A.4: a spotted TRAINHAL, assault) | 6 | `0x4CCC` | `0xC20A` | `0x4B43` |
 | `research` (A.5: upgrades + a powered center) | 4 | `0x3936` | `0xE7DE` | `0x0E9A` |
 | `recon` (A.6: a scout) | 8 | `0x3806` | `0x28CD` | `0x0B78` |
 
@@ -2084,3 +2087,48 @@ Implemented per [ai-scouting-oracle.md](ai-scouting-oracle.md) §4:
   GREEN/BLUE no longer spend the opening on the unconditional RADAR. The other
   stage-3 scenarios and golden sets pass unchanged; the triage is in
   `qa/plans/golden-triage.md` 2026-12-16.
+
+## 2026-12-16 — combat domains: the attack land/sea switch (A1/A2/A3 closed)
+
+Implemented per [ai-combat-domains-oracle.md](ai-combat-domains-oracle.md) §3.7.
+Defense already had the oracle's eight domain managers (`defense_manager.rs`,
+`defense_reserve.rs`); the attack composition (`weights.rs`, `common.rs`) was
+already 1:1. The missing piece was the domain switch:
+
+- **A1 `EvaluateLandAttack`** — new
+  `ai/tasks/combat/attack_land_sea.rs::attack_evaluate_land_attack` ports
+  `taskattack.cpp:811-937`: the first live primary target; the
+  `GetExtendedWeightTable(target, 0x03)` sea-composition probe (a positive-weight
+  type that is sea-mobile and not land-mobile; no sea composition means a land
+  attack); the access map (land cells and visible `BRIDGE` ground cover marked
+  `2`); the 8-connected `ContinentFiller`/`MAXFloodFill` flood marking each
+  primary target's land component `3`; the `0x01`-filtered worth comparison over
+  recruitable `MobileLandSea` units (`ATTRIB_TURNS`; sea flag or
+  `access_map == 3`; full ammo; non-air; `Task_IsRecruitable`; positive weight);
+  and the `LANDPLT`/stationary fallback.
+- **A2 `BeginTurn`** — `attack_begin_turn` now mirrors
+  `taskattack.cpp:281-289`: on `ATTACK_STATE_INIT` or a zero
+  `Randomizer_Generate(21)` roll it narrows `access_flags` to `AIR | LAND` or
+  `AIR | SEA` (air always kept); the roll is short-circuited on `INIT` like the
+  oracle. The first kill task is created before the switch, because the port
+  defers the oracle's constructor target creation to the first `BeginTurn`.
+- **A3** — the already-ported `UpdateReconUnit` and `GetSafeDistances` branches
+  now see the narrowed flags: a ground attack requests `SCOUT`/`SCANNER`/`AWAC`
+  and scans with `SCANNER`; a sea attack requests `FASTBOAT`/`AWAC` and scans
+  with `FASTBOAT`.
+- **CRC.** The `combat` phase-5 pin moves only `state_digest`:
+  `0xB383`→`0x4B43` (`state_checksum` `0x4CCC` and `replay_digest_crc` `0xC20A`
+  stay, snapshot length unchanged). Triage: the spotted land `TRAINHAL` has no
+  surviving sea composition after the surface-reach filter, so `BeginTurn`
+  narrows to `AIR | LAND` and the recon request changes from the sea `Escort` to
+  the land `Scout` — the AI task list changes, the unit and RNG state do not.
+  The other five scenarios keep their pins.
+- **Tests.** New unit module `attack_land_sea_tests.rs` (10 tests: early land
+  return, sea composition, coastal land-vs-sea worth, the `LANDPLT`/stationary
+  fallbacks, the no-target default, `BeginTurn` narrowing and recon branches for
+  both domains, the 1/21 keep/re-decide roll) and the integration scenario
+  `phase5_ai_combat::a_spotted_sea_target_creates_a_sea_attack`.
+- **Gates.** `cargo nextest run --profile ci` — 3878 passed, 28 skipped;
+  `cargo fmt --check`, the workspace `cargo clippy` gate and the repository
+  locks green; the CI QA scripts and their golden checks show no out-of-threshold
+  frame.

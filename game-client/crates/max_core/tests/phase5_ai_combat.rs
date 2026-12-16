@@ -155,6 +155,95 @@ fn attack_task_targets_the_enemy_team() {
     );
 }
 
+/// A spotted sea-side target makes `TaskAttack` narrow `access_flags` to
+/// `AIR | SEA` (`TaskAttack::EvaluateLandAttack` → `BeginTurn`,
+/// `taskattack.cpp:281-289,811-937`) and request the sea spotter `Escort`
+/// instead of the land `Scout` (`TaskAttack::UpdateReconUnit`, `:1157-1200`).
+#[test]
+fn a_spotted_sea_target_creates_a_sea_attack() {
+    use max_core::enums::unit_flags;
+    use max_core::game::TurnEvent;
+
+    let mut state = strategy_state(AiStrategy::TankHorde, Opponent::Average);
+    let red = red_base(&mut state, Point::new(8, 8), 500);
+
+    // A red naval sentry spots a green facility standing on open water (the
+    // water starts outside the 40×40 land square).
+    let ship = spawn(
+        &mut state,
+        UnitType::Corvette,
+        TeamId::RED,
+        Point::new(45, 45),
+    );
+    sentry(&mut state, ship);
+    sentry(&mut state, red.tank);
+    let target = spawn(
+        &mut state,
+        UnitType::TrainingHall,
+        TeamId::GREEN,
+        Point::new(48, 45),
+    );
+    spawn(
+        &mut state,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(36, 36),
+    );
+    refresh_visibility(&mut state);
+
+    assert!(
+        state.snapshot().ai().players[TeamId::RED.0 as usize]
+            .spotted_units
+            .iter()
+            .any(|spotted| spotted.unit == Some(target)),
+        "the naval sentry must spot the sea-side facility"
+    );
+
+    let mut flags = None;
+    let mut managed = Vec::new();
+
+    for _ in 0..3 {
+        state.begin_round();
+
+        while let TurnEvent::Computer(team) | TurnEvent::Human(team) | TurnEvent::Driver(team) =
+            state.next_team()
+        {
+            for _ in 0..ROUND_TICKS {
+                state.tick();
+
+                for task in state.snapshot().ai().task_manager.tasks() {
+                    if task.team == TeamId::RED {
+                        if let TaskKind::Attack(attack) = &task.kind {
+                            flags = Some(attack.access_flags);
+                            managed = attack.managed_unit_types.clone();
+                        }
+                    }
+                }
+            }
+
+            support::phase5::close_team_turn(&mut state, team);
+        }
+
+        if flags.is_some() {
+            break;
+        }
+    }
+
+    assert_eq!(
+        flags,
+        Some(unit_flags::MOBILE_AIR_UNIT | unit_flags::MOBILE_SEA_UNIT),
+        "the sea-side target must narrow the attack to AIR | SEA"
+    );
+    assert!(
+        managed.contains(&UnitType::Escort),
+        "the sea branch must request Escort, got {managed:?}"
+    );
+    assert!(
+        !managed.contains(&UnitType::Scout),
+        "the sea branch must not request the land spotter"
+    );
+}
+
 /// Without spotting the AI never attacks: no `TaskAttack`, no
 /// `TaskKillUnit`, no damage.
 #[test]
