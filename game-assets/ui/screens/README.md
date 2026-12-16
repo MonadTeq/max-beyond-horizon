@@ -122,7 +122,9 @@ Remarks:
   the Vulkan adapters SDL reported). The glow rows of `bloom-design.md` §4.2
   and the anti-aliasing row were removed from the dialog (2026-12-15); both
   stay available through `settings.jsonc` and the CLI. The `Video` volume
-  slider sits below the `GPU adapter` button.
+  slider stays in the oracle volume block under `Voice`, and `Auto-Save
+  Enabled` is drawn in the right column under `Disable Video` (owner requests,
+  2026-12-15).
 * `SCR.0000.102.009` (Upgrade menu) is the team-wide `UpgradeMenu`
   (`UPGRADE`, 640×480). Its in-game entry is the `buy upg` item of the Gold
   Refinery's unit command menu (`unitmenu::ItemId::BuyUpgrade`, hotkey `1`);
