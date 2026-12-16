@@ -8,10 +8,12 @@ gun is a separate 8-frame turret sheet (``turret/frame_001.png`` onward),
 selected by ``turret_image_base`` + ``turret_angle``. Copying the body frame
 alone therefore produced four identical previews with no gun at all.
 
-The SCANNER (``UNT.0011``) is another composite unit: its body frame 0 is the
-hull without the spinning radar dish, which lives in the 16-frame turret sheet
-(``turret/frame_008.png`` onward, ``SPINNING_TURRET``). The body-only preview
-had no radar at all.
+The mobile composite units have the same split: the body frame 0 is the hull
+without its weapon or radar dish, which lives in the turret sheet selected by
+``turret_image_base`` (``turret/frame_008.png`` onward). That covers SCANNER
+and AWAC (``SPINNING_TURRET``, the radar dish), FASTBOAT (gun turret), ALNTANK
+(turret), TANK, SP_FLAK and BATTLSHP. Copying the body frame alone produced a
+preview with no weapon or radar at all.
 
 This tool composes the canonical angle-0 preview the way the renderer draws
 it (``game-client/crates/max_app/src/render/sprites.rs``): the body and the
@@ -20,8 +22,10 @@ anchor shifted by ``angle_offsets[0]``, and the turret is drawn over the hull.
 The canvas is the union of the two frame rectangles, so a barrel or a radar
 dish that reaches beyond the hull is kept rather than clipped.
 
-Output: ``game-assets/ui/units/i/sprite/BLD.0027.png`` .. ``BLD.0030.png`` and
-``UNT.0011.png``.
+Output: ``game-assets/ui/units/i/sprite/`` for the four stationary turrets
+(``BLD.0027``..``BLD.0030``) and the composite units (``UNT.0004``,
+``UNT.0008``, ``UNT.0011``, ``UNT.0021``, ``UNT.0023``, ``UNT.0032``,
+``UNT.0034``).
 
 Usage (from the repository root):
     python game-client/tools/gen_stationary_turret_previews.py
@@ -43,7 +47,13 @@ TURRETS = (
     ("BLD.0028", "ANTIAIR"),
     ("BLD.0029", "ARTYTRRT"),
     ("BLD.0030", "ANTIMSSL"),
+    ("UNT.0004", "TANK"),
+    ("UNT.0008", "SP_FLAK"),
     ("UNT.0011", "SCANNER"),
+    ("UNT.0021", "FASTBOAT"),
+    ("UNT.0023", "BATTLSHP"),
+    ("UNT.0032", "AWAC"),
+    ("UNT.0034", "ALNTANK"),
 )
 
 
@@ -94,12 +104,24 @@ def main():
     for preview_id, token in TURRETS:
         image = compose(UNITS / token)
         path = OUT / f"{preview_id}.png"
-        image.save(path)
+        # Keep the committed PNG bytes when the pixels did not change: some
+        # previews were encoded by an older Pillow build and would otherwise
+        # show as a diff on every regeneration.
+        status = "written"
+        if path.exists():
+            current = Image.open(path).convert("RGBA")
+            if current.size == image.size and current.tobytes() == image.tobytes():
+                status = "unchanged"
+        if status == "written":
+            image.save(path)
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         if digest in seen:
             raise SystemExit(f"{preview_id}.png duplicates {seen[digest]}.png")
         seen[digest] = preview_id
-        print(f"{preview_id} {token:<9} canvas={image.width}x{image.height} sha256={digest}")
+        print(
+            f"{preview_id} {token:<9} canvas={image.width}x{image.height} "
+            f"{status} sha256={digest}"
+        )
 
     print(f"TOTAL: {len(seen)} distinct turret previews")
 
