@@ -23,7 +23,7 @@ simplifications**, not 1:1 with C++. The current AI is a simplified heuristic.
 | 1 | Unit weights / army composition | partially (A.3) | the tables are filled and used (`GetWeightTable`/`GetFilteredWeightTable`/`GetExtendedWeightTable`, `RollUnitType`); `ChooseUpgrade` ported in A.5 |
 | 2 | Strategy/landing choice | closed (A.2) | — |
 | 3 | Production | closed (A.3), except the reserve | the heuristic was replaced by `PlanNextBuildJob`/`UpdateMiningNeeds`/`CheckPower`/`CheckWorkers`/`EndTurn` warehouses; unit production by weights; no `RollTeamMissionSupplies` (the starting loadout) and `TaskAttackReserve` (A.4) |
-| 4 | Combat | partially (A.4) | the assault, the reserve, the target census, `EvaluateAttackReadiness` and `AiAttack_GetTargetFlags` ported; no `TransporterMap`/march, attack merging and `TaskSupportAttack`; see below |
+| 4 | Combat | partially (A.4) | the assault, the reserve, the target census, `EvaluateAttackReadiness`, `AiAttack_GetTargetFlags`, attack merging and `TaskSupportAttack` ported; no `TransporterMap`/march; see below |
 | 5 | Reconnaissance | closed (A.6) | `TaskExplore` purposefully explores the map (`TaskSearchDestination`), requests scouts by types |
 | 6 | Fleet | closed (A.6) | `AttemptTransport`/`TaskTransport`: ferrying ground units by sea transport; sea reconnaissance (`FASTBOAT`/`SUBMARNE`) and `SEATRANS` requested |
 | 7 | Research/upgrades | closed (A.5) | `DetermineResearchProjects`, `ChooseUpgrade`, `UpgradeUnitType`, `ChooseInitialUpgrades` ported |
@@ -180,11 +180,11 @@ Ported (the modules `ai/attack.rs`, `ai/tasks/combat.rs`, `ai/strategy.rs`,
   `CheckReactions` conditions (`taskwaittoattack.cpp:41-82`) — without this the
   assault spawned thousands of wait tasks.
 
-The deliberate deviations: no `TransporterMap` (march/transport) and no attack
-merging (`CopyTargets`); `AiPlayer_TerrainDistanceField` is replaced by the
+The deliberate deviations: no `TransporterMap` (march/transport); attack merging
+(`CopyTargets`) and `TaskSupportAttack` were closed 2026-12-16 (see below);
+`AiPlayer_TerrainDistanceField` is replaced by the
 squared grid distance; `attack_zone_reached` is defined as "the leader within
-the firing range", not arriving at the attack cell; `TaskSupportAttack` is not
-created at >5 secondary targets; `GetTotalProjectedDamage` in
+the firing range", not arriving at the attack cell; `GetTotalProjectedDamage` in
 `IsAttackUnderControl` uses the damage fixed at the unit entry.
 
 ### 2026-12-16 — assault gate, frontal attack, projected damage (closed)
@@ -245,6 +245,49 @@ change (the `RollUnitType` rolls in the requests). `state_checksum` did not
 change: packet 45 carries the unit state, not the AI tasks; `replay_digest`/
 snapshot include the AI state. `p7` (`mini_replay_matches_cpp_digest_bit_for_bit`)
 did not change. Tests: 279 unit + integration, all green.
+
+### 2026-12-16 — attack merging and TaskSupportAttack (closed)
+
+- **Attack merging.** `TaskAttack::AssessEnemyUnits` (`taskattack.cpp:2105-2201`)
+  now merges an attack group whose spotted covering enemy is already claimed by
+  another `TaskAttack` with the same `access_flags` and the same priority high
+  byte: `CopyTargets` (`:1230-1240`) appends the primary/secondary kill tasks,
+  re-parents the merged kill tasks and points the spotted units at the surviving
+  attack; `Finish` (`:939-969`) releases the support task, spotter and secondary
+  targets without removing the handed-over kill tasks. `AssessEnemyUnits` also
+  re-derives `m_base_priority` from `TASK_PRIORITY_ATTACK_DEFAULT` every turn, as
+  in the oracle.
+- **TaskSupportAttack.** `tasks/combat/support_attack.rs` ports
+  `tasksupportattack.cpp:34-273`: the `>5` secondary-target spawn
+  (`taskattack.cpp:300-304`), `ObtainUnits` with the parent `access_flags`, the
+  `GetHighestScan` cap and `TaskObtainUnits` requests (CARGOSHP for sea, SPLYTRCK
+  + REPAIR for land), `AddUnit`/`RemoveUnit`, `Execute`/`IssueOrders`/
+  `MoveFinishedCallback`, `AddReminders`, the `GetMaterials(5)` request below 5
+  storage, `IsUnitUsable = false` and `IsNeeded = parent != nullptr`. The
+  support task's `MoveCombatUnit` follow-up is ported as
+  `attack_move_combat_unit`: leader selection, retreat, the firing-site/assault
+  branches and the leader-destination move; the destination site is found with
+  the port's `Access_IsAccessible` ring search instead of the oracle's
+  `TransporterMap`/`AccessMap` (see the accepted deviations).
+- **Accepted deviations.** No `TransporterMap`/march: reachability is
+  `Access_IsAccessible`; `TaskSupportAttack`'s group-move site search and the
+  leader's path position therefore use the port primitives. `attack_zone_reached`
+  remains "the leader within firing range": the oracle sets it in the unported
+  `TaskAttack::MoveUnit`/`MoveReconUnit` march
+  (`taskattack.cpp:1288-1437,1526-1593`). `GetTotalProjectedDamage` in
+  `IsAttackUnderControl` still uses the unit-entry damage.
+- **Tests.** `ai::tasks::combat::tests::attack_assessment_merges_attacks_on_the_same_group`,
+  `…::attack_spawns_support_attack_with_more_than_five_targets`,
+  `…::support_attack_orders_its_truck_to_follow_the_group`.
+- **CRC.** The six pinned `phase5_ai_determinism` rows did **not** change
+  (`COMBAT_CRCS` stays `0xAFAE/0xA790/0x91D6`); no golden frame changed.
+- **Gates (2026-12-16).** `max_core` `cargo nextest run --profile ci` — 1225
+  passed (the `save4` local repro is a no-op when its git-ignored owner fixture
+  is absent); the full workspace nextest with the same Windows test-thread stack
+  setting as the previous gate — 3896 passed; `cargo fmt --check`, the workspace
+  `cargo clippy` gate and the repository lock scripts green; `qa_run` +
+  `qa_golden_check` for `ai-turn`, `production`, `sp-tb`, `combat-tb` and
+  `missile-line` — no out-of-tolerance frame.
 
 ## Phase A.5 — research and unit upgrades (closed)
 

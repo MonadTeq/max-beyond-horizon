@@ -68,3 +68,8 @@ pub(crate) use self::target_value::is_attack_profitable;
 pub(crate) use self::target_value::is_attack_profitable_with;
 pub(crate) use self::target_value::is_priority_target;
 pub(crate) use self::target_value::is_within_reach;
+
+/// `AiAttack_IsReadyToMove` (`aiattack.cpp:1240`).
+pub(crate) fn is_ready_to_move(unit: &UnitInfo) -> bool {
+    unit.orders == UnitOrder::Move && unit.state != UnitOrderState::ExecutingOrder
+}

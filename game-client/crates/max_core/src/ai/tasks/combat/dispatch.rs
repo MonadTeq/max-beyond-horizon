@@ -106,7 +106,7 @@ pub fn end_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) 
             true
         }
         TaskKind::SupportAttack { .. } => {
-            support_attack_begin_turn(kind, ctx, header);
+            support_attack_end_turn(kind, ctx, header);
             true
         }
         TaskKind::AttackReserve { .. } => {
@@ -124,50 +124,6 @@ pub fn end_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) 
             true
         }
         _ => false,
-    }
-}
-
-/// `TaskSupportAttack::BeginTurn` — gather support units.
-pub(crate) fn support_attack_begin_turn(
-    kind: &mut TaskKind,
-    ctx: &mut TaskCtx<'_>,
-    header: TaskHeader,
-) {
-    let TaskKind::SupportAttack {
-        units, unit_flags, ..
-    } = kind
-    else {
-        return;
-    };
-
-    units.retain(|unit| ctx.unit(*unit).map(|info| info.hits > 0).unwrap_or(false));
-
-    for unit_id in ctx.list(UnitListKind::MobileLandSea) {
-        if units.contains(&unit_id) {
-            continue;
-        }
-
-        let Some(info) = ctx.unit(unit_id) else {
-            continue;
-        };
-        if info.team != header.team || info.hits == 0 || info.flags & *unit_flags == 0 {
-            continue;
-        }
-
-        if crate::ai::task::task_is_recruitable(
-            ctx.tm,
-            ctx.world,
-            unit_id,
-            header.team,
-            ctx.priority_of(header.id),
-        ) {
-            units.push(unit_id);
-            ctx.attach(header.id, unit_id);
-        }
-    }
-
-    if units.is_empty() {
-        ctx.remove_self(header.id);
     }
 }
 
@@ -275,6 +231,7 @@ pub fn execute(
         TaskKind::WaitToAttack { .. } => false,
         TaskKind::FrontalAttack { .. } => frontal_attack_execute(kind, ctx, header, unit),
         TaskKind::AttackReserve { .. } => attack_reserve_execute(kind, ctx, header, unit),
+        TaskKind::SupportAttack { .. } => support_attack_execute(kind, ctx, header, unit),
         TaskKind::DefenseReserve { .. } => {
             defense_reserve_begin_turn(kind, ctx, header);
             true
@@ -298,12 +255,7 @@ pub fn add_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, 
                 ctx.attach(header.id, unit);
             }
         }
-        TaskKind::SupportAttack { units, .. } => {
-            if !units.contains(&unit) {
-                units.push(unit);
-                ctx.attach(header.id, unit);
-            }
-        }
+        TaskKind::SupportAttack { .. } => support_attack_add_unit(kind, ctx, header, unit),
         TaskKind::AttackReserve { .. } => attack_reserve_add_unit(kind, ctx, header, unit),
         TaskKind::DefenseReserve { .. } => defense_reserve_add_unit(kind, ctx, header, unit),
         TaskKind::Escort { escort, .. } => {
@@ -329,12 +281,9 @@ pub fn remove_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeade
                 ctx.remove_self(header.id);
             }
         }
-        TaskKind::SupportAttack { units, .. } => {
-            units.retain(|id| *id != unit);
-
-            if units.is_empty() {
-                ctx.remove_self(header.id);
-            }
+        TaskKind::SupportAttack { .. } => {
+            support_attack_remove_unit(kind, unit);
+            let _ = (ctx, header);
         }
         TaskKind::DefenseReserve { .. } => {
             // `TaskDefenseReserve::RemoveUnit` (`taskdefensereserve.cpp:448`) — the
@@ -380,22 +329,7 @@ pub fn remove_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeade
 pub fn remove_self(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) -> bool {
     match kind {
         TaskKind::Attack(state) => {
-            for task_id in state.secondary_targets.clone() {
-                attack_remove_kill_task(ctx, header, state, task_id);
-            }
-
-            if let Some(recon) = state.recon_unit {
-                ctx.tm
-                    .clear_unit_tasks_and_remind_available(ctx.world, recon, false);
-                state.recon_unit = None;
-            }
-
-            state.primary_targets.clear();
-            state.secondary_targets.clear();
-            state.kill_unit_task = None;
-
-            ctx.set_parent(header.id, None);
-            ctx.remove_self(header.id);
+            attack_finish(ctx, header, state);
             true
         }
         TaskKind::KillUnit(state) => {
@@ -455,11 +389,14 @@ pub fn remove_self(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeade
         }
         TaskKind::FrontalAttack { .. }
         | TaskKind::WaitToAttack { .. }
-        | TaskKind::SupportAttack { .. }
         | TaskKind::Escort { .. }
         | TaskKind::Retreat { .. } => {
             ctx.set_parent(header.id, None);
             ctx.remove_self(header.id);
+            true
+        }
+        TaskKind::SupportAttack { .. } => {
+            support_attack_remove_self(kind, ctx, header);
             true
         }
         _ => false,

@@ -341,20 +341,14 @@ pub(crate) fn attack_reserve_chase_attacker(
     true
 }
 
-/// `TaskSupportAttack::IsUnitUsable` (`unit_flags` — the support class).
+/// `TaskSupportAttack::IsUnitUsable` (`tasksupportattack.cpp:150`) — the support
+/// task never competes for units through the manager; it requests the supply and
+/// repair types itself in `ObtainUnits`.
 pub(crate) fn support_attack_is_unit_usable(
-    world: &crate::game::GameState,
-    header: TaskHeader,
-    kind: &TaskKind,
-    unit: UnitId,
+    _world: &crate::game::GameState,
+    _header: TaskHeader,
+    _kind: &TaskKind,
+    _unit: UnitId,
 ) -> bool {
-    let TaskKind::SupportAttack { unit_flags, .. } = kind else {
-        return false;
-    };
-
-    let Some(info) = world.unit(unit) else {
-        return false;
-    };
-
-    info.team == header.team && info.hits > 0 && info.flags & *unit_flags != 0
+    false
 }

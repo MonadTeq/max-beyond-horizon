@@ -365,7 +365,17 @@ None. Defense is the most complete group on both layers.
 - **`TaskAttack`** — the target census (`AssessEnemyUnits`, `ChooseFirstTarget`), the
   land/sea domain switch (`EvaluateLandAttack` `taskattack.cpp:811-937`, wired in
   `BeginTurn` `:281-289`), the recon unit and safe distances by `access_flags`
-  (`:1102-1200`).
+  (`:1102-1200`). Attack merging (`AssessEnemyUnits` `taskattack.cpp:2105-2201`,
+  `CopyTargets` `:1230-1240`, `Finish` `:939-969`) hands the kill tasks of a
+  same-domain, same-priority attack to the surviving task.
+- **`TaskSupportAttack`** — the supply/repair helpers of a large attack: created at
+  more than five secondary targets (`taskattack.cpp:300-304`); `ObtainUnits`
+  (`tasksupportattack.cpp:34-98`) keeps the CARGOSHP/SPLYTRCK/REPAIR members that
+  match `access_flags` and the parent `GetHighestScan`, requests the missing types
+  through `TaskObtainUnits`, and `AddUnit` (`:171-196`) requests materials below 5
+  storage. `Execute`/`IssueOrders`/`MoveFinishedCallback` (`:100-144,210-242`)
+  evaluate the assault and hand the unit to the parent's `MoveCombatUnit`;
+  `IsUnitUsable` is false (`:150`) and `IsNeeded` follows the parent (`:169`).
 - **`TaskKillUnit`** — one specific target: `FindVaildTypes` via
   `GetExtendedWeightTable(target, 0x01)` (`taskkillunit.cpp:91`), `UpdateDemand`
   (`:511-532`).
@@ -381,28 +391,39 @@ None. Defense is the most complete group on both layers.
 ### 5.2 Ported
 
 Builtin: `tasks/combat/{attack_reserve,attack_lifecycle,attack_targets,attack_assessment,
-frontal_attack,attack_land_sea}.rs`, `attack/{attack_assault,attack_order,attack_evaluation,
+frontal_attack,attack_land_sea,support_attack}.rs`, `attack/{attack_assault,attack_order,attack_evaluation,
 target_value}.rs`, `build_orders/weights.rs`, `strategy/strategy_threat.rs`. The three
 production-threat defects (assault gate, frontal attack, projected damage) were
 **closed 2026-12-16** ([ai-production-threat-oracle.md](../analysis/ai-production-threat-oracle.md) §4),
 and the attack land/sea switch A1/A2/A3 was **closed 2026-12-16**
 ([ai-combat-domains-oracle.md](../analysis/ai-combat-domains-oracle.md) §6).
+Attack merging (`taskattack.cpp:1230-1240,2105-2201`) and `TaskSupportAttack`
+(`tasksupportattack.cpp:34-273`, created at `taskattack.cpp:300-304`) were
+**closed 2026-12-16**; the support task's group-move site search still uses the
+port's `Access_IsAccessible` (no `TransporterMap`).
 
 ### 5.3 Broken / not ported / diverges
 
 | # | Gap | Oracle | Status |
 |---|---|---|---|
-| — | no `TransporterMap`/march (reachability via `Access_IsAccessible`) | `transportermap.cpp` | accepted deviation |
-| — | no attack merging / `TaskSupportAttack` (not created at >5 secondary targets) | `taskattack.cpp` (CopyTargets) | accepted deviation |
-| — | `attack_zone_reached` = "leader within firing range" | `taskattack.cpp` | accepted deviation |
+| — | no `TransporterMap`/march (reachability via `Access_IsAccessible`); this also bounds the support task's group-move destination search | `transportermap.cpp`; `taskattack.cpp:1288-1437` | accepted deviation |
+| — | `attack_zone_reached` = "leader within firing range" (the oracle sets it in the unported `MoveUnit`/`MoveReconUnit` march) | `taskattack.cpp:1288-1437,1526-1593` | accepted deviation |
 | — | `GetTotalProjectedDamage` uses the damage fixed at unit entry | `taskattack.cpp` | accepted deviation |
+
+Attack merging (`taskattack.cpp:1230-1240,2105-2201`; `Finish` `:939-969`) and
+`TaskSupportAttack` (`tasksupportattack.cpp:34-273`; spawn `taskattack.cpp:300-304`)
+were closed 2026-12-16: same-domain, same-priority attacks merge their kill tasks,
+and an attack with more than five secondary targets spawns the supply/repair
+helper task.
 
 ### 5.4 Root causes
 
 The "AI does not attack / attacks head-on and loses units" class was closed by the
-assault gate and the frontal-attack loop (2026-12-16). The remaining deviations are
-march/transport and attack-merging fidelity, which affect long-range coordination, not
-the ability to engage.
+assault gate and the frontal-attack loop (2026-12-16); attack merging and the
+support attack were closed 2026-12-16. The remaining deviations are the
+`TransporterMap` march (which also bounds the support task's group-move site
+search) and the `attack_zone_reached` definition, which affect long-range
+coordination, not the ability to engage.
 
 ---
 
@@ -413,7 +434,7 @@ the ability to engage.
 | **Economy** | `taskmanagebuildings.cpp:1011-1350,2189-2552`; `taskcreatebuilding.cpp`; `taskgetmaterials.cpp`; `taskgetresource.cpp`; `taskrendezvous.cpp`; `task.hpp:118-145` | `tasks/build/{plan,demand,assistants,connection,radar}.rs`; `tasks/create/*`; `tasks/misc/*`; `tasks/move_tasks/move_turn.rs` → `bt/tree/economy.rs`, `bt/tree.rs::factory_branches` | S1/S2/S3 (split complex), E-marking (`MarkBuildingAreas`/`MarkMiningAreas`), driver G3 — **all closed 2026-12-16** | **1 — closed** |
 | **Scouting** | `taskexplore.cpp:36-148`; `tasksurvey.cpp:42-140`; `taskautosurvey.cpp:35-257`; `tasksearchdestination.cpp:37-429`; `taskmanagebuildings.cpp:1664-1725,2627-2668` | `tasks/search/*`; `tasks/build/radar.rs`; `threat/*` → `bt/tree/economy.rs:525-692` | R2/R3 (accepted) | 3 |
 | **Defense** | `taskdefensereserve.cpp:34-45,184-264,301-418`; `defense_manager.cpp:51-209` | `tasks/combat/defense_{manager,reserve}.rs` → `bt/profile/reserve.rs` | begin-turn direct recruit (pre-existing) | 4 (nothing blocking) |
-| **Attack** | `taskattackreserve.cpp`; `taskattack.cpp:271-289,811-1200`; `taskkillunit.cpp`; `taskfrontalattack.cpp:67-290`; `aiattack.cpp:514-1086` | `tasks/combat/*`; `attack/*`; `build_orders/weights.rs` → `bt/tree/combat.rs` | march/transport, attack merging, `attack_zone_reached` | 2 |
+| **Attack** | `taskattackreserve.cpp`; `taskattack.cpp:271-304,811-1240,2105-2201`; `tasksupportattack.cpp:34-273`; `taskkillunit.cpp`; `taskfrontalattack.cpp:67-290`; `aiattack.cpp:514-1086` | `tasks/combat/*`; `attack/*`; `build_orders/weights.rs` → `bt/tree/combat.rs` | march/transport, `attack_zone_reached`; attack merging/`TaskSupportAttack` — **closed 2026-12-16** | 2 (remaining) |
 
 ---
 
@@ -438,10 +459,11 @@ implemented; see [ai-port-status.md](../analysis/ai-port-status.md) 2026-12-16.
    `RollTeamMissionSupplies` roll buys that posture's loadout (the full
    `SiteSelect`/`Deploy` driver phases remain a future extension).
 
-**2. Attack.** Close the remaining deliberate deviations: attack merging/
-`TaskSupportAttack`, the `TransporterMap` march, and the `attack_zone_reached`
-definition — one Developer task each, cross-checked against `taskattack.cpp`, with a
-`phase5_ai_combat` scenario update.
+**2. Attack.** Attack merging and `TaskSupportAttack` were **closed 2026-12-16**
+(`taskattack.cpp:300-304,1230-1240,2105-2201`; `tasksupportattack.cpp:34-273`;
+see [ai-port-status.md](../analysis/ai-port-status.md) 2026-12-16). The remaining
+deliberate deviations are the `TransporterMap` march and the `attack_zone_reached`
+definition — one Developer task each, cross-checked against `taskattack.cpp`.
 
 **3. Scouting.** R2/R3 are optional fidelity (`TransporterMap` chains, per-frame time
 budget) — port only when a water-crossing or long-search behaviour needs to be

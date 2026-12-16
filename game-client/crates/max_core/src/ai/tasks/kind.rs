@@ -350,10 +350,10 @@ pub enum TaskKind {
     SupportAttack {
         /// `units`.
         units: Vec<UnitId>,
-        /// `unit_type1`.
-        unit_type1: UnitType,
-        /// `unit_type2`.
-        unit_type2: UnitType,
+        /// `unit_type1` (`INVALID_ID` = none).
+        unit_type1: Option<UnitType>,
+        /// `unit_type2` (`INVALID_ID` = none).
+        unit_type2: Option<UnitType>,
         /// `unit_flags`.
         unit_flags: u32,
     },

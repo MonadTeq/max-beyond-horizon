@@ -126,6 +126,15 @@ impl TaskKind {
             attacker: Some(unit),
         }
     }
+    /// `TaskSupportAttack::TaskSupportAttack(task)` (`tasksupportattack.cpp:142`).
+    pub fn support_attack() -> Self {
+        Self::SupportAttack {
+            units: Vec::new(),
+            unit_type1: None,
+            unit_type2: None,
+            unit_flags: 0,
+        }
+    }
     /// `TaskAttack::TaskAttack(spotted_unit, priority)`.
     pub fn attack(target_team: TeamId, site: Point, initial_target: Option<u32>) -> Self {
         let mut state = AttackState::default();

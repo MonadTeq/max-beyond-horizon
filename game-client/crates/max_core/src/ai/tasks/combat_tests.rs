@@ -446,3 +446,312 @@ fn attack_readiness_advances_from_wait_to_attack() {
         );
     });
 }
+
+#[test]
+fn attack_assessment_merges_attacks_on_the_same_group() {
+    let mut world = state();
+    spawn(
+        &mut world,
+        UnitType::PowerStation,
+        TeamId::RED,
+        Point::new(10, 5),
+    );
+    let target_a = spawn(&mut world, UnitType::Tank, TeamId::GREEN, Point::new(7, 5));
+    let target_b = spawn(&mut world, UnitType::Tank, TeamId::GREEN, Point::new(8, 5));
+    spot(&mut world, target_a, TeamId::RED);
+    spot(&mut world, target_b, TeamId::RED);
+
+    world.with_task_manager(|tm, world| {
+        let a = tm.append_task(
+            world,
+            crate::ai::task::Task::new(
+                0,
+                TeamId::RED,
+                None,
+                crate::ai::task::TASK_PRIORITY_ATTACK_DEFAULT,
+                TaskKind::attack(TeamId::GREEN, Point::new(7, 5), Some(0)),
+            ),
+        );
+        let b = tm.append_task(
+            world,
+            crate::ai::task::Task::new(
+                0,
+                TeamId::RED,
+                None,
+                crate::ai::task::TASK_PRIORITY_ATTACK_DEFAULT,
+                TaskKind::attack(TeamId::GREEN, Point::new(8, 5), Some(1)),
+            ),
+        );
+
+        {
+            let player = &mut world.ai.players[TeamId::RED.0 as usize];
+            player.spotted_units[0].task = Some(a);
+            player.spotted_units[1].task = Some(b);
+        }
+
+        // `AiPlayer::DetermineAttack` created both attacks before either
+        // assessment ran; the second assessment merges them.
+        tm.task_begin_turn(world, a);
+        tm.task_begin_turn(world, b);
+
+        assert!(
+            !tm.has_task(b),
+            "the merged attack must be removed after CopyTargets/Finish"
+        );
+
+        let state = match &tm.task(a).expect("surviving attack").kind {
+            TaskKind::Attack(state) => (**state).clone(),
+            _ => panic!("attack"),
+        };
+
+        assert_eq!(
+            state.secondary_targets.len(),
+            2,
+            "the surviving attack must own both kill tasks"
+        );
+
+        let mut spotted_units = Vec::new();
+        for task_id in &state.secondary_targets {
+            let task = tm.task(*task_id).expect("kill task");
+            assert_eq!(task.parent, Some(a), "the merged kill task changes parent");
+            if let TaskKind::KillUnit(kill) = &task.kind {
+                spotted_units.push(kill.spotted_unit.expect("spotted index"));
+            }
+        }
+
+        spotted_units.sort_unstable();
+        assert_eq!(spotted_units, vec![0, 1]);
+
+        assert_eq!(
+            world.ai.players[TeamId::RED.0 as usize].spotted_units[1].task,
+            Some(a),
+            "the merged target must point at the surviving attack"
+        );
+    });
+}
+
+#[test]
+fn attack_spawns_support_attack_with_more_than_five_targets() {
+    let mut world = state();
+    spawn(
+        &mut world,
+        UnitType::PowerStation,
+        TeamId::RED,
+        Point::new(8, 5),
+    );
+    let primary = spawn(&mut world, UnitType::Tank, TeamId::GREEN, Point::new(5, 5));
+    spot(&mut world, primary, TeamId::RED);
+
+    let candidate_positions = [
+        Point::new(3, 5),
+        Point::new(4, 4),
+        Point::new(5, 3),
+        Point::new(6, 4),
+        Point::new(7, 6),
+    ];
+    for position in candidate_positions {
+        let candidate = spawn(&mut world, UnitType::Artillery, TeamId::GREEN, position);
+        spot(&mut world, candidate, TeamId::RED);
+    }
+
+    world.with_task_manager(|tm, world| {
+        let attack = tm.append_task(
+            world,
+            crate::ai::task::Task::new(
+                0,
+                TeamId::RED,
+                None,
+                crate::ai::task::TASK_PRIORITY_ATTACK_DEFAULT,
+                TaskKind::attack(TeamId::GREEN, Point::new(5, 5), Some(0)),
+            ),
+        );
+        world.ai.players[TeamId::RED.0 as usize].spotted_units[0].task = Some(attack);
+
+        tm.task_begin_turn(world, attack);
+
+        let (secondary_count, support_id, access_flags) =
+            match &tm.task(attack).expect("attack").kind {
+                TaskKind::Attack(state) => (
+                    state.secondary_targets.len(),
+                    state.support_attack_task,
+                    state.access_flags,
+                ),
+                _ => panic!("attack"),
+            };
+
+        assert_eq!(
+            secondary_count, 6,
+            "the primary target plus the five covering defenders"
+        );
+        let support_id = support_id.expect(">5 secondary targets must create TaskSupportAttack");
+        let support_task = tm.task(support_id).expect("support attack");
+
+        assert_eq!(support_task.parent, Some(attack));
+        assert_eq!(
+            support_task.base_priority,
+            crate::ai::task::TASK_PRIORITY_SUPPORT_ATTACK
+        );
+
+        tm.task_begin_turn(world, support_id);
+
+        let support_kind = tm.task(support_id).expect("support attack").kind.clone();
+        let TaskKind::SupportAttack {
+            unit_type1,
+            unit_type2,
+            unit_flags,
+            ..
+        } = &support_kind
+        else {
+            panic!("support attack");
+        };
+
+        assert_eq!(*unit_type1, Some(UnitType::SupplyTruck));
+        assert_eq!(*unit_type2, Some(UnitType::RepairUnit));
+        assert_eq!(*unit_flags, access_flags);
+
+        let obtain = tm
+            .tasks()
+            .iter()
+            .find(|task| {
+                task.parent == Some(support_id) && matches!(task.kind, TaskKind::ObtainUnits { .. })
+            })
+            .expect("the support task must request the supply and repair units");
+        let TaskKind::ObtainUnits { units, .. } = &obtain.kind else {
+            panic!("obtain units");
+        };
+        assert_eq!(
+            units,
+            &vec![UnitType::SupplyTruck, UnitType::RepairUnit],
+            "the land group requests a supply truck and a repair unit"
+        );
+
+        let truck = spawn(world, UnitType::SupplyTruck, TeamId::RED, Point::new(9, 4));
+        world.unit_mut(truck).expect("truck").storage = 0;
+
+        assert!(
+            !tm.task_is_unit_usable(world, support_id, truck),
+            "TaskSupportAttack::IsUnitUsable is always false"
+        );
+
+        tm.task_add_unit(world, support_id, truck);
+
+        let support_kind = tm.task(support_id).expect("support attack").kind.clone();
+        let TaskKind::SupportAttack {
+            units, unit_type1, ..
+        } = &support_kind
+        else {
+            panic!("support attack");
+        };
+
+        assert_eq!(units, &vec![truck]);
+        assert_eq!(
+            *unit_type1, None,
+            "adding the supply truck clears the outstanding supply request"
+        );
+
+        let material = tm
+            .tasks()
+            .iter()
+            .find(|task| {
+                task.parent == Some(support_id)
+                    && matches!(
+                        &task.kind,
+                        TaskKind::GetMaterials { resource, materials_needed }
+                            if resource.requestor == Some(truck) && *materials_needed == 5
+                    )
+            })
+            .expect("a supply truck below 5 storage must request materials");
+
+        assert_eq!(material.team, TeamId::RED);
+
+        tm.task_remove_unit(world, support_id, truck);
+        assert!(
+            tm.has_task(support_id),
+            "the support task stays alive without members"
+        );
+    });
+}
+
+#[test]
+fn support_attack_orders_its_truck_to_follow_the_group() {
+    let mut world = state();
+    let truck = spawn(
+        &mut world,
+        UnitType::SupplyTruck,
+        TeamId::RED,
+        Point::new(2, 2),
+    );
+    let tank = spawn(&mut world, UnitType::Tank, TeamId::RED, Point::new(5, 5));
+    spawn(
+        &mut world,
+        UnitType::PowerStation,
+        TeamId::RED,
+        Point::new(10, 5),
+    );
+    let target = spawn(&mut world, UnitType::Tank, TeamId::GREEN, Point::new(8, 5));
+    spot(&mut world, target, TeamId::RED);
+
+    // A full load makes AddUnit skip TaskGetMaterials, so the support task is
+    // the truck's top task right away.
+    world.unit_mut(truck).expect("truck").storage = 10;
+    world.unit_mut(truck).expect("truck").orders = UnitOrder::Await;
+    world.unit_mut(tank).expect("tank").orders = UnitOrder::Await;
+
+    world.with_task_manager(|tm, world| {
+        let attack = tm.append_task(
+            world,
+            crate::ai::task::Task::new(
+                0,
+                TeamId::RED,
+                None,
+                crate::ai::task::TASK_PRIORITY_ATTACK_DEFAULT,
+                TaskKind::attack(TeamId::GREEN, Point::new(8, 5), Some(0)),
+            ),
+        );
+        world.ai.players[TeamId::RED.0 as usize].spotted_units[0].task = Some(attack);
+
+        tm.task_begin_turn(world, attack);
+        let kill_id = match &tm.task(attack).expect("attack").kind {
+            TaskKind::Attack(state) => state.kill_unit_task.expect("kill task"),
+            _ => panic!("attack"),
+        };
+        tm.task_begin_turn(world, kill_id);
+        tm.task_end_turn(world, attack);
+
+        {
+            let TaskKind::KillUnit(kill) = &tm.task(kill_id).expect("kill task").kind else {
+                panic!("kill task");
+            };
+            assert_eq!(
+                kill.units,
+                vec![tank],
+                "the attack group must own the base tank"
+            );
+        }
+
+        let support = tm.append_task(
+            world,
+            crate::ai::task::Task::new(
+                0,
+                TeamId::RED,
+                Some(attack),
+                crate::ai::task::TASK_PRIORITY_SUPPORT_ATTACK,
+                TaskKind::support_attack(),
+            ),
+        );
+        tm.task_add_unit(world, support, truck);
+
+        assert!(
+            tm.task_execute(world, support, truck),
+            "IssueOrders must give the supply truck a movement order"
+        );
+
+        assert!(
+            tm.tasks().iter().any(|task| {
+                task.parent == Some(support)
+                    && matches!(&task.kind, TaskKind::Move(state) if state.unit == Some(truck))
+            }),
+            "the truck must get a TaskMove parented to the support task"
+        );
+    });
+}

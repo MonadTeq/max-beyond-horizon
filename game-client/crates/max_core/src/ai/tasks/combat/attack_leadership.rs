@@ -235,4 +235,11 @@ pub(crate) fn attack_move_units(
             }
         }
     }
+
+    if let Some(support_id) = state.support_attack_task {
+        ctx.tm
+            .with_task_kind(ctx.world, support_id, |kind, ctx, header| {
+                support_attack_add_reminders(kind, ctx, header);
+            });
+    }
 }

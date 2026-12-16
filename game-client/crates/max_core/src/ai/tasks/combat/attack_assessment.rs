@@ -164,10 +164,8 @@ pub(crate) fn attack_evaluate_readiness(
 }
 
 /// `TaskAttack::AssessEnemyUnits` (`taskattack.cpp:2105`) — keep only relevant
-/// primary targets and add the defenders that cover them.
-///
-/// The C++ merge of two attack tasks and the `TaskSupportAttack` spawn are not
-/// ported; a spotted unit that is already handled by another task is left to it.
+/// primary targets, add the defenders that cover them and merge an attack group
+/// whose spotted target already belongs to a same-domain, same-priority attack.
 pub(crate) fn attack_assess_enemy_units(
     ctx: &mut TaskCtx<'_>,
     header: TaskHeader,
@@ -189,7 +187,7 @@ pub(crate) fn attack_assess_enemy_units(
         }
     }
 
-    let mut base_priority = ctx.priority_of(header.id);
+    let mut base_priority = TASK_PRIORITY_ATTACK_DEFAULT;
     let mut remove = Vec::new();
 
     for task_id in state.primary_targets.clone() {
@@ -242,6 +240,10 @@ pub(crate) fn attack_assess_enemy_units(
     for task_id in remove {
         attack_remove_kill_task(ctx, header, state, task_id);
     }
+
+    // `TaskAttack::AssessEnemyUnits` (`taskattack.cpp:2116`) — the base priority
+    // is re-derived from the primary targets every turn.
+    ctx.set_priority(header.id, base_priority);
 
     let mut remove = Vec::new();
 
@@ -301,21 +303,44 @@ pub(crate) fn attack_assess_enemy_units(
             continue;
         };
 
-        if target.hits == 0
-            || target.team == header.team
-            || !ctx.is_enemy_team(target.team)
-            || !attack_is_defender_dangerous(ctx, header.team, state, target_id)
-        {
+        if target.team == header.team || !ctx.is_enemy_team(target.team) {
             continue;
         }
 
-        let linked = ctx.world.ai.players[header.team.0 as usize]
+        let current_task = ctx.world.ai.players[header.team.0 as usize]
             .spotted_units
             .get(index as usize)
-            .map(|spot| spot.task.is_some())
-            .unwrap_or(true);
+            .and_then(|spot| spot.task);
 
-        if linked {
+        if current_task == Some(header.id) {
+            continue;
+        }
+
+        if !attack_is_defender_dangerous(ctx, header.team, state, target_id) {
+            continue;
+        }
+
+        if let Some(task_id) = current_task {
+            let Some(other) = ctx.tm.task(task_id) else {
+                continue;
+            };
+
+            let TaskKind::Attack(other_state) = &other.kind else {
+                continue;
+            };
+
+            // `TaskAttack::GetPriority & TASK_PRIORITY_MASK`: the first kill
+            // task's base priority (the target flags are the low byte).
+            let same_priority =
+                (other.base_priority & TASK_PRIORITY_MASK) == (base_priority & TASK_PRIORITY_MASK);
+
+            if other_state.access_flags == state.access_flags && same_priority {
+                attack_copy_targets(ctx, header, state, task_id);
+                state.secondary_targets.clear();
+                attack_finish(ctx, header, state);
+                return;
+            }
+
             continue;
         }
 

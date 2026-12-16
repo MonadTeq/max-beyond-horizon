@@ -52,9 +52,11 @@ pub fn move_finished(
 
             true
         }
-        TaskKind::SupportAttack { .. }
-        | TaskKind::DefenseReserve { .. }
-        | TaskKind::Escort { .. } => {
+        TaskKind::SupportAttack { .. } => {
+            support_attack_move_finished(kind, ctx, header, unit, result);
+            true
+        }
+        TaskKind::DefenseReserve { .. } | TaskKind::Escort { .. } => {
             let _ = (ctx, header, unit, result);
             true
         }
@@ -137,10 +139,11 @@ pub fn event_unit_destroyed(
             true
         }
         TaskKind::SupportAttack { units, .. } => {
+            // The support task outlives its members: it requests their
+            // replacements on the next turn (`tasksupportattack.cpp` has no
+            // `EventUnitDestroyed` override).
             units.retain(|id| *id != unit);
-            if units.is_empty() {
-                ctx.remove_self(header.id);
-            }
+            let _ = (ctx, header);
             true
         }
         TaskKind::DefenseReserve { .. } => {

@@ -115,6 +115,19 @@ pub(crate) fn attack_begin_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, head
 
     if !state.secondary_targets.is_empty() {
         attack_evaluate_readiness(state, ctx, header);
+
+        // `TaskAttack::BeginTurn` (`taskattack.cpp:300-304`): a large target
+        // census needs the supply and repair support task.
+        if state.support_attack_task.is_none() && state.secondary_targets.len() > 5 {
+            let support = TaskKind::support_attack();
+            let support_id = ctx.append_task(
+                header.team,
+                Some(header.id),
+                TASK_PRIORITY_SUPPORT_ATTACK,
+                support,
+            );
+            state.support_attack_task = Some(support_id);
+        }
     }
 }
 
@@ -460,4 +473,266 @@ pub(crate) fn kill_unit_is_unit_usable(
 
     state.weight_table.get_weight(info.unit_type) != 0
         && i32::from(state.hits) > kill_unit_total_projected_damage(state)
+}
+
+/// `TaskAttack::CopyTargets` (`taskattack.cpp:1230`) — hand this attack's kill
+/// tasks to the surviving attack after a merge.
+pub(crate) fn attack_copy_targets(
+    ctx: &mut TaskCtx<'_>,
+    from_header: TaskHeader,
+    from_state: &crate::ai::tasks::AttackState,
+    to_attack_id: u32,
+) {
+    if let Some(to) = ctx.tm.task_mut(to_attack_id) {
+        if let TaskKind::Attack(to_state) = &mut to.kind {
+            to_state
+                .primary_targets
+                .extend(from_state.primary_targets.iter().copied());
+            to_state
+                .secondary_targets
+                .extend(from_state.secondary_targets.iter().copied());
+        }
+    }
+
+    for task_id in from_state.secondary_targets.clone() {
+        if let Some(task) = ctx.tm.task_mut(task_id) {
+            task.parent = Some(to_attack_id);
+        }
+
+        let spotted = ctx.tm.task(task_id).and_then(|task| match &task.kind {
+            TaskKind::KillUnit(kill) => kill.spotted_unit,
+            _ => None,
+        });
+
+        if let Some(index) = spotted {
+            if let Some(spot) = ctx.world.ai.players[from_header.team.0 as usize]
+                .spotted_units
+                .get_mut(index as usize)
+            {
+                spot.task = Some(to_attack_id);
+            }
+        }
+    }
+}
+
+/// `TaskAttack::Finish` (`taskattack.cpp:939`) — tear the attack down, release
+/// the support task, the spotter and the kill tasks, and remove the attack.
+///
+/// A merge clears `secondary_targets` before calling this, so the kill tasks
+/// handed to the surviving attack are not removed here.
+pub(crate) fn attack_finish(
+    ctx: &mut TaskCtx<'_>,
+    header: TaskHeader,
+    state: &mut crate::ai::tasks::AttackState,
+) {
+    if let Some(support_id) = state.support_attack_task.take() {
+        if ctx.tm.has_task(support_id) {
+            ctx.tm.task_remove_self(ctx.world, support_id);
+        }
+    }
+
+    state.leader = None;
+    state.leader_task = None;
+
+    if let Some(recon) = state.recon_unit.take() {
+        ctx.tm
+            .clear_unit_tasks_and_remind_available(ctx.world, recon, false);
+    }
+
+    for task_id in state.secondary_targets.clone() {
+        attack_remove_kill_task(ctx, header, state, task_id);
+    }
+
+    state.primary_targets.clear();
+    state.secondary_targets.clear();
+    state.kill_unit_task = None;
+    state.support_attack_task = None;
+    ctx.set_parent(header.id, None);
+    ctx.remove_self(header.id);
+}
+
+/// Writes the attack state back after a helper mutated it.
+fn attack_store_state(
+    tm: &mut crate::ai::task_manager::TaskManager,
+    attack_id: u32,
+    state: &crate::ai::tasks::AttackState,
+) {
+    if let Some(task) = tm.task_mut(attack_id) {
+        if let TaskKind::Attack(current) = &mut task.kind {
+            **current = state.clone();
+        }
+    }
+}
+
+/// `TaskAttack::GetLeaderDestination` (`taskattack.cpp:1763`) for the port: the
+/// leader's attack site, or its cell when no site is known. The path position
+/// of the oracle needs `GroundPath::GetPosition`, which the port does not have.
+fn attack_leader_destination(ctx: &TaskCtx<'_>, leader: UnitId) -> Point {
+    let Some(info) = ctx.unit(leader) else {
+        return Point::ZERO;
+    };
+
+    if info.orders == UnitOrder::Idle
+        || (info.speed > 0 && (info.attack_site.x != 0 || info.attack_site.y != 0))
+    {
+        info.attack_site
+    } else {
+        info.grid
+    }
+}
+
+/// Deterministic stand-in for `TaskAttack::FindNewSiteForUnit`: the accessible
+/// cell around the leader's destination with the lowest
+/// `50 * distance(site, destination) + distance(site, unit)` score.
+fn attack_group_site(ctx: &TaskCtx<'_>, unit: &UnitInfo, destination: Point) -> Option<Point> {
+    let mut best: Option<(i32, Point)> = None;
+
+    for dy in -8..=8 {
+        for dx in -8..=8 {
+            let site = Point::new(destination.x + dx, destination.y + dy);
+            if !crate::ai::threat::in_bounds(site) {
+                continue;
+            }
+            if !ctx.accessible(
+                unit.unit_type,
+                unit.team,
+                site,
+                crate::access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
+            ) {
+                continue;
+            }
+
+            let distance = 50 * crate::access::approximate_distance_points(site, destination)
+                + crate::access::approximate_distance_points(site, unit.grid);
+
+            if best.map(|(best, _)| distance < best).unwrap_or(true) {
+                best = Some((distance, site));
+            }
+        }
+    }
+
+    best.map(|(_, site)| site)
+}
+
+/// `TaskAttack::MoveCombatUnit` (`taskattack.cpp:615`) — the support task's
+/// units follow the attack group. The site search replaces the oracle's
+/// `TransporterMap` flood with the port's `Access_IsAccessible` (the accepted
+/// march deviation); the leader/recon planner is not reached for support units.
+pub(crate) fn attack_move_combat_unit(
+    ctx: &mut TaskCtx<'_>,
+    attack_id: u32,
+    task_id: u32,
+    unit: UnitId,
+) -> bool {
+    let Some(mut state) = ctx.tm.task(attack_id).and_then(|task| match &task.kind {
+        TaskKind::Attack(state) => Some((**state).clone()),
+        _ => None,
+    }) else {
+        return false;
+    };
+
+    let Some(info) = ctx.unit(unit) else {
+        return false;
+    };
+
+    let caution = if state.op_state > attack_state::GATHER_FORCES {
+        CautionLevel::AvoidNextTurnsFire
+    } else {
+        CautionLevel::AvoidAllDamage
+    };
+
+    if crate::ai::task::task_retreat_from_danger(ctx.tm, ctx.world, task_id, unit, caution) {
+        return true;
+    }
+
+    if state.op_state >= attack_state::ATTACK && info.ammo > 0 {
+        let Some(target_position) = state.kill_unit_task.and_then(|kill_id| {
+            ctx.tm.task(kill_id).and_then(|task| match &task.kind {
+                TaskKind::KillUnit(kill) => Some(kill.target_position),
+                _ => None,
+            })
+        }) else {
+            return false;
+        };
+
+        let base_range = info
+            .base_values
+            .get_attribute(crate::unit_values::ATTRIB_RANGE);
+        let mut unit_range = base_range + i32::from(info.speed);
+
+        if crate::access::squared_distance(info.grid, target_position) <= unit_range * unit_range {
+            unit_range = base_range;
+        }
+
+        if let Some((site, projected_damage)) = attack::choose_site_for_attacker(
+            ctx.world,
+            &info,
+            target_position,
+            CautionLevel::AvoidNextTurnsFire,
+            unit_range,
+            true,
+        ) {
+            if let Some(mut current) = ctx.unit(unit) {
+                current.attack_site = site;
+                ctx.write_unit(unit, current);
+            }
+
+            if info.grid == site {
+                return false;
+            }
+
+            if projected_damage < i32::from(info.hits) {
+                let priority = ctx.priority_of(task_id);
+                let move_kind = TaskKind::move_to(unit, site, 0, CautionLevel::AvoidNextTurnsFire);
+                ctx.append_task(info.team, Some(task_id), priority, move_kind);
+                return true;
+            }
+        }
+    }
+
+    let leader = attack_determine_leader(ctx, info.team, &mut state);
+    attack_store_state(ctx.tm, attack_id, &state);
+
+    let Some(leader) = leader else {
+        return false;
+    };
+
+    if leader == unit {
+        // `PlanMoveForReconUnit` is not reached for support units: the attack's
+        // leader is a combat unit or the spotter.
+        return false;
+    }
+
+    if !ctx.ready_to_take_orders(leader) {
+        return false;
+    }
+
+    let Some(mut unit_info) = ctx.unit(unit) else {
+        return false;
+    };
+
+    if unit_info.grid == unit_info.attack_site {
+        return false;
+    }
+
+    let destination = attack_leader_destination(ctx, leader);
+    let Some(site) = attack_group_site(ctx, &unit_info, destination) else {
+        return false;
+    };
+
+    unit_info.attack_site = site;
+    ctx.write_unit(unit, unit_info);
+
+    if site == info.grid {
+        return false;
+    }
+
+    let priority = ctx.priority_of(task_id);
+    let mut move_kind = TaskKind::move_to(unit, site, 0, caution);
+    if let TaskKind::Move(move_state) = &mut move_kind {
+        move_state.finish_on_arrival = true;
+    }
+    ctx.append_task(info.team, Some(task_id), priority, move_kind);
+
+    true
 }

@@ -424,6 +424,12 @@ impl Task {
 
     /// `IsNeeded()` — follows the parent by default (`task.cpp:613`).
     pub fn is_needed(&self, manager: &super::task_manager::TaskManager) -> bool {
+        // `TaskSupportAttack::IsNeeded` (`tasksupportattack.cpp:169`): alive
+        // exactly while it has a parent, independent of the parent's census.
+        if matches!(&self.kind, TaskKind::SupportAttack { .. }) {
+            return self.parent.is_some();
+        }
+
         match self.parent {
             Some(parent) => manager
                 .task(parent)
