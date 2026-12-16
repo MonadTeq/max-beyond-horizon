@@ -15,6 +15,7 @@ game-assets/units/TANK/
 ├── connectors/         connector frames (if any)
 ├── shadow/             S_* shadow frames
 ├── portrait.png        P_* 300×240 (window palette) or a sprite fallback
+├── preview.png         the HUD corner portrait: FLC frame 0, window palette, 128×128
 ├── animation/          frame_000.png…, animation.gif, a copy of the source .FLC
 └── unit.json           type/name/flags/sources/sizes/animation presence
 ```
@@ -73,6 +74,9 @@ mismatch is an error, not a «silent» export under the wrong tags.
 * FLC — frame indices through the FLC's own `COLOR_256` palette (6-bit `×4`);
   `animation.gif` is written by its own GIF89a encoder (`src/gif.rs`: LZW,
   per-frame local palettes on change, looping);
+* `preview.png` — frame 0 of the same FLC, but with the indices through the
+  **window palette** (`FRAMEPIC`), 1:1 at the top-left of a black 128×128
+  canvas — the `WINDOW_CORNER_FLIC` HUD portrait (frozen on frame 0 by default);
 * `sheet.png` — a horizontal strip of the **body** frames aligned by the hot
   spot, as in [`game-assets/README.md`](../../../game-assets/README.md)
   §"The frame strip" (for `INFANTRY`/`COMMANDO` it is up to ~25 000 px wide — that

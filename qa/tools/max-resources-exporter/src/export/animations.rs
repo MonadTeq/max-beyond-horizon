@@ -4,11 +4,13 @@
 
 use super::*;
 
-/// FLC export: PNG frames, `animation.gif`, a copy of the `.FLC`.
+/// FLC export: PNG frames, `animation.gif`, the frame-0 HUD `preview.png`, a
+/// copy of the `.FLC`.
 pub(super) fn export_animation(
     archive: &ResArchive,
     options: &ExportOptions,
     tag: &str,
+    window: &[[u8; 3]; 256],
     files: &mut UnitFiles,
     notes: &mut Vec<String>,
 ) -> Result<(String, usize)> {
@@ -37,6 +39,10 @@ pub(super) fn export_animation(
     let delay = gif::delay_from_ms(speed_ms);
     let first_palette = flic_palette(&frames[0].palette);
     let mut local_palettes: Vec<Option<[[u8; 3]; 256]>> = Vec::with_capacity(frames.len());
+
+    // The HUD corner portrait: frame 0 through the window palette (FRAMEPIC),
+    // top-left on a black 128×128 canvas. The game freezes on frame 0 by default.
+    files.png("preview.png", &preview_frame_image(&frames[0], window));
 
     for (index, frame) in frames.iter().enumerate() {
         let colors = flic_palette(&frame.palette);

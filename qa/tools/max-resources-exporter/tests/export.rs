@@ -336,8 +336,9 @@ fn tank_has_body_turret_firing_shadow_portrait_and_animation() {
         "копия исходного FLC: {animation_files:?}"
     );
 
-    // The portrait is P_TANK 300×240.
+    // The portrait is P_TANK 300×240; the HUD preview is the FLC frame 0 on 128×128.
     assert_eq!(png_size(&dir.join("portrait.png")), (300, 240));
+    assert_eq!(png_size(&dir.join("preview.png")), (128, 128));
 
     // unit.json.
     let unit = read_json(&dir.join("unit.json"));
@@ -359,6 +360,7 @@ fn tank_has_body_turret_firing_shadow_portrait_and_animation() {
     assert_eq!(unit["portrait"]["height"], 240);
     assert_eq!(unit["animation"]["frames"], 30);
     assert_eq!(unit["animation"]["source_file"], "TANK03.FLC");
+    assert_eq!(unit["animation"]["preview"], "preview.png");
 
     // A body frame is 44×45 (TANK's first frame), a turret frame is 24×38 (frame 8).
     assert_eq!(png_size(&dir.join("sprites/frame_000.png")), (44, 45));
@@ -553,6 +555,7 @@ fn units_without_resources_are_exported_with_notes() {
     assert!(!master.join("portrait.png").exists());
     assert!(!master.join("sprites").exists());
     assert!(!master.join("animation").exists());
+    assert!(!master.join("preview.png").exists());
 
     let unit = read_json(&master.join("unit.json"));
 

@@ -50,8 +50,8 @@ use crate::names::display_name;
 use crate::png::{encode_auto, RgbaImage};
 use crate::render::{
     big_image_image, fallback_scale, flic_frame_image, flic_palette, portrait_fallback,
-    shadow_frame_image, sprite_frame_image, sprite_meta, sprite_strip, strip_dimensions,
-    window_palette, PORTRAIT_HEIGHT, PORTRAIT_WIDTH,
+    preview_frame_image, shadow_frame_image, sprite_frame_image, sprite_meta, sprite_strip,
+    strip_dimensions, window_palette, PORTRAIT_HEIGHT, PORTRAIT_WIDTH,
 };
 use crate::units::{verify_sc_units, CargoUnit, ScUnitsCheck};
 

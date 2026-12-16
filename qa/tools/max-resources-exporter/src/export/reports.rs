@@ -120,6 +120,9 @@ The units live in `game-assets/units/` with the same layout: one exporter, one\n
             out.push_str("│   ├── shadow/        the S_* shadow frames\n");
             out.push_str("│   ├── portrait.png   P_* 300×240 (the window palette) or a fallback\n");
             out.push_str(
+                "│   ├── preview.png    the HUD corner portrait: FLC frame 0, window palette, 128×128\n",
+            );
+            out.push_str(
                 "│   ├── animation/     frame_000.png…, animation.gif, a copy of the .FLC\n",
             );
             out.push_str("│   └── unit.json      the type/name/flags/sources/sizes/animation\n");
@@ -213,6 +216,10 @@ the directories of types absent among the 93) is deleted — no garbage remains.
         report.flc_files()
     ));
     out.push_str(&format!(
+        "| The types with a HUD `preview.png` | **{}** |\n",
+        report.animations()
+    ));
+    out.push_str(&format!(
         "| The types without an animation | {} |\n",
         without_animation.len()
     ));
@@ -292,6 +299,10 @@ file) is absent from the game data. Such types have no `animation/` directory\n\
         "  `COLOR_256` palette, `animation.gif` is assembled by its own GIF89a encoder\n",
         "  (`src/gif.rs`: LZW + the per-frame local palettes), the source `.FLC` is copied\n",
         "  next to it.\n",
+        "* **The HUD preview** `preview.png` — frame 0 of the same FLC, but with the frame\n",
+        "  indices through the **window palette** (`FRAMEPIC`), 1:1 at the top-left of a\n",
+        "  black 128×128 canvas: the `WINDOW_CORNER_FLIC` portrait the game shows when the\n",
+        "  unit is selected (frozen on frame 0 by default).\n",
         "* **`sprite.json`** — 1:1 with `FrameInfo`: `image_base`, `image_count`,\n",
         "  `turret_image_*`, `firing_image_*`, `connector_image_*`, `angle_offsets`,\n",
         "  plus the sizes/hot points of every exported frame and the strip dimensions.\n\n",
@@ -306,7 +317,8 @@ file) is absent from the game data. Such types have no `animation/` directory\n\
         "* the counters: 93 directories across both class roots (all `UnitType`), the\n",
         "  number of `P_*` portraits, the fallback portraits and the FLC types are checked\n",
         "  against the real data;\n",
-        "* the PNG sizes match the sprite frames, `portrait.png` — 300×240;\n",
+        "* the PNG sizes match the sprite frames, `portrait.png` — 300×240, `preview.png` —\n",
+        "  128×128;\n",
         "* `sprite.json` matches `D_*` (`image_base`/`image_count`/\n",
         "  `turret_*`/`firing_*`/`connector_*`/`angle_offsets`) and the exported-frame\n",
         "  count of each of the 92 sprite types;\n",

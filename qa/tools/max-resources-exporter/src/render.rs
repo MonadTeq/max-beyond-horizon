@@ -35,6 +35,8 @@ pub const SIX_BIT_SCALE: u16 = 4;
 pub const PORTRAIT_WIDTH: u32 = 300;
 /// The `P_*` portrait height.
 pub const PORTRAIT_HEIGHT: u32 = 240;
+/// The in-game HUD corner portrait window (`WINDOW_CORNER_FLIC`).
+pub const PREVIEW_SIZE: u32 = 128;
 
 /// An 8-bit color from a 6-bit palette component (`×4`, saturating).
 #[inline]
@@ -112,6 +114,30 @@ pub fn flic_frame_image(frame: &FlicFrame, colors: &[[u8; 3]; 256]) -> RgbaImage
     let width = frame.width as u32;
     let height = frame.height as u32;
     let mut out = RgbaImage::new(width, height);
+
+    for y in 0..height {
+        for x in 0..width {
+            let index = frame.pixels[(y as usize) * frame.width + x as usize];
+            let [red, green, blue] = colors[usize::from(index)];
+
+            out.set_pixel(x, y, [red, green, blue, 255]);
+        }
+    }
+
+    out
+}
+
+/// The HUD corner portrait: an FLC frame through the window palette, 1:1 at the
+/// top-left of a black 128×128 canvas (the `WINDOW_CORNER_FLIC` draw path).
+pub fn preview_frame_image(frame: &FlicFrame, colors: &[[u8; 3]; 256]) -> RgbaImage {
+    let mut out = RgbaImage::new(PREVIEW_SIZE, PREVIEW_SIZE);
+
+    for pixel in out.rgba.chunks_exact_mut(4) {
+        pixel.copy_from_slice(&[0, 0, 0, 255]);
+    }
+
+    let width = (frame.width as u32).min(PREVIEW_SIZE);
+    let height = (frame.height as u32).min(PREVIEW_SIZE);
 
     for y in 0..height {
         for x in 0..width {
@@ -307,6 +333,26 @@ mod tests {
 
         assert_eq!(width, 22 + 28);
         assert_eq!(height, 41);
+    }
+
+    #[test]
+    fn preview_is_frame_zero_on_a_black_128_square() {
+        let frame = FlicFrame {
+            width: 2,
+            height: 1,
+            pixels: vec![1, 2],
+            palette: [[0u8; 3]; 256],
+        };
+        let mut colors = [[0u8; 3]; 256];
+        colors[1] = [255, 0, 0];
+        colors[2] = [0, 255, 0];
+        let image = preview_frame_image(&frame, &colors);
+
+        assert_eq!((image.width, image.height), (PREVIEW_SIZE, PREVIEW_SIZE));
+        assert_eq!(image.pixel(0, 0), Some([255, 0, 0, 255]));
+        assert_eq!(image.pixel(1, 0), Some([0, 255, 0, 255]));
+        assert_eq!(image.pixel(2, 0), Some([0, 0, 0, 255]));
+        assert_eq!(image.pixel(127, 127), Some([0, 0, 0, 255]));
     }
 
     #[test]

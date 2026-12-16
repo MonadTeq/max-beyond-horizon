@@ -4,10 +4,11 @@ The complete inventory of the 93 `UnitType` entries of
 *M.A.X.: Beyond Rust Horizon*, packaged as `game-assets/ui/units`. The page is
 split into three sections — **Units** (`UNT.*`), **Buildings & stationary
 structures** (`BLD.*`) and **Effects & decorations** (`EFF.*`). Each entry is
-linked to a portrait frame in `i/<ID>.png`; units and buildings also link a
+linked to a portrait frame in `i/<ID>.png`; units and buildings also show the
+in-game HUD preview in `i/preview/<ID>.png` (the Preview column) and link a
 canonical sprite frame in `i/sprite/<ID>.png` (the Sprite column). Effects have
-sprites as well, but their table has no Sprite column: its Image column shows
-the animated GIF `i/anim/<ID>.gif`.
+sprites as well, but their table has no Preview or Sprite column: its Portrait
+column shows the animated GIF `i/anim/<ID>.gif`.
 
 Cross-checked against the **current Rust client**, not the oracle:
 
@@ -112,6 +113,7 @@ Remarks:
 | Buildings & stationary (`BLD.*`) | **35** |
 | Effects & decorations (`EFF.*`) | **20** |
 | With a frame (`i/<ID>.png`) | **92** |
+| With a HUD preview (`i/preview/<ID>.png`) | **70** |
 | With a sprite in the Sprite column (`i/sprite/<ID>.png`) | **72** |
 | With an animated GIF (`i/anim/<ID>.gif`) | **20** |
 | Without a frame (TODO-i) | **1** |
@@ -137,6 +139,29 @@ The additional image sources per entry (sprite `SC_UNITS`, shadow `S_*`, FLC
 `F_*`, the HD remaster) are listed in [Image sources](#image-sources). The
 isolation shots (a real in-game capture of each unit, per AGENTS.md rule 8) are
 deferred to the next phase.
+
+## Preview
+
+The **Preview** column of the Units and Buildings tables links
+`i/preview/<ID>.png` — the **in-game top-left HUD corner portrait**
+(`WINDOW_CORNER_FLIC`, 128×128), not the `P_*` portrait and not the `A_*`
+armory portrait. In the game the corner window is filled black and then shows
+the selected unit's `F_*` FLC through the **window palette** (`FRAMEPIC`, not
+the FLC's own palette), 1:1 at the top-left; playback is frozen on frame 0 by
+default. The catalog image is exactly that frame 0:
+
+| Aspect | Value |
+|---|---|
+| Resource | `F_*` FLC (`Unit::GetFlicsAnimation()`), `*.FLC` next to `MAX.RES` |
+| Image | frame 0, 128×128, black canvas, fully opaque |
+| Palette | window palette (`FRAMEPIC`) |
+| Source file | `game-assets/units/<TOKEN>/preview.png` (named `preview.png`; `unit.json` → `animation.preview`) |
+| Generator | `qa/tools/max-resources-exporter` (the FLC export path) |
+
+70 of the 73 units and buildings have an FLC and therefore a preview.
+`UNT.0001` (`MASTER`), `UNT.0037` (`HARVSTER`) and `UNT.0038` (`WALDO`) have no
+FLC and carry the `no preview` badge. The 20 effects have no FLC either and
+their table has no Preview column.
 
 ## Sprites
 
@@ -172,9 +197,9 @@ the extracted sheet is `game-assets/{units,effects}/sprites/<TOKEN>_<W>x<H>_<F>f
 All 72 units and buildings that have a sprite are covered; `UNT.0001`
 (`MASTER`) has no sprite (`no sprite` badge). The 20 effects also have sprites,
 but the Effects table deliberately omits the Sprite column and shows the
-animated GIF in its Image column (see [Effect animations](#effect-animations)).
-Clicking a Sprite image opens the same lightbox as the Image column (native
-size, pixelated).
+animated GIF in its Portrait column (see [Effect animations](#effect-animations)).
+Clicking a Preview image opens the same lightbox as the Portrait and Sprite
+columns (native size, pixelated).
 
 ## Effect animations
 
@@ -223,7 +248,7 @@ tour.
 
 Total: **20 GIFs**, **173 GIF frames** (170 source frames plus the three held
 frames), **356,116 bytes** (about 348 KiB). The EFF portrait PNGs remain in
-`i/` as the fallback frames; the catalog's Effects Image column points at the
+`i/` as the fallback frames; the catalog's Effects Portrait column points at the
 GIFs. Clicking an effect GIF opens the same lightbox, which copies the `src`
 and therefore keeps the animation running.
 
@@ -360,6 +385,8 @@ Notes on the sources:
 * The **FLC** column is the `F_*` animation in `MAX.RES` (its `.FLC` file is in
   `<TOKEN>/unit.json` → `animation.source_file`). Effects, decorations and the
   story decorations have no FLC (`flics_animation = INVALID_ID`).
+* The **Preview** is frame 0 of that FLC through the window palette, on a
+  128×128 canvas — there is no separate resource; see [Preview](#preview).
 * The **HD remaster** source frames are
   `game-assets/hd/sources_x2/unit_sprite_<TOKEN>_NNN_x2.png` (the ×2 upscale
   sources); they exist per-frame for most entries and are not the portrait.

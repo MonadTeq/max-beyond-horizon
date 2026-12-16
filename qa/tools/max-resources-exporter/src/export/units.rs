@@ -311,7 +311,7 @@ pub(super) fn export_unit(
     let mut flc_frames = 0;
 
     if let Some(tag) = &unit.flics {
-        match export_animation(archive, options, tag, &mut files, &mut notes) {
+        match export_animation(archive, options, tag, window, &mut files, &mut notes) {
             Ok((file, frames)) => {
                 flc_file = Some(file);
                 flc_frames = frames;
@@ -334,6 +334,7 @@ pub(super) fn export_unit(
             "gif": "animation/animation.gif",
             "source_file": flc_file,
             "first_frame": "animation/frame_000.png",
+            "preview": "preview.png",
         })
     } else {
         Value::Null
