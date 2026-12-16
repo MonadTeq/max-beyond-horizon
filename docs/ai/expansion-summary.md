@@ -43,7 +43,7 @@ Gaps (driver side, from [build-strategy-oracle.md](build-strategy-oracle.md) §4
 
 | Aspect | Oracle | Port status |
 |---|---|---|
-| `EvaluateSiteValue` for a **mine** — `raw + gold + fuel` + demand bonuses | `taskmanagebuildings.cpp:593-612` | **P±** — the port scores `ore × 1000 − distance` (`create_building_plan.rs:315-330`); the oracle's pure `raw+gold+fuel` demand-weighted score and the `MarkMiningAreas`/`MarkBuildingAreas` spacing are not ported (`build.rs:44-49`) |
+| `EvaluateSiteValue` for a **mine** — `raw + gold + fuel` + demand bonuses | `taskmanagebuildings.cpp:593-612` | **P±** — the port scores `ore × 1000 − distance` (`create_building_plan.rs`); the `MarkMiningAreas`/`MarkBuildingAreas` spacing is ported (`site_marking.rs`, 2026-12-16), the oracle's pure `raw+gold+fuel` demand-weighted score is not |
 | `EvaluateSiteValue` for other buildings — `-distance(site, building_site)` + markers | `taskmanagebuildings.cpp:614-633` | **P** — the radius-8 scan around the manager's `building_site` reproduces the anchor term (`create_building_plan.rs:300-330`) |
 | Swap priority on a fuel shortfall — **gold first, then raw, then fuel** | `SwapProduction` `production_manager.cpp:603-611` (RE-confirmed DOS `fcn.00040d25` is gold-first) | **P** — `alloc_swap.rs` `optimize_cargo_production`/`swap_production` `:77-174`; the low-level free-capacity conversion keeps raw→fuel→gold (`alloc.rs:432-434`), which is **not** the sacrifice priority |
 | Auto-saturation at 16 mining units + the initial split (generator fuel first) | `UnitsManager_SetInitialMining` (port `deploy.rs:311-332`), `UpdateMiningNeeds` (A.3) | **P** — `MINE_CAPACITY = 16`; the driver policy `mine_allocations` `bt/tree/economy.rs:133-236` is fuel-first (generators) → gold (refinery share) → raw |
@@ -67,8 +67,8 @@ level (A.3): `PlanNextBuildJob` (bootstrap + strategy plants + repair shops),
 `ChooseStrategicBuildOrders`, `ReconnectBuildings`, and the gold-first swap are
 all bit-for-bit equivalents. The two deliberate deviations are the connected-site
 tie-breaker and the mine's `ore×1000` score replacing the oracle's demand-weighted
-`raw+gold+fuel`. The remaining **expansion gaps are driver-side only** (G1 — no
-bootstrap, G2 — one plant, G3 — no starting loadout). **Defense is complete at the builtin level**: the threat machinery
+`raw+gold+fuel`. The driver-side expansion gaps G1 (bootstrap), G2 (plant demand) and
+G3 (starting posture/loadout) are **closed 2026-12-16**. **Defense is complete at the builtin level**: the threat machinery
 (`DetermineThreats`, threat maps, Chebyshev rings) and the reserve — its
 per-strategy **composition** and the **threat-sized** replenishment
 (`taskdefensereserve.cpp:184-264,301-418`, `GoalPercent = 50`) — are ported

@@ -164,6 +164,97 @@ fn planned_connector_sites(universe: &GameUniverse) -> Vec<Point> {
         .collect()
 }
 
+/// S2/S3 contract: after one AI turn, **every** detached non-ignored building of
+/// the base has a `CNCT_4W` plan on its own ring. The connection assistant iterates
+/// the manager's units (`ReconnectBuildings`, `taskmanagebuildings.cpp:2441`); an
+/// uncommitted building plan must not suppress the connector (S2), and a building
+/// whose order is `ORDER_IDLE` after a load must still be registered (S3).
+#[test]
+fn every_detached_building_gets_a_connector_plan() {
+    let (mut state, _factory, mine) = base_with_a_detached_factory(false);
+
+    // A second detached building (its own 2×2 complex) that the manager learns on
+    // the first turn.
+    let refinery = spawn(
+        &mut state,
+        UnitType::GoldRefinery,
+        TeamId::RED,
+        Point::new(13, 12),
+    );
+    power_on(&mut state, refinery);
+
+    let (_, over) = play_rounds(&mut state, 1, ROUND_TICKS);
+    assert!(!over, "the match must stay open");
+
+    let snapshot = state.snapshot();
+    let base_complex = complex_of(&state, mine);
+    let plans = planned_connector_sites(&state);
+    let ignored = [
+        UnitType::Connector,
+        UnitType::WaterPlatform,
+        UnitType::Bridge,
+        UnitType::GunTurret,
+        UnitType::Artillery,
+        UnitType::MissileLauncher,
+        UnitType::AntiAir,
+        UnitType::Radar,
+    ];
+
+    let mut detached = 0usize;
+
+    for id in snapshot.unit_ids_in_order() {
+        let Some(unit) = snapshot.unit(id) else {
+            continue;
+        };
+
+        if unit.team != TeamId::RED
+            || ignored.contains(&unit.unit_type)
+            || unit.complex == base_complex
+            || unit.complex.is_none()
+        {
+            continue;
+        }
+
+        detached += 1;
+
+        let size = if unit.is_quad() { 2 } else { 1 };
+        let mut touches_plan = false;
+
+        for dy in 0..size {
+            for dx in 0..size {
+                let cell = Point::new(unit.grid.x + dx, unit.grid.y + dy);
+
+                for neighbour in [
+                    Point::new(cell.x - 1, cell.y),
+                    Point::new(cell.x + 1, cell.y),
+                    Point::new(cell.x, cell.y - 1),
+                    Point::new(cell.x, cell.y + 1),
+                ] {
+                    let inside_footprint = neighbour.x >= unit.grid.x
+                        && neighbour.x < unit.grid.x + size
+                        && neighbour.y >= unit.grid.y
+                        && neighbour.y < unit.grid.y + size;
+
+                    if !inside_footprint && plans.contains(&neighbour) {
+                        touches_plan = true;
+                    }
+                }
+            }
+        }
+
+        assert!(
+            touches_plan,
+            "the detached {:?} at {:?} must have a CNCT_4W plan on its ring, plans: {plans:?}",
+            unit.unit_type, unit.grid
+        );
+    }
+
+    assert_eq!(
+        detached, 2,
+        "the factory and the refinery are the detached buildings"
+    );
+}
+
 /// QA-4AI-01: a finished factory outside the base complex gets a connector chain
 /// from the connection assistant, the complexes merge and the factory sees the
 /// base raw material.
@@ -184,7 +275,7 @@ fn the_connection_assistant_merges_a_detached_factory_into_the_base_complex() {
         "the detached factory must start with no material of its own"
     );
 
-    let (_, over) = play_rounds(&mut state, 12, ROUND_TICKS);
+    let (_, over) = play_rounds(&mut state, 24, ROUND_TICKS);
     assert!(!over, "the match must stay open");
 
     let snapshot = state.snapshot();
@@ -331,7 +422,7 @@ fn a_destroyed_connector_splits_the_complex_and_is_replaced_on_the_next_turn() {
     let (mut state, factory, mine) = base_with_a_detached_factory(false);
 
     // The first chain: the connection assistant merges the factory into the base.
-    let (_, over) = play_rounds(&mut state, 12, ROUND_TICKS);
+    let (_, over) = play_rounds(&mut state, 24, ROUND_TICKS);
     assert!(!over, "the match must stay open");
     assert_eq!(
         complex_of(&state, factory),

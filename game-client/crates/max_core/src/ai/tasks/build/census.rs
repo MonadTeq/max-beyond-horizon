@@ -182,12 +182,14 @@ pub(crate) fn manage_create_building(
         // (`TaskManageBuildings::ClearPlannedBuildings`, `taskmanagebuildings.cpp:352`)
         // — two plans of one turn must not share cells.
         let planned = crate::ai::tasks::create::planned_build_footprints(ctx.tm, team, None);
+        let active = crate::ai::tasks::create::active_build_footprints(ctx.tm, team, None);
         crate::ai::tasks::create::find_build_site_for_task(
             ctx.world,
             team,
             unit_type,
             site_base,
             &planned,
+            &active,
             &[],
         )?
     };

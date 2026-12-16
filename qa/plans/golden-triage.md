@@ -1795,4 +1795,26 @@ simulation CRC, oracle or rendering code was re-baselined here: the CRC pins
 are the deliberate `phase5_ai_*` and `SAVE1.CAM` re-pins recorded with the
 source commit.
 
+## 2026-12-16 — economy: the construction-map spacing and the connector fixes
+
+**Diagnosis.** The built-in AI now ports `MarkMiningAreas` / `MarkBuildingAreas`
+(`taskmanagebuildings.cpp:162-259`) and accepts only marked candidate anchors
+(`EvaluateSite`, `:850`). The first mine moves from a free cell to a reserved deposit
+cell, the following plans to the marked cross bands; the base expands coherently and
+the AI attacks earlier. This is an AI-behaviour consequence of the oracle rule, not a
+rendering or save/load change: the `phase5_ai_*` CRC triage is in
+`docs/analysis/ai-port-status.md` 2026-12-16.
+
+| Gate | Old | New | Reason |
+|---|---|---|---|
+| `production/factory-unit-launched.png` | 1.508 % drift threshold | re-shot | the AI plan sites moved; the frame shows the AI units on the new anchors (the other 29 frames stay) |
+| `research-help.qa` | PASS up to the Habitat spawn | **FAIL at line 160**: `spawn at 26 21` — cell (27,21) occupied | the AI's scout now stands at (27,21); the Habitat anchor moves to (28,18), still orthogonally adjacent to the Research Centre (28,20)..(29,21) |
+| `research-help/help-game`, `help-game-keys`, `help-research`, `research-menu`, `research-plan` | golden | re-shot | the Habitat moved one row north and the AI units in the background differ |
+| `soak-100.qa` | 100 turns | **FAIL at line 96** (match finished at turn 18) | the stronger built-in AI destroys the undefended passive base by turn 18; a six-MissileCrawler garrison was added on the first turn and the soak passes to turn 101 (no golden set for `soak-100`) |
+
+All other stage-3 golden sets and scenarios pass; the post-load `save-load.qa` and
+`research.qa` still pass. The `production` / `research-help` frames were re-shot from
+the fresh `qa/out` runs; the other production frames were restored from git (only
+`factory-unit-launched.png` had crossed the threshold).
+
 

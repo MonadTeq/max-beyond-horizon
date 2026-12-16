@@ -98,18 +98,40 @@ impl Geography {
             return Self::default();
         };
 
-        let width = i32::from(view.map.width);
-        let height = i32::from(view.map.height);
+        Self::from_surface_bytes(
+            i32::from(view.map.width),
+            i32::from(view.map.height),
+            &view.map.surface,
+        )
+    }
+
+    /// The same projection from the public planet surface — used before the first
+    /// observation exists, so a driver slot's starting posture can be computed at match
+    /// setup (the starting loadout of `RollTeamMissionSupplies` is bought before the
+    /// first turn, `build-strategy-oracle.md` §4 G3).
+    pub fn from_surface(surface: &max_core::map::SurfaceMap) -> Self {
+        let bytes = surface.to_bytes();
+
+        Self::from_surface_bytes(
+            i32::from(max_core::geo::MAP_WIDTH),
+            i32::from(max_core::geo::MAP_HEIGHT),
+            &bytes,
+        )
+    }
+
+    /// The shared projection: `surface` is the row-major terrain byte array
+    /// (`SurfaceMap::to_bytes`/`ViewMap::surface`).
+    fn from_surface_bytes(width: i32, height: i32, surface_bytes: &[u8]) -> Self {
         let cells = usize::try_from(width.max(0) * height.max(0)).unwrap_or(0);
 
-        if width <= 0 || height <= 0 || view.map.surface.len() < cells {
+        if width <= 0 || height <= 0 || surface_bytes.len() < cells {
             return Self::default();
         }
 
         // `W` — the water share of the map, one pass over the public surface. Water and
         // coast are merged exactly like the oracle's `AccessMap` (`aiplayer.cpp:3727-3744`).
         let water_bits = Surface::WATER.bits() | Surface::COAST.bits();
-        let water_cells = view.map.surface[..cells]
+        let water_cells = surface_bytes[..cells]
             .iter()
             .filter(|&&surface| surface & water_bits != 0)
             .count();
@@ -123,7 +145,7 @@ impl Geography {
 
             let index = (y * width + x) as usize;
 
-            view.map.surface[index] & Surface::LAND.bits() != 0
+            surface_bytes[index] & Surface::LAND.bits() != 0
         };
 
         let mut filler_at = vec![0u16; cells];

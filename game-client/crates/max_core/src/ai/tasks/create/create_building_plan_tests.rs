@@ -100,6 +100,7 @@ fn a_build_site_prefers_the_complex_over_the_nearest_free_cell() {
         Point::new(12, 12),
         &[],
         &[],
+        &[],
     )
     .expect("a free site inside the radius");
 
@@ -146,6 +147,7 @@ fn a_mining_station_still_follows_the_deposit_over_connectivity() {
         Point::new(20, 20),
         &[],
         &[],
+        &[],
     )
     .expect("a free site inside the radius");
 
@@ -153,5 +155,82 @@ fn a_mining_station_still_follows_the_deposit_over_connectivity() {
         ore_around(&state, site),
         20,
         "the mining station must stand on the deposit (site {site:?})"
+    );
+}
+
+/// S1: a connector whose exact cell is occupied when the builder arrives must not
+/// abort — the plan waits and the builder retries (`ai-disconnected-base-oracle.md`
+/// §3.3). Aborting dropped the connection and the detached building stayed in its own
+/// complex; the replacement could only be planned a turn later and could hit the same
+/// obstacle.
+#[test]
+fn a_blocked_connector_keeps_its_plan_and_retries() {
+    use crate::enums::VictoryType;
+
+    let mut state = red_state();
+    crate::ai::ai_init(&mut state);
+    state.victory_type = VictoryType::Duration;
+    state.victory_limit = 200;
+
+    let site = Point::new(12, 12);
+    let builder = state
+        .spawn_unit(UnitType::Engineer, TeamId::RED, site, 0)
+        .expect("engineer");
+    state.unit_mut(builder).expect("engineer").storage = 60;
+
+    // Another unit stands on the exact cell: `site_is_free_except` rejects the site.
+    state
+        .spawn_unit(UnitType::Tank, TeamId::RED, site, 0)
+        .expect("occupant");
+
+    let manager = state.ai_append_task(
+        TeamId::RED,
+        None,
+        crate::ai::task::TASK_PRIORITY_MANAGE_BUILDINGS,
+        TaskKind::manage_buildings(Point::new(10, 10)),
+    );
+    let task_id = state.ai_append_task(
+        TeamId::RED,
+        Some(manager),
+        crate::ai::task::TASK_PRIORITY_BUILDING_CONNECTOR,
+        TaskKind::create_building(UnitType::Connector, site, Some(manager)),
+    );
+
+    let (exists, op_state) = state.with_task_manager(|tm, world| {
+        let header = tm.task(task_id).expect("connector task").header();
+        let mut kind = tm.task(task_id).expect("connector task").kind.clone();
+
+        if let TaskKind::CreateBuilding {
+            builder: task_builder,
+            op_state,
+            ..
+        } = &mut kind
+        {
+            *task_builder = Some(builder);
+            *op_state = create_building_state::BUILDING;
+        }
+
+        let mut ctx = TaskCtx::new(tm, world);
+        ctx.attach(task_id, builder);
+        create_building_begin(&mut kind, &mut ctx, header, builder);
+
+        let exists = ctx.tm.has_task(task_id);
+        let op_state = match &kind {
+            TaskKind::CreateBuilding { op_state, .. } => *op_state,
+            _ => u8::MAX,
+        };
+
+        if let Some(task) = ctx.tm.task_mut(task_id) {
+            task.kind = kind;
+        }
+
+        (exists, op_state)
+    });
+
+    assert!(exists, "the connector plan must not be aborted");
+    assert_eq!(
+        op_state,
+        create_building_state::MOVING_TO_SITE,
+        "the plan must wait and retry at the occupied cell"
     );
 }

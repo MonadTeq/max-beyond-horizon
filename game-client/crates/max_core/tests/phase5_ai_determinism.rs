@@ -62,7 +62,14 @@ use support::phase5::{
 /// building, so the `TaskCreateBuilding(RADAR)` plan leaves the task list.
 /// `state_checksum` and `replay_digest_crc` are unchanged (no unit moved or
 /// changed its orders); only the AI state digest moves — `0x29F1` → `0x9ED7`.
-const STRATEGY_CRCS: (u16, u16, u16) = (0xAD96, 0xE9CA, 0x9ED7);
+/// Repinned (2026-12-16, construction-map spacing — `MarkMiningAreas`/
+/// `MarkBuildingAreas`, `taskmanagebuildings.cpp:162-259`): the site search now
+/// accepts only a cell the marking left below `AREA_FREE` (`EvaluateSite`, `:850`).
+/// The first mine anchor moves from the free cell (9,10) to the reserved cell (9,9)
+/// (the deposits at (10,9)/(11,9) reserve their 2×2 cells); the PowerGenerator plan
+/// follows the mine's blocked cross to (8,10). `0xAD96/0xE9CA/0x9ED7` →
+/// `0x5D62/0x9A54/0xA229`.
+const STRATEGY_CRCS: (u16, u16, u16) = (0x5D62, 0x9A54, 0xA229);
 /// Pinned digests of the production scenario (A.3: base + first buildings, 12
 /// rounds).
 ///
@@ -93,7 +100,12 @@ const STRATEGY_CRCS: (u16, u16, u16) = (0xAD96, 0xE9CA, 0x9ED7);
 /// uncovered armed building condition is empty here too, so the old RADAR plan
 /// leaves the task list; `state_checksum`/`replay_digest_crc` stay and the AI
 /// state digest moves `0xF59A` → `0x8B7E`.
-const PRODUCTION_CRCS: (u16, u16, u16) = (0x4918, 0x5536, 0x8B7E);
+/// Repinned (2026-12-16, construction-map spacing — see [`STRATEGY_CRCS`]): the first
+/// mine plan moves (9,10) → (9,9), PowerGenerator (8,9) → (8,10), LightVehiclePlant
+/// (9,8) → (8,11), and the HeavyVehiclePlant appears at (7,8); every site is an anchor
+/// on the oracle's reserved deposit cells or blocked cross (`marker < AREA_FREE`).
+/// `0x4918/0x5536/0x8B7E` → `0x8F04/0xF473/0xE386`.
+const PRODUCTION_CRCS: (u16, u16, u16) = (0x8F04, 0xF473, 0xE386);
 /// Pinned digests of the factory scenario (A.1/A.3: spotted enemy tank → heavy
 /// plant orders a tank, 4 rounds).
 ///
@@ -149,7 +161,13 @@ const PRODUCTION_CRCS: (u16, u16, u16) = (0x4918, 0x5536, 0x8B7E);
 /// Unchanged (2026-12-16, radar need marking): the 4-round scenario of this
 /// control never reaches the radar mission-time threshold, so its task list does
 /// not carry a RADAR plan before or after the need marking.
-const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0xC68B, 0x36C8);
+/// Repinned (2026-12-16, construction-map spacing — see [`STRATEGY_CRCS`]): the
+/// scenario's plans now sit on the marked anchors — MiningStation (11,9) (the deposit
+/// reserve), LightVehiclePlant (14,15), PowerGenerator (16,15), Depot (14,17) (the
+/// plant's blocked cross). The constructor's route changes with the mine anchor, so
+/// the replay digest moves as well: `0x0A68/0xC68B/0x36C8` → `0x0A68/0x008D/0xDFC0`
+/// (no unit completed, the packet 45 checksum is unchanged).
+const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0x008D, 0xDFC0);
 /// Pinned digests of the combat scenario (A.4: spotted facility attacked, 6
 /// rounds).
 ///
@@ -201,7 +219,12 @@ const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0xC68B, 0x36C8);
 /// the sea `Escort` and the AI task list changes. The unit simulation does not:
 /// `state_checksum` (packet 45) and `replay_digest_crc` (including the RNG
 /// state) stay. Only the AI state digest moves — `0xB383` → `0x4B43`.
-const COMBAT_CRCS: (u16, u16, u16) = (0x4CCC, 0xC20A, 0x4B43);
+/// Repinned (2026-12-16, construction-map spacing — see [`STRATEGY_CRCS`]): the
+/// mine plan moves (9,10) → (9,9) (the deposit reserve) and the PowerGenerator
+/// follows the blocked cross to (8,10); the constructor's changed route moves the
+/// packet 45 checksum and the replay digest too — `0x4CCC/0xC20A/0x4B43` →
+/// `0xAFAE/0xA790/0x91D6`. The attack sequence and the spotted target are unchanged.
+const COMBAT_CRCS: (u16, u16, u16) = (0xAFAE, 0xA790, 0x91D6);
 /// Pinned digests of the research scenario (A.5: upgrades + powered centre, 4
 /// rounds).
 ///
@@ -257,7 +280,12 @@ const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xE7DE, 0x0E9A);
 /// RADAR plan leaves the task list; the scout's route and cells do not move
 /// (`state_checksum`/`replay_digest_crc` stay), the AI state digest moves
 /// `0x9F54` → `0x0B78`.
-const RECON_CRCS: (u16, u16, u16) = (0x3806, 0x28CD, 0x0B78);
+/// Repinned (2026-12-16, construction-map spacing — see [`STRATEGY_CRCS`]): the first
+/// mine plan moves (11,9) → (12,10) (the deposit reserve) and the PowerGenerator to
+/// the blocked cross (11,11); the constructor's shorter route moves the scout's
+/// budget edge, the packet 45 checksum and the replay digest —
+/// `0x3806/0x28CD/0x0B78` → `0x2301/0x1088/0xF498`.
+const RECON_CRCS: (u16, u16, u16) = (0x2301, 0x1088, 0xF498);
 
 /// A.2: clan `AyersHand` resolves to `Missiles`; the base plays six rounds.
 fn strategy_scenario() -> GameUniverse {

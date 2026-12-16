@@ -500,6 +500,7 @@ pub(crate) fn find_site_for_task(
     unit_type: UnitType,
     origin: Point,
     planned: &[(Point, i16)],
+    active_planned: &[(Point, i16)],
     allowed: &[UnitId],
     manager: Option<u32>,
     task: u32,
@@ -517,6 +518,12 @@ pub(crate) fn find_site_for_task(
     }
 
     crate::ai::tasks::create::find_build_site_for_task(
-        ctx.world, team, unit_type, origin, planned, allowed,
+        ctx.world,
+        team,
+        unit_type,
+        origin,
+        planned,
+        active_planned,
+        allowed,
     )
 }

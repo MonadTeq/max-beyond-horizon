@@ -123,14 +123,14 @@ chosen first, and the connection assistant attaches the new building afterwards
   (`create_building_plan.rs:71-97`, a radius-8 scan around the manager's
   `building_site` — `census.rs:26-29,105,180` — scored `ore×1000 − distance`),
   so non-mining buildings cluster near the base like the oracle.
-- The **un-ported** part is the spacing marking: `MarkBuildingAreas` /
-  `MarkMiningAreas` (`taskmanagebuildings.cpp:162-259`, the `AREA_RESERVED` /
-  `AREA_BLOCKED` corridors and the 10-tile mining clearance). The port documents
-  this as NOT ported (`build.rs:44-49`, "block maps … `MarkBuildingAreas` …
-  require the `AccessMap` marking, P5/P7"). For bit-for-bit parity, add the
-  reserved/blocked zones (and for mining, the oracle's pure `raw+gold+fuel`
-  demand score instead of the port's `ore×1000 − distance`) when the P5/P7
-  `AccessMap` marking lands.
+- **Closed 2026-12-16 (Developer).** The spacing marking is now ported:
+  `MarkBuildingAreas` / `MarkMiningAreas` (`taskmanagebuildings.cpp:162-259`, the
+  `AREA_RESERVED`/`AREA_BLOCKED` corridors and the 10-tile mining clearance) live in
+  `ai/tasks/create/site_marking.rs` and the generic site search accepts only the
+  marked candidate anchors (`EvaluateSite`, `:850`). The oracle's water/coast/air
+  terrain conversion and `LimitBlockSize` remain unported; the port's accessibility
+  and free-cell checks stand in for them. The mine still uses the port's
+  `ore×1000 − distance` score (the oracle's demand term is not ported).
 
 ---
 

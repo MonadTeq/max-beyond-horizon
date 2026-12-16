@@ -54,8 +54,10 @@ mod create_building_work;
 mod create_unit;
 mod obtain_units;
 mod production;
+mod site_marking;
 
 pub(crate) use self::activate::activate_run;
+pub(crate) use self::create_building_plan::active_build_footprints;
 pub(crate) use self::create_building_plan::create_building_add_unit;
 pub(crate) use self::create_building_plan::create_building_end_turn;
 pub(crate) use self::create_building_plan::create_building_execute;

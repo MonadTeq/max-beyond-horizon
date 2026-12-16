@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use max_app::local::{LocalPhase, LocalSetup};
 use max_app::setup::GameSetupForm;
 use max_app::{App, AppConfig};
-use max_core::enums::PlayMode;
+use max_core::enums::{Opponent, PlayMode, UnitType};
 use max_core::game::SlotDriver;
 use max_core::team::{TeamId, TeamKind};
 
@@ -340,6 +340,69 @@ fn the_bt_tree_slot_plays_the_training_tree() {
         state.ai().players[TeamId::GREEN.0 as usize].end_turn_retry_counter,
         0,
         "Ai_CheckEndTurn must not drive a training-tree slot"
+    );
+}
+
+/// G3: the `bt-tree` slot's opening loadout is the strategy roll of its own starting
+/// posture (`RollTeamMissionSupplies`, `aiplayer.cpp:1305-1645`), not the fixture's
+/// free mission loadout. The app computes the posture from the planet surface and the
+/// difficulty before the landing and forces it for the slot; the landed army carries
+/// the strategy's purchases.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn the_bt_tree_slot_lands_its_starting_strategy_loadout() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let mut app = local_app().expect("local app");
+    let setup = setup_vs_bt_tree();
+
+    app.start_local_game(&setup)
+        .expect("local match with the training tree");
+
+    let state = app.state_ref();
+    let opponent = Opponent::try_from(setup.opponent).unwrap_or(Opponent::Average);
+    let settings = max_drivers::StrategySettings::from_settings(
+        &max_drivers::StrategySettings::slot_settings(opponent),
+    );
+    let expected =
+        max_drivers::strategy::starting_strategy_for_surface(&state.map().surface, &settings);
+    let expected_engine: max_core::enums::AiStrategy = expected.into();
+
+    assert_eq!(
+        state.ai().players[TeamId::GREEN.0 as usize].strategy,
+        expected_engine,
+        "the slot must buy the loadout of the driver's starting posture ({expected})"
+    );
+
+    let default_types: Vec<UnitType> = max_core::DEFAULT_MISSION_LOADOUT
+        .iter()
+        .map(|supply| supply.unit_type)
+        .collect();
+    let landed: Vec<UnitType> = state
+        .unit_ids_in_order()
+        .into_iter()
+        .filter_map(|id| state.unit(id))
+        .filter(|unit| unit.team == TeamId::GREEN)
+        .map(|unit| unit.unit_type)
+        .collect();
+
+    assert!(
+        landed.len() > default_types.len(),
+        "the starting deposit must buy units on top of the free mission loadout"
+    );
+    assert!(
+        landed.iter().any(|unit| !default_types.contains(unit)),
+        "the landed army must contain a strategy purchase, got: {landed:?}"
+    );
+    assert_eq!(
+        state.team_units()[TeamId::GREEN.0 as usize].gold(),
+        0,
+        "the unspent starting deposit is burned at landing, not carried into the match"
     );
 }
 

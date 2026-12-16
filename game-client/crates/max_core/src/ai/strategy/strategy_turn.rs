@@ -212,7 +212,21 @@ impl AiPlayer {
                     continue;
                 };
 
-                if unit.team != team || unit.orders == UnitOrder::Idle {
+                // A building whose order settled to `ORDER_IDLE` while it is still
+                // placed and unfolded (`ORDER_STATE_EXECUTING_ORDER`) is a base
+                // building: the oracle's `GetOrder() != ORDER_IDLE` guard only skips
+                // units in a factory hold (`ORDER_STATE_STORE`) or a finished site
+                // waiting for its builder to leave (`ORDER_STATE_BUILDING_READY`).
+                // Skipping every idle stationary unit lost the base after a load: the
+                // manager's `units` is rebuilt here and `ReconnectBuildings` never saw
+                // the building again (S3 of ai-disconnected-base-oracle.md §3.3).
+                let idling_outside_the_base = unit.orders == UnitOrder::Idle
+                    && matches!(
+                        unit.state,
+                        UnitOrderState::Store | UnitOrderState::BuildingReady
+                    );
+
+                if unit.team != team || idling_outside_the_base {
                     continue;
                 }
 

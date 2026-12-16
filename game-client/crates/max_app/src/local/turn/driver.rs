@@ -4,6 +4,50 @@
 
 use super::*;
 
+/// G3 of `build-strategy-oracle.md` §4: forces the starting posture of every
+/// `bt-tree` slot so the pre-landing `RollTeamMissionSupplies` roll
+/// (`aiplayer.cpp:1305-1645`) buys that posture's units and upgrades. The driver's
+/// strategic layer derives the same posture from the planet surface and the match
+/// difficulty on its first turn (`starting_strategy_for_surface`).
+pub(crate) fn force_bt_tree_starting_strategies(
+    setup: &LocalSetup,
+    config: &mut NewGameConfig,
+    surface: &max_core::map::SurfaceMap,
+) {
+    let opponent = max_core::enums::Opponent::try_from(setup.opponent)
+        .unwrap_or(max_core::enums::Opponent::Average);
+    let settings = max_drivers::StrategySettings::from_settings(
+        &max_drivers::StrategySettings::slot_settings(opponent),
+    );
+
+    let mut first_bt_tree = true;
+
+    for index in 0..crate::LOCAL_TEAM_COUNT {
+        let is_bt_tree = setup.team_drivers[index]
+            .as_ref()
+            .is_some_and(|id| id.as_str() == max_drivers::BT_DRIVER_ID);
+
+        if !is_bt_tree
+            || setup.team_types[index] != crate::TeamKind::Computer
+            || config.team_strategy.get(index).copied().flatten().is_some()
+        {
+            continue;
+        }
+
+        // The driver host refuses a second driver with the same manifest id
+        // (`DriverHost::install`), so only the first `bt-tree` slot is led by the
+        // driver and gets its posture; a refused slot stays the built-in AI.
+        if !first_bt_tree {
+            continue;
+        }
+        first_bt_tree = false;
+
+        let strategy = max_drivers::strategy::starting_strategy_for_surface(surface, &settings);
+
+        config.team_strategy[index] = Some(strategy.into());
+    }
+}
+
 impl App {
     /// Computer team turn start (`GameManager_UpdateGui`, `TEAM_TYPE_COMPUTER`):
     /// the core already ran `Ai_BeginTurn(team)`, the application starts the AI

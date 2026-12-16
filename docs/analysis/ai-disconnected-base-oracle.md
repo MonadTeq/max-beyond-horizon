@@ -292,6 +292,14 @@ likelihood:
 | 3 | Building not registered (resume skip on `Idle`) | `strategy_turn.rs:215`, `lifecycle.rs:253` | QA: load the save, assert the refiner + mine are in `manager_units` |
 | 4 | Production gates (symptom, do not change) | `demand.rs:275`, `taskcreateunit.cpp:212-340` | confirm they clear after the connectivity fix |
 
+**Status (2026-12-16, Developer).** S1, S2 and S3 are closed: a blocked connector
+keeps its plan and retries (`create_building_work.rs`), only actively building plans
+occupy a connector cell (`connection/route.rs`), and a placed idle building is
+re-registered after a load (`strategy_turn.rs`). The construction-map spacing
+(`MarkMiningAreas`/`MarkBuildingAreas`) is ported as well. The implementation, the
+CRC re-pins and the QA triage are in
+[ai-port-status.md](ai-port-status.md) 2026-12-16.
+
 ---
 
 ## Appendix A. Priorities (the connectivity order)

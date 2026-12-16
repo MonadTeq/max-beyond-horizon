@@ -66,6 +66,15 @@ fn connector_cell_is_free(ctx: &TaskCtx<'_>, team: TeamId, site: Point) -> bool 
             continue;
         };
 
+        // Only a plan that is **actively building** occupies its cells on the
+        // oracle's connection map (`MarkBuildings` marks `IsActivelyBuilding`,
+        // `taskmanagebuildings.cpp:1770`). A plan that has only picked a site can
+        // still relocate; treating it as an obstacle kept a connector from the
+        // only free route to the base (S2).
+        if !task.kind.is_actively_building() {
+            continue;
+        }
+
         if crate::production::footprints_overlap(
             site,
             1,
@@ -475,11 +484,10 @@ fn update_connectors(
 fn plan_connector(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, site: Point) {
     // The port addition: one plan per cell (the marker map covers the in-turn
     // duplicates; this guards a plan ordered by another detached building), and
-    // no connector on a cell another construction plan of the team already
-    // occupies. The second half keeps the "no two plans share cells" invariant
-    // (the oracle resolves it at build time: the connector aborts, the other
-    // plan re-searches its site); skipping here is the same one turn later and
-    // leaves the marker map consistent.
+    // no connector on a cell an **actively building** plan of the team occupies.
+    // An uncommitted plan does not block the oracle's connection map
+    // (`MarkBuildings` marks `IsActivelyBuilding` only, `taskmanagebuildings.cpp:1770`);
+    // it may still relocate. The connector is the more urgent task (`0x0800`).
     for task in ctx.tm.tasks() {
         if task.team != header.team {
             continue;
@@ -498,12 +506,14 @@ fn plan_connector(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader
             if *planned == site {
                 return;
             }
-        } else if crate::production::footprints_overlap(
-            site,
-            1,
-            *planned,
-            crate::production::footprint(*unit_type),
-        ) {
+        } else if task.kind.is_actively_building()
+            && crate::production::footprints_overlap(
+                site,
+                1,
+                *planned,
+                crate::production::footprint(*unit_type),
+            )
+        {
             return;
         }
     }
@@ -527,5 +537,137 @@ fn plan_connector(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader
 
     if let TaskKind::ManageBuildings { tasks, .. } = kind {
         tasks.push(task_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::enums::{Surface, TeamClan};
+    use crate::game::GameState;
+    use crate::map::Map;
+    use crate::team::TeamKind;
+
+    fn land_map() -> Map {
+        let mut map = Map::new();
+
+        for y in 0..crate::geo::MAP_HEIGHT {
+            for x in 0..crate::geo::MAP_WIDTH {
+                map.surface.set(x, y, Surface::LAND);
+            }
+        }
+
+        map
+    }
+
+    fn computer_state() -> GameState {
+        let mut state = GameState::with_setup(
+            land_map(),
+            [
+                TeamKind::Computer,
+                TeamKind::Computer,
+                TeamKind::None,
+                TeamKind::None,
+            ],
+        );
+
+        for team in 0..2 {
+            state.teams[team].team_type = TeamKind::Computer;
+            state.teams[team].team_clan = TeamClan::Musashi;
+        }
+
+        crate::ai::ai_init(&mut state);
+        state.ai.settings.opponent = crate::enums::Opponent::Average as u8;
+        state
+    }
+
+    fn add_uncommitted_plan(state: &mut GameState) -> (u32, u32, Point) {
+        let manager = state.ai_append_task(
+            TeamId::RED,
+            None,
+            crate::ai::task::TASK_PRIORITY_MANAGE_BUILDINGS,
+            TaskKind::manage_buildings(Point::new(10, 10)),
+        );
+        let site = Point::new(13, 10);
+        let other = state.ai_append_task(
+            TeamId::RED,
+            Some(manager),
+            crate::ai::task::TASK_PRIORITY_BUILDING_HEAVY_PLANT,
+            TaskKind::create_building(UnitType::HeavyVehiclePlant, site, Some(manager)),
+        );
+
+        (manager, other, site)
+    }
+
+    /// S2: a plan that only picked a site (not actively building yet) is not on the
+    /// oracle's connection map (`MarkBuildings` marks `IsActivelyBuilding` only,
+    /// `taskmanagebuildings.cpp:1770`). The connector of the only free route must be
+    /// ordered even though the uncommitted 2×2 plan covers its cell.
+    #[test]
+    fn an_uncommitted_plan_does_not_block_a_connector() {
+        let mut state = computer_state();
+        let (manager, _other, site) = add_uncommitted_plan(&mut state);
+
+        let (free, ordered) = state.with_task_manager(|tm, world| {
+            let header = tm.task(manager).expect("manager").header();
+            let mut kind = tm.task(manager).expect("manager").kind.clone();
+            let mut ctx = TaskCtx::new(tm, world);
+            let free = connector_cell_is_free(&ctx, header.team, site);
+            plan_connector(&mut kind, &mut ctx, header, site);
+            let ordered = ctx.tm.tasks().iter().any(|task| {
+                matches!(
+                    &task.kind,
+                    TaskKind::CreateBuilding { unit_type: UnitType::Connector, site: planned, .. }
+                        if *planned == site
+                )
+            });
+            (free, ordered)
+        });
+
+        assert!(
+            free,
+            "an uncommitted plan's footprint must not make the connector cell unavailable"
+        );
+        assert!(
+            ordered,
+            "the connector plan must be ordered on the cell of the uncommitted plan"
+        );
+    }
+
+    /// The control: once the other plan is actively building, its footprint is a
+    /// construction obstacle (`MarkBuildings` `MARKER_CONSTRUCTION_SQUARE`) and the
+    /// connector may not be ordered there.
+    #[test]
+    fn an_actively_building_plan_blocks_a_connector() {
+        let mut state = computer_state();
+        let (manager, other, site) = add_uncommitted_plan(&mut state);
+
+        if let Some(task) = state.ai.task_manager.task_mut(other) {
+            if let TaskKind::CreateBuilding { op_state, .. } = &mut task.kind {
+                *op_state = crate::ai::tasks::create_building_state::BUILDING;
+            }
+        }
+
+        let (free, ordered) = state.with_task_manager(|tm, world| {
+            let header = tm.task(manager).expect("manager").header();
+            let mut kind = tm.task(manager).expect("manager").kind.clone();
+            let mut ctx = TaskCtx::new(tm, world);
+            let free = connector_cell_is_free(&ctx, header.team, site);
+            plan_connector(&mut kind, &mut ctx, header, site);
+            let ordered = ctx.tm.tasks().iter().any(|task| {
+                matches!(
+                    &task.kind,
+                    TaskKind::CreateBuilding { unit_type: UnitType::Connector, site: planned, .. }
+                        if *planned == site
+                )
+            });
+            (free, ordered)
+        });
+
+        assert!(!free, "an active construction blocks its footprint");
+        assert!(
+            !ordered,
+            "no connector may be ordered on an active construction plan's footprint"
+        );
     }
 }

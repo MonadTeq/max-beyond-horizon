@@ -232,6 +232,60 @@ pub fn score_strategies_with(
     settings: &StrategySettings,
 ) -> StrategyScores {
     let geography = Geography::from_view(blackboard.view());
+    let census = census_pressure(blackboard);
+    let events = event_pressure(blackboard);
+
+    score_from_geography(&geography, settings, &census, &events)
+}
+
+/// The strategy table from a bare geography — the pre-observation form used by
+/// [`starting_strategy_for_geography`] at match setup. No census/event pressure
+/// exists before the first turn, so both arrays are zero.
+pub fn score_geography(geography: &Geography, settings: &StrategySettings) -> StrategyScores {
+    score_from_geography(
+        geography,
+        settings,
+        &[0i32; Strategy::COUNT],
+        &[0i32; Strategy::COUNT],
+    )
+}
+
+/// The starting posture from the planet surface — the match-setup form of the
+/// `MatchStart` decision, before the first `PlayerView` exists. The app uses it to
+/// give a driver slot the strategy whose `RollTeamMissionSupplies` loadout/upgrade
+/// budget the oracle spends before landing (`build-strategy-oracle.md` §4 G3).
+pub fn starting_strategy_for_surface(
+    surface: &max_core::map::SurfaceMap,
+    settings: &StrategySettings,
+) -> Strategy {
+    starting_strategy_for_geography(&Geography::from_surface(surface), settings)
+}
+
+/// The starting posture from a bare geography — the map-derived `MatchStart` decision
+/// of [`starting_strategy`] before a `PlayerView` exists. The app uses it to give a
+/// driver slot the strategy whose `RollTeamMissionSupplies` loadout/upgrade budget
+/// the oracle spends before landing (`build-strategy-oracle.md` §4 G3).
+pub fn starting_strategy_for_geography(
+    geography: &Geography,
+    settings: &StrategySettings,
+) -> Strategy {
+    let strategy = select_strategy(&score_geography(geography, settings));
+
+    if strategy == Strategy::Random {
+        Strategy::CombinedArms
+    } else {
+        strategy
+    }
+}
+
+/// The shared table over a ready geography: the oracle's difficulty gates, the
+/// map-aware rules and the bounded census/event pressure.
+fn score_from_geography(
+    geography: &Geography,
+    settings: &StrategySettings,
+    census: &[i32; Strategy::COUNT],
+    events: &[i32; Strategy::COUNT],
+) -> StrategyScores {
     let count = i32::try_from(geography.viable_count()).unwrap_or(i32::MAX);
     let close = i32::try_from(geography.close_count(DEFAULT_PROXIMITY_RANGE)).unwrap_or(0);
     let isolated = i32::try_from(geography.isolated_count()).unwrap_or(0);
@@ -282,16 +336,13 @@ pub fn score_strategies_with(
     raw[Strategy::CombinedArms.index()] = large.saturating_mul(2);
     raw[Strategy::TankHorde.index()] = tank_force;
 
-    apply_map_rules(&mut raw, &geography, settings);
+    apply_map_rules(&mut raw, geography, settings);
 
     // The map rules may reinforce TankHorde, but the oracle's force is an exact score:
     // the difficulty scaling wins over the driver-only rule 8 (`:3786-3804`).
     if tank_force > 0 {
         raw[Strategy::TankHorde.index()] = tank_force;
     }
-
-    let census = census_pressure(blackboard);
-    let events = event_pressure(blackboard);
 
     let mut scores = StrategyScores::ZERO;
 

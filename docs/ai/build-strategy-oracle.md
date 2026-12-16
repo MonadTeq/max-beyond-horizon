@@ -32,7 +32,7 @@ for the driver side.
 | B1 | Strategic build orders (upgrade targets, type + attribute) | `ChooseStrategicBuildOrders` `aiplayer.cpp:1700-1933` | `ai/build_orders/strategic.rs` | `profile.upgrades` (data) → `BuyUpgrade`, `production_weight` |
 | B2 | Weight multipliers (steer the factory queue) | `UpdateWeightTables` `aiplayer.cpp:99-158` (+ `RebuildWeightTables` `:78-97`) | `ai/weight_tables.rs:673-722` | `profile.weights` (data) → `production_weight` → `ProduceUnit` |
 | B3 | Expansion plants (which factory to raise) | `PlanNextBuildJob` `taskmanagebuildings.cpp:1011-1143` (bootstrap `:1015-1021`, strategy switch `:1073-1142`) | `ai/tasks/build/plan.rs` | `profile.plants` (data) → the `training_tree_for` plant loop |
-| B4 | Starting loadout + initial gold | `RollTeamMissionSupplies` `aiplayer.cpp:1305-1645` (strategy switch `:1332-1644`), `ChooseInitialUpgrades` `:2056-2073` | `ai/supplies.rs:158-661` | **absent** (the fixture supplies the start army) |
+| B4 | Starting loadout + initial gold | `RollTeamMissionSupplies` `aiplayer.cpp:1305-1645` (strategy switch `:1332-1644`), `ChooseInitialUpgrades` `:2056-2073` | `ai/supplies.rs:158-661` | **closed 2026-12-16**: the driver's starting posture is computed from the surface and forced for the slot; the builtin roll buys the B4 loadout (see §4 G3) |
 | B5 | Defense reserve composition | `TaskDefenseReserve` ctor `taskdefensereserve.cpp:184-264`, `EndTurn` `:301-418` | `ai/tasks/combat/defense_reserve.rs` (the eight managers, `GoalPercent`) | `profile.reserve` data (the same ctor table) -> `ReserveBelowQuota` -> `ProduceUnit(DefenseReserve)`; see §3 |
 
 ## 2. Per-strategy build table (the oracle)
@@ -130,7 +130,7 @@ keep the oracle's unconditional first-plant branch. The training test
 `a_six_factory_base_expands_the_light_plant_by_demand` pins the six-factory
 Defensive case that the fixed `count == 1` gate missed.
 
-### G3 — the starting loadout and the initial gold are absent from the driver
+### G3 — the starting loadout and the initial gold are absent from the driver (closed 2026-12-16)
 
 The driver never runs the B4 channel: no `RollTeamMissionSupplies` loadout
 (`aiplayer.cpp:1332-1644` — the per-strategy `AddUnitToTeamMissionSupplies`
@@ -140,6 +140,19 @@ the starting plant, so a live `External` slot cannot buy its strategy's opening
 loadout or spend its starting gold. `profile.upgrades_enabled`/`BuyUpgrade`
 (cycle 5) cover **earned** gold only. The builtin keeps both
 (`max_core/src/ai/supplies.rs:158-661`); the gap is driver-side.
+
+**Closed (2026-12-16).** The `bt-tree` slot's starting posture is now computed from
+the planet surface and the match difficulty at setup
+(`max_drivers::strategy::starting_strategy_for_surface`), which is the same
+difficulty-gated analysis the driver's `MatchStart` evaluation uses
+(`max_drivers/tests/strategy_difficulty.rs::the_surface_start_matches_the_view_start`).
+`App::start_local_game` forces that posture through `NewGameConfig::team_strategy`
+(`max_app/src/local/turn/driver.rs::force_bt_tree_starting_strategies`), so the
+world generator's pre-landing `RollTeamMissionSupplies` roll buys the posture's
+units and upgrades with the starting deposit; the unspent deposit is still burned
+at landing. `max_app/tests/local_driver_slot.rs::the_bt_tree_slot_lands_its_starting_strategy_loadout`
+pins the landed army and the per-slot strategy. The loadout roll itself stays in
+`max_core` (one implementation, the builtin), the driver owns the posture choice.
 
 ### G4 — the defense-reserve composition is not modeled
 
@@ -205,12 +218,13 @@ in §4 and §6.
    expansion branch, and `AIRPLT`/`SHIPYARD`/`TRAINHAL` keep the unconditional
    first-plant branch. The `FastAttack` halving and the Air/Sea/Espionage "one
    first, then mass" both follow.
-3. **G3 — port the starting channel into the driver** (deferred until the
-   `SiteSelect`/`Deploy` phases reach the driver; the strategic layer already
-   records the pre-deploy/supply gap in
-   [`strategic-layer-design.md`](strategic-layer-design.md) §5, the
-   "pre-deploy/supply gap" note). Until then the fixture is the standing
-   substitute, and the gap must stay explicit.
+3. **G3 — port the starting channel into the driver (closed 2026-12-16).** The
+   `bt-tree` slot's starting posture is computed from the surface
+   (`max_drivers::strategy::starting_strategy_for_surface`) and forced for the
+   slot before the landing; the builtin `RollTeamMissionSupplies` roll buys that
+   posture's units and upgrades. See §4 G3 and `docs/analysis/ai-port-status.md`
+   2026-12-16. The full `SiteSelect`/`Deploy` driver phases remain a future
+   extension; the posture + loadout channel is live.
 4. **G4 — closed 2026-12-08.** The reserve composition reaches the driver as
    `StrategyProfile::reserve` (`bt/profile/reserve.rs`, the flattened `AddRule`
    table of `taskdefensereserve.cpp:186-264` with the buildability test), and the

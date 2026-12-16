@@ -16,7 +16,10 @@ use max_core::team::{TeamId, TeamKind};
 use max_core::universe::GameUniverse;
 
 use max_drivers::bt::AiBlackboard;
-use max_drivers::strategy::{score_strategies_with, starting_strategy, Strategy, StrategySettings};
+use max_drivers::strategy::{
+    score_strategies_with, starting_strategy, starting_strategy_for_surface, Strategy,
+    StrategySettings,
+};
 use max_drivers::DriverRng;
 
 /// One landmass (the whole map) — the oracle's `continent_score == 1` force.
@@ -103,6 +106,35 @@ fn the_single_continent_force_follows_the_difficulty() {
             expected,
             "TankHorde force at {opponent:?}"
         );
+    }
+}
+
+/// G3: the pre-match starting posture computed from the planet surface (used to force
+/// the driver slot's `RollTeamMissionSupplies` loadout) is identical to the driver's
+/// own `MatchStart` decision on the public view of the same map.
+#[test]
+fn the_surface_start_matches_the_view_start() {
+    for universe in [one_continent_world(), four_continent_world()] {
+        let board = blackboard(&universe);
+
+        for opponent in [
+            Opponent::Clueless,
+            Opponent::Apprentice,
+            Opponent::Average,
+            Opponent::Expert,
+            Opponent::Master,
+            Opponent::God,
+        ] {
+            let settings = settings(opponent);
+            let from_view = starting_strategy(&board, &settings);
+            let from_surface =
+                starting_strategy_for_surface(&universe.snapshot().map().surface, &settings);
+
+            assert_eq!(
+                from_surface, from_view,
+                "the surface and view starts must agree at {opponent:?}"
+            );
+        }
     }
 }
 

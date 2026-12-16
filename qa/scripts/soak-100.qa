@@ -74,6 +74,17 @@ move near
 tick 5
 assert screen=InGame
 
+# Re-baseline 2026-12-16 (economy: construction-map spacing and the connector
+# fixes): the built-in AI expands earlier and destroys the undefended passive base
+# by turn 18. A six-Crawler garrison keeps the human base alive through the
+# 100-turn soak; the turn/soak property itself is unchanged.
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+spawn Missile Crawler
+
 # --- Turns 1..20 ----------------------------------------------------------
 end_turn
 end_turn

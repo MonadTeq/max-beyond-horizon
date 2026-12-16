@@ -241,14 +241,11 @@ impl SiteComplex {
 
 /// `TaskCreateBuilding::FindBuildSite` — search for a free site nearby.
 ///
-/// C++ builds a construction map before the search: `ClearBuildingAreas` marks
-/// every stationary building of the team (`taskmanagebuildings.cpp:308-317`,
-/// anything else in the cell hash too) and `ClearPlannedBuildings` marks the
-/// footprint of every other `TaskCreateBuilding` that has committed to a site
-/// (`:352-374`). The port checks the cell hash for the candidate footprint and
-/// excludes the sites of the base's other plans — without the occupancy check a
-/// plan could be placed on a cell that was already taken, which is how the AI
-/// once put its radar on top of the light vehicle plant.
+/// Returns the site found by the oracle's `FindSite` search (`:892-921`): the
+/// construction map (`MarkMiningAreas`/`MarkBuildingAreas`, `:162-259`, plus the
+/// unit/plan clearing) accepts only an anchor below `AREA_FREE` (`EvaluateSite`,
+/// `:850`), so mines cluster near the base and buildings fill the marked grid
+/// ([`super::site_marking`]). The cell-hash check and the other-plan exclusion stay.
 ///
 /// On top of the oracle's distance term this search **prefers** a site that
 /// touches the team's main complex, or is one/two connector cells away from it
@@ -259,21 +256,15 @@ impl SiteComplex {
 /// — the units that do not block the footprint (the builder and the construction
 /// utilities of that site). The ore preference of a mining station is a port
 /// addition (the C++ volume search uses the resource survey instead); it is kept
-/// unchanged here.
-///
-/// The "the origin is already a free, valid site" shortcut (the previous port
-/// returned it without scanning) is **skipped for a mining station**: its cell is
-/// chosen by the ore score, and taking the shortcut before the scan let the first
-/// mine land on a poorer deposit of the same area (20 vs 40 units in the
-/// production scenario). The other types keep the shortcut — their site has no
-/// score of its own beyond the distance, and re-searching an already valid site
-/// on every call is churn the oracle does not have.
+/// unchanged here. `active_planned` are the footprints of the actively building
+/// plans (the task loop of `MarkBuildingAreas`, `:247-258`).
 pub(crate) fn find_build_site_for_task(
     world: &crate::game::GameState,
     team: TeamId,
     unit_type: UnitType,
     origin: Point,
     planned: &[(Point, i16)],
+    active_planned: &[(Point, i16)],
     allowed: &[UnitId],
 ) -> Option<Point> {
     let site_is_free = |site: Point| {
@@ -288,14 +279,11 @@ pub(crate) fn find_build_site_for_task(
             })
     };
 
-    if unit_type != UnitType::MiningStation
-        && is_valid_building_site(world, team, unit_type, origin)
-        && origin.x >= 0
-        && origin.y >= 0
-        && site_is_free(origin)
-    {
-        return Some(origin);
-    }
+    // `TaskManageBuildings::FindSite` (`taskmanagebuildings.cpp:892-921`) builds the
+    // construction map first: `MarkMiningAreas`/`MarkBuildingAreas` mark the spacing
+    // bands, and only a cell below `AREA_FREE` can be a candidate anchor
+    // (`EvaluateSite`, `:850`).
+    let area = super::site_marking::build_area_map(world, team, unit_type, active_planned, planned);
 
     const RADIUS: i16 = 8;
     let mut best: Option<(i32, Point)> = None;
@@ -309,6 +297,7 @@ pub(crate) fn find_build_site_for_task(
 
             if x >= 0
                 && y >= 0
+                && area.is_candidate_anchor(site)
                 && is_valid_building_site(world, team, unit_type, site)
                 && site_is_free(site)
             {
@@ -327,7 +316,9 @@ pub(crate) fn find_build_site_for_task(
                 let dx = i32::from(x) - i32::from(origin.x);
                 let dy = i32::from(y) - i32::from(origin.y);
                 let distance = dx * dx + dy * dy;
-                let value = score * 1000 - distance + complex.bonus(unit_type, site);
+                let value = score * 1000 - distance
+                    + complex.bonus(unit_type, site)
+                    + area.marker_penalty(unit_type, site);
 
                 match best {
                     None => best = Some((value, site)),
@@ -366,6 +357,35 @@ pub(crate) fn planned_build_footprints(
 
     for task in manager.tasks() {
         if task.team != team || Some(task.id) == exclude {
+            continue;
+        }
+
+        if let TaskKind::CreateBuilding {
+            unit_type, site, ..
+        } = &task.kind
+        {
+            planned.push((*site, crate::production::footprint(*unit_type)));
+        }
+    }
+
+    planned
+}
+
+/// The footprints of the team's `TaskCreateBuilding` plans that are **actively
+/// building** (`Task::IsActivelyBuilding`) — the `tasks` loop of
+/// `TaskManageBuildings::MarkBuildingAreas` (`taskmanagebuildings.cpp:247-258`).
+///
+/// A plan that has not started its construction yet is not marked on the oracle's
+/// connection/construction maps; only the committed plan's cross is blocked.
+pub(crate) fn active_build_footprints(
+    manager: &TaskManager,
+    team: TeamId,
+    exclude: Option<u32>,
+) -> Vec<(Point, i16)> {
+    let mut planned = Vec::new();
+
+    for task in manager.tasks() {
+        if task.team != team || Some(task.id) == exclude || !task.kind.is_actively_building() {
             continue;
         }
 
@@ -452,6 +472,7 @@ pub(crate) fn create_building_end_turn(
                 }
 
                 let planned = planned_build_footprints(ctx.tm, header.team, Some(header.id));
+                let active = active_build_footprints(ctx.tm, header.team, Some(header.id));
 
                 match crate::ai::tasks::build::find_site_for_task(
                     ctx,
@@ -459,6 +480,7 @@ pub(crate) fn create_building_end_turn(
                     unit_type,
                     site,
                     &planned,
+                    &active,
                     &[builder_id],
                     manager,
                     header.id,
@@ -727,6 +749,7 @@ pub(crate) fn create_building_execute(
 
             if manager.is_some() && *unit_type != UnitType::Connector {
                 let planned = planned_build_footprints(ctx.tm, header.team, Some(header.id));
+                let active = active_build_footprints(ctx.tm, header.team, Some(header.id));
 
                 if let Some(new_site) = crate::ai::tasks::build::find_site_for_task(
                     ctx,
@@ -734,6 +757,7 @@ pub(crate) fn create_building_execute(
                     *unit_type,
                     *site,
                     &planned,
+                    &active,
                     &[unit],
                     *manager,
                     header.id,

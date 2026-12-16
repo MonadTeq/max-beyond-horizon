@@ -219,12 +219,12 @@ The chain is **connected** and test-pinned (`build_tests.rs`, `ai_build_chain.rs
 
 | # | Gap | Oracle | Where | Status |
 |---|---|---|---|---|
-| G3 | **starting loadout + initial gold** absent from the driver (the fixture supplies the opening army) | `RollTeamMissionSupplies` `aiplayer.cpp:1305-1645`, `ChooseInitialUpgrades` `:2056-2073` | `max_drivers` (builtin has `supplies.rs`) | open (deferred to `SiteSelect`/`Deploy`) |
+| G3 | **starting loadout + initial gold** absent from the driver (the fixture supplies the opening army) | `RollTeamMissionSupplies` `aiplayer.cpp:1305-1645`, `ChooseInitialUpgrades` `:2056-2073` | `max_drivers` (builtin has `supplies.rs`) | **closed 2026-12-16** (surface-derived starting posture forced for the `bt-tree` slot; see `build-strategy-oracle.md` §4 G3) |
 | G5 | ScoutHorde's multi-table injection flattened to `Scout ×10` | `UpdateWeightTables` `aiplayer.cpp:125-131` | `max_drivers` | note only |
-| E-marking | **`MarkBuildingAreas`/`MarkMiningAreas` spacing is not ported** (the `AREA_RESERVED`/`AREA_BLOCKED` corridors and the 10-tile mining clearance) | `taskmanagebuildings.cpp:162-259` | `max_core` (documented `build.rs:44-49`) | open (P5/P7 `AccessMap` marking) |
-| S1 | connector plan aborts on an occupied cell at build time | `taskcreatebuilding.cpp:971-975` | `tasks/create/create_building_work.rs:117-120` | suspect |
-| S2 | `plan_connector` dedup skips a connector on a plan's footprint | `route.rs:483-518` | `tasks/build/connection/route.rs` | suspect |
-| S3 | a building outside `manager_units` (resume skip on `Idle`) is invisible to `ReconnectBuildings` | `strategy_turn.rs:215`, `lifecycle.rs:253` | `max_core` | suspect |
+| E-marking | **`MarkBuildingAreas`/`MarkMiningAreas` spacing** (the `AREA_RESERVED`/`AREA_BLOCKED` corridors and the 10-tile mining clearance) | `taskmanagebuildings.cpp:162-259` | `max_core` (`tasks/create/site_marking.rs`) | **closed 2026-12-16** (the water/terrain conversion and `LimitBlockSize` remain unported; the port's validity checks stand in) |
+| S1 | connector plan aborts on an occupied cell at build time | `taskcreatebuilding.cpp:971-975` | `tasks/create/create_building_work.rs:117-120` | **closed 2026-12-16** (the plan waits and retries at the occupied cell) |
+| S2 | `plan_connector` dedup skips a connector on a plan's footprint | `route.rs:483-518` | `tasks/build/connection/route.rs` | **closed 2026-12-16** (only actively building plans block a connector cell) |
+| S3 | a building outside `manager_units` (resume skip on `Idle`) is invisible to `ReconnectBuildings` | `strategy_turn.rs:215`, `lifecycle.rs:253` | `max_core` | **closed 2026-12-16** (a placed idle building is re-registered after a load) |
 | — | connected-site bonus (owner-approved tie-breaker) | no oracle rule | `create_building_plan.rs:61-66` | deliberate deviation |
 | — | `route_connector` BFS fallback (port-only, more capable than the oracle's fail-on-blocked-line) | `taskmanagebuildings.cpp:1937,1941-1953` | `connection/route.rs:241-386` | deliberate deviation |
 
@@ -260,6 +260,12 @@ S1–S3 are the concrete connectivity suspects from
   (driver-only, no oracle equivalent), not the oracle's priority-based task contention;
   see also the fixed diagonal "jerky movement" defect
   ([ai-port-status.md](../analysis/ai-port-status.md) 2026-12-01).
+
+**Status (2026-12-16).** G3, E-marking and S1–S3 are closed: the driver's starting
+posture/loadout is wired, the construction-map spacing is ported, and the connector
+and resume suspects are fixed. The implementation, the CRC re-pins and the QA/golden
+triage are recorded in [ai-port-status.md](../analysis/ai-port-status.md) 2026-12-16
+and [golden-triage.md](../../qa/plans/golden-triage.md) 2026-12-16.
 
 ---
 
@@ -404,7 +410,7 @@ the ability to engage.
 
 | Group | Oracle (file:line) | Port (builtin → driver) | Gap | Fix priority |
 |---|---|---|---|---|
-| **Economy** | `taskmanagebuildings.cpp:1011-1350,2189-2552`; `taskcreatebuilding.cpp`; `taskgetmaterials.cpp`; `taskgetresource.cpp`; `taskrendezvous.cpp`; `task.hpp:118-145` | `tasks/build/{plan,demand,assistants,connection,radar}.rs`; `tasks/create/*`; `tasks/misc/*`; `tasks/move_tasks/move_turn.rs` → `bt/tree/economy.rs`, `bt/tree.rs::factory_branches` | S1/S2/S3 (split complex), E-marking (`MarkBuildingAreas`/`MarkMiningAreas`), driver G3 | **1 — now** |
+| **Economy** | `taskmanagebuildings.cpp:1011-1350,2189-2552`; `taskcreatebuilding.cpp`; `taskgetmaterials.cpp`; `taskgetresource.cpp`; `taskrendezvous.cpp`; `task.hpp:118-145` | `tasks/build/{plan,demand,assistants,connection,radar}.rs`; `tasks/create/*`; `tasks/misc/*`; `tasks/move_tasks/move_turn.rs` → `bt/tree/economy.rs`, `bt/tree.rs::factory_branches` | S1/S2/S3 (split complex), E-marking (`MarkBuildingAreas`/`MarkMiningAreas`), driver G3 — **all closed 2026-12-16** | **1 — closed** |
 | **Scouting** | `taskexplore.cpp:36-148`; `tasksurvey.cpp:42-140`; `taskautosurvey.cpp:35-257`; `tasksearchdestination.cpp:37-429`; `taskmanagebuildings.cpp:1664-1725,2627-2668` | `tasks/search/*`; `tasks/build/radar.rs`; `threat/*` → `bt/tree/economy.rs:525-692` | R2/R3 (accepted) | 3 |
 | **Defense** | `taskdefensereserve.cpp:34-45,184-264,301-418`; `defense_manager.cpp:51-209` | `tasks/combat/defense_{manager,reserve}.rs` → `bt/profile/reserve.rs` | begin-turn direct recruit (pre-existing) | 4 (nothing blocking) |
 | **Attack** | `taskattackreserve.cpp`; `taskattack.cpp:271-289,811-1200`; `taskkillunit.cpp`; `taskfrontalattack.cpp:67-290`; `aiattack.cpp:514-1086` | `tasks/combat/*`; `attack/*`; `build_orders/weights.rs` → `bt/tree/combat.rs` | march/transport, attack merging, `attack_zone_reached` | 2 |
@@ -415,6 +421,9 @@ the ability to engage.
 
 **1. Economy (foundation) — do first.**
 
+**Closed 2026-12-16:** items 1–3 below (S1/S2/S3, the spacing marking, G3) are
+implemented; see [ai-port-status.md](../analysis/ai-port-status.md) 2026-12-16.
+
 1. Close the split-complex suspects S1/S2/S3 from
    [ai-disconnected-base-oracle.md](../analysis/ai-disconnected-base-oracle.md) §3.4:
    assert a `CNCT_4W` plan exists for every detached non-ignored building; on load,
@@ -424,8 +433,10 @@ the ability to engage.
    (`taskmanagebuildings.cpp:162-259`) when the P5/P7 `AccessMap` marking lands — this
    addresses the "scattered mines" look while keeping the oracle's resource-only mine
    placement.
-3. Driver G3 — port `RollTeamMissionSupplies`/`ChooseInitialUpgrades` into the driver
-   once `SiteSelect`/`Deploy` reach it (deferred; the fixture is the standing substitute).
+3. Driver G3 — closed 2026-12-16: the `bt-tree` slot's starting posture is derived
+   from the surface and forced before the landing, so the builtin
+   `RollTeamMissionSupplies` roll buys that posture's loadout (the full
+   `SiteSelect`/`Deploy` driver phases remain a future extension).
 
 **2. Attack.** Close the remaining deliberate deviations: attack merging/
 `TaskSupportAttack`, the `TransporterMap` march, and the `attack_zone_reached`

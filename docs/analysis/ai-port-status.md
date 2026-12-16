@@ -440,12 +440,12 @@ different seed path" stays open: the tests pin only the equality for one seed.
 
 | Scenario | Turns | `state_checksum` | `replay_digest_crc` | `state_digest` (snapshot) |
 |---|---|---|---|---|
-| `strategy` (A.2: the AyersHand clan → MISSILES) | 6 | `0xAD96` | `0xE9CA` | `0x9ED7` |
-| `production` (A.3: a bare base, building) | 12 | `0x4918` | `0x5536` | `0x8B7E` |
-| `factory` (A.1/A.3: a spotted tank → LANDPLT orders TANK) | 4 | `0x0A68` | `0xC68B` | `0x36C8` |
-| `combat` (A.4: a spotted TRAINHAL, assault) | 6 | `0x4CCC` | `0xC20A` | `0x4B43` |
+| `strategy` (A.2: the AyersHand clan → MISSILES) | 6 | `0x5D62` | `0x9A54` | `0xA229` |
+| `production` (A.3: a bare base, building) | 12 | `0x8F04` | `0xF473` | `0xE386` |
+| `factory` (A.1/A.3: a spotted tank → LANDPLT orders TANK) | 4 | `0x0A68` | `0x008D` | `0xDFC0` |
+| `combat` (A.4: a spotted TRAINHAL, assault) | 6 | `0xAFAE` | `0xA790` | `0x91D6` |
 | `research` (A.5: upgrades + a powered center) | 4 | `0x3936` | `0xE7DE` | `0x0E9A` |
-| `recon` (A.6: a scout) | 8 | `0x3806` | `0x28CD` | `0x0B78` |
+| `recon` (A.6: a scout) | 8 | `0x2301` | `0x1088` | `0xF498` |
 
 When the AI changes, update the table here; the values are pinned by the
 `*_CRCS` constants in `phase5_ai_determinism.rs`.
@@ -2132,3 +2132,74 @@ already 1:1. The missing piece was the domain switch:
   `cargo fmt --check`, the workspace `cargo clippy` gate and the repository
   locks green; the CI QA scripts and their golden checks show no out-of-threshold
   frame.
+
+## 2026-12-16 — economy: the construction-map spacing, the connector plan and the driver's starting loadout (E-marking, S1, S2, S3, G3 closed)
+
+Implemented per [ai-four-strategy-groups.md](../ai/ai-four-strategy-groups.md) §2 and
+[ai-disconnected-base-oracle.md](ai-disconnected-base-oracle.md) §3.3:
+
+- **E-marking (closed).** `ai/tasks/create/site_marking.rs` ports
+  `TaskManageBuildings::MarkMiningAreas` and `MarkBuildingAreas`
+  (`taskmanagebuildings.cpp:162-259`) with `ClearBuildingAreas`' stationary-building
+  marks and `ClearPlannedBuildings`' plan footprints. The generic site search
+  (`find_build_site_for_task`) now accepts only a candidate anchor below `AREA_FREE`
+  (`EvaluateSite`, `:850`) and applies the oracle's `AREA_RESERVED` score penalty
+  (`EvaluateSiteValue`, `:618-632`): a mine anchors in a deposit reserve, and once a
+  mine exists only deposits within the ten-cell margin of an own structure keep
+  their reserve; non-mine buildings anchor on the reserved/blocked cross bands around
+  the base. The oracle's water/coast/air terrain conversion and `LimitBlockSize` are
+  not ported — the port's accessibility/free-cell checks stand in for them (the
+  marking pass itself is 1:1). The previous "the origin is already a valid site"
+  shortcut is gone (it bypassed the marking).
+- **S1 (closed).** A connector whose exact cell is occupied when the builder arrives
+  is no longer aborted: `create_building_begin` keeps the task and retries next turn
+  (`create_building_work.rs`). This is a deliberate port deviation — the oracle's
+  `FindBuildSite` aborts (`taskcreatebuilding.cpp:971-975`); the retry matches the
+  port's `route_connector` fallback and keeps the connection alive.
+- **S2 (closed).** `connector_cell_is_free` and `plan_connector` consider only
+  **actively building** plans (`MarkBuildings` marks `IsActivelyBuilding`,
+  `taskmanagebuildings.cpp:1770`); an uncommitted plan no longer suppresses a
+  connector on the only free route. This is oracle-faithful: uncommitted plans are
+  not on the oracle's connection map.
+- **S3 (closed).** `init_tasks` re-registers a placed stationary building whose order
+  settled to `ORDER_IDLE` (`strategy_turn.rs:215`); only units in a factory hold
+  (`ORDER_STATE_STORE`) or waiting for their builder (`ORDER_STATE_BUILDING_READY`)
+  are still skipped. `ReconnectBuildings` therefore sees the base again after a load.
+  Deliberate deviation: the oracle's `GetOrder() != ORDER_IDLE` guard would skip such
+  a building too, but the port's `create_building_finish` already registers idle
+  buildings at completion, so the resume has to register the same set.
+- **G3 (closed).** The `bt-tree` slot's starting posture is computed from the planet
+  surface at setup (`max_drivers::strategy::starting_strategy_for_surface`) and forced
+  through `NewGameConfig::team_strategy` before the landing (`local/turn/driver.rs`),
+  so the pre-landing `RollTeamMissionSupplies` roll (`aiplayer.cpp:1305-1645`) buys
+  that strategy's units and upgrades with the starting deposit; the unspent deposit
+  is still burned at landing. The surface start and the first-view start agree
+  (`strategy_difficulty::the_surface_start_matches_the_view_start`).
+- **Tests.** `site_marking_tests.rs` (5: mine margin/first-mine reserves, building
+  reserved cross, active-vs-uncommitted plan crosses, hold unit); `build_tests` (S3
+  idle-building resume, mine demand with a deposit); `create_building_plan_tests`
+  (S1 blocked connector retry); `route.rs` tests (S2 uncommitted vs active plan);
+  `ai_connectors` (every detached building gets a connector plan, 24-round merge
+  budgets); `local_driver_slot` (the `bt-tree` slot lands its strategy loadout).
+- **CRC.** The construction-map spacing moves the first mine anchor from the free
+  cell to a reserved deposit cell (production/strategy `(9,10)` → `(9,9)`; combat
+  `(9,10)` → `(9,9)`; factory's anchor is now `(11,9)`; recon `(11,9)` → `(12,10)`),
+  and the following PowerGenerator/LightVehiclePlant/HeavyVehiclePlant plans move to
+  the marked cross bands; the builder routes and the AI task ids follow. `strategy`
+  `0xAD96/0xE9CA/0x9ED7` → `0x5D62/0x9A54/0xA229`; `production`
+  `0x4918/0x5536/0x8B7E` → `0x8F04/0xF473/0xE386`; `factory`
+  `0x0A68/0xC68B/0x36C8` → `0x0A68/0x008D/0xDFC0`; `combat`
+  `0x4CCC/0xC20A/0x4B43` → `0xAFAE/0xA790/0x91D6`; `recon`
+  `0x3806/0x28CD/0x0B78` → `0x2301/0x1088/0xF498`. `research` is the control (the
+  mine is pre-placed) and keeps `0x3936/0xE7DE/0x0E9A`.
+- **QA/golden.** `production/factory-unit-launched.png` re-shot (the AI plan sites
+  moved; the frame shows the AI units on the new anchors). `research-help.qa` moved
+  the Habitat spawn from `(26,21)` to `(28,18)`: the AI's scout now stands at
+  `(27,21)` when the script spawns, occupying the old 2×2 anchor; five frames
+  (`help-game`, `help-game-keys`, `help-research`, `research-menu`, `research-plan`)
+  re-shot. The triage is in `qa/plans/golden-triage.md` 2026-12-16. All other
+  stage-3 golden sets and the stage-3 scenarios pass.
+- **Gates.** `cargo nextest run --workspace --profile ci` — 3893 passed, 28 skipped
+  (the HD fallback test needs a larger test-thread stack on Windows: `RUST_MIN_STACK`);
+  `cargo fmt --check`, the workspace `cargo clippy` gate (with the documented
+  allowlist) and the repository locks green.

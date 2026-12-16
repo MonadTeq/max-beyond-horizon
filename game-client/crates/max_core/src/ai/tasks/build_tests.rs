@@ -168,6 +168,13 @@ fn plan_unit_production_rolls_a_factory_type_from_the_weight_table() {
 fn check_needs_orders_a_mining_station_for_a_negative_cargo_demand() {
     let mut state = computer_state();
     let site = Point::new(10, 10);
+    // A mining station needs a marked deposit as its anchor (`MarkMiningAreas`,
+    // `taskmanagebuildings.cpp:162-197`); without any ore there is no candidate.
+    state.map.resources.set(
+        11,
+        11,
+        crate::map::ResourceMapEntry::new(12, Some(crate::map::ResourceKind::Raw), 0x0F),
+    );
     let manager = manager_task(&mut state, site);
 
     // An empty manager: `PlanNextBuildJob` bails out on `units.GetCount()`,
@@ -369,6 +376,55 @@ fn mobile_non_builder_gets_no_construction_task() {
             .iter()
             .any(|task| matches!(task.kind, TaskKind::CreateBuilding { .. })),
         "a non-builder mobile unit must not start a construction task"
+    );
+}
+
+/// S3: a placed building whose order settled to `ORDER_IDLE` at save time must be
+/// registered again by the first `Ai_BeginTurn`. The manager's `units` list is the
+/// only way `ReconnectBuildings` sees the building; the old unconditional
+/// `ORDER_IDLE` skip left it outside the base for good
+/// (`ai-disconnected-base-oracle.md` §3.3, `strategy_turn.rs:215`).
+#[test]
+fn load_style_begin_turn_registers_an_idle_placed_building() {
+    let mut state = computer_state();
+    let building = state
+        .spawn_unit(UnitType::MiningStation, TeamId::RED, Point::new(10, 10), 0)
+        .expect("mining station");
+    let mut info = state.unit(building).expect("mining station").clone();
+    info.orders = UnitOrder::Idle;
+    info.state = UnitOrderState::ExecutingOrder;
+    state.write_unit(building, info);
+
+    // A unit in a factory hold stays out: it is not a placed structure.
+    let held = state
+        .spawn_unit(UnitType::GunTurret, TeamId::RED, Point::new(20, 20), 0)
+        .expect("held turret");
+    let mut held_info = state.unit(held).expect("held turret").clone();
+    held_info.orders = UnitOrder::Idle;
+    held_info.state = UnitOrderState::Store;
+    state.write_unit(held, held_info);
+
+    crate::ai::ai_file_load(&mut state, crate::enums::Opponent::Average as u8);
+    crate::ai::ai_begin_turn(&mut state, TeamId::RED);
+
+    let units = state
+        .ai
+        .task_manager
+        .tasks()
+        .iter()
+        .find_map(|task| match &task.kind {
+            TaskKind::ManageBuildings { units, .. } => Some(units.clone()),
+            _ => None,
+        })
+        .expect("the construction manager task");
+
+    assert!(
+        units.contains(&building),
+        "a placed idle building must be re-registered after a load"
+    );
+    assert!(
+        !units.contains(&held),
+        "a unit in a factory hold is not a placed structure"
     );
 }
 

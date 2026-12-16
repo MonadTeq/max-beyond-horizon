@@ -157,7 +157,11 @@ spawn at 26 20 Fuel Storage
 # The Habitat must be adjacent to the Research Centre so it joins its complex:
 # an unstaffed centre is life = -1, and End Turn now refuses to close such a
 # complex (GameManager_RefreshOrders, game_manager.cpp:854-856).
-spawn at 26 21 Habitat
+# Re-baseline 2026-12-16 (economy: construction-map spacing): the AI's scout now
+# stands at (27,21) when the script spawns the Habitat, so the old 2x2 anchor
+# (26,21) is occupied. The Habitat moves one row north, still orthogonally
+# adjacent to the Research Centre at (28,20)..(29,21).
+spawn at 28 18 Habitat
 
 # --- Включаем питание ----------------------------------------------------
 select type Research Centre

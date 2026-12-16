@@ -111,15 +111,19 @@ pub(crate) fn create_building_begin(
 
     if !crate::production::site_is_free_except(ctx.world, header.team, *unit_type, *site, &allowed)
     {
-        // A connector is ordered for one exact cell (`MakeConnectors`); the
-        // oracle's `FindBuildSite` aborts it instead of relocating
-        // (`taskcreatebuilding.cpp:971-975`).
+        // A connector is ordered for one exact cell (`MakeConnectors`). The oracle's
+        // `FindBuildSite` aborts it on an invalid cell (`taskcreatebuilding.cpp:971-975`),
+        // but an occupied cell is transient (a unit in the way, another plan that has
+        // just started): keep the plan and retry next turn instead of dropping the
+        // connection and leaving the detached building in its own complex (S1 of
+        // ai-disconnected-base-oracle.md §3.3).
         if *unit_type == UnitType::Connector {
-            create_building_abort(kind, ctx, header);
+            *op_state = create_building_state::MOVING_TO_SITE;
             return;
         }
 
         let planned = planned_build_footprints(ctx.tm, header.team, Some(header.id));
+        let active = active_build_footprints(ctx.tm, header.team, Some(header.id));
 
         match crate::ai::tasks::build::find_site_for_task(
             ctx,
@@ -127,6 +131,7 @@ pub(crate) fn create_building_begin(
             *unit_type,
             *site,
             &planned,
+            &active,
             &allowed,
             *manager,
             header.id,

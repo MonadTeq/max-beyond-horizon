@@ -54,10 +54,13 @@ impl App {
         }
 
         let human = setup.human_team().unwrap_or(TeamId::RED);
-        let config = setup.new_game_config();
-        let report = self
-            .new_game(&config)
+        let mut config = setup.new_game_config();
+        let surface = self
+            .ensure_surface(config.planet)
             .map_err(|error| format!("local game: {error:#}"))?;
+        driver::force_bt_tree_starting_strategies(setup, &mut config, &surface);
+
+        let report = self.new_game_on_surface(&config, &surface);
         // Write the resolved clans back into the match settings.
         let mut setup = setup.clone();
         setup.team_clans = report.clans;
