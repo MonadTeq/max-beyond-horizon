@@ -18,6 +18,26 @@
 
 ### Added
 
+- **The AI scouts resources and the enemy by the oracle.** The builtin core ports
+  `EvaluateNeedForRadar`/`FindSiteForRadar`
+  (`taskmanagebuildings.cpp:1664-1725,2627-2668`, `ai/tasks/build/radar.rs`): the
+  radar assistant builds a RADAR only when an armed building (standing or under
+  construction) is not covered by a radar, at the marked best site. The training
+  driver remembers its scan and survey squares (`AiBlackboard`), finishes the
+  unsurveyed edge of a known deposit, explores the nearest unscouted ring when no
+  deposit is known (`bt/tree/economy.rs`), and buys the
+  `CheckReconnaissanceNeeds` scan upgrade of a recon type out-ranged by a spotted
+  enemy. Tests: the three radar-assistant scenarios in `phase5_ai_recon`, the
+  scouting scenarios and the scan-upgrade pair in `max_drivers::bt_scouting`. The
+  phase-5 `strategy`/`production`/`combat`/`research`/`recon` pins moved only their
+  AI-state digest (the old unconditional RADAR plan leaves their task list);
+  `SAVE1.CAM` moved `state_digest` `0xF576`→`0x5670` (789965→790035 bytes) because
+  the need marking adds a RADAR plan for the armed buildings outside GREEN's three
+  standing radars. QA: `research.qa` fields six Missile Crawlers from the landing
+  and re-shoots `research-done.png`; `save-load.qa`'s post-turn roster floor is 28
+  (the load still loses nothing); `sp-tb-turn4.png` is re-shot — the triage is in
+  `qa/plans/golden-triage.md`.
+
 - **The AI evaluates the return fire before an assault, and the live driver builds its base by strategy.**
   The builtin core now ports `AiAttack_EvaluateAssault`
   (`aiattack.cpp:852`, `ai/attack/attack_assault.rs`), the coordinated

@@ -4,6 +4,13 @@
 
 use super::*;
 
+mod scouting;
+
+use self::scouting::{
+    deposit_has_unsurveyed_edge, explore_destination, issue_explore_move,
+    reconnaissance_scan_orders,
+};
+
 // ---------------------------------------------------------------------------
 // Training baseline (cycles 1–2): the basic practices of `scripted-ai-training.md`
 // ---------------------------------------------------------------------------
@@ -350,7 +357,9 @@ fn pick_upgrade(blackboard: &AiBlackboard, profile: &StrategyProfile) -> Option<
     let gold = economy.gold;
     let mut best: Option<(i32, UpgradePurchase)> = None;
 
-    for order in profile.upgrades {
+    let recon_orders = reconnaissance_scan_orders(blackboard);
+
+    for order in profile.upgrades.iter().copied().chain(recon_orders) {
         let index = order.unit_type as usize;
         let base_values = economy.base_values.get(index)?;
         let current_values = economy.current_values.get(index)?;
@@ -510,20 +519,22 @@ pub(super) fn allocate_mining(blackboard: &mut AiBlackboard, fallback: bool) -> 
     }
 }
 
-/// [`Action::SurveyResource`]: the lowest-id idle surveyor walks to the nearest resource
-/// cell no mine covers yet.
+/// [`Action::SurveyResource`]: the lowest-id idle surveyor finishes the
+/// unsurveyed edge of a known deposit, or explores the unscouted frontier.
 ///
 /// The tie among equally near cells is the driver's own die (the reason the seeded
 /// generator of the driver exists, §4.6.6) — the same rule the reference demo scout
 /// uses.
 ///
-/// Cycle 4 (`explore`): a slot that knows **no** resource cell at all walks the surveyor
-/// toward the map centre. The full-observation tree always knew every deposit; under
-/// `FogOfWar` a base that has not surveyed yet sees an empty resource list, and the
-/// surveyor branch (`SurveyorIdle`) never fired — the tree never explored. The walk is a
-/// deterministic march on the hub→centre line, not knowledge of the map.
+/// `TaskSurvey::Execute` (`tasksurvey.cpp:78-113`) drives the surveyor onto a
+/// surveyed deposit cell whose 3×3 window still has an unsurveyed cell; with no
+/// such deposit it falls back to `FindDestination`, which explores the nearest
+/// unscouted ring around the team hub (`TaskExplore`/`TaskSearchDestination`).
+/// The driver keeps the survey edge and scan memories in [`AiBlackboard`]. Under
+/// `FogOfWar` a base that has not surveyed yet sees an empty resource list; the
+/// frontier walk is the honest replacement for the fixed map-centre march.
 pub(super) fn survey_resource(blackboard: &mut AiBlackboard, explore: bool) -> BtStatus {
-    let resources = unmined_resources(blackboard);
+    let known = unmined_resources(blackboard);
 
     let unit = blackboard
         .own_surveyors()
@@ -536,43 +547,34 @@ pub(super) fn survey_resource(blackboard: &mut AiBlackboard, explore: bool) -> B
         return BtStatus::Failure;
     };
 
-    if resources.is_empty() {
-        if !explore {
+    let edge: Vec<Point> = if let Some(view) = blackboard.view() {
+        known
+            .iter()
+            .copied()
+            .filter(|cell| deposit_has_unsurveyed_edge(blackboard, view, *cell))
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    let resources = if !edge.is_empty() {
+        edge
+    } else if explore {
+        // `TaskSurvey::Execute` falls back to `FindDestination(unit, 1)` when no
+        // known deposit has an unsurveyed neighbour: the surveyor spirals out
+        // (`tasksurvey.cpp:106-113`).
+        if let Some(destination) = explore_destination(blackboard, &unit) {
+            return issue_explore_move(blackboard, &unit, destination);
+        }
+
+        if known.is_empty() {
             return BtStatus::Failure;
         }
 
-        let centre = Point::new(MAP_WIDTH / 2, MAP_HEIGHT / 2);
-        let dx = centre.x - unit.grid.x;
-        let dy = centre.y - unit.grid.y;
-        let steps = i16::try_from(unit.speed.max(1)).unwrap_or(4).min(6);
-
-        if dx == 0 && dy == 0 {
-            return BtStatus::Failure;
-        }
-
-        let destination = Point::new(
-            unit.grid.x + dx.signum() * dx.abs().min(steps),
-            unit.grid.y + dy.signum() * dy.abs().min(steps),
-        );
-
-        if destination == unit.grid
-            || already_issued(blackboard, &unit, UnitOrder::Move, destination)
-        {
-            return BtStatus::Failure;
-        }
-
-        let source = OrderSource::from_view(&unit);
-
-        return match move_order_from_source(&source, UnitId(unit.id), destination) {
-            Some(command) => {
-                blackboard.push_command(command);
-                blackboard.mark_issued(UnitId(unit.id), UnitOrder::Move, destination);
-
-                BtStatus::Success
-            }
-            None => BtStatus::Failure,
-        };
-    }
+        known
+    } else {
+        known
+    };
 
     let mut best: Vec<(i16, Point)> = resources
         .iter()
@@ -617,20 +619,19 @@ pub(super) fn survey_resource(blackboard: &mut AiBlackboard, explore: bool) -> B
     }
 }
 
-/// [`Action::ScoutResources`]: idle scouts walk to the resources no mine covers yet.
+/// [`Action::ScoutResources`]: idle scouts walk to the resources no mine covers yet,
+/// or explore the unscouted frontier when the resource list is empty.
 ///
 /// The horde's reconnaissance (`TaskExplore`/`TaskSurvey`, §1.3). Each scout takes the
 /// nearest resource cell no mine covers, and the cells are handed out one per scout in
-/// Chebyshev order, so a group spreads instead of stacking on one deposit. A withdrawal
-/// or an engagement ordered earlier in the same turn has already taken the unit, and
+/// Chebyshev order, so a group spreads instead of stacking on one deposit. With no
+/// known deposit the scout explores the nearest unscouted ring (`TaskExplore` →
+/// `TaskSearchDestination`) instead of returning `Failure`. A withdrawal or an
+/// engagement ordered earlier in the same turn has already taken the unit, and
 /// `can_be_ordered` keeps the tree from resetting a route. No RNG is used: the walk is
 /// reproducible, and two scouts at equal distance resolve by their id order.
 pub(super) fn scout_resources(blackboard: &mut AiBlackboard) -> BtStatus {
     let resources = unmined_resources(blackboard);
-
-    if resources.is_empty() {
-        return BtStatus::Failure;
-    }
 
     let scouts: Vec<ViewUnit> = blackboard
         .own_units()
@@ -638,6 +639,26 @@ pub(super) fn scout_resources(blackboard: &mut AiBlackboard) -> BtStatus {
         .filter(|unit| unit.unit_type == UnitType::Scout && heuristics::can_be_ordered(unit))
         .cloned()
         .collect();
+
+    // Cycle 4/`TaskExplore`: with no known deposit the scout explores the map
+    // (`IsVisited` of `TaskExplore` is the explored memory, not the resource list).
+    if resources.is_empty() {
+        let mut produced = 0;
+
+        for scout in scouts {
+            if let Some(destination) = explore_destination(blackboard, &scout) {
+                if issue_explore_move(blackboard, &scout, destination) == BtStatus::Success {
+                    produced += 1;
+                }
+            }
+        }
+
+        return if produced > 0 {
+            BtStatus::Success
+        } else {
+            BtStatus::Failure
+        };
+    }
 
     let mut taken: Vec<Point> = Vec::new();
     let mut produced = 0;

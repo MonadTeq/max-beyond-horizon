@@ -157,15 +157,14 @@ pub enum Condition {
         /// The oracle's divisor (`3`, or `6` for the halved FastAttack demand).
         divisor: usize,
     },
-    /// An own surveyor can still be ordered and a resource cell is not mined yet.
+    /// An own surveyor can still be ordered and there is either a resource cell not
+    /// mined yet or, with `explore`, an unscouted frontier to walk.
     SurveyorIdle {
-        /// Cycle 4: when the slot knows **no** resource cell at all, walk the surveyor
-        /// toward the map centre (the honest replacement for the full-observation
-        /// assumption that the map's deposits are simply known).
+        /// Explore the unscouted frontier when no known deposit needs survey work.
         explore: bool,
     },
-    /// An own **scout** can still be ordered and a resource cell is not mined yet — the
-    /// reconnaissance of a scout strategy (`TaskExplore`, §1.3).
+    /// An own **scout** can still be ordered — the reconnaissance of a scout strategy
+    /// (`TaskExplore`, §1.3); the action explores when no deposit is known.
     ScoutsIdle,
 }
 
@@ -343,12 +342,9 @@ pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
                 .any(heuristics::can_be_ordered)
                 && (!unmined_resources(blackboard).is_empty() || explore)
         }
-        Condition::ScoutsIdle => {
-            blackboard
-                .own_units()
-                .iter()
-                .any(|unit| unit.unit_type == UnitType::Scout && heuristics::can_be_ordered(unit))
-                && !unmined_resources(blackboard).is_empty()
-        }
+        Condition::ScoutsIdle => blackboard
+            .own_units()
+            .iter()
+            .any(|unit| unit.unit_type == UnitType::Scout && heuristics::can_be_ordered(unit)),
     }
 }

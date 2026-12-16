@@ -98,9 +98,9 @@ pub struct Aggression {
     pub fog_memory: bool,
     /// Cycle 4: the economy reads the fog honestly. The mining allocation falls back to
     /// the default raw/fuel split when the mine's window carries no visible deposit (a
-    /// mine still has to be allocated), and the surveyor walks toward the map centre when
-    /// the slot knows no resource cell yet. Without it a `FogOfWar` slot that starts
-    /// unsurveyed never allocates its mine and never explores.
+    /// mine still has to be allocated), and the surveyor explores the nearest unscouted
+    /// ring when the slot knows no resource cell yet. Without it a `FogOfWar` slot that
+    /// starts unsurveyed never allocates its mine and never explores.
     pub fog_survey: bool,
     /// Cycle 4: the fog search. With nothing visible the army sweeps the map waypoints so
     /// its units scan (a unit only scans while it moves) instead of standing blind at the
@@ -144,9 +144,9 @@ pub struct StrategyProfile {
     /// Defensive structures the strategy raises (the `Defensive` turret orders).
     pub defense: &'static [UnitType],
     /// The strategy keeps its **scout units** on reconnaissance: idle scouts walk to the
-    /// nearest resource no mine covers (`TaskExplore`, §1.3) instead of standing in the
-    /// base. `ScoutHorde` is the strategy the practice is named after; cycle-2 fix 1
-    /// turned it on for the horde.
+    /// nearest resource no mine covers, or explore the unscouted frontier when none is
+    /// known (`TaskExplore`, §1.3), instead of standing in the base. `ScoutHorde` is the
+    /// strategy the practice is named after; cycle-2 fix 1 turned it on for the horde.
     pub scout_screen: bool,
     /// Cycle 3: a unit leaving a producer exits onto the surface it can travel — a hull
     /// leaves the shipyard onto **water**, a land unit onto land, an air unit onto

@@ -53,7 +53,16 @@ use support::phase5::{
 /// creates the short-lived `TaskObtainUnits` of the planned reserve units. **No unit
 /// changed** (`state_checksum` and `replay_digest_crc` stay, snapshot length
 /// 746878); the AI state digest does — `0x82B9` → `0x29F1`.
-const STRATEGY_CRCS: (u16, u16, u16) = (0xAD96, 0xE9CA, 0x29F1);
+///
+/// Repinned (2026-12-16, radar need marking — `EvaluateNeedForRadar`/
+/// `FindSiteForRadar`, `taskmanagebuildings.cpp:1664-1725,2627-2668`): the old
+/// simplification built a RADAR whenever the team had none and enough mission time
+/// (`ai/tasks/build/assistants.rs`); the oracle creates it only when an armed
+/// building is not covered by a radar. This scenario has no armed stationary
+/// building, so the `TaskCreateBuilding(RADAR)` plan leaves the task list.
+/// `state_checksum` and `replay_digest_crc` are unchanged (no unit moved or
+/// changed its orders); only the AI state digest moves — `0x29F1` → `0x9ED7`.
+const STRATEGY_CRCS: (u16, u16, u16) = (0xAD96, 0xE9CA, 0x9ED7);
 /// Pinned digests of the production scenario (A.3: base + first buildings, 12
 /// rounds).
 ///
@@ -79,7 +88,12 @@ const STRATEGY_CRCS: (u16, u16, u16) = (0xAD96, 0xE9CA, 0x29F1);
 /// [`STRATEGY_CRCS`]): the AI state digest only — `0x1271` → `0xF59A`. The base,
 /// the buildings and the builders do not move (`state_checksum` and
 /// `replay_digest_crc` stay, snapshot length 746689).
-const PRODUCTION_CRCS: (u16, u16, u16) = (0x4918, 0x5536, 0xF59A);
+///
+/// Repinned (2026-12-16, radar need marking — see [`STRATEGY_CRCS`]): the
+/// uncovered armed building condition is empty here too, so the old RADAR plan
+/// leaves the task list; `state_checksum`/`replay_digest_crc` stay and the AI
+/// state digest moves `0xF59A` → `0x8B7E`.
+const PRODUCTION_CRCS: (u16, u16, u16) = (0x4918, 0x5536, 0x8B7E);
 /// Pinned digests of the factory scenario (A.1/A.3: spotted enemy tank → heavy
 /// plant orders a tank, 4 rounds).
 ///
@@ -131,6 +145,10 @@ const PRODUCTION_CRCS: (u16, u16, u16) = (0x4918, 0x5536, 0xF59A);
 /// at the pin round keeps its 48 tasks and 19 deferred reminders, only the ids of the
 /// reserve's short-lived requests moved. `state_checksum`/`replay_digest_crc` stay
 /// (snapshot length 747344).
+///
+/// Unchanged (2026-12-16, radar need marking): the 4-round scenario of this
+/// control never reaches the radar mission-time threshold, so its task list does
+/// not carry a RADAR plan before or after the need marking.
 const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0xC68B, 0x36C8);
 /// Pinned digests of the combat scenario (A.4: spotted facility attacked, 6
 /// rounds).
@@ -168,7 +186,12 @@ const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0xC68B, 0x36C8);
 /// reminder is still queued, and `digest_into` writes a reminder as one type byte
 /// plus the four id bytes. The combat itself is unchanged (`state_checksum` and
 /// `replay_digest_crc` stay).
-const COMBAT_CRCS: (u16, u16, u16) = (0x4CCC, 0xC20A, 0xDCD3);
+///
+/// Repinned (2026-12-16, radar need marking — see [`STRATEGY_CRCS`]): the old
+/// RADAR plan leaves the task list (no armed stationary building covers/needs
+/// it); the assault sequence and the unit digests do not move. The AI state
+/// digest is `0xDCD3` → `0xB383`.
+const COMBAT_CRCS: (u16, u16, u16) = (0x4CCC, 0xC20A, 0xB383);
 /// Pinned digests of the research scenario (A.5: upgrades + powered centre, 4
 /// rounds).
 ///
@@ -189,7 +212,11 @@ const COMBAT_CRCS: (u16, u16, u16) = (0x4CCC, 0xC20A, 0xDCD3);
 /// [`STRATEGY_CRCS`]): the AI state digest only — `0x718D` → `0x9E7F`; the research
 /// counters, the gold and the units do not move (`state_checksum` and
 /// `replay_digest_crc` stay, snapshot length 747256).
-const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xE7DE, 0x9E7F);
+///
+/// Repinned (2026-12-16, radar need marking — see [`STRATEGY_CRCS`]): the old
+/// RADAR plan leaves the task list; `state_checksum`/`replay_digest_crc` stay and
+/// the AI state digest moves `0x9E7F` → `0x0E9A`.
+const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xE7DE, 0x0E9A);
 /// Pinned digests of the reconnaissance scenario (A.6: scout exploring, 8
 /// rounds).
 ///
@@ -215,7 +242,12 @@ const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xE7DE, 0x9E7F);
 /// [`STRATEGY_CRCS`]): the AI state digest only — `0xE20F` → `0x9F54`; the scout's
 /// route, its cells and the explorer task do not move (`state_checksum` and
 /// `replay_digest_crc` stay, snapshot length 746924).
-const RECON_CRCS: (u16, u16, u16) = (0x3806, 0x28CD, 0x9F54);
+///
+/// Repinned (2026-12-16, radar need marking — see [`STRATEGY_CRCS`]): the old
+/// RADAR plan leaves the task list; the scout's route and cells do not move
+/// (`state_checksum`/`replay_digest_crc` stay), the AI state digest moves
+/// `0x9F54` → `0x0B78`.
+const RECON_CRCS: (u16, u16, u16) = (0x3806, 0x28CD, 0x0B78);
 
 /// A.2: clan `AyersHand` resolves to `Missiles`; the base plays six rounds.
 fn strategy_scenario() -> GameUniverse {

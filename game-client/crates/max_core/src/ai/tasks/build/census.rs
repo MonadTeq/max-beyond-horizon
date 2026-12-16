@@ -173,18 +173,24 @@ pub(crate) fn manage_create_building(
         }
     }
 
-    // The site skips the footprints of the base's other plans
-    // (`TaskManageBuildings::ClearPlannedBuildings`, `taskmanagebuildings.cpp:352`)
-    // — two plans of one turn must not share cells.
-    let planned = crate::ai::tasks::create::planned_build_footprints(ctx.tm, team, None);
-    let site = crate::ai::tasks::create::find_build_site_for_task(
-        ctx.world,
-        team,
-        unit_type,
-        site_base,
-        &planned,
-        &[],
-    )?;
+    // `TaskManageBuildings::CreateBuilding` (`taskmanagebuildings.cpp:2397`):
+    // a radar uses `FindSiteForRadar`, every other type the generic site search.
+    let site = if unit_type == UnitType::Radar {
+        super::find_site_for_radar(kind, ctx, team, None, site_base)?
+    } else {
+        // The site skips the footprints of the base's other plans
+        // (`TaskManageBuildings::ClearPlannedBuildings`, `taskmanagebuildings.cpp:352`)
+        // — two plans of one turn must not share cells.
+        let planned = crate::ai::tasks::create::planned_build_footprints(ctx.tm, team, None);
+        crate::ai::tasks::create::find_build_site_for_task(
+            ctx.world,
+            team,
+            unit_type,
+            site_base,
+            &planned,
+            &[],
+        )?
+    };
 
     let child = TaskKind::create_building(unit_type, site, Some(header.id));
     let task_id = ctx.append_task(team, Some(header.id), priority, child);

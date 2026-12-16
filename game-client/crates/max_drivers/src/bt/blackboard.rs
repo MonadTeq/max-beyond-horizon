@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use max_core::enums::{UnitOrder, UnitType};
-use max_core::geo::Point;
+use max_core::geo::{Point, MAP_HEIGHT, MAP_WIDTH};
 use max_core::observer::{
     AiVisibleEvent, AiVisibleEventKind, PlayerView, ViewEnemyUnit, ViewHistory, ViewPhaseKind,
     ViewUnit,
@@ -281,7 +281,54 @@ pub struct AiBlackboard {
     journal_serial: u64,
     /// The strategic layer's state (`strategic-layer-design.md` §3.3).
     strategy: StrategyState,
+    /// The cells the slot has scanned through its own units' `ATTRIB_SCAN`
+    /// squares (`AiPlayer::info_map` explored memory, `aiplayer.cpp:2309`).
+    ///
+    /// The observation does not carry `info_map`; the driver remembers the union
+    /// of its own units' scan squares, which is the area the slot has actually
+    /// seen. The reconnaissance search (`TaskExplore`/`TaskSearchDestination`)
+    /// walks the nearest cell outside this memory.
+    scouted: Vec<bool>,
+    /// The cells a survey-capable own unit has surveyed (`Survey_SurveyArea`,
+    /// `survey.cpp:84`): the 3×3 square around every `SURVEYOR`, `MINELAYR`,
+    /// `SEAMNLYR` and `COMMANDO` after a move/cargo refresh. Used to finish the
+    /// unsurveyed edge of a known deposit (`TaskSurvey::Execute`,
+    /// `tasksurvey.cpp:78-99`).
+    surveyed: Vec<bool>,
     rng: DriverRng,
+}
+
+/// The `y * width + x` index of an in-bounds cell.
+fn map_index(cell: Point) -> Option<usize> {
+    if cell.x < 0 || cell.y < 0 || cell.x >= MAP_WIDTH || cell.y >= MAP_HEIGHT {
+        return None;
+    }
+
+    Some(cell.y as usize * MAP_WIDTH as usize + cell.x as usize)
+}
+
+/// Marks the square of `radius` around `center` (the scan / survey square).
+fn mark_square(cells: &mut [bool], center: Point, radius: i32) {
+    let radius = radius.max(0);
+
+    for y in (i32::from(center.y) - radius).max(0)
+        ..=(i32::from(center.y) + radius).min(i32::from(MAP_HEIGHT) - 1)
+    {
+        for x in (i32::from(center.x) - radius).max(0)
+            ..=(i32::from(center.x) + radius).min(i32::from(MAP_WIDTH) - 1)
+        {
+            cells[y as usize * MAP_WIDTH as usize + x as usize] = true;
+        }
+    }
+}
+
+/// Whether a type surveys its 3×3 square (`SURVEYOR`/`MINELAYR`/`SEAMNLYR`/
+/// `COMMANDO`, `access.cpp:762-768`).
+pub(super) fn survey_type(unit_type: UnitType) -> bool {
+    matches!(
+        unit_type,
+        UnitType::Surveyor | UnitType::MineLayer | UnitType::SeaMineLayer | UnitType::Infiltrator
+    )
 }
 
 impl AiBlackboard {
@@ -307,6 +354,8 @@ impl AiBlackboard {
             enemy_census: Vec::new(),
             journal_serial: 0,
             strategy: StrategyState::default(),
+            scouted: vec![false; max_core::MAP_TILES],
+            surveyed: vec![false; max_core::MAP_TILES],
             rng,
         }
     }
@@ -349,6 +398,16 @@ impl AiBlackboard {
     /// The phase the host last announced.
     pub const fn phase(&self) -> ViewPhaseKind {
         self.phase
+    }
+
+    /// Whether the slot has scanned `cell` (`info_map` explored memory).
+    pub fn is_scouted(&self, cell: Point) -> bool {
+        map_index(cell).is_some_and(|index| self.scouted[index])
+    }
+
+    /// Whether a survey-capable own unit has surveyed `cell` (`CargoMap` team bit).
+    pub fn is_surveyed(&self, cell: Point) -> bool {
+        map_index(cell).is_some_and(|index| self.surveyed[index])
     }
 
     /// The driver's own generator.
@@ -427,6 +486,33 @@ impl AiBlackboard {
             // The journal of a lost window cannot be replayed: the aggregates in the
             // history are the repair (§4.6.4 item 3).
             self.journal.clear();
+        }
+
+        // The reconnaissance memory: the own units' scan squares (`info_map`) and
+        // the survey-capable units' 3×3 squares (`Survey_SurveyArea`). A unit held in
+        // a container is not on the map and does not scan.
+        for unit in &view.own_units {
+            if unit.hits == 0 || unit.parent_unit.is_some() {
+                continue;
+            }
+
+            let scan = view
+                .economy
+                .current_values
+                .get(unit.unit_type as usize)
+                .map_or_else(
+                    || {
+                        max_core::base_unit_values(unit.unit_type)
+                            .get_attribute(max_core::ATTRIB_SCAN)
+                    },
+                    |values| values.get_attribute(max_core::ATTRIB_SCAN),
+                );
+
+            mark_square(&mut self.scouted, unit.grid, scan);
+
+            if survey_type(unit.unit_type) {
+                mark_square(&mut self.surveyed, unit.grid, 1);
+            }
         }
 
         self.view = Some(view);

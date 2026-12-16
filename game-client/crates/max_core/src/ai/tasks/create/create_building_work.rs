@@ -121,13 +121,15 @@ pub(crate) fn create_building_begin(
 
         let planned = planned_build_footprints(ctx.tm, header.team, Some(header.id));
 
-        match find_build_site_for_task(
-            ctx.world,
+        match crate::ai::tasks::build::find_site_for_task(
+            ctx,
             header.team,
             *unit_type,
             *site,
             &planned,
             &allowed,
+            *manager,
+            header.id,
         ) {
             Some(new_site) => {
                 if let TaskKind::CreateBuilding { site, op_state, .. } = kind {

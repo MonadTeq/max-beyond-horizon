@@ -74,12 +74,21 @@ fn simulation_visual(app: &App, id: max_core::UnitId) -> (f32, f32) {
 /// the AI state and the replay digest with the changed reserve orders
 /// (`0xB148/0x408A/0xA4E5` → `0xF576/0x408A/0x317D`). The phase-5 AI scenarios did
 /// not shift.
-const SAVE1_FIVE_TICK_STATE_DIGEST: u16 = 0xF576;
+///
+/// Re-pinned (2026-12-16, radar need marking — `EvaluateNeedForRadar`/
+/// `FindSiteForRadar`, `taskmanagebuildings.cpp:1664-1725,2627-2668`): GREEN
+/// already owns three RADARs, so the old "no radar" simplification created no
+/// plan; the oracle marks every armed building no radar covers and adds a RADAR
+/// `TaskCreateBuilding` (with its `ObtainUnits`/`CreateUnit` children) for the
+/// uncovered armed buildings. Units, turn, packet-45 checksum and
+/// replay digest stay (`0x408A`/`0x317D`); the task list grows and the snapshot
+/// digest moves `0xF576` → `0x5670`, length 789965 → 790035 bytes.
+const SAVE1_FIVE_TICK_STATE_DIGEST: u16 = 0x5670;
 const SAVE1_FIVE_TICK_STATE_CHECKSUM: u16 = 0x408A;
 const SAVE1_FIVE_TICK_REPLAY_CRC: u16 = 0x317D;
 const SAVE1_FIVE_TICK_UNITS: usize = 312;
 const SAVE1_FIVE_TICK_TURN: i32 = 1;
-const SAVE1_FIVE_TICK_SNAPSHOT_LEN: usize = 789_965;
+const SAVE1_FIVE_TICK_SNAPSHOT_LEN: usize = 790_035;
 
 fn fixture_save_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/save1_v70.cam")

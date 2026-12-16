@@ -211,11 +211,10 @@ pub(crate) fn habitat_assistant_begin_turn(
     write_manager_kind(ctx, manager_id, manager_kind);
 }
 
-/// `TaskRadarAssistant` — a radar when absent.
-///
-/// Simplification: `FindSiteForRadar`/`EvaluateNeedForRadar` need the
-/// `AccessMap` site marking (P7); the port builds a radar when the team has none
-/// and the mission still lasts long enough.
+/// `TaskRadarAssistant` (`taskradarassistant.cpp:38-50`): when the mission still
+/// lasts long enough for a RADAR, `FindSiteForRadar` picks the site the need
+/// marking of `EvaluateNeedForRadar` demands and spawns a `TaskCreateBuilding`
+/// child directly (the oracle does not pass through `CreateBuilding`).
 pub(crate) fn radar_assistant_begin_turn(
     kind: &mut TaskKind,
     ctx: &mut TaskCtx<'_>,
@@ -240,21 +239,18 @@ pub(crate) fn radar_assistant_begin_turn(
         .current_unit_values(UnitType::Radar as u16)
         .get_attribute(ATTRIB_TURNS);
 
-    if task_estimate_turns_till_mission_end(ctx.world) >= turns
-        && get_unit_count(
-            &manager_kind,
-            ctx,
-            UnitType::Radar,
-            TASK_PRIORITY_BUILDING_RADAR,
-        ) == 0
-    {
-        manage_create_building(
-            &mut manager_kind,
-            ctx,
-            manager_header,
-            UnitType::Radar,
-            TASK_PRIORITY_BUILDING_RADAR,
-        );
+    if task_estimate_turns_till_mission_end(ctx.world) >= turns {
+        if let Some(site_base) = manager_site(&manager_kind) {
+            if let Some(site) = find_site_for_radar(&manager_kind, ctx, team, None, site_base) {
+                let child = TaskKind::create_building(UnitType::Radar, site, Some(manager_id));
+                let task_id =
+                    ctx.append_task(team, Some(header.id), TASK_PRIORITY_BUILDING_RADAR, child);
+
+                if let TaskKind::ManageBuildings { tasks, .. } = &mut manager_kind {
+                    tasks.push(task_id);
+                }
+            }
+        }
     }
 
     write_manager_kind(ctx, manager_id, manager_kind);

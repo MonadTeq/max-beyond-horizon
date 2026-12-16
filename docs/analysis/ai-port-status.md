@@ -87,8 +87,10 @@ Ported (the new modules `ai/build_orders.rs`, `ai/tasks/build.rs`):
   need by the `cargo.cpp` rates, the mine capacity, `COMMTWR`) → `MININGST`. The
   manager's `EndTurn` — the `ADUMP`/`FDUMP`/`GOLDSM` warehouses by the fill level.
 - **Assistants**: `CheckPower` (the energy balance, `POWERSTN`/`POWGEN`) and
-  `CheckWorkers` (`HABITAT`); `TaskRadarAssistant` — the mission time threshold +
-  "no radar" (the full `EvaluateNeedForRadar` requires `AccessMap`).
+  `CheckWorkers` (`HABITAT`); `TaskRadarAssistant` — the mission time threshold and
+  the full `EvaluateNeedForRadar`/`FindSiteForRadar` site marking
+  (`taskmanagebuildings.cpp:1664-1725,2627-2668`), ported 2026-12-16 (see the
+  scouting oracle §4).
 - **Units by weights**: the factory branch of `TaskAttackReserve::AddUnit`
   (`taskattackreserve.cpp:136-164`) is executed by the manager
   (`plan_unit_production`: `GetFilteredWeightTable(INVALID_ID, 3)` →
@@ -98,10 +100,11 @@ Ported (the new modules `ai/build_orders.rs`, `ai/tasks/build.rs`):
   platforms/bridges, all non-idle stationary buildings and the building builders
   (`aiplayer.cpp:2335-2355`); without this `PlanNextBuildJob` did not see the base.
 
-The deliberate deviations (the same as before): the sites are found by
-`find_build_site` (the `AccessMap` P5/P7 marking), `FindSiteForRadar`/
-`FindDefenseSite`/connectors are not ported; the unit production is placed in the
-manager until A.4.
+The deliberate deviations (the same as before): the ordinary sites are found by
+`find_build_site` (the `AccessMap` P5/P7 marking), `FindDefenseSite`/connectors are
+not ported; the unit production is placed in the manager until A.4. The radar site
+is the exception: its `EvaluateNeedForRadar` marking is ported as a local grid
+(`ai/tasks/build/radar.rs`).
 
 The CRCs/digests changed (expected — the AI builds differently). Control scenarios
 (20 turns, a 28×28 map):
@@ -434,12 +437,12 @@ different seed path" stays open: the tests pin only the equality for one seed.
 
 | Scenario | Turns | `state_checksum` | `replay_digest_crc` | `state_digest` (snapshot) |
 |---|---|---|---|---|
-| `strategy` (A.2: the AyersHand clan → MISSILES) | 6 | `0xAD96` | `0xE9CA` | `0x82B9` |
-| `production` (A.3: a bare base, building) | 12 | `0x4918` | `0x5536` | `0x1271` |
-| `factory` (A.1/A.3: a spotted tank → LANDPLT orders TANK) | 4 | `0x0A68` | `0xC68B` | `0x43F6` |
-| `combat` (A.4: a spotted TRAINHAL, assault) | 6 | `0x4CCC` | `0xC20A` | `0x87DC` |
-| `research` (A.5: upgrades + a powered center) | 4 | `0x3936` | `0xE7DE` | `0x718D` |
-| `recon` (A.6: a scout) | 8 | `0x3806` | `0x28CD` | `0xE20F` |
+| `strategy` (A.2: the AyersHand clan → MISSILES) | 6 | `0xAD96` | `0xE9CA` | `0x9ED7` |
+| `production` (A.3: a bare base, building) | 12 | `0x4918` | `0x5536` | `0x8B7E` |
+| `factory` (A.1/A.3: a spotted tank → LANDPLT orders TANK) | 4 | `0x0A68` | `0xC68B` | `0x36C8` |
+| `combat` (A.4: a spotted TRAINHAL, assault) | 6 | `0x4CCC` | `0xC20A` | `0xB383` |
+| `research` (A.5: upgrades + a powered center) | 4 | `0x3936` | `0xE7DE` | `0x0E9A` |
+| `recon` (A.6: a scout) | 8 | `0x3806` | `0x28CD` | `0x0B78` |
 
 When the AI changes, update the table here; the values are pinned by the
 `*_CRCS` constants in `phase5_ai_determinism.rs`.
@@ -2043,3 +2046,41 @@ owner reason `defense reserve actually supplied and fights (owner decision
 completes (turn 29), and `sp-tb-turn4.png` is re-shot (the reserve's units at
 RED's base). The record is `qa/plans/golden-triage.md` §2026-12-08; the QA gate
 is 22/22 scenarios and 17/17 golden sets.
+
+## 2026-12-16 — reconnaissance: resource search and radar coverage
+
+Implemented per [ai-scouting-oracle.md](ai-scouting-oracle.md) §4:
+
+- **E1 radar need/site (closed).** `ai/tasks/build/radar.rs` ports
+  `EvaluateNeedForRadar`/`FindSiteForRadar` (armed-building scan rings, building
+  and danger clearing, standing/planned radar clearing, the
+  `(255 - mark) << 16 + approximate distance` score). The radar assistant
+  creates `TaskCreateBuilding(RADAR)` directly, and the `CreateBuilding`/
+  `ChangeSite` site search calls `FindSiteForRadar` for a RADAR.
+- **E2 driver exploration (closed).** `AiBlackboard` remembers the own units'
+  scan squares and the survey-capable units' 3×3 survey squares. The surveyor
+  finishes the unsurveyed edge of a known deposit and then explores the nearest
+  unscouted hub ring; the scout explores the same frontier when no deposit is
+  known.
+- **E3 driver scan upgrades (closed).** `pick_upgrade` appends the generic
+  `CheckReconnaissanceNeeds` scan orders (`SCANNER`/`AWAC`/`FASTBOAT`/`SCOUT`
+  plus the `COMMANDO`/`SUBMARNE` counters) when a spotted enemy out-ranges the
+  recon type.
+- **CRC.** The phase-5 pins of `strategy`, `production`, `combat`, `research`
+  and `recon` moved only `state_digest` (`0x29F1`→`0x9ED7`, `0xF59A`→`0x8B7E`,
+  `0xDCD3`→`0xB383`, `0x9E7F`→`0x0E9A`, `0x9F54`→`0x0B78`): these scenarios have
+  no armed stationary building, so the old "no radar" plan the simplification
+  always added leaves the task list (`state_checksum`/`replay_digest_crc`
+  unchanged). `factory` is unchanged (below the RADAR `ATTRIB_TURNS` control).
+  `SAVE1.CAM` moves only `state_digest` `0xF576`→`0x5670` and the snapshot
+  789965→790035 bytes: GREEN owns three RADARs, so the old guard skipped, while
+  the oracle need marking covers the armed buildings outside those radars with
+  one more RADAR plan; the packet-45 checksum and replay digest stay.
+- **QA.** `research.qa` now fields six Missile Crawlers from the landing plus the
+  original six before the 16 research turns (the stronger AI strike ended the
+  12-turn build at turn 8) and re-shoots `research-done.png`; the post-load
+  `save-load.qa` roster floor is 28 (one RED unit falls in the next AI turn, the
+  load assertion `units=29` still holds); `sp-tb-turn4.png` is re-shot because
+  GREEN/BLUE no longer spend the opening on the unconditional RADAR. The other
+  stage-3 scenarios and golden sets pass unchanged; the triage is in
+  `qa/plans/golden-triage.md` 2026-12-16.

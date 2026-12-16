@@ -109,14 +109,16 @@ pub enum Action {
         /// Building type to place.
         unit_type: UnitType,
     },
-    /// Sends the lowest-id idle surveyor to the nearest resource cell that no own mine
-    /// covers yet (§3.4/§3.6: only visible cells, only Chebyshev rings).
+    /// Sends the lowest-id idle surveyor to a known deposit whose 3×3 window still
+    /// has an unsurveyed cell, or to the nearest unscouted ring when `explore` is on
+    /// (§3.4/§3.6; `TaskSurvey::Execute`/`FindDestination`).
     SurveyResource {
-        /// Cycle 4: walk toward the map centre when the slot knows no resource cell.
+        /// Explore the unscouted frontier when no known deposit needs survey work.
         explore: bool,
     },
     /// Sends every idle **scout** to the nearest resource cell no own mine covers, one
-    /// scout per cell in Chebyshev order (§1.3: the horde's reconnaissance).
+    /// scout per cell in Chebyshev order, or explores the unscouted frontier when no
+    /// deposit is known (§1.3: the horde's reconnaissance, `TaskExplore`).
     ScoutResources,
 }
 

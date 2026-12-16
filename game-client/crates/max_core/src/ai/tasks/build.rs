@@ -43,11 +43,11 @@
 //!
 //! NOT ported (they require the `AccessMap` marking, P5/P7): block maps
 //! (`MarkBuildingAreas`, `LimitBlockSize`, `ClearBlocks`), roads/bridges
-//! (`BuildBridge`, `BuildRoad`), `FindSiteForRadar`/`EvaluateNeedForRadar`
-//! (radar need is simplified to "the team has no radar") and the defense-site
-//! search (`FindDefenseSite`); sites come from
-//! [`super::create::find_build_site`]. The **connector** half of that marking is
-//! ported in [`connection`] (`TaskConnectionAssistant` →
+//! (`BuildBridge`, `BuildRoad`) and the defense-site search (`FindDefenseSite`);
+//! ordinary sites come from [`super::create::find_build_site`]. The radar need
+//! and site marking (`EvaluateNeedForRadar`/`FindSiteForRadar`) is ported on a
+//! local grid in [`radar`]. The **connector** half of that marking is ported in
+//! [`connection`] (`TaskConnectionAssistant` →
 //! `TaskManageBuildings::ReconnectBuildings`): a detached building of the base is
 //! pulled into the complex by `CNCT_4W` orders, one cell per turn.
 
@@ -79,6 +79,7 @@ mod connection;
 mod demand;
 mod lifecycle;
 mod plan;
+mod radar;
 
 pub(crate) use self::assistants::defense_assistant_begin_turn;
 pub(crate) use self::assistants::frontier_assistant_begin_turn;
@@ -104,6 +105,8 @@ pub(crate) use self::lifecycle::manage_buildings_begin_turn;
 pub(crate) use self::lifecycle::manage_buildings_end_turn;
 pub(crate) use self::lifecycle::manage_buildings_is_unit_usable;
 pub(crate) use self::plan::plan_next_build_job;
+pub(crate) use self::radar::find_site_for_radar;
+pub(crate) use self::radar::find_site_for_task;
 
 // ---------------------------------------------------------------------------
 // Dispatch

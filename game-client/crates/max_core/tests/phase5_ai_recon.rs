@@ -12,12 +12,12 @@
 
 mod support;
 
-use max_core::enums::{AiStrategy, Opponent, UnitType};
+use max_core::enums::{AiStrategy, Opponent, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::team::TeamId;
 use support::phase5::{
-    count_units, explored_count, green_base, obtain_units_types, play_rounds_observed, red_base,
-    spawn, strategy_state, AiObservation, ROUND_TICKS,
+    count_units, create_building_types, explored_count, green_base, obtain_units_types,
+    play_rounds_observed, red_base, spawn, strategy_state, AiObservation, ROUND_TICKS,
 };
 
 /// `TaskExplore` asks for reconnaissance units and drives the scout over the
@@ -136,5 +136,93 @@ fn explore_uses_the_available_scout() {
     assert!(
         state.snapshot().unit(scout).expect("scout").hits > 0,
         "the scout survives the exploration turn"
+    );
+}
+
+/// `TaskRadarAssistant` (`taskradarassistant.cpp:38-50`) creates the radar plan
+/// when `EvaluateNeedForRadar` finds an armed building no radar covers
+/// (`taskmanagebuildings.cpp:1664-1725`).
+#[test]
+fn radar_assistant_plans_a_radar_for_an_uncovered_armed_building() {
+    let mut state = strategy_state(AiStrategy::CombinedArms, Opponent::Average);
+    red_base(&mut state, Point::new(10, 10), 500);
+    green_base(&mut state, Point::new(30, 32));
+
+    let turret = spawn(
+        &mut state,
+        UnitType::GunTurret,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    {
+        let unit = state.unit_mut(turret).expect("turret");
+        unit.orders = UnitOrder::PowerOn;
+        unit.state = UnitOrderState::ExecutingOrder;
+    }
+
+    let mut observation = AiObservation::default();
+    let (_, over) = play_rounds_observed(&mut state, 1, ROUND_TICKS, TeamId::RED, &mut observation);
+    assert!(!over);
+
+    let planned = create_building_types(&state, TeamId::RED);
+    assert!(
+        planned.contains(&UnitType::Radar),
+        "the radar assistant must plan a RADAR for the uncovered turret: {planned:?}"
+    );
+}
+
+/// With no armed building the need marking stays empty, so no radar is planned
+/// even though the mission has enough turns for one.
+#[test]
+fn radar_assistant_skips_a_radar_without_an_armed_building() {
+    let mut state = strategy_state(AiStrategy::CombinedArms, Opponent::Average);
+    red_base(&mut state, Point::new(10, 10), 500);
+    green_base(&mut state, Point::new(30, 32));
+
+    let mut observation = AiObservation::default();
+    let (_, over) = play_rounds_observed(&mut state, 1, ROUND_TICKS, TeamId::RED, &mut observation);
+    assert!(!over);
+
+    let planned = create_building_types(&state, TeamId::RED);
+    assert!(
+        !planned.contains(&UnitType::Radar),
+        "no armed building means no radar need: {planned:?}"
+    );
+}
+
+/// A standing radar that already covers the armed building removes the need
+/// (`IsSiteWithinRadarRange`, `taskmanagebuildings.cpp:1602`).
+#[test]
+fn radar_assistant_skips_a_radar_already_covering_the_armed_building() {
+    let mut state = strategy_state(AiStrategy::CombinedArms, Opponent::Average);
+    red_base(&mut state, Point::new(10, 10), 500);
+    green_base(&mut state, Point::new(30, 32));
+
+    let turret = spawn(
+        &mut state,
+        UnitType::GunTurret,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    {
+        let unit = state.unit_mut(turret).expect("turret");
+        unit.orders = UnitOrder::PowerOn;
+        unit.state = UnitOrderState::ExecutingOrder;
+    }
+    let radar = spawn(&mut state, UnitType::Radar, TeamId::RED, Point::new(20, 26));
+    {
+        let unit = state.unit_mut(radar).expect("radar");
+        unit.orders = UnitOrder::Sentry;
+        unit.state = UnitOrderState::ExecutingOrder;
+    }
+
+    let mut observation = AiObservation::default();
+    let (_, over) = play_rounds_observed(&mut state, 1, ROUND_TICKS, TeamId::RED, &mut observation);
+    assert!(!over);
+
+    let planned = create_building_types(&state, TeamId::RED);
+    assert!(
+        !planned.contains(&UnitType::Radar),
+        "the standing radar already covers the turret: {planned:?}"
     );
 }

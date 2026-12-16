@@ -453,13 +453,15 @@ pub(crate) fn create_building_end_turn(
 
                 let planned = planned_build_footprints(ctx.tm, header.team, Some(header.id));
 
-                match find_build_site_for_task(
-                    ctx.world,
+                match crate::ai::tasks::build::find_site_for_task(
+                    ctx,
                     header.team,
                     unit_type,
                     site,
                     &planned,
                     &[builder_id],
+                    manager,
+                    header.id,
                 ) {
                     Some(new_site) => {
                         if let TaskKind::CreateBuilding { site, op_state, .. } = kind {
@@ -726,13 +728,15 @@ pub(crate) fn create_building_execute(
             if manager.is_some() && *unit_type != UnitType::Connector {
                 let planned = planned_build_footprints(ctx.tm, header.team, Some(header.id));
 
-                if let Some(new_site) = find_build_site_for_task(
-                    ctx.world,
+                if let Some(new_site) = crate::ai::tasks::build::find_site_for_task(
+                    ctx,
                     header.team,
                     *unit_type,
                     *site,
                     &planned,
                     &[unit],
+                    *manager,
+                    header.id,
                 ) {
                     *site = new_site;
                 }
