@@ -131,6 +131,17 @@ chosen first, and the connection assistant attaches the new building afterwards
   terrain conversion and `LimitBlockSize` remain unported; the port's accessibility
   and free-cell checks stand in for them. The mine still uses the port's
   `ore×1000 − distance` score (the oracle's demand term is not ported).
+- **Builder proximity (2026-12-17, Developer — owner decision).** The oracle keeps
+  scoring the fixed base anchor (`EvaluateSiteValue`, `:617`); the port additionally
+  keeps the construction site within the search radius of the **assigned builder**.
+  When the builder stands farther than the radius from the planned site, the search
+  re-anchors on the builder's cell, requires the candidate to be reachable from it
+  (a flood fill, like the following move path), and falls back to an unmarked free
+  cell near the builder when no marked placement band is there (a mining station
+  still needs its deposit reserve). A site already inside the radius is left
+  untouched. The change lives in `ai/tasks/create/create_building_site.rs`; the
+  spacing marking and the connected-site bonus still apply. The phase-5 pins do not
+  move: their builders stay inside the radius (the mine/plant routes are unchanged).
 
 ---
 

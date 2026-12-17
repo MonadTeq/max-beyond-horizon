@@ -158,6 +158,48 @@ fn a_mining_station_still_follows_the_deposit_over_connectivity() {
     );
 }
 
+/// Owner defect (2026-12-17): the construction site must be placed next to the
+/// constructor, not at the base while the constructor stands elsewhere. The old
+/// search always anchored on the manager's base (`origin`), so a builder that was
+/// not at the base was sent across the map to the site. With the builder in
+/// `allowed` the search is anchored on its cell, and the unmarked fallback lets
+/// the site cover the constructor when no placement band is nearby.
+#[test]
+fn a_build_site_is_placed_at_the_assigned_constructor() {
+    let mut state = red_state();
+    state
+        .spawn_unit(
+            UnitType::MaterialStorage,
+            TeamId::RED,
+            Point::new(14, 12),
+            0,
+        )
+        .expect("MaterialStorage");
+    let builder = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(40, 40), 0)
+        .expect("Constructor");
+
+    let site = find_build_site_for_task(
+        &state,
+        TeamId::RED,
+        UnitType::LightVehiclePlant,
+        Point::new(14, 12),
+        &[],
+        &[],
+        &[builder],
+    )
+    .expect("a free site near the constructor");
+
+    assert!(
+        footprint_distance(UnitType::LightVehiclePlant, site, Point::new(40, 40)) <= 2,
+        "the site must be at the constructor (site {site:?})"
+    );
+    assert!(
+        footprint_distance(UnitType::LightVehiclePlant, site, Point::new(14, 12)) > 8,
+        "the site must not stay at the base (site {site:?})"
+    );
+}
+
 /// S1: a connector whose exact cell is occupied when the builder arrives must not
 /// abort — the plan waits and the builder retries (`ai-disconnected-base-oracle.md`
 /// §3.3). Aborting dropped the connection and the detached building stayed in its own

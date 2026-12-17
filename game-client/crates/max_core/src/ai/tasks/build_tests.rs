@@ -428,6 +428,75 @@ fn load_style_begin_turn_registers_an_idle_placed_building() {
     );
 }
 
+/// Owner repro `saves/save4.dta` (2026-12-17): after a load an idle constructor
+/// still owns the tape of a finished or aborted site and the rebuilt queue has no
+/// task for it, so the site stands alone on the map. The first `Ai_BeginTurn`
+/// removes the orphan site (tape, cones, slab) while a builder that is still in
+/// `ORDER_BUILD` keeps its own site.
+#[test]
+fn load_removes_a_construction_site_whose_builder_is_idle() {
+    let mut state = computer_state();
+    let idle_site = Point::new(12, 12);
+    let idle_builder = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(20, 20), 0)
+        .expect("idle constructor");
+    let idle_tape = state
+        .spawn_unit(UnitType::LargeTape, TeamId::RED, idle_site, 0)
+        .expect("orphan tape");
+    state.unit_mut(idle_tape).expect("orphan tape").parent_unit = Some(idle_builder);
+    state
+        .spawn_unit(UnitType::LargeCones, TeamId::RED, idle_site, 0)
+        .expect("orphan cones");
+    state
+        .spawn_unit(UnitType::LargeSlab, TeamId::RED, idle_site, 0)
+        .expect("orphan slab");
+
+    let active_site = Point::new(30, 30);
+    let active_builder = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, active_site, 0)
+        .expect("active constructor");
+    {
+        let mut info = state
+            .unit(active_builder)
+            .expect("active constructor")
+            .clone();
+        info.orders = UnitOrder::Build;
+        info.state = UnitOrderState::BuildInProgress;
+        info.build_list = vec![UnitType::LightVehiclePlant];
+        info.build_time = 3;
+        state.write_unit(active_builder, info);
+    }
+    let active_tape = state
+        .spawn_unit(UnitType::LargeTape, TeamId::RED, active_site, 0)
+        .expect("active tape");
+    state
+        .unit_mut(active_tape)
+        .expect("active tape")
+        .parent_unit = Some(active_builder);
+    state
+        .spawn_unit(UnitType::LargeCones, TeamId::RED, active_site, 0)
+        .expect("active cones");
+
+    crate::ai::ai_file_load(&mut state, crate::enums::Opponent::Average as u8);
+    crate::ai::ai_begin_turn(&mut state, TeamId::RED);
+
+    assert!(
+        state.units_at(idle_site).is_empty(),
+        "the site of an idle builder must be removed (tape, cones and slab): {:?}",
+        state
+            .units_at(idle_site)
+            .iter()
+            .filter_map(|id| state.unit(*id).map(|unit| unit.unit_type))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        state.units_at(active_site).iter().any(|id| state
+            .unit(*id)
+            .is_some_and(|unit| unit.unit_type == UnitType::LargeTape)),
+        "a builder still in ORDER_BUILD keeps its site"
+    );
+}
+
 /// The real load path: `Ai_FileLoad` clears the task queue and sets `need_init`;
 /// the first `Ai_BeginTurn` rebuilds it from the simulation state. A builder that
 /// was mid-construction must get its `TaskCreateBuilding` back through

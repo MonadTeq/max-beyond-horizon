@@ -37,10 +37,24 @@ use max_core::UnitId;
 const AI_TEAM: TeamId = TeamId(1);
 
 /// Loads `saves/save4.dta` when the owner's local save is present.
+///
+/// The owner's local slot is shared by several repro saves. This regression pins
+/// the turn-41 "connectivity bug" fixture; another file placed in the same slot
+/// (e.g. the 2026-12-17 "bugz" save) must not be run through its assertions.
 fn load_save4() -> Option<GameUniverse> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../saves/save4.dta");
     let bytes = std::fs::read(path).ok()?;
     let save = SaveFile::parse(&bytes).ok()?;
+    let name = &save.header.save_name;
+    let name = &name[..name
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(name.len())];
+
+    if name != b"connectivity bug" {
+        return None;
+    }
+
     Some(GameUniverse::from_save(&save))
 }
 

@@ -2286,3 +2286,66 @@ stand-in). The reserve is filled only by the oracle's indirect recruitment:
   gate and the repository locks green.
 - **Docs.** The deviation notes in `ai-four-strategy-groups.md` §4.3/§6/§7 and
   `ai-combat-domains-oracle.md` §2.5 are closed.
+
+## 2026-12-17 — the construction site stays next to its constructor (owner repro `saves/save4.dta`)
+
+**Symptom (save4, turn 139).** The AI base had a construction site standing at
+`(81,58)` with its constructor idle at `(71,59)`, and the planner could re-select a
+site at the base centre while its builder was on the far side of the base.
+
+**Oracle.** `TaskManageBuildings::FindSite`/`EvaluateSiteValue`
+(`taskmanagebuildings.cpp:892-921,590-636`) scores only the distance to the fixed
+manager anchor (`building_site`, `:617`); `TaskCreateBuilding::FindBuildSite`
+(`taskcreatebuilding.cpp:928-980`) delegates site selection and does not test the
+builder's position. The port therefore keeps a **deliberate deviation** (owner
+decision 2026-12-17): the construction site must stay within the search radius of
+the assigned builder.
+
+**Root (two parts).**
+
+1. The site search was anchored on the manager's base (or the previously planned
+   site) even after a builder was assigned. A builder far from that anchor was sent
+   across the base to the site, and a re-search could move the site without regard
+   to where its constructor stood.
+2. The AI task queue is not part of the V70 save. After a load a constructor that
+   had finished or aborted a construction was rebuilt as an idle unit while its
+   tape, cones and slab stayed on the map; the rebuilt queue had no task for them,
+   so the site stood alone.
+
+**Fix.**
+
+* `find_build_site_for_task` (split into
+  `ai/tasks/create/create_building_site.rs`, HR-2.2) keeps a site already inside
+  the radius around the planned site. When the assigned builder stands farther
+  than the radius, the search re-anchors on the builder's cell, requires the
+  candidate to be reachable from it (`ReachableMap`, like the following move path),
+  and accepts an unmarked free cell near the builder when no marked placement band
+  is there (a mining station still needs its deposit reserve). The construction-map
+  marking and the connected-site bonus still apply.
+* `AiPlayer::init_tasks` removes orphan construction sites whose builder is idle,
+  has no queue and no parent building, and has no building on the site footprint
+  (`strategy_turn.rs::clear_orphaned_construction_sites`).
+
+**Tests.** `create_building_plan_tests::a_build_site_is_placed_at_the_assigned_constructor`
+(a builder 28 cells from the base gets the site at its own cell, not at the base);
+`build_tests::load_removes_a_construction_site_whose_builder_is_idle` (the load
+repair removes an idle builder's tape/cones/slab and keeps an `ORDER_BUILD`
+builder's site). The existing `ai_build_chain` material-fetch and mine-expansion
+tests stay green.
+
+**CRC.** The six phase-5 pins do not move: the pinned scenarios' builders stay
+inside the search radius (the mine/plant routes and the AI task lists are
+unchanged). The changed search is exercised only by the far-builder regression and
+the owner repro.
+
+**QA/golden.** The 26 CI stage-3 `.qa` scenarios pass; the 20 CI golden checks
+report **0 drift** (including `production`, `ai-turn`, `sp-tb`, `combat-tb`,
+`panels`, `research-help` and `visual-screens`). The four non-CI golden sets are
+outside the gate, as before.
+
+**Gates.** `RUST_MIN_STACK=16777216 cargo nextest run --profile ci` — 3940 passed,
+28 skipped; `cargo fmt --check`, the workspace `cargo clippy` gate and the
+repository locks green for the changed files.
+
+**Docs.** `ai/connected-sites-oracle.md` §2.4 records the builder-proximity
+deviation.
