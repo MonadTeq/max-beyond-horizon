@@ -1344,6 +1344,21 @@ name = "playact"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a4eb4e3e4b6c6f4c30ad9d2359c61e4163bc7296f09858cdf7ab5628288b5f6"
+dependencies = [
+ "playact-macros",
+]
+
+[[package]]
+name = "playact-macros"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d4a633c9952c2ca5a8fe75334f5b77be76caece1ddf8021c5092e79e66e5bb6c"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
 
 [[package]]
 name = "portable-atomic"

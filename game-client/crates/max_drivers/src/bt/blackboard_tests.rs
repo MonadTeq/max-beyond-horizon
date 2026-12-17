@@ -12,7 +12,7 @@ use max_core::team::{TeamId, TeamKind};
 use max_core::unit::UnitId;
 use max_core::universe::GameUniverse;
 
-use super::{AiBlackboard, ThreatMap};
+use super::{AiBlackboard, AiBlackboardState, ThreatMap};
 use crate::rng::DriverRng;
 
 /// A land world with `units` own units of `unit_type` for RED and `count` GREEN tanks.
@@ -49,6 +49,35 @@ fn blackboard(universe: &GameUniverse) -> AiBlackboard {
     blackboard.observe(view_of(universe, TeamId::RED), false, 0, 1);
 
     blackboard
+}
+
+/// Phase 2 (`playact-adoption.md` §1.3): the driver state is a typed playact
+/// blackboard, every former field is a `Key<T>` slot, and the world accessors read
+/// those slots through `board.get`/`board.set`.
+#[test]
+fn the_driver_state_lives_in_typed_playact_slots() {
+    fn assert_send_sync_static<T: Send + Sync + 'static>() {}
+
+    assert_send_sync_static::<AiBlackboardState>();
+    assert_send_sync_static::<playact::CommandBuffer<max_core::input::Command>>();
+
+    let universe = world();
+    let mut board = blackboard(&universe);
+
+    assert_eq!(AiBlackboardState::SLOT.name(), "ai.slot");
+    assert_eq!(
+        board.board.get(&AiBlackboardState::SLOT),
+        Some(&TeamId::RED)
+    );
+    assert!(board.board.get(&AiBlackboardState::VIEW).is_some());
+    assert!(board.board.get(&AiBlackboardState::THREAT_MAP).is_some());
+    assert!(AiBlackboardState::read_from(&board.board).is_some());
+
+    board.board.set(&AiBlackboardState::LOST_EVENTS, 9);
+    assert_eq!(board.lost_events(), 9);
+
+    board.board.set(&AiBlackboardState::RESYNCED, true);
+    assert!(board.resynced());
 }
 
 /// The per-turn memory of the tree: a repeated tick of the same turn is idempotent, a

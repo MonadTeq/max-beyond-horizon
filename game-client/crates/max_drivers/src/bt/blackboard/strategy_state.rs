@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 
 use crate::strategy::{Directive, StrategyDecision};
 
-use super::AiBlackboard;
+use super::{AiBlackboard, AiBlackboardState};
 
 /// How many canonical HUD log lines the strategic layer keeps for the report/HUD
 /// (`docs/ai/strategic-layer-risks.md` §4: bounded, one line per switch).
@@ -48,52 +48,55 @@ impl AiBlackboard {
     /// `strategic-layer-design.md` §3.3); `None` before the first evaluation or with the
     /// layer off — the trees then keep their existing `StrategyProfile::default()`.
     pub fn current_strategy(&self) -> Option<&Directive> {
-        self.strategy.current.as_ref()
+        self.state(&AiBlackboardState::STRATEGY).current.as_ref()
     }
 
     /// The record of the last strategy evaluation (scores, trigger, turn, `seq`).
     pub fn last_evaluation(&self) -> Option<&StrategyDecision> {
-        self.strategy.last.as_ref()
+        self.state(&AiBlackboardState::STRATEGY).last.as_ref()
     }
 
     /// The turn the incumbent strategy began (`strategy_age_ticks` is the difference).
-    pub const fn strategy_started_turn(&self) -> i32 {
-        self.strategy.started_turn
+    pub fn strategy_started_turn(&self) -> i32 {
+        self.state(&AiBlackboardState::STRATEGY).started_turn
     }
 
     /// `strategy_age_ticks` — how long the incumbent has held, in turns
     /// (`docs/ai/glossary.md`): the hysteresis `min_stable_turns` reads it.
     pub fn strategy_age_ticks(&self) -> i32 {
-        if self.strategy.current.is_none() {
+        let strategy = self.state(&AiBlackboardState::STRATEGY);
+
+        if strategy.current.is_none() {
             return 0;
         }
 
-        self.turn_counter.saturating_sub(self.strategy.started_turn)
+        self.state(&AiBlackboardState::TURN_COUNTER)
+            .saturating_sub(strategy.started_turn)
     }
 
     /// The turn of the last real switch, if any (the cooldown anchor).
-    pub const fn last_strategy_switch_turn(&self) -> Option<i32> {
-        self.strategy.last_switch_turn
+    pub fn last_strategy_switch_turn(&self) -> Option<i32> {
+        self.state(&AiBlackboardState::STRATEGY).last_switch_turn
     }
 
     /// The turn of the last R3 override, if any (the override rate limit).
-    pub const fn last_strategy_override_turn(&self) -> Option<i32> {
-        self.strategy.override_turn
+    pub fn last_strategy_override_turn(&self) -> Option<i32> {
+        self.state(&AiBlackboardState::STRATEGY).override_turn
     }
 
     /// The canonical HUD log lines of the layer, oldest first (bounded ring).
     pub fn strategy_log(&self) -> &VecDeque<String> {
-        &self.strategy.log
+        &self.state(&AiBlackboardState::STRATEGY).log
     }
 
     /// The number of canonical log lines ever pushed (the HUD/report drain anchor).
-    pub const fn strategy_log_serial(&self) -> u64 {
-        self.strategy.log_serial
+    pub fn strategy_log_serial(&self) -> u64 {
+        self.state(&AiBlackboardState::STRATEGY).log_serial
     }
 
     /// The number of events ever pushed into the journal (the layer's window anchor).
-    pub const fn journal_serial(&self) -> u64 {
-        self.journal_serial
+    pub fn journal_serial(&self) -> u64 {
+        *self.state(&AiBlackboardState::JOURNAL_SERIAL)
     }
 
     /// The strategic layer's only write path: the directive, the decision and the turn
@@ -105,26 +108,30 @@ impl AiBlackboard {
         started_turn: i32,
         switched: bool,
     ) {
-        self.strategy.current = Some(directive);
-        self.strategy.last = Some(decision);
-        self.strategy.started_turn = started_turn;
+        let strategy = self.state_mut(&AiBlackboardState::STRATEGY);
+
+        strategy.current = Some(directive);
+        strategy.last = Some(decision);
+        strategy.started_turn = started_turn;
 
         if switched {
-            self.strategy.last_switch_turn = Some(decision.turn);
+            strategy.last_switch_turn = Some(decision.turn);
         }
 
         if decision.overridden {
-            self.strategy.override_turn = Some(decision.turn);
+            strategy.override_turn = Some(decision.turn);
         }
     }
 
     /// Appends one canonical HUD log line (bounded, drop-oldest).
     pub(crate) fn push_strategy_log(&mut self, line: String) {
-        if self.strategy.log.len() >= STRATEGY_LOG_CAPACITY {
-            self.strategy.log.pop_front();
+        let strategy = self.state_mut(&AiBlackboardState::STRATEGY);
+
+        if strategy.log.len() >= STRATEGY_LOG_CAPACITY {
+            strategy.log.pop_front();
         }
 
-        self.strategy.log.push_back(line);
-        self.strategy.log_serial = self.strategy.log_serial.saturating_add(1);
+        strategy.log.push_back(line);
+        strategy.log_serial = strategy.log_serial.saturating_add(1);
     }
 }

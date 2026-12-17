@@ -13,10 +13,11 @@ description = "M.A.X. BRH: player drivers — swappable order sources on the loc
 max_core = { path = "../max_core" }
 max_types = { path = "../max_types" }
 # The behavior-tree engine of the driver (`docs/architecture/client/playact-adoption.md`):
-# type-safe nodes, composites and the typed blackboard. Pinned exactly; a normal
+# type-safe nodes, composites and the typed blackboard. The `macros` feature enables
+# the `BlackboardState` derive (`playact-macros`, phase 2). Pinned exactly; a normal
 # crates.io dependency, no fork and no `[patch.crates-io]`. Apache-2.0, compatible with
 # the workspace license; MSRV 1.95 is the pinned toolchain.
-playact = "=0.5.0"
+playact = { version = "=0.5.0", features = ["macros"] }
 # The driver event channel (`ai-plugin-design.md` §4.6.4): a bounded MPMC channel with
 # the non-blocking `try_send`/`try_recv` surface the host polls with.
 crossbeam-channel = { workspace = true }

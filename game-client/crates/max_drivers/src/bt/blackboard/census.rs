@@ -9,7 +9,7 @@ use max_core::enums::UnitType;
 use max_core::observer::PlayerView;
 use max_core::team::TeamId;
 
-use super::AiBlackboard;
+use super::{AiBlackboard, AiBlackboardState};
 
 /// One `(team, unit type)` record of the driver's **visible enemy census** (CG-2,
 /// `docs/ai/strategic-layer-gaps.md` §2).
@@ -38,12 +38,12 @@ pub struct EnemyCensusEntry {
 impl AiBlackboard {
     /// CG-2: the visible enemy census, ascending by `(team, unit type)`.
     pub fn enemy_census(&self) -> &[EnemyCensusEntry] {
-        &self.enemy_census
+        self.state::<Vec<EnemyCensusEntry>>(&AiBlackboardState::ENEMY_CENSUS)
     }
 
     /// CG-2: the census record of `(team, unit_type)`, if any.
     pub fn enemy_census_of(&self, team: TeamId, unit_type: UnitType) -> Option<&EnemyCensusEntry> {
-        self.enemy_census
+        self.enemy_census()
             .iter()
             .find(|entry| entry.team == team && entry.unit_type == unit_type)
     }
@@ -74,7 +74,7 @@ impl AiBlackboard {
                 continue;
             }
 
-            let newly_seen = !self.seen.contains_key(&enemy.id);
+            let newly_seen = !self.state(&AiBlackboardState::SEEN).contains_key(&enemy.id);
             let entry = self.census_entry(enemy.unit_type, enemy.team);
 
             entry.last_seen_seq = seq;
@@ -88,14 +88,14 @@ impl AiBlackboard {
 
     /// The census record of `(team, unit_type)`, created empty if absent (sorted).
     fn census_entry(&mut self, unit_type: UnitType, team: TeamId) -> &mut EnemyCensusEntry {
-        let index = match self
-            .enemy_census
+        let census = self.state_mut(&AiBlackboardState::ENEMY_CENSUS);
+        let index = match census
             .iter()
             .position(|entry| entry.team == team && entry.unit_type == unit_type)
         {
             Some(index) => index,
             None => {
-                self.enemy_census.push(EnemyCensusEntry {
+                census.push(EnemyCensusEntry {
                     unit_type,
                     team,
                     seen: 0,
@@ -103,16 +103,15 @@ impl AiBlackboard {
                     last_seen_turn: 0,
                 });
 
-                self.enemy_census
-                    .sort_by_key(|entry| (entry.team.0, entry.unit_type as u8));
+                census.sort_by_key(|entry| (entry.team.0, entry.unit_type as u8));
 
-                self.enemy_census
+                census
                     .iter()
                     .position(|entry| entry.team == team && entry.unit_type == unit_type)
                     .expect("the entry was just inserted")
             }
         };
 
-        &mut self.enemy_census[index]
+        &mut census[index]
     }
 }
