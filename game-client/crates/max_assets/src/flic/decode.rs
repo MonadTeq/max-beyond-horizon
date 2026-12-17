@@ -443,9 +443,8 @@ impl Flic {
         let mut reader = Reader::new(body, 0);
         let first_line = usize::from(reader.u16()?);
         let lines = usize::from(reader.u16()?);
-        let mut line = first_line;
 
-        for _ in 0..lines {
+        for line in first_line..first_line + lines {
             if line >= canvas.height {
                 return Err(FlicError::Format {
                     offset: reader.offset(),
@@ -474,8 +473,6 @@ impl Flic {
                     offset += count;
                 }
             }
-
-            line += 1;
         }
 
         Ok(())

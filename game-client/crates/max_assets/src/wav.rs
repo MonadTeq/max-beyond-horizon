@@ -468,10 +468,9 @@ fn usable_bytes(data_len: u64, block_align: u16) -> u64 {
     let block_align = u64::from(block_align);
 
     if block_align == 0 {
-        0
-    } else {
-        data_len / block_align * block_align
+        return 0;
     }
+    data_len / block_align * block_align
 }
 
 /// `fmt ` chunk fields needed for PCM16.

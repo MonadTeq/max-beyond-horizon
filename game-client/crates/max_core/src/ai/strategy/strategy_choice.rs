@@ -457,14 +457,10 @@ impl AiPlayer {
     pub(crate) fn roll_minefield_density(&mut self, world: &mut GameState) {
         if world.ai.settings.opponent >= Opponent::Average as u8 {
             self.minefield_density = match self.strategy {
-                AiStrategy::Air | AiStrategy::Sea => {
-                    if world.rng.generate_i32(100) + 1 < 50 {
-                        let first = world.rng.generate_i32(5);
-                        let second = world.rng.generate_i32(5);
-                        ((first + second) * 6) as i16
-                    } else {
-                        0
-                    }
+                AiStrategy::Air | AiStrategy::Sea if world.rng.generate_i32(100) + 1 < 50 => {
+                    let first = world.rng.generate_i32(5);
+                    let second = world.rng.generate_i32(5);
+                    ((first + second) * 6) as i16
                 }
                 AiStrategy::Defensive => {
                     let first = world.rng.generate_i32(7);
@@ -475,14 +471,12 @@ impl AiPlayer {
                 AiStrategy::Missiles
                 | AiStrategy::FastAttack
                 | AiStrategy::CombinedArms
-                | AiStrategy::Espionage => {
-                    if world.rng.generate_i32(100) + 1 < 25 {
-                        let first = world.rng.generate_i32(5);
-                        let second = world.rng.generate_i32(5);
-                        ((first + second) * 6) as i16
-                    } else {
-                        0
-                    }
+                | AiStrategy::Espionage
+                    if world.rng.generate_i32(100) + 1 < 25 =>
+                {
+                    let first = world.rng.generate_i32(5);
+                    let second = world.rng.generate_i32(5);
+                    ((first + second) * 6) as i16
                 }
                 _ => 0,
             };

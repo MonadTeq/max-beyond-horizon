@@ -149,19 +149,17 @@ impl<D: Dispatcher> App<D> {
                     // enemy is announced on the owner's client.
                     self.play_sfx(sfx::Sfx::SubmarineSpotted);
                 }
-                GameEvent::GoldEarned { team } => {
+                GameEvent::GoldEarned { team }
                     // `unitinfo.cpp:2924-2925`: `GameManager_PlayerTeam == team`.
-                    if team == self.state_ref().player_team() {
+                    if team == self.state_ref().player_team() => {
                         self.play_sfx(sfx::Sfx::GoldEarned);
                     }
-                }
-                GameEvent::AmmoLow { unit } => {
+                GameEvent::AmmoLow { unit }
                     // `unitinfo.cpp:2943-2944`: the event itself is reported for the
                     // player's units; the voice requires the unit to be selected.
-                    if self.hud.selected == Some(unit) {
+                    if self.hud.selected == Some(unit) => {
                         self.play_sfx(sfx::Sfx::AmmoLow);
                     }
-                }
                 GameEvent::EnemyEcosphere { team } => {
                     // `unitinfo.cpp:2933-2935`: `V_M098 + team * 2`.
                     self.play_sfx(sfx::Sfx::TeamVoice {

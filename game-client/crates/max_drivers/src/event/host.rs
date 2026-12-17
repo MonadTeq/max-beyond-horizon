@@ -316,11 +316,7 @@ impl<E: DriverEngine> EventDriverHost<E> {
         let mut strategy_log = Vec::new();
 
         if let Some(link) = self.link.as_ref() {
-            loop {
-                let Some(output) = link.try_recv() else {
-                    break;
-                };
-
+            while let Some(output) = link.try_recv() {
                 match output {
                     DriverOutput::Orders {
                         seq: _,

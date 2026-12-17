@@ -118,10 +118,8 @@ pub fn is_placement_valid(
                             has_cover = true;
                         }
                     }
-                    UnitType::SeaMine => {
-                        if other_type == UnitType::Bridge {
-                            has_cover = true;
-                        }
+                    UnitType::SeaMine if other_type == UnitType::Bridge => {
+                        has_cover = true;
                     }
                     _ => {}
                 }

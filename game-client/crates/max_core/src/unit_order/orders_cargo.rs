@@ -213,7 +213,8 @@ pub(crate) fn process_order_take_off(ctx: &mut OrderContext<'_>) {
             }
         }
         UnitOrderState::FinishTakeOff => {
-            if ctx.take() {
+            let taken_off = ctx.take();
+            if taken_off {
                 let id = ctx.id;
                 remove_from_list(ctx.world, id, ctx.unit.unit_list);
                 ctx.world.add_to_draw_list(id);

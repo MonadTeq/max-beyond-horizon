@@ -163,37 +163,31 @@ pub fn execute(
 /// `AddUnit(unit)` for misc classes.
 pub fn add_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, unit: UnitId) {
     match kind {
-        TaskKind::GetMaterials { resource, .. } => {
-            if resource.supplier.is_none() {
-                resource.supplier = Some(unit);
-                ctx.attach(header.id, unit);
-            }
+        TaskKind::GetMaterials { resource, .. } if resource.supplier.is_none() => {
+            resource.supplier = Some(unit);
+            ctx.attach(header.id, unit);
         }
         TaskKind::Repair { repair }
         | TaskKind::Reload { repair }
-        | TaskKind::Upgrade { repair } => {
-            if repair.operator_unit.is_none() {
-                repair.operator_unit = Some(unit);
-                ctx.attach(header.id, unit);
-            }
+        | TaskKind::Upgrade { repair }
+            if repair.operator_unit.is_none() =>
+        {
+            repair.operator_unit = Some(unit);
+            ctx.attach(header.id, unit);
         }
-        TaskKind::RemoveRubble(state) => {
-            if state.unit.is_none() {
-                state.unit = Some(unit);
-                ctx.attach(header.id, unit);
-            }
+        TaskKind::RemoveRubble(state) if state.unit.is_none() => {
+            state.unit = Some(unit);
+            ctx.attach(header.id, unit);
         }
-        TaskKind::RemoveMines { rubble } => {
-            if rubble.unit.is_none() {
-                rubble.unit = Some(unit);
-                ctx.attach(header.id, unit);
-            }
+        TaskKind::RemoveMines { rubble } if rubble.unit.is_none() => {
+            rubble.unit = Some(unit);
+            ctx.attach(header.id, unit);
         }
-        TaskKind::PlaceMines { units, .. } | TaskKind::Scavenge { units, .. } => {
-            if !units.contains(&unit) {
-                units.push(unit);
-                ctx.attach(header.id, unit);
-            }
+        TaskKind::PlaceMines { units, .. } | TaskKind::Scavenge { units, .. }
+            if !units.contains(&unit) =>
+        {
+            units.push(unit);
+            ctx.attach(header.id, unit);
         }
         _ => {}
     }
@@ -202,10 +196,8 @@ pub fn add_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, 
 /// `RemoveUnit(unit)` for misc classes.
 pub fn remove_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, unit: UnitId) {
     match kind {
-        TaskKind::GetMaterials { resource, .. } => {
-            if resource.supplier == Some(unit) {
-                resource.supplier = None;
-            }
+        TaskKind::GetMaterials { resource, .. } if resource.supplier == Some(unit) => {
+            resource.supplier = None;
         }
         TaskKind::Repair { repair }
         | TaskKind::Reload { repair }
@@ -235,10 +227,8 @@ pub fn remove_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeade
         TaskKind::PlaceMines { units, .. } | TaskKind::Scavenge { units, .. } => {
             units.retain(|id| *id != unit);
         }
-        TaskKind::ClearZone { moving_unit, .. } => {
-            if *moving_unit == Some(unit) {
-                *moving_unit = None;
-            }
+        TaskKind::ClearZone { moving_unit, .. } if *moving_unit == Some(unit) => {
+            *moving_unit = None;
         }
         _ => {}
     }

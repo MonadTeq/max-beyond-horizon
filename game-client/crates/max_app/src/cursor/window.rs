@@ -366,14 +366,13 @@ pub fn window_cursor<D: max_core::universe::Dispatcher>(
                                 return CursorId::Transfer;
                             }
                         }
-                        crate::unitmenu::CURSOR_RELOAD => {
+                        crate::unitmenu::CURSOR_RELOAD
                             if i32::from(target.ammo)
                                 < target
                                     .base_values
-                                    .get_attribute(max_core::unit_values::ATTRIB_AMMO)
-                            {
-                                return CursorId::Reload;
-                            }
+                                    .get_attribute(max_core::unit_values::ATTRIB_AMMO) =>
+                        {
+                            return CursorId::Reload;
                         }
                         _ => {}
                     }

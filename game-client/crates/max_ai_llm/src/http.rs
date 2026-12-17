@@ -443,10 +443,7 @@ fn decode_chunked(body: &[u8]) -> Result<Vec<u8>, TransportError> {
     let mut out = Vec::new();
     let mut position = 0usize;
 
-    loop {
-        let Some(line_end) = find_subslice(&body[position..], b"\r\n") else {
-            break;
-        };
+    while let Some(line_end) = find_subslice(&body[position..], b"\r\n") {
         let line = &body[position..position + line_end];
         let size_text = std::str::from_utf8(line)
             .map_err(|_| TransportError::Protocol("chunk size is not UTF-8".to_string()))?

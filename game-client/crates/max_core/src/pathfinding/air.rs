@@ -44,8 +44,8 @@ pub fn scaled_distance4(distance_x: i32, distance_y: i32) -> i32 {
     let root = isqrt_u64(squared * 16);
     // floor(4*sqrt(d) + 0.5): 4*sqrt(d) >= root + 0.5
     //   ⇔ 64*d >= 4*root² + 4*root + 1.
-    let round_up = u128::from(squared) * 64
-        >= 4 * u128::from(root) * u128::from(root) + 4 * u128::from(root) + 1;
+    let round_up =
+        u128::from(squared) * 64 > 4 * u128::from(root) * u128::from(root) + 4 * u128::from(root);
     (root + u64::from(round_up)) as i32
 }
 

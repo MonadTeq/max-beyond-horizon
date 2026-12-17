@@ -31,52 +31,47 @@ pub(crate) fn cargo_get_net_production(
         | UnitType::LightVehiclePlant
         | UnitType::HeavyVehiclePlant
         | UnitType::TrainingHall
-        | UnitType::AirUnitsPlant => {
+        | UnitType::AirUnitsPlant
             if orders == UnitOrder::Build
                 && unit.state != UnitOrderState::UnitReady
-                && !unit.build_paused
-            {
-                cargo_apply_unit_consumption(
-                    unit.unit_type,
-                    max_allowed_build_rate(unit),
-                    &mut cargo,
-                );
-            }
+                && !unit.build_paused =>
+        {
+            cargo_apply_unit_consumption(unit.unit_type, max_allowed_build_rate(unit), &mut cargo);
         }
         UnitType::GoldRefinery
         | UnitType::PowerStation
         | UnitType::PowerGenerator
         | UnitType::Habitat
         | UnitType::ResearchCentre
-        | UnitType::EcoSphere => {
-            if orders == UnitOrder::PowerOn {
-                cargo_apply_unit_consumption(unit.unit_type, 1, &mut cargo);
-            }
+        | UnitType::EcoSphere
+            if orders == UnitOrder::PowerOn =>
+        {
+            cargo_apply_unit_consumption(unit.unit_type, 1, &mut cargo);
         }
-        UnitType::MiningStation => {
-            if orders == UnitOrder::PowerOn || orders == UnitOrder::NewAllocate {
-                let mut difficulty_factor = 4;
+        UnitType::MiningStation
+            if (orders == UnitOrder::PowerOn || orders == UnitOrder::NewAllocate) =>
+        {
+            let mut difficulty_factor = 4;
 
-                if state
-                    .teams
-                    .get(unit.team.0 as usize)
-                    .is_some_and(|info| info.team_type == TeamKind::Computer)
-                {
-                    let opponent = state.ai.settings.opponent;
-                    if opponent == Opponent::Master as u8 {
-                        difficulty_factor = 5;
-                    } else if opponent == Opponent::God as u8 {
-                        difficulty_factor = 6;
-                    }
+            if state
+                .teams
+                .get(unit.team.0 as usize)
+                .is_some_and(|info| info.team_type == TeamKind::Computer)
+            {
+                let opponent = state.ai.settings.opponent;
+                if opponent == Opponent::Master as u8 {
+                    difficulty_factor = 5;
+                } else if opponent == Opponent::God as u8 {
+                    difficulty_factor = 6;
                 }
-
-                cargo.gold += (i32::from(unit.gold_mining) * difficulty_factor) / 4;
-                cargo.raw += (i32::from(unit.raw_mining) * difficulty_factor) / 4;
-                cargo.fuel += (i32::from(unit.fuel_mining) * difficulty_factor) / 4;
-                cargo.free_capacity += 16 - i32::from(unit.total_mining);
-
-                cargo_apply_unit_consumption(unit.unit_type, 1, &mut cargo);
             }
+
+            cargo.gold += (i32::from(unit.gold_mining) * difficulty_factor) / 4;
+            cargo.raw += (i32::from(unit.raw_mining) * difficulty_factor) / 4;
+            cargo.fuel += (i32::from(unit.fuel_mining) * difficulty_factor) / 4;
+            cargo.free_capacity += 16 - i32::from(unit.total_mining);
+
+            cargo_apply_unit_consumption(unit.unit_type, 1, &mut cargo);
         }
         _ => {}
     }

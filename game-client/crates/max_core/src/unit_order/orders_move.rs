@@ -126,7 +126,8 @@ pub(crate) fn process_order_move(ctx: &mut OrderContext<'_>) {
 
     match ctx.unit.state {
         UnitOrderState::ExecutingOrder => {
-            if !pursue_enemy(ctx) {
+            let pursuing = pursue_enemy(ctx);
+            if !pursuing {
                 perform_auto_survey(ctx);
                 animate(&ctx.unit);
             }
@@ -136,7 +137,8 @@ pub(crate) fn process_order_move(ctx: &mut OrderContext<'_>) {
             store_unit(ctx);
         }
         UnitOrderState::InProgress => {
-            if execute_move(ctx) {
+            let moved = execute_move(ctx);
+            if moved {
                 ai_task_flag(ctx.world, "Moving");
                 unit_move(ctx);
             }
@@ -150,13 +152,15 @@ pub(crate) fn process_order_move(ctx: &mut OrderContext<'_>) {
             ctx.blocked_on_path_request(false);
         }
         UnitOrderState::Init | UnitOrderState::MoveInit => {
-            if init_unit_move(ctx) && execute_move(ctx) {
+            let moved = init_unit_move(ctx) && execute_move(ctx);
+            if moved {
                 ai_task_flag(ctx.world, "Moving");
                 unit_move(ctx);
             }
         }
         UnitOrderState::MoveGettingPath => {
-            if !pursue_enemy(ctx) {
+            let pursuing = pursue_enemy(ctx);
+            if !pursuing {
                 perform_auto_survey(ctx);
                 animate(&ctx.unit);
             }

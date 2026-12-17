@@ -543,14 +543,13 @@ pub(crate) fn create_building_end_turn(
                                     &unit,
                                     site,
                                     CautionLevel::AvoidNextTurnsFire,
-                                ) =>
-                        {
+                                )
                             // `AbandonSite`.
-                            if ctx.world.is_active_turn(header.team) {
-                                ctx.halt_building(builder_id);
-                                if let TaskKind::CreateBuilding { op_state, .. } = kind {
-                                    *op_state = create_building_state::MOVING_TO_SITE;
-                                }
+                            && ctx.world.is_active_turn(header.team) =>
+                        {
+                            ctx.halt_building(builder_id);
+                            if let TaskKind::CreateBuilding { op_state, .. } = kind {
+                                *op_state = create_building_state::MOVING_TO_SITE;
                             }
                         }
                         _ => {}

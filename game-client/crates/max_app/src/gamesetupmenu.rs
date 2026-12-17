@@ -262,13 +262,7 @@ impl MissionSelectForm {
             MissionCategory::Training => "Training Missions",
             MissionCategory::Scenario => "Stand Alone Missions",
             MissionCategory::Campaign => "Campaign Game",
-            MissionCategory::MultiPlayerScenario => {
-                if self.single_player {
-                    "Custom Scenarios"
-                } else {
-                    "Multiplayer Scenarios"
-                }
-            }
+            MissionCategory::MultiPlayerScenario if self.single_player => "Custom Scenarios",
             _ => "Multiplayer Scenarios",
         }
     }

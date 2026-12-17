@@ -560,10 +560,8 @@ impl SaveLoadMenu {
             Key::Left => self.step_selection(0, -1),
             Key::Right => self.step_selection(0, 1),
             Key::Tab => self.editing = !self.editing,
-            Key::Backspace => {
-                if self.editing && self.mode == SaveLoadMode::Save {
-                    self.name.pop();
-                }
+            Key::Backspace if self.editing && self.mode == SaveLoadMode::Save => {
+                self.name.pop();
             }
             Key::Enter => {
                 return if self.mode == SaveLoadMode::Load {
@@ -572,10 +570,13 @@ impl SaveLoadMenu {
                     self.save_action()
                 }
             }
-            Key::Char(character) if self.editing && self.mode == SaveLoadMode::Save => {
-                if self.name.len() < 29 && (character.is_ascii_graphic() || character == ' ') {
-                    self.name.push(character);
-                }
+            Key::Char(character)
+                if self.editing
+                    && self.mode == SaveLoadMode::Save
+                    && self.name.len() < 29
+                    && (character.is_ascii_graphic() || character == ' ') =>
+            {
+                self.name.push(character);
             }
             _ => {}
         }

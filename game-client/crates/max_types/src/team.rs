@@ -122,10 +122,9 @@ impl ResearchTopicInfo {
     /// `(allocation + turns_to_complete - 1) / allocation`); 0 when `allocation == 0`.
     pub fn turns_remaining(&self) -> u32 {
         if self.allocation == 0 {
-            0
-        } else {
-            (self.allocation + self.turns_to_complete - 1) / self.allocation
+            return 0;
         }
+        (self.allocation + self.turns_to_complete - 1) / self.allocation
     }
 
     /// Progress of one turn — C++ `game_manager.cpp:2072` /

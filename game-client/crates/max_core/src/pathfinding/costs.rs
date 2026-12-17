@@ -168,10 +168,10 @@ pub(crate) fn process_ground_cover(
         }
 
         match cover.unit_type {
-            UnitType::Bridge => {
-                if land_type & (access::SURFACE_TYPE_LAND | access::SURFACE_TYPE_WATER) != 0 {
-                    block_cell(costs, cover.grid, 4);
-                }
+            UnitType::Bridge
+                if land_type & (access::SURFACE_TYPE_LAND | access::SURFACE_TYPE_WATER) != 0 =>
+            {
+                block_cell(costs, cover.grid, 4);
             }
             UnitType::WaterPlatform => {
                 if land_type & access::SURFACE_TYPE_LAND != 0 {
@@ -180,12 +180,10 @@ pub(crate) fn process_ground_cover(
                     block_cell(costs, cover.grid, 0);
                 }
             }
-            UnitType::Road | UnitType::SmallSlab | UnitType::LargeSlab => {
-                if process_paved {
-                    block_cell(costs, cover.grid, 2);
-                    if cover.is_quad() {
-                        block_building(costs, cover.grid, 2);
-                    }
+            UnitType::Road | UnitType::SmallSlab | UnitType::LargeSlab if process_paved => {
+                block_cell(costs, cover.grid, 2);
+                if cover.is_quad() {
+                    block_building(costs, cover.grid, 2);
                 }
             }
             UnitType::LargeTape | UnitType::SmallTape => {
@@ -194,10 +192,10 @@ pub(crate) fn process_ground_cover(
                     block_building(costs, cover.grid, 0);
                 }
             }
-            UnitType::LandMine | UnitType::SeaMine => {
-                if cover.team != team && cover.is_detected_by_team(team) {
-                    block_cell(costs, cover.grid, 0);
-                }
+            UnitType::LandMine | UnitType::SeaMine
+                if cover.team != team && cover.is_detected_by_team(team) =>
+            {
+                block_cell(costs, cover.grid, 0);
             }
             _ => {}
         }

@@ -187,7 +187,7 @@ fn a_completed_level_applies_attack_upgrade_to_current_values() {
     );
 
     // C++ `ResearchMenu_ApplyUpgrades`: delta = (level * base) / 10 - 0.
-    let expected_delta = (base_attack / 10) as u16;
+    let expected_delta = base_attack / 10;
     assert_eq!(
         units.current_values[tank].attack,
         base_attack + expected_delta

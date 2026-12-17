@@ -229,20 +229,16 @@ pub fn add_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, 
     match kind {
         TaskKind::Attack(_) => attack_add_unit(kind, ctx, header, unit),
         TaskKind::KillUnit(_) => kill_unit_add_unit(kind, ctx, header, unit),
-        TaskKind::FrontalAttack { units1, .. } => {
-            if !units1.contains(&unit) {
-                units1.push(unit);
-                ctx.attach(header.id, unit);
-            }
+        TaskKind::FrontalAttack { units1, .. } if !units1.contains(&unit) => {
+            units1.push(unit);
+            ctx.attach(header.id, unit);
         }
         TaskKind::SupportAttack { .. } => support_attack_add_unit(kind, ctx, header, unit),
         TaskKind::AttackReserve { .. } => attack_reserve_add_unit(kind, ctx, header, unit),
         TaskKind::DefenseReserve { .. } => defense_reserve_add_unit(kind, ctx, header, unit),
-        TaskKind::Escort { escort, .. } => {
-            if escort.is_none() {
-                *escort = Some(unit);
-                ctx.attach(header.id, unit);
-            }
+        TaskKind::Escort { escort, .. } if escort.is_none() => {
+            *escort = Some(unit);
+            ctx.attach(header.id, unit);
         }
         _ => {}
     }
@@ -284,22 +280,18 @@ pub fn remove_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeade
 
             units.retain(|id| *id != unit);
         }
-        TaskKind::Escort { escort, target, .. } => {
-            if *escort == Some(unit) || *target == Some(unit) {
-                ctx.remove_self(header.id);
-            }
+        TaskKind::Escort { escort, target, .. }
+            if (*escort == Some(unit) || *target == Some(unit)) =>
+        {
+            ctx.remove_self(header.id);
         }
-        TaskKind::WaitToAttack { attacker } => {
-            if *attacker == Some(unit) {
-                ctx.remove_self(header.id);
-            }
+        TaskKind::WaitToAttack { attacker } if *attacker == Some(unit) => {
+            ctx.remove_self(header.id);
         }
         TaskKind::Retreat {
             unit_to_retreat, ..
-        } => {
-            if *unit_to_retreat == Some(unit) {
-                ctx.remove_self(header.id);
-            }
+        } if *unit_to_retreat == Some(unit) => {
+            ctx.remove_self(header.id);
         }
         _ => {}
     }

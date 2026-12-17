@@ -730,11 +730,11 @@ where
     match app.self_destruct_input(event) {
         Some(crate::selfdestruct::SelfDestructAction::None) => {
             // `Arm` (`units_manager.cpp:312`): sfx `MBUTT0`.
-            if stage_before == Some(crate::selfdestruct::Stage::Confirm)
+            let armed = stage_before == Some(crate::selfdestruct::Stage::Confirm)
                 && app
                     .self_destruct()
-                    .is_some_and(|menu| menu.stage == crate::selfdestruct::Stage::Armed)
-            {
+                    .is_some_and(|menu| menu.stage == crate::selfdestruct::Stage::Armed);
+            if armed {
                 app.play_sfx(Sfx::Button);
             }
         }

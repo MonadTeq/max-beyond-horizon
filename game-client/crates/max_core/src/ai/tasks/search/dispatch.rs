@@ -92,11 +92,9 @@ pub fn add_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, 
         TaskKind::Survey { .. } | TaskKind::Explore { .. } | TaskKind::FindMines { .. } => {
             search_add_unit(kind, ctx, header, unit);
         }
-        TaskKind::AutoSurvey { unit: slot, .. } => {
-            if slot.is_none() {
-                *slot = Some(unit);
-                ctx.attach(header.id, unit);
-            }
+        TaskKind::AutoSurvey { unit: slot, .. } if slot.is_none() => {
+            *slot = Some(unit);
+            ctx.attach(header.id, unit);
         }
         _ => {}
     }
@@ -123,10 +121,8 @@ pub fn remove_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeade
             // stays alive to request the remaining reconnaissance types.
             search.units.retain(|id| *id != unit);
         }
-        TaskKind::AutoSurvey { unit: slot, .. } => {
-            if *slot == Some(unit) {
-                ctx.remove_self(header.id);
-            }
+        TaskKind::AutoSurvey { unit: slot, .. } if *slot == Some(unit) => {
+            ctx.remove_self(header.id);
         }
         _ => {}
     }

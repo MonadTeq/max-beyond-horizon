@@ -317,10 +317,8 @@ pub fn add_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, 
             unit_to_activate,
             unit_parent,
             ..
-        } => {
-            if *unit_to_activate == Some(unit) || *unit_parent == Some(unit) {
-                activate_run(kind, ctx, header);
-            }
+        } if (*unit_to_activate == Some(unit) || *unit_parent == Some(unit)) => {
+            activate_run(kind, ctx, header);
         }
         _ => {}
     }
@@ -331,20 +329,16 @@ pub fn remove_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeade
     let _ = header;
     match kind {
         TaskKind::CreateUnit { .. } => create_unit_remove_unit(kind, ctx, unit),
-        TaskKind::CreateBuilding { builder, .. } => {
-            if *builder == Some(unit) {
-                *builder = None;
-            }
+        TaskKind::CreateBuilding { builder, .. } if *builder == Some(unit) => {
+            *builder = None;
         }
         TaskKind::ObtainUnits { .. } => {}
         TaskKind::Activate {
             unit_to_activate,
             unit_parent,
             ..
-        } => {
-            if *unit_to_activate == Some(unit) || *unit_parent == Some(unit) {
-                ctx.remove_self(header.id);
-            }
+        } if (*unit_to_activate == Some(unit) || *unit_parent == Some(unit)) => {
+            ctx.remove_self(header.id);
         }
         _ => {}
     }

@@ -11,7 +11,8 @@ pub(crate) fn process_order_build(ctx: &mut OrderContext<'_>) {
             start_building(ctx.world, &mut ctx.unit);
         }
         UnitOrderState::InProgress => {
-            if execute_move(ctx) {
+            let moved = execute_move(ctx);
+            if moved {
                 ai_task_flag(ctx.world, "Moving");
                 unit_move(ctx);
             }
@@ -20,11 +21,11 @@ pub(crate) fn process_order_build(ctx: &mut OrderContext<'_>) {
             ai_task_flag(ctx.world, "Moving");
             unit_move(ctx);
         }
-        UnitOrderState::BuildInProgress => {
-            if ctx.world.settings_effects && ctx.unit.unit_type == UnitType::Constructor {
-                // The construction animation advances `moved` (as in C++).
-                ctx.unit.moved = ctx.unit.moved.wrapping_add(1);
-            }
+        UnitOrderState::BuildInProgress
+            if ctx.world.settings_effects && ctx.unit.unit_type == UnitType::Constructor =>
+        {
+            // The construction animation advances `moved` (as in C++).
+            ctx.unit.moved = ctx.unit.moved.wrapping_add(1);
         }
         UnitOrderState::BuildCancel | UnitOrderState::BuildAbort => {
             ai_task_flag(ctx.world, "Build cancel");

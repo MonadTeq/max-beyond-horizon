@@ -76,15 +76,13 @@ pub fn draw_unit_selector(
     let mut size1 = size1_world * zoom / 64;
     let mut size2 = size2_world * zoom / 64 - 2;
     let half = half_world * zoom / 64;
-    let mut offsetx = anchor.0 - half + 1;
-    let mut offsety = anchor.1 - half + 1;
     let mut color = marker_color;
     let mut painted = 0;
 
-    for _ in 0..3 {
+    for step in 0..3 {
         let rgba = Rgba::from_rgba(palette[usize::from(color)]);
-        let x0 = offsetx;
-        let y0 = offsety;
+        let x0 = anchor.0 - half + 1 + step;
+        let y0 = anchor.1 - half + 1 + step;
 
         // Top-left.
         painted += selector_line(frame, x0, y0, x0 + size1, y0, rgba);
@@ -107,8 +105,6 @@ pub fn draw_unit_selector(
         painted += selector_line(frame, x0, y1, x0, y1 - size1, rgba);
 
         size2 -= 2;
-        offsetx += 1;
-        offsety += 1;
         size1 -= 1;
         color ^= 0xFF;
     }

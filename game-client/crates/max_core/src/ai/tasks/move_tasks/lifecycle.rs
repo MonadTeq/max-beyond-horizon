@@ -74,15 +74,11 @@ pub fn add_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, 
                 ctx.remind_move_finished(unit, true);
             }
         }
-        TaskKind::MoveHome { unit: slot, .. } => {
-            if slot.is_none() {
-                *slot = Some(unit);
-            }
+        TaskKind::MoveHome { unit: slot, .. } if slot.is_none() => {
+            *slot = Some(unit);
         }
-        TaskKind::Rendezvous { unit2, .. } => {
-            if unit2.is_none() {
-                *unit2 = Some(unit);
-            }
+        TaskKind::Rendezvous { unit2, .. } if unit2.is_none() => {
+            *unit2 = Some(unit);
         }
         TaskKind::Transport { .. } => {
             transport_add_unit(kind, ctx, header, unit);
@@ -95,15 +91,13 @@ pub fn add_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, 
 pub fn remove_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, unit: UnitId) {
     match kind {
         TaskKind::Move(_) => move_remove_unit(kind, ctx, header, unit),
-        TaskKind::MoveHome { unit: slot, .. } => {
-            if *slot == Some(unit) {
-                ctx.remove_self(header.id);
-            }
+        TaskKind::MoveHome { unit: slot, .. } if *slot == Some(unit) => {
+            ctx.remove_self(header.id);
         }
-        TaskKind::Rendezvous { unit1, unit2, .. } => {
-            if *unit1 == Some(unit) || *unit2 == Some(unit) {
-                ctx.remove_self(header.id);
-            }
+        TaskKind::Rendezvous { unit1, unit2, .. }
+            if (*unit1 == Some(unit) || *unit2 == Some(unit)) =>
+        {
+            ctx.remove_self(header.id);
         }
         TaskKind::Transport { .. } => {
             transport_remove_unit(kind, ctx, header, unit);

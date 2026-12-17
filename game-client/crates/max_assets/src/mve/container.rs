@@ -124,8 +124,8 @@ impl Mve {
                         break;
                     }
                     OP_END_OF_CHUNK => break,
-                    OP_CREATE_TIMER => {
-                        if opcode_size >= 6 {
+                    OP_CREATE_TIMER
+                        if opcode_size >= 6 => {
                             let rate = u32::from_le_bytes([
                                 data[data_start],
                                 data[data_start + 1],
@@ -136,11 +136,10 @@ impl Mve {
                                 u16::from_le_bytes([data[data_start + 4], data[data_start + 5]]);
                             frame_delay_us = rate.saturating_mul(u32::from(divider));
                         }
-                    }
-                    OP_ALLOC_AUDIO_BUFFERS => {
+                    OP_ALLOC_AUDIO_BUFFERS
                         // Version 0 and 1 share the first 6 bytes: flags, sample rate.
                         // `sndConfigure`: bit0 stereo, bit1 16 bit, bit2 delta compression.
-                        if opcode_size >= 6 {
+                        if opcode_size >= 6 => {
                             let flags =
                                 u16::from_le_bytes([data[data_start + 2], data[data_start + 3]]);
                             let sample_rate =
@@ -155,12 +154,11 @@ impl Mve {
                             audio = Some(format);
                             events.push(Event::AudioFormat(format));
                         }
-                    }
                     OP_SYNCH_AUDIO => {
                         // The oracle calls `sndSync`: a presentation clock marker only.
                     }
-                    OP_INIT_VIDEO_BUFFERS => {
-                        if opcode_size >= 6 {
+                    OP_INIT_VIDEO_BUFFERS
+                        if opcode_size >= 6 => {
                             let width_blocks =
                                 u16::from_le_bytes([data[data_start], data[data_start + 1]]);
                             let height_blocks =
@@ -175,9 +173,8 @@ impl Mve {
                             width = width_blocks.saturating_mul(8);
                             height = height_blocks.saturating_mul(fqty).saturating_mul(8);
                         }
-                    }
-                    OP_SET_PALETTE => {
-                        if opcode_size >= 4 {
+                    OP_SET_PALETTE
+                        if opcode_size >= 4 => {
                             let start =
                                 u16::from_le_bytes([data[data_start], data[data_start + 1]]);
                             let count =
@@ -192,16 +189,15 @@ impl Mve {
                                 }));
                             }
                         }
-                    }
                     OP_SET_DECODING_MAP1 => {
                         change_map = Some((data_start, opcode_size));
                     }
                     OP_SET_DECODING_MAP2 => {
                         map = Some((data_start, opcode_size));
                     }
-                    OP_AUDIO_FRAME | OP_SILENCE_FRAME => {
+                    OP_AUDIO_FRAME | OP_SILENCE_FRAME
                         // `MveOpcodeAudioFrame`: id u16, mask u16, length u16, data.
-                        if opcode_size >= AUDIO_HEADER_SIZE {
+                        if opcode_size >= AUDIO_HEADER_SIZE => {
                             let mask =
                                 u16::from_le_bytes([data[data_start + 2], data[data_start + 3]]);
                             let decoded_len =
@@ -216,7 +212,6 @@ impl Mve {
                                 silent: opcode == OP_SILENCE_FRAME,
                             }));
                         }
-                    }
                     OP_VIDEO_DATA_11 | OP_VIDEO_DATA_10 | OP_VIDEO_DATA_06 => {
                         if opcode_size < VIDEO_HEADER_SIZE {
                             return Err(MveError::TruncatedVideoHeader {
