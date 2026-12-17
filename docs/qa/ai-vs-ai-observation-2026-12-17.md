@@ -513,3 +513,85 @@ combat-driver topics, not construction planning, and remain for their own task.
 The rebuilt artifacts are in `qa/out/ai-vs-ai-observation-2026-12-17/`; the
 connector and support-block unit tests are in
 `game-client/crates/max_drivers/tests/bt_training.rs`.
+
+## 8. Follow-up — attack targets by type, coordinated raids and footprint allocation (owner tasks #5, #7, #8)
+
+- **Role:** Developer (DeepSeek v4 Flash).
+- **Task:** close Q-AI-05 (anti-air battery ordered at a ground Scout), Q-AI-07
+  (lone surveyor/tank raids into the enemy base) and Q-AI-08 (a mine allocated
+  raw on a square whose footprint has none).
+- **Run:** the same harness, the same seed `20261217`, 100 rounds, after the fixes.
+
+### 8.1 Root causes
+
+- **Q-AI-05.** The target filters used `reaches_surface` (the movement surface)
+  only. `MobileAntiAir` is a land hull with the air-only target mask of
+  `Access_GetValidAttackTargetTypes` (`access.cpp:1841-1888`), so a ground
+  `Scout` passed the filter and the battery kept repeating an order it can never
+  fire. The oracle's authority is `Access_IsValidAttackTarget`
+  (`access.cpp:1968-1993`).
+- **Q-AI-07.** `pick_advance` marched the armed units to a visible or remembered
+  enemy with no support gate — only the fog-search branch used `gather`. The
+  survey branch chose the nearest unmined deposit on the whole map, including the
+  enemy's expansion field, with no damage check; the oracle's `TaskSurvey`
+  searches a local box and tests the damage-potential map (`tasksurvey.cpp:68-83`).
+- **Q-AI-08.** `mine_allocations` tested `ore_of_kind` over the built-in AI's 4×4
+  **planning** window. `SetInitialMining` / `mining_survey` read the mine's own
+  2×2 footprint (`Survey_GetResourcesInArea(grid, 1)`,
+  `units_manager.cpp:1484-1513`). The fog fallback also invented a raw share when
+  raw and gold were not visible even though the footprint showed fuel.
+
+### 8.2 Fixes
+
+- `heuristics::can_attack_target` applies
+  `is_valid_attack_target_type` and keeps the surface rule for non-anti-air
+  weapons (the anti-air family is a land, sea or stationary hull with an air-only
+  target set). It is used by `pick_engagement`, `pick_advance`, the finish-off
+  target choice and the reference tree's nearest-enemy pick.
+- `pick_advance` requires `gather` units that can actually attack the target
+  type for visible and remembered targets, as the search branch already did. The
+  survey and scout resource targets pass a recon safety filter (no visible enemy
+  within four cells and no enemy weapon reach), the survey branch serves deposits
+  within twelve cells of the surveyor, and the exploration fallback skips unsafe
+  cells.
+- `MiningSplit` carries `deposit_known` and the per-kind footprint availability;
+  `mine_allocations` reads `footprint_ore_of_kind`; `allocation_differs`
+  re-issues a split that still allocates a kind the footprint lacks. The raw
+  fallback for a partially known footprint is removed; the all-unknown fog
+  default split stays.
+
+### 8.3 New tests
+
+| Test | Pins |
+|---|---|
+| `a_mobile_anti_air_does_not_target_a_ground_scout` | a ground Scout draws no `MoveToAttack` and no march from the anti-air battery |
+| `a_mobile_anti_air_targets_an_aircraft` | an aircraft is still a valid target for the battery |
+| `a_raid_waits_for_support_and_then_marches_together` | a lone tank waits; the gathered group marches on the firing ring |
+| `a_surveyor_avoids_a_deposit_under_enemy_guard` | the surveyor takes the safe deposit, not the one next to an enemy |
+| `a_surveyor_does_not_cross_the_map_to_a_far_deposit` | no one-way survey trip to a far deposit |
+| `a_mine_allocates_only_the_deposit_in_its_footprint` | raw/gold outside the 2×2 footprint are not allocated; raw inside it is |
+| `a_mine_drops_a_share_its_footprint_lacks` | a stale seeded share for a kind absent from the footprint is corrected |
+| `the_reference_tree_does_not_attack_a_ground_tank_with_an_anti_air_battery` | the reference tree's nearest-enemy pick also filters by target type |
+
+All are in `game-client/crates/max_drivers/tests/bt_training.rs` except the
+reference-tree test, which is in `bt_driver.rs`.
+
+### 8.4 Re-run result
+
+| Item | Result |
+|---|---|
+| Rounds played | **100 / 100**, turn counter 101, game over early: no |
+| Driver stats RED / GREEN | 100 / 100 turns, accepted 41 / 62, rejected 0 / 0, timeouts 0 / 0, fallbacks 0 / 0, failures 0 / 0 |
+| Final units RED / GREEN | 11 / 14 |
+| `MobileAntiAir` `MoveToAttack` orders | **0** (Q-AI-05 recorded 22 from RED #96); the 4 battery orders are plain `Move` repositionings |
+| Mines (allocation total/raw/fuel/gold) | base #8 / #8211: **6 / 0 / 6 / 0** (footprint live 0 / 0 / 16); second #33 / #8228: **11 / 0 / 6 / 5** (footprint live 0 / 16 / 16) |
+| Surveyors | RED #2 served the local expansion field, then explored; no survey order names the enemy field. It was destroyed at (30,27) on turn 51. GREEN #8205 was not sent to the RED field and survived the run |
+
+The full-observation run had no aircraft, so the air half of Q-AI-05 is pinned by
+the focused tests above; the ground half is confirmed by the 0 `MoveToAttack`
+orders and the test. The first march of RED Tank #3 and Scout #29 (round 3) is
+the `FinishOff` concentration of the whole two-unit army (value 17 against the
+visible enemy tank's 8, the 2× endgame threshold), not a lone advance: both
+units move to the standoff ring of the enemy complex together.
+
+The rebuilt artifacts are in `qa/out/ai-vs-ai-observation-2026-12-17/`.
