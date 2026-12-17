@@ -27,6 +27,10 @@ pub mod heuristics;
 pub mod profile;
 pub mod tree;
 
+/// The utility ranking of the tactical choices (`UtilitySelector` over the heuristic
+/// scores); a private helper of the tree.
+mod utility;
+
 pub use blackboard::{
     chebyshev, AiBlackboard, EnemyCensusEntry, SeenEnemy, ThreatEntry, ThreatMap, COMMAND_OUTBOX,
     DEFAULT_THREAT_RADIUS, JOURNAL_CAPACITY, STRATEGY_LOG_CAPACITY,

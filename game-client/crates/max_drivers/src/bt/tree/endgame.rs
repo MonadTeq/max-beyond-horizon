@@ -4,6 +4,8 @@
 
 use super::*;
 
+use crate::bt::utility;
+
 /// Cycle 4: what the finish-off branch sends the army to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct FinishTarget {
@@ -62,7 +64,7 @@ pub(super) fn finish_target(blackboard: &AiBlackboard, ratio: i32) -> Option<Fin
         .iter()
         .map(|enemy| enemy.id)
         .collect();
-    let mut best: Option<(i32, i16, i16, i16, FinishTarget)> = None;
+    let mut candidates: Vec<(i32, (i16, i16, i16), FinishTarget)> = Vec::new();
 
     for enemy in blackboard.visible_enemies() {
         let building = heuristics::unit_flags_for(enemy.unit_type) & unit_flags::STATIONARY != 0;
@@ -76,9 +78,9 @@ pub(super) fn finish_target(blackboard: &AiBlackboard, ratio: i32) -> Option<Fin
             .map(i32::from)
             .unwrap_or_else(|| heuristics::hits(enemy.unit_type));
 
-        consider_finish(
+        push_finish_candidate(
             &attackers,
-            &mut best,
+            &mut candidates,
             enemy.grid,
             enemy.unit_type,
             Some(enemy.id),
@@ -92,9 +94,9 @@ pub(super) fn finish_target(blackboard: &AiBlackboard, ratio: i32) -> Option<Fin
             continue;
         }
 
-        consider_finish(
+        push_finish_candidate(
             &attackers,
-            &mut best,
+            &mut candidates,
             seen.cell,
             seen.unit_type,
             None,
@@ -103,7 +105,7 @@ pub(super) fn finish_target(blackboard: &AiBlackboard, ratio: i32) -> Option<Fin
         );
     }
 
-    if best.is_none() {
+    if candidates.is_empty() {
         // No complex known: finish the units the slot can see (the enemy army is gone,
         // these are the spotters and the builders).
         for enemy in blackboard.visible_enemies() {
@@ -112,9 +114,9 @@ pub(super) fn finish_target(blackboard: &AiBlackboard, ratio: i32) -> Option<Fin
                 .map(i32::from)
                 .unwrap_or_else(|| heuristics::hits(enemy.unit_type));
 
-            consider_finish(
+            push_finish_candidate(
                 &attackers,
-                &mut best,
+                &mut candidates,
                 enemy.grid,
                 enemy.unit_type,
                 Some(enemy.id),
@@ -124,13 +126,16 @@ pub(super) fn finish_target(blackboard: &AiBlackboard, ratio: i32) -> Option<Fin
         }
     }
 
-    best.map(|(_, _, _, _, target)| target)
+    // The `UtilitySelector` ranks the targets by our `P(t)` score. The former key was
+    // `(score, x, y, id)` with the maximum winning, so the tie key is ordered ascending
+    // and the selector's insertion-order tie-break keeps the same winner.
+    utility::pick_with_ties(candidates)
 }
 
-/// Scores one endgame candidate by `P(t)` and keeps it when it beats the current best.
-fn consider_finish(
+/// Scores one endgame candidate by `P(t)` and records it with its tie key.
+fn push_finish_candidate(
     attackers: &[ViewUnit],
-    best: &mut Option<(i32, i16, i16, i16, FinishTarget)>,
+    candidates: &mut Vec<(i32, (i16, i16, i16), FinishTarget)>,
     cell: Point,
     unit_type: UnitType,
     id: Option<u16>,
@@ -153,29 +158,23 @@ fn consider_finish(
         .map(|unit| heuristics::damage(unit.unit_type))
         .sum();
     let score = heuristics::target_score(anchor, unit_type, cell, hits, projected).score;
-    let key = (
-        score,
+    let tie = (
         cell.x,
         cell.y,
         id.and_then(|id| i16::try_from(id).ok()).unwrap_or(i16::MAX),
     );
-    let current = best.map(|(score, x, y, id, _)| (score, x, y, id));
 
-    if current.is_none_or(|current| key > current) {
-        *best = Some((
-            key.0,
-            key.1,
-            key.2,
-            key.3,
-            FinishTarget {
-                cell,
-                unit_type,
-                id,
-                visible,
-                hits,
-            },
-        ));
-    }
+    candidates.push((
+        score,
+        tie,
+        FinishTarget {
+            cell,
+            unit_type,
+            id,
+            visible,
+            hits,
+        },
+    ));
 }
 
 /// Concentrates the army on the enemy complex and attacks it.

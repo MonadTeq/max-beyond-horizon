@@ -4,6 +4,8 @@
 
 use super::*;
 
+use crate::bt::utility;
+
 // ---------------------------------------------------------------------------
 // Site scoring (§3.4)
 // ---------------------------------------------------------------------------
@@ -75,7 +77,7 @@ pub fn best_mine_site_for(
     ignore: Option<UnitId>,
 ) -> Option<Point> {
     let team_hub = hub(view);
-    let mut candidates: Vec<(i32, i32, i16, i16, Point)> = Vec::new();
+    let mut candidates: Vec<(i32, (i32, i16, i16), Point)> = Vec::new();
 
     for resource in &view.map.resources {
         if resource.amount == 0 {
@@ -107,16 +109,14 @@ pub fn best_mine_site_for(
 
                 let score = mine_site_score_with_ore(ore, view, threat, corner, ignore);
                 let distance = i32::from(chebyshev(corner, team_hub));
+                let tie = (distance, corner.x, corner.y);
 
-                candidates.push((score, distance, corner.x, corner.y, corner));
+                candidates.push((score, tie, corner));
             }
         }
     }
 
-    candidates
-        .sort_by_key(|(score, distance, x, y, _)| (std::cmp::Reverse(*score), *distance, *x, *y));
-
-    candidates.first().map(|(_, _, _, _, cell)| *cell)
+    utility::pick_with_ties(candidates)
 }
 
 /// `Connectivity(c)` of §3.4 — the share of ring-1 cells occupied by an own building.
@@ -180,7 +180,7 @@ pub fn best_build_site(
     }
 
     let team_hub = hub(view);
-    let mut candidates: Vec<(i32, i32, i16, i16, Point)> = Vec::new();
+    let mut candidates: Vec<(i32, (i32, i16, i16), Point)> = Vec::new();
 
     for anchor in anchors {
         for radius in 1..=SITE_SEARCH_RADIUS {
@@ -189,21 +189,14 @@ pub fn best_build_site(
                     continue;
                 }
 
-                candidates.push((
-                    build_site_score(view, threat, corner),
-                    i32::from(chebyshev(corner, team_hub)),
-                    corner.x,
-                    corner.y,
-                    corner,
-                ));
+                let tie = (i32::from(chebyshev(corner, team_hub)), corner.x, corner.y);
+
+                candidates.push((build_site_score(view, threat, corner), tie, corner));
             }
         }
     }
 
-    candidates
-        .sort_by_key(|(score, distance, x, y, _)| (std::cmp::Reverse(*score), *distance, *x, *y));
-
-    candidates.first().map(|(_, _, _, _, cell)| *cell)
+    utility::pick_with_ties(candidates)
 }
 
 /// The building footprint of a type in cells (`production::footprint`, 1 or 2).

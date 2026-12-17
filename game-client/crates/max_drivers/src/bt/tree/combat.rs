@@ -4,6 +4,8 @@
 
 use super::*;
 
+use crate::bt::utility::{self, Scored};
+
 /// `true` when `cell` is inside the **weapon** reach of `unit`.
 ///
 /// The attack radius is a Euclidean circle (`Access_IsWithinAttackRange`,
@@ -78,7 +80,7 @@ pub(super) fn pick_engagement(
 
     let demand = demand_quarters.max(1);
     let threat = blackboard.threat_map();
-    let mut best: Option<(i32, Engagement)> = None;
+    let mut candidates: Vec<Scored<Engagement>> = Vec::new();
 
     for enemy in enemies {
         let target_hits = enemy
@@ -118,18 +120,18 @@ pub(super) fn pick_engagement(
             heuristics::target_score(anchor, enemy.unit_type, enemy.grid, target_hits, projected)
                 .score;
 
-        if best.as_ref().is_none_or(|(current, _)| score > *current) {
-            best = Some((
-                score,
-                Engagement {
-                    target: enemy.clone(),
-                    attackers: in_range,
-                },
-            ));
-        }
+        candidates.push(Scored {
+            score,
+            value: Engagement {
+                target: enemy.clone(),
+                attackers: in_range,
+            },
+        });
     }
 
-    best.map(|(_, engagement)| engagement)
+    // The `UtilitySelector` ranks the feasible engagements by our `P(t)` score; the
+    // scan order of the view is the tie order, exactly as the former strict `>` scan.
+    utility::pick(candidates)
 }
 
 /// One engagement the group accepts.

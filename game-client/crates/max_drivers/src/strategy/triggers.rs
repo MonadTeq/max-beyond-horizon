@@ -28,7 +28,9 @@
 //!
 //! The incumbent keeps a flat bonus `X` ([`StrategySettings::min_score_margin`]); a
 //! switch needs a **net lead of `Y = X + 1`** and the incumbent to have held for the
-//! cooldown ([`StrategySettings::min_stable_turns`]). The initial pick is exempt.
+//! cooldown ([`StrategySettings::min_stable_turns`]). The cooldown check is playact's
+//! `Cooldown` gate ([`super::SwitchCooldown`]); the blackboard's switch anchor
+//! primes the pure entry points. The initial pick is exempt.
 //!
 //! # The R3 override (§2 of the triggers document, owner decision)
 //!
@@ -42,6 +44,7 @@ use max_core::observer::{AiVisibleEventKind, ViewPhaseKind};
 
 use crate::bt::AiBlackboard;
 
+use super::cooldown::SwitchCooldown;
 use super::rules::{apply_directive_scored, starting_strategy};
 use super::types::{
     is_significant, Directive, Strategy, StrategyDecision, StrategyScores, StrategySettings,
@@ -134,11 +137,28 @@ pub fn evaluation_request(
 /// One evaluation pass: scores, selects and writes the directive.
 ///
 /// Returns the decision the layer recorded, or `None` when no trigger fired. This is the
-/// driver's call site; [`apply_directive`](super::apply_directive) remains the only
-/// mutation of the blackboard.
+/// pure entry point of the strategic layer: it reconstructs the cooldown gate from the
+/// blackboard's switch anchor as [`super::SwitchCooldown::from_anchor`]. The driver uses
+/// [`tick_with_gate`] with its persistent playact gate instead.
 pub fn tick(
     blackboard: &mut AiBlackboard,
     settings: &StrategySettings,
+) -> Option<StrategyDecision> {
+    let mut cooldown = SwitchCooldown::from_anchor(blackboard, settings.min_stable_turns);
+
+    tick_with_gate(blackboard, settings, &mut cooldown)
+}
+
+/// [`tick`] with the driver's persistent playact cooldown gate.
+///
+/// The gate is ticked only when a real switch is due: an admitted tick starts the
+/// cooldown at the current turn, a blocked tick keeps the incumbent. This is the
+/// driver's call site; [`apply_directive`](super::apply_directive) remains the only
+/// mutation of the blackboard.
+pub fn tick_with_gate(
+    blackboard: &mut AiBlackboard,
+    settings: &StrategySettings,
+    cooldown: &mut SwitchCooldown,
 ) -> Option<StrategyDecision> {
     let request = evaluation_request(blackboard, settings)?;
     let first = blackboard.last_evaluation().is_none();
@@ -153,19 +173,35 @@ pub fn tick(
     let chosen = if first {
         resolve_random(starting_strategy(blackboard, settings))
     } else if settings.allow_roll {
-        resolve_random(super::rules::roll_strategy(blackboard.rng_mut(), &scores))
+        let rolled = resolve_random(super::rules::roll_strategy(blackboard.rng_mut(), &scores));
+
+        // The roll bypasses the hysteresis/cooldown (the settings keep the roll and the
+        // deterministic selection exclusive), but a switch still arms the gate so the
+        // gate and the switch anchor agree.
+        let incumbent = blackboard
+            .current_strategy()
+            .map(|directive| directive.strategy);
+
+        if incumbent.is_some_and(|previous| previous != rolled) {
+            let turn = blackboard.view().map_or(0, |view| view.phase.turn_counter);
+
+            cooldown.restart(turn);
+        }
+
+        rolled
     } else {
         // The `ai.evaluate_strategy` span wraps the pure scoring + selection
         // (telemetry catalog §4); the hysteresis then decides whether the selected
         // challenger may replace the incumbent.
         let challenger = super::rules::evaluate_strategy_with(blackboard, settings);
 
-        choose(
+        choose_with_gate(
             blackboard,
             &scores,
             challenger,
             settings,
             request.overridden,
+            cooldown,
         )
     };
 
@@ -182,6 +218,10 @@ pub fn tick(
 
 /// The hysteresis decision (§4.3): the incumbent unless the selected challenger clears
 /// `Y = X + 1` and the cooldown.
+///
+/// The cooldown check uses a gate reconstructed from the blackboard's switch anchor; the
+/// runtime path in [`tick_with_gate`] uses the persistent gate of the driver and shares
+/// [`choose_with_gate`].
 pub fn choose(
     blackboard: &AiBlackboard,
     scores: &StrategyScores,
@@ -189,7 +229,29 @@ pub fn choose(
     settings: &StrategySettings,
     overridden: bool,
 ) -> Strategy {
+    let mut cooldown = SwitchCooldown::from_anchor(blackboard, settings.min_stable_turns);
+
+    choose_with_gate(
+        blackboard,
+        scores,
+        challenger,
+        settings,
+        overridden,
+        &mut cooldown,
+    )
+}
+
+/// The score-margin and cooldown decision over an explicit playact gate.
+fn choose_with_gate(
+    blackboard: &AiBlackboard,
+    scores: &StrategyScores,
+    challenger: Strategy,
+    settings: &StrategySettings,
+    overridden: bool,
+    cooldown: &mut SwitchCooldown,
+) -> Strategy {
     let Some(current) = blackboard.current_strategy() else {
+        // The first pick is the MatchStart baseline: no switch and no cooldown yet.
         return resolve_random(challenger);
     };
 
@@ -209,20 +271,21 @@ pub fn choose(
         return incumbent;
     }
 
-    // The cooldown: no second switch inside `min_stable_turns` of the previous one; the
-    // `MatchStart` baseline's first switch is exempt ("the initial pick is exempt",
-    // `strategy-triggers.md` §2), and the R3 override bypasses the cooldown (it resets it
-    // through the fresh `last_switch_turn`/`started_turn` of the new directive).
     let turn = blackboard.view().map_or(0, |view| view.phase.turn_counter);
-    let cooled_down = blackboard
-        .last_strategy_switch_turn()
-        .is_none_or(|last| turn - last >= settings.min_stable_turns);
 
-    if !overridden && !cooled_down {
-        return incumbent;
+    // The R3 override bypasses the cooldown and restarts it at the override switch; a
+    // regular switch needs the playact `Cooldown` gate to admit it.
+    if overridden {
+        cooldown.restart(turn);
+
+        return challenger;
     }
 
-    challenger
+    if cooldown.admit(turn) {
+        challenger
+    } else {
+        incumbent
+    }
 }
 
 /// The wrong-choice signal of R3 (`docs/ai/strategic-layer-risks.md` §1 S1,

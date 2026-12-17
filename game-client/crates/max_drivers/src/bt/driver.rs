@@ -128,6 +128,8 @@ pub struct BtDriver {
     /// The strategic layer's settings (`strategic-layer-design.md` §7.1). Off unless the
     /// slot opts in, so the shipped fixed-profile behavior does not move (§2, §9).
     strategy: crate::strategy::StrategySettings,
+    /// The playact `Cooldown` gate of the strategy switch (`min_stable_turns`).
+    strategy_cooldown: crate::strategy::SwitchCooldown,
     /// How many canonical strategy log lines the engine has already reported.
     strategy_log_seen: u64,
 }
@@ -176,6 +178,9 @@ impl BtDriver {
             max_operations,
             profile: None,
             strategy: crate::strategy::StrategySettings::disabled(),
+            strategy_cooldown: crate::strategy::SwitchCooldown::new(
+                crate::strategy::DEFAULT_MIN_STABLE_TURNS,
+            ),
             strategy_log_seen: 0,
         }
     }
@@ -202,6 +207,8 @@ impl DriverEngine for BtDriver {
         // `"strategy":"auto"` together with the match difficulty, and the layer picks
         // the starting posture from that difficulty (`strategy/types.rs`, CG-4 closed).
         self.strategy = crate::strategy::StrategySettings::from_settings(&config.settings);
+        self.strategy_cooldown =
+            crate::strategy::SwitchCooldown::new(self.strategy.min_stable_turns);
 
         // Strategies as data: the profile is the layer's directive. The constructed
         // profile is the placeholder for the first tick (the Start baseline), and
@@ -219,7 +226,11 @@ impl DriverEngine for BtDriver {
         let mut strategy_log = Vec::new();
 
         if self.profile.is_some() {
-            crate::strategy::tick(blackboard, &self.strategy);
+            crate::strategy::tick_with_gate(
+                blackboard,
+                &self.strategy,
+                &mut self.strategy_cooldown,
+            );
 
             // A switch is a profile rebuild, not a new driver (`strategy-triggers.md` §2):
             // the trees read the directive through their own profile data.

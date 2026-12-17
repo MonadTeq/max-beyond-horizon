@@ -43,11 +43,13 @@
 //! engine, the command assembly and the RNG stay Rust (the host). No runtime, no FFI and
 //! no dependency is introduced now.
 
+mod cooldown;
 mod geography;
 mod rules;
 mod triggers;
 mod types;
 
+pub use cooldown::SwitchCooldown;
 pub use geography::{ContinentShape, Geography, DEFAULT_PROXIMITY_RANGE, VIABLE_SITE_SIDE};
 pub use rules::{
     apply_directive, evaluate_strategy, evaluate_strategy_with, roll_strategy, score_geography,
@@ -58,7 +60,7 @@ pub use rules::{
 };
 pub use triggers::{
     choose, current_directive, due, evaluation_request, latest_significant, override_line,
-    s1_divergence, switch_line, tick, EvaluationRequest, OVERRIDE_LINE,
+    s1_divergence, switch_line, tick, tick_with_gate, EvaluationRequest, OVERRIDE_LINE,
 };
 pub use types::{
     is_significant, Directive, Strategy, StrategyDecision, StrategyScores, StrategySettings,

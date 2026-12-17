@@ -29,8 +29,9 @@ pub(crate) struct StrategyState {
     pub(crate) last: Option<StrategyDecision>,
     /// The turn the incumbent strategy began (the age/cooldown anchor).
     pub(crate) started_turn: i32,
-    /// The turn of the last real switch (the cooldown anchor); `None` — the incumbent is
-    /// still the `MatchStart` baseline, whose first switch is exempt from the cooldown
+    /// The turn of the last real switch (the anchor that primes the playact `Cooldown`
+    /// gate of the pure entry points); `None` — the incumbent is still the `MatchStart`
+    /// baseline, whose first switch is exempt from the cooldown
     /// (`strategy-triggers.md` §2: "the initial pick is exempt").
     pub(crate) last_switch_turn: Option<i32>,
     /// The turn of the last R3 override (S1 divergence) — the override's own rate limit:

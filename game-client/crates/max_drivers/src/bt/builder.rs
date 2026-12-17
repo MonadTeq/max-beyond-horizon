@@ -4,7 +4,8 @@
 //! The trees are **data**: [`reference_tree`] is the demo strategy and
 //! [`training_tree_for`] builds one of the ten training strategies from its
 //! [`StrategyProfile`]. Both are a `ReactiveSelector` over branches of playact leaves;
-//! the strategy-conditional branches are folded at construction time where the old
+//! every condition→action branch is a nested playact `Guard` around its action leaf.
+//! The strategy-conditional branches are folded at construction time where the old
 //! `Feature` condition was constant for the profile.
 //!
 //! `W` = [`AiBlackboard`], `C` = `Command`; the leaf wrappers live in
@@ -12,7 +13,7 @@
 
 use max_core::enums::UnitType;
 use max_core::observer::ViewPhaseKind;
-use playact::{BehaviorTree, BoxedNode, Inverter, ReactiveSelector, ReactiveSequence};
+use playact::{BehaviorTree, BoxedNode, ReactiveSelector};
 
 use super::blackboard::AiBlackboard;
 use super::driver::{
@@ -20,12 +21,10 @@ use super::driver::{
 };
 use super::profile::StrategyProfile;
 use super::tree::{
-    advance_on_enemy_leaf, allocate_mining_leaf, armed_units_below_leaf, attack_nearest_enemy_leaf,
-    build_building_leaf, building_count_below_leaf, buy_upgrade_leaf, conditions, end_turn_leaf,
-    enemy_visible_leaf, engage_priority_target_leaf, factory_needs_unit_leaf, finish_off_leaf,
-    gold_ore_known_leaf, guard_leaf, own_army_at_least_one_leaf, produce_unit_leaf,
-    profile_factory_branches, release_finished_work_leaf, release_stale_attacks_leaf,
-    reserve_below_quota_leaf, retreat_by_rings_leaf, retreat_from_threat_leaf,
+    advance_on_enemy_leaf, allocate_mining_leaf, attack_nearest_enemy_leaf, build_building_leaf,
+    buy_upgrade_leaf, conditions, end_turn_leaf, engage_priority_target_leaf, finish_off_leaf,
+    guard_leaf, produce_unit_leaf, profile_factory_branches, release_finished_work_leaf,
+    release_stale_attacks_leaf, retreat_by_rings_leaf, retreat_from_threat_leaf,
     scout_nearest_resource_leaf, scout_resources_leaf, survey_resource_leaf, UnitRole,
 };
 
@@ -39,11 +38,15 @@ pub fn reference_tree() -> BehaviorTree<AiBlackboard> {
             retreat_from_threat_leaf(DEFAULT_THREAT_RADIUS, DEFAULT_RETREAT_STEPS),
         ),
         // 2. Reaction to a spotted/visible enemy: engage the nearest one.
-        Box::new(ReactiveSequence::new(vec![
-            enemy_visible_leaf(),
-            own_army_at_least_one_leaf(),
-            attack_nearest_enemy_leaf(DEFAULT_ENGAGEMENT_RANGE),
-        ])),
+        guard_leaf(
+            "EnemyVisible",
+            conditions::enemy_visible,
+            guard_leaf(
+                "OwnArmyAtLeastOne",
+                conditions::own_army_at_least_one,
+                attack_nearest_enemy_leaf(DEFAULT_ENGAGEMENT_RANGE),
+            ),
+        ),
         // 3. Scouting: on the slot's turn, walk an idle unit to the nearest resource.
         guard_leaf(
             "PhaseIs",
@@ -77,10 +80,10 @@ pub fn reference_tree() -> BehaviorTree<AiBlackboard> {
 /// ├─ guard(FinishedWorkReady)      → ReleaseFinishedWork(profile.surface_exit)
 /// ├─ guard(MineNeedsAllocation)    → AllocateMining(profile)
 /// ├─ guard(MinesBelow)             → BuildBuilding(MiningStation)
-/// ├─ seq[GoldOreKnown, BuildingCountBelow(GoldRefinery, 1)] → BuildBuilding  (if upgrades)
-/// ├─ seq[BuildingCountBelow(Engineer, 1), FactoryNeedsUnit] → ProduceUnit  (if defense_builder)
-/// ├─ seq[FactoryNeedsUnit, ArmedUnitsBelow(profile.army)] → ProduceUnit(Combat)
-/// ├─ seq[FactoryNeedsUnit, Inverter(ArmedUnitsBelow), ReserveBelowQuota] → ProduceUnit
+/// ├─ guard(GoldOreKnown) → guard(BuildingCountBelow(GoldRefinery, 1)) → BuildBuilding  (if upgrades)
+/// ├─ guard(BuildingCountBelow(Engineer, 1)) → guard(FactoryNeedsUnit) → ProduceUnit  (if defense_builder)
+/// ├─ guard(FactoryNeedsUnit) → guard(ArmedUnitsBelow(profile.army)) → ProduceUnit(Combat)
+/// ├─ guard(FactoryNeedsUnit) → guard(ArmedUnitsNotBelow) → guard(ReserveBelowQuota) → ProduceUnit
 /// ├─ guard(FactoryNeedsUnit)       → ProduceUnit(Economy)
 /// ├─ profile factory branches      (bootstrap + plant expansion)
 /// ├─ guard(PowerShortage)          → BuildBuilding(PowerGenerator)
@@ -231,11 +234,17 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
     // 6b. Cycle 5: with gold ore in reach, raise the **GoldRefinery** that turns it
     //     into the team's credit balance (the `COMMTWR` of §1.1, +5 credits per turn).
     if profile.upgrades_enabled {
-        branches.push(Box::new(ReactiveSequence::new(vec![
-            gold_ore_known_leaf(),
-            building_count_below_leaf(UnitType::GoldRefinery, 1),
-            build_building_leaf(UnitType::GoldRefinery),
-        ])));
+        branches.push(guard_leaf(
+            "GoldOreKnown",
+            conditions::gold_ore_known,
+            guard_leaf(
+                "BuildingCountBelow",
+                move |blackboard| {
+                    conditions::building_count_below(blackboard, UnitType::GoldRefinery, 1)
+                },
+                build_building_leaf(UnitType::GoldRefinery),
+            ),
+        ));
     }
 
     // 7. Build order: the factory fills the army, then the economy. The type it queues
@@ -245,18 +254,26 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
     //    `GunTurret`/`MissileLauncher`/`AntiAir` line (`production::BUILDABLE`), so
     //    without this the declared defence was never built.
     if profile.defense_builder {
-        branches.push(Box::new(ReactiveSequence::new(vec![
-            building_count_below_leaf(UnitType::Engineer, 1),
-            factory_needs_unit_leaf(),
-            produce_unit_leaf(UnitRole::Economy, profile),
-        ])));
+        branches.push(guard_leaf(
+            "BuildingCountBelow",
+            move |blackboard| conditions::building_count_below(blackboard, UnitType::Engineer, 1),
+            guard_leaf(
+                "FactoryNeedsUnit",
+                conditions::factory_needs_unit,
+                produce_unit_leaf(UnitRole::Economy, profile),
+            ),
+        ));
     }
 
-    branches.push(Box::new(ReactiveSequence::new(vec![
-        factory_needs_unit_leaf(),
-        armed_units_below_leaf(aggression.army_target),
-        produce_unit_leaf(UnitRole::Combat, profile),
-    ])));
+    branches.push(guard_leaf(
+        "FactoryNeedsUnit",
+        conditions::factory_needs_unit,
+        guard_leaf(
+            "ArmedUnitsBelow",
+            move |blackboard| conditions::armed_units_below(blackboard, aggression.army_target),
+            produce_unit_leaf(UnitRole::Combat, profile),
+        ),
+    ));
 
     // 7b. Defense reserve (B5 of `build-strategy-oracle.md` §1): once the army is
     //     formed, the factory of a strategy with a reserve composition queues its
@@ -264,14 +281,26 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
     //     threat visible around the hub. A quiet base has no visible threat, so the
     //     branch is inert until an enemy approaches.
     if !profile.reserve().is_empty() {
-        branches.push(Box::new(ReactiveSequence::new(vec![
-            factory_needs_unit_leaf(),
-            Box::new(Inverter::new(armed_units_below_leaf(
-                aggression.army_target,
-            ))),
-            reserve_below_quota_leaf(aggression.threat_radius + 2, profile.reserve_goal_percent()),
-            produce_unit_leaf(UnitRole::DefenseReserve, profile),
-        ])));
+        let quota_radius = aggression.threat_radius + 2;
+        let goal_percent = profile.reserve_goal_percent();
+
+        branches.push(guard_leaf(
+            "FactoryNeedsUnit",
+            conditions::factory_needs_unit,
+            guard_leaf(
+                "ArmedUnitsNotBelow",
+                move |blackboard| {
+                    !conditions::armed_units_below(blackboard, aggression.army_target)
+                },
+                guard_leaf(
+                    "ReserveBelowQuota",
+                    move |blackboard| {
+                        conditions::reserve_below_quota(blackboard, quota_radius, goal_percent)
+                    },
+                    produce_unit_leaf(UnitRole::DefenseReserve, profile),
+                ),
+            ),
+        ));
     }
 
     branches.push(guard_leaf(

@@ -1,9 +1,11 @@
 //! The reference driver's behavior-tree leaves and helpers on the playact 0.5 engine
 //! (`ai-plugin-design.md` §4.6.8, `playact-adoption.md`).
 //!
-//! The generic engine is playact: composites (`ReactiveSelector`/`ReactiveSequence`),
-//! decorators (`Inverter`/`AlwaysSucceed`/`Guard`), the typed blackboard and the
-//! per-tick step budget. This module keeps the **business logic** of the tree:
+//! The generic engine is playact: the reactive composites (`ReactiveSelector`),
+//! the decorators (`Guard`/`Inverter`/`AlwaysSucceed`), the typed blackboard and the
+//! per-tick step budget. The tactical ranking of the leaves uses playact's
+//! `UtilitySelector` over the heuristic scores ([`super::utility`]). This module keeps
+//! the **business logic** of the tree:
 //!
 //! * the shared helper predicates of the leaves (`is_moving`, `can_be_ordered`,
 //!   `already_issued`, `armed_units`, …);
