@@ -100,9 +100,13 @@ pub use event::{
     EventDriverSettings, EventDriverStats, ThreadMode,
 };
 pub use goal::{
-    apply_event, event_delta, fold_events, fold_journal, rebuild_from_history, rebuild_weights,
-    Goal, GoalProfile, NeedKind, NeedScores, NeedTask, NeedWeights, TaskDecision, TaskReason,
-    ThreatKind, ThreatTask, WeightState, WEIGHT_CAP, WEIGHT_DECAY_STEP,
+    apply_event, audit_integrity, collect_need_tasks, collect_threat_tasks, decide_task,
+    event_delta, fold_events, fold_journal, land_frontier_count, material_audit, material_pressure,
+    need_scores, need_urgencies, rebuild_from_history, rebuild_weights, roll_task, score_tasks,
+    scouting_urgency, select_kind, select_task, AuditPhase, Goal, GoalProfile, IntegrityFindings,
+    MaterialAudit, NeedKind, NeedScores, NeedTask, NeedWeights, TaskDecision, TaskReason,
+    ThreatKind, ThreatTask, WeightState, INTEGRITY_AUDIT_CADENCE, INTEGRITY_AUDIT_PHASES,
+    MATERIAL_RESERVE_PERCENT, WEIGHT_CAP, WEIGHT_DECAY_STEP,
 };
 pub use host::{DriverHost, DriverPoll, DriverSlotState, DriverStats, DriverTurnOutcome};
 pub use manifest::{DriverCaps, DriverKind, DriverManifest, Fairness};

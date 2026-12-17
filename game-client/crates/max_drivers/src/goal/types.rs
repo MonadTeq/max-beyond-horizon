@@ -241,6 +241,18 @@ pub struct NeedScores {
     pub scores: [i32; NeedKind::COUNT],
 }
 
+impl NeedScores {
+    /// The score of `kind` (`weight + urgency`).
+    pub const fn score(&self, kind: NeedKind) -> i32 {
+        self.scores[kind.index()]
+    }
+
+    /// Writes the score of `kind`.
+    pub const fn set(&mut self, kind: NeedKind, score: i32) {
+        self.scores[kind.index()] = score;
+    }
+}
+
 /// What the arbiter chose — the determinism anchor and the HUD/report record,
 /// the `StrategyDecision` analog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
