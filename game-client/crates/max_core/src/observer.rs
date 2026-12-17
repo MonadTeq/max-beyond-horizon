@@ -46,6 +46,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::classification::UnitTypeClassify;
 use crate::enums::TeamClan;
 use crate::enums::{GameStateType, PlayMode, UnitOrder, UnitOrderState};
 use crate::geo::Point;
@@ -70,7 +71,11 @@ pub use events::{
 ///
 /// Bumped whenever a field is removed or its meaning changes; additive fields do
 /// not bump it (serde ignores unknown fields in a consumer).
-pub const PLAYER_VIEW_VERSION: u16 = 1;
+///
+/// `2`: the unit lists carry [`ObjectKind::Unit`](crate::classification::ObjectKind)
+/// objects only — effects (rubble, explosions, projectiles, trails), decorations and
+/// plot props are not projected as units.
+pub const PLAYER_VIEW_VERSION: u16 = 2;
 
 /// Cargo feature that unlocks the unfair [`Visibility::Full`] mode.
 pub const DEV_UNFAIR_OBSERVER_FEATURE: &str = "dev-unfair-observer";
@@ -417,8 +422,16 @@ pub struct PlayerView {
     /// Map (terrain + visible resources).
     pub map: ViewMap,
     /// The observer's own units, ascending id (canonical order).
+    ///
+    /// Only [`ObjectKind::Unit`](crate::classification::ObjectKind::Unit) objects:
+    /// effects (projectiles, explosions, rubble, trails), decorations/build sites and
+    /// plot props are non-units and never appear here (`object-classifier.md`,
+    /// "Non-units").
     pub own_units: Vec<ViewUnit>,
     /// Other teams' units visible to the observer, ascending id.
+    ///
+    /// Same unit filter as [`Self::own_units`]: an enemy rubble, explosion, slab, tape,
+    /// cone or plot prop is not a unit and never appears in the target list.
     pub visible_units: Vec<ViewEnemyUnit>,
     /// The observer's economy.
     pub economy: ViewEconomy,
@@ -547,6 +560,14 @@ fn unit_views(
 
     for id in state.unit_ids_in_order() {
         let Some(unit) = state.unit(id) else { continue };
+
+        // The projection enumerates **units**: effects (rubble, explosions, projectiles,
+        // trails), decorations/build sites and plot props share the `UnitType` table but
+        // are not units (`object-classifier.md`, "Non-units"; the oracle's AI never
+        // spots `GROUND_COVER` objects, `AiPlayer::UnitSpotted`, `aiplayer.cpp:3606`).
+        if !unit.unit_type.is_unit() {
+            continue;
+        }
 
         if unit.team == team {
             own.push(ViewUnit::from_unit(unit, state.order_data(id)));

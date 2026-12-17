@@ -119,6 +119,42 @@ fn the_issued_memory_lives_exactly_one_turn() {
     );
 }
 
+/// Rubble and decorations are non-units even when the full projection sees them: they
+/// are neither visible enemies, nor a census record, nor a threat.
+#[test]
+fn the_enemy_census_and_threats_ignore_rubble_and_decorations() {
+    let mut universe = world();
+
+    universe
+        .spawn_unit(UnitType::SmallRubble, TeamId::GREEN, Point::new(23, 20), 0)
+        .expect("enemy rubble");
+    universe
+        .spawn_unit(UnitType::LargeTape, TeamId::GREEN, Point::new(23, 21), 0)
+        .expect("enemy tape");
+    universe
+        .spawn_unit(UnitType::LargeSlab, TeamId::GREEN, Point::new(23, 22), 0)
+        .expect("enemy slab");
+
+    let board = blackboard(&universe);
+
+    assert!(
+        board.visible_enemies().is_empty(),
+        "rubble, tape and slab are not enemy units"
+    );
+    assert!(
+        board.enemy_census().is_empty(),
+        "the enemy census counts no non-unit objects"
+    );
+    assert!(
+        board.threat_map().enemies().is_empty(),
+        "a non-unit object projects no threat"
+    );
+    assert!(
+        board.seen_enemies().is_empty(),
+        "non-unit objects never enter the fog memory"
+    );
+}
+
 /// The threat rings of the analyst's §3.3: one adjacent enemy tank is lethal for a
 /// tank (`T ≥ hits`), and the damage falls off with the Chebyshev distance.
 #[test]

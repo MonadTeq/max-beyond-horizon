@@ -74,6 +74,7 @@ use max_core::observer::PlayerView;
 use max_core::team::{TeamId, TeamKind};
 use max_core::unit::UnitId;
 use max_core::universe::{GameUniverse, StateRef};
+use max_core::UnitTypeClassify;
 
 use max_drivers::bt::{bt_manifest, BtDriver};
 use max_drivers::event::{DriverEngine, EngineOutput, EventDriverSettings};
@@ -173,13 +174,16 @@ fn view(universe: &GameUniverse, slot: TeamId) -> PlayerView {
 
 /// The ground truth of "what the fog exposes to `slot`": every foreign unit with
 /// `visible_to_team[slot]`, as `(id, team, x, y)`.
+///
+/// Only `ObjectKind::Unit` objects: effects (rubble, explosions, projectiles, trails),
+/// decorations and plot props are not units and never enter the projection.
 fn visible_truth(state: StateRef<'_>, slot: TeamId) -> Vec<(u16, u8, i16, i16)> {
     let mut visible = Vec::new();
 
     for id in state.unit_ids_in_order() {
         let Some(unit) = state.unit(id) else { continue };
 
-        if unit.team == slot {
+        if unit.team == slot || !unit.unit_type.is_unit() {
             continue;
         }
 

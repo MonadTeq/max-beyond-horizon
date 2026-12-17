@@ -14,7 +14,7 @@ use crate::observer::{economy_view, unit_views, ViewMap};
 use crate::team::{TeamId, TeamKind};
 use crate::unit::UnitId;
 use crate::universe::GameUniverse;
-use crate::UnitType;
+use crate::{UnitType, UnitTypeClassify};
 
 fn world() -> GameUniverse {
     GameUniverse::with_setup(
@@ -31,6 +31,59 @@ fn world() -> GameUniverse {
 /// The visibility field value that makes a resource cell visible to `team` only.
 fn visibility_of(team: u8) -> u8 {
     crate::map::team_visibility_bit(team)
+}
+
+#[test]
+fn the_projection_lists_only_units_not_effects_or_decorations() {
+    let mut universe = world();
+    let own_tank = universe
+        .spawn_unit(UnitType::Tank, TeamId::RED, Point::new(10, 10), 0)
+        .expect("own tank");
+    let own_rubble = universe
+        .spawn_unit(UnitType::SmallRubble, TeamId::RED, Point::new(11, 10), 0)
+        .expect("own rubble");
+    let own_tape = universe
+        .spawn_unit(UnitType::LargeTape, TeamId::RED, Point::new(12, 10), 0)
+        .expect("own tape");
+    let own_prop = universe
+        .spawn_unit(UnitType::MasterBuilder, TeamId::RED, Point::new(13, 10), 0)
+        .expect("own plot prop");
+
+    let enemy_tank = universe
+        .spawn_unit(UnitType::Tank, TeamId::GREEN, Point::new(40, 40), 0)
+        .expect("enemy tank");
+    let enemy_rubble = universe
+        .spawn_unit(UnitType::LargeRubble, TeamId::GREEN, Point::new(41, 40), 0)
+        .expect("enemy rubble");
+    let enemy_slab = universe
+        .spawn_unit(UnitType::SmallSlab, TeamId::GREEN, Point::new(42, 40), 0)
+        .expect("enemy slab");
+
+    let (own_units, others) = unit_views(universe.snapshot(), TeamId::RED, true);
+
+    assert_eq!(
+        own_units.iter().map(|unit| unit.id).collect::<Vec<_>>(),
+        vec![own_tank.0],
+        "the own list is the real units only: rubble, tape and plot props are non-units"
+    );
+    assert_eq!(
+        others.iter().map(|unit| unit.id).collect::<Vec<_>>(),
+        vec![enemy_tank.0],
+        "the enemy list is the real units only: rubble and slabs are non-units"
+    );
+    assert!(
+        own_units.iter().all(|unit| unit.unit_type.is_unit()),
+        "every projected own object is an ObjectKind::Unit"
+    );
+    assert!(
+        others.iter().all(|unit| unit.unit_type.is_unit()),
+        "every projected enemy object is an ObjectKind::Unit"
+    );
+    assert!(own_units.iter().all(|unit| unit.id != own_rubble.0));
+    assert!(own_units.iter().all(|unit| unit.id != own_tape.0));
+    assert!(own_units.iter().all(|unit| unit.id != own_prop.0));
+    assert!(others.iter().all(|unit| unit.id != enemy_rubble.0));
+    assert!(others.iter().all(|unit| unit.id != enemy_slab.0));
 }
 
 #[test]

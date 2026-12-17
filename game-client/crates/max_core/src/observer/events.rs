@@ -389,3 +389,7 @@ pub fn filter_for_ai(
 #[cfg(test)]
 #[path = "events_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "events_rubble_tests.rs"]
+mod rubble_tests;

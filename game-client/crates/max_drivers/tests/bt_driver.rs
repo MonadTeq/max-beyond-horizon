@@ -149,6 +149,44 @@ fn the_reference_tree_attacks_a_visible_enemy_in_range() {
     assert_eq!(issued[0].1, Point::new(26, 20));
 }
 
+/// Enemy rubble is not a unit: the tree never targets it with `ORDER_MOVE_TO_ATTACK`
+/// (the oracle's AI never spots `GROUND_COVER` objects, `AiPlayer::UnitSpotted`).
+#[test]
+fn the_reference_tree_does_not_attack_a_visible_rubble() {
+    let mut universe = world();
+
+    universe
+        .spawn_unit(UnitType::Tank, TeamId::RED, Point::new(20, 20), 0)
+        .expect("red tank");
+
+    let rubble = universe
+        .spawn_unit(UnitType::SmallRubble, TeamId::GREEN, Point::new(26, 20), 0)
+        .expect("green rubble");
+
+    {
+        let unit = universe.unit_mut(rubble).expect("green rubble");
+        unit.visible_to_team[TeamId::RED.0 as usize] = true;
+        unit.spotted_by_team[TeamId::RED.0 as usize] = true;
+    }
+
+    let mut blackboard = blackboard_of(&universe);
+    let output = BtDriver::new().tick(&mut blackboard);
+    let issued = orders(&output.orders);
+
+    assert!(
+        issued
+            .iter()
+            .all(|(order, _)| *order != UnitOrder::MoveToAttack),
+        "rubble must not be attacked: {issued:?}"
+    );
+    assert!(
+        issued
+            .iter()
+            .all(|(_, target)| *target != Point::new(26, 20)),
+        "rubble must not be a movement target either: {issued:?}"
+    );
+}
+
 /// The scout walks to the nearest **visible** resource (§4.6.8): an unsurveyed resource
 /// cell is not in the view at all, so it cannot be chosen.
 #[test]
