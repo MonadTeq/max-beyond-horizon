@@ -760,6 +760,43 @@ comparison. All three layouts stay well inside the 16.67 ms 60 fps budget
 filter are outside this measurement; the filter only changes the final blit
 filter (`Filter::Linear` versus `Filter::Nearest`), not the frame bytes.
 
+## Behavior-tree driver tick (`bt_tick_bench`, measurement 2026-12-17)
+
+The HR-5.3 measurement of `playact-adoption.md` phase 6: the cost of one
+`BtDriver::tick` after the playact migration, against the hand-rolled engine. The
+example `game-client/crates/max_drivers/examples/bt_tick_bench.rs` builds a fixed
+mid-game training world (23 RED units, 8 spotted enemies, visible resources; the
+honest `FogOfWar` projection) and times `BtDriver::tick` alone: the `AiBlackboard`
+is rebuilt and observed outside the timed region, so the number is the tree tick,
+not the `PlayerView` projection or the observation clone. 200 warm-up ticks,
+50 000 timed ticks per driver, release build, Intel Core i9-9900K (16 logical
+CPUs), Windows 10 x64. The same example was linked against three revisions: the
+last hand-rolled engine, the playact engine swap, and the final tree.
+
+```sh
+cd game-client
+cargo run --release -p max_drivers --example bt_tick_bench
+BT_TICK_BENCH_ITERS=50000 cargo run --release -p max_drivers --example bt_tick_bench
+```
+
+Three runs per revision; the median is the median over the three per-run medians,
+the mean is the mean over the three per-run means (the per-run medians varied by
+at most 0.1 µs):
+
+| Revision | Reference median | Reference mean | Training median | Training mean |
+|---|---:|---:|---:|---:|
+| `698924b8` — hand-rolled engine | 2.3 µs | 2.43 µs | 3.9 µs | 4.02 µs |
+| `4417e343` — playact engine swap | 2.5 µs | 2.67 µs | 4.1 µs | 4.13 µs |
+| `029087c8` — playact final | 2.6 µs | 2.70 µs | 4.4 µs | 4.48 µs |
+
+The engine swap itself costs +0.2 µs on the reference tree (+0.1 µs on training,
+within the run spread); the complete migration (typed blackboard, event queues,
+utility/value ranking) adds +0.3 µs and +0.5 µs, about +13 % in both trees. A
+tick stays below 5 µs: less than 0.03 % of a 16.67 ms frame, and 10 000 ticks
+would fit in a 50 ms slice of the 20 s turn budget. The playact overhead is
+accepted as negligible at the game scale; the measurement is committed as the
+HR-5.3 evidence for the migration.
+
 ## Checks
 
 ```sh
