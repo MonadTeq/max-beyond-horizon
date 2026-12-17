@@ -65,3 +65,4 @@ The host mode covers:
 | [barrier-flow.md](barrier-flow.md) | Lockstep barriers and the relay |
 | [protocol.md](protocol.md) | The session network protocol (ENet, native host mode) |
 | [packets-quickref.md](packets-quickref.md) | One-page packet table: number, direction, purpose, codec entry point |
+| [ai-crate-structure.md](ai-crate-structure.md) | AI crate layout: dependency directions, where builtin/driver/memory/learning live, the migration phases |

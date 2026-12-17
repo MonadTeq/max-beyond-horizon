@@ -25,6 +25,7 @@ status — [client/README.md](client/README.md).
 | Document | Content |
 |---|---|
 | [ai-plugin-design.md](ai-plugin-design.md) | AI as a swappable module: the `PlayerDriver`/`OrderSource` contract, observation, the LLM path, plugin packaging, roadmap |
+| [client/ai-crate-structure.md](client/ai-crate-structure.md) | AI crate layout: `max_types`/`max_core`/`max_drivers`/`max_ai_llm`/`max_app`, dependency directions, the memory and learning placement |
 
 ## Overall diagram
 
