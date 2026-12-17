@@ -100,8 +100,9 @@ pub use event::{
     EventDriverSettings, EventDriverStats, ThreadMode,
 };
 pub use goal::{
+    apply_event, event_delta, fold_events, fold_journal, rebuild_from_history, rebuild_weights,
     Goal, GoalProfile, NeedKind, NeedScores, NeedTask, NeedWeights, TaskDecision, TaskReason,
-    ThreatKind, ThreatTask, WeightState,
+    ThreatKind, ThreatTask, WeightState, WEIGHT_CAP, WEIGHT_DECAY_STEP,
 };
 pub use host::{DriverHost, DriverPoll, DriverSlotState, DriverStats, DriverTurnOutcome};
 pub use manifest::{DriverCaps, DriverKind, DriverManifest, Fairness};

@@ -8,17 +8,24 @@
 //! Phase 1 ships the **structures only**: [`Goal`], [`GoalProfile`], [`NeedKind`],
 //! [`NeedWeights`], [`WeightState`], [`NeedTask`]/[`ThreatTask`], [`NeedScores`] and
 //! [`TaskDecision`]. Phase 2 adds the goal-to-profile tables ([`GoalProfile::for_goal`])
-//! and the goal read from the observation ([`Goal::of_view`]); the event fold and the
-//! arbiter land in later phases. The strategy bias reaches the scorer only through the
-//! explicit profile path of the strategic layer (`score_strategies_for_goal`), so the
-//! tick path and the CRC stay unchanged for now.
+//! and the goal read from the observation ([`Goal::of_view`]). Phase 3 adds the pure
+//! event fold ([`apply_event`], [`fold_events`], [`rebuild_weights`], the resync
+//! repair [`rebuild_from_history`]); the arbiter lands in a later phase. The strategy
+//! bias reaches the scorer only through the explicit profile path of the strategic
+//! layer (`score_strategies_for_goal`), so the tick path and the CRC stay unchanged
+//! for now.
 //!
 //! All weights are integers and the state is owned driver data (the blackboard never
 //! serializes), so the layer adds no wall-clock or RNG dependency of its own.
 
+mod fold;
 mod profile;
 mod types;
 
+pub use fold::{
+    apply_event, event_delta, fold_events, fold_journal, rebuild_from_history, rebuild_weights,
+    WEIGHT_CAP, WEIGHT_DECAY_STEP,
+};
 pub use types::{
     Goal, GoalProfile, NeedKind, NeedScores, NeedTask, NeedWeights, TaskDecision, TaskReason,
     ThreatKind, ThreatTask, WeightState,
@@ -31,3 +38,7 @@ mod tests;
 #[cfg(test)]
 #[path = "profile_tests.rs"]
 mod profile_tests;
+
+#[cfg(test)]
+#[path = "fold_tests.rs"]
+mod fold_tests;
