@@ -32,6 +32,18 @@
 //! `AREA_PATHWAY` so it cannot grow into a wall. The oracle's terrain conversion of
 //! `ClearPlannedBuildings` (water/coast/air markers) stays simplified: the port's
 //! accessibility check rejects unusable terrain on the footprint.
+//!
+//! Factory exit-cell reserve (owner task 2026-12-17, after the AI-vs-AI
+//! observation): `ClearPathways` alone only protects a plant once a **single**
+//! perimeter cell is left open. In a dense base several cells still start open, so
+//! the next plan can take the one the engine would use as the exit (the observed
+//! second mine covered the light plant's exit cell) while parked units fill the
+//! rest, and the factory's `factory_exit_cell` becomes `None`. A unit factory
+//! therefore always reserves the **first open cell of the engine's activation
+//! walk** (the same N, E, S, W ring walk as `unit_order::activation_exit_cell`,
+//! corners included) as `AREA_PATHWAY`; no new building may cover it. The other
+//! open ring cells stay buildable — the unit-clearing branch keeps the ring free of
+//! parked units — and the oracle's last-open rule stays for the other structures.
 
 use crate::access;
 use crate::enums::{UnitOrder, UnitOrderState, UnitType};
@@ -500,7 +512,12 @@ fn clear_pathways_for_structures(
             continue;
         }
 
-        clear_pathways(map, unit_bounds(unit), unit_size);
+        clear_pathways(
+            map,
+            unit_bounds(unit),
+            unit_size,
+            crate::production::is_factory(unit.unit_type),
+        );
     }
 
     for (site, size, unit_type) in active_plans {
@@ -520,6 +537,7 @@ fn clear_pathways_for_structures(
                 lry: i32::from(site.y) + i32::from(*size),
             },
             unit_size,
+            crate::production::is_factory(*unit_type),
         );
     }
 }
@@ -528,9 +546,17 @@ fn clear_pathways_for_structures(
 /// the footprint perimeter; exactly one open exit cell — or two collinear ones for a
 /// 2×2 building — becomes `AREA_PATHWAY`, so the last way out of the plant cannot be
 /// built over.
-fn clear_pathways(map: &mut AreaMap, bounds: Rect, unit_size: i32) {
-    let mut location = (bounds.ulx - 1, bounds.lry);
+///
+/// `reserve_ring` — the port's explicit factory exit-cell reserve (owner task
+/// 2026-12-17): a **unit factory** always reserves the first open cell of the
+/// engine's activation walk (`unit_order::activation_exit_cell`: N, E, S, W over
+/// `size + 1` cells per side, corners included), in addition to the oracle's
+/// last-open/two-collinear rule. The rest of the ring stays buildable; the driver's
+/// exit-clearing branch keeps parked units out of it. The oracle's rule alone stays
+/// for the other structures.
+fn clear_pathways(map: &mut AreaMap, bounds: Rect, unit_size: i32, reserve_ring: bool) {
     let range = bounds.lrx - bounds.ulx;
+    let mut location = (bounds.ulx - 1, bounds.lry);
     let mut directions: Vec<(i32, i32)> = Vec::new();
 
     for direction in (0..8usize).step_by(2) {
@@ -552,6 +578,33 @@ fn clear_pathways(map: &mut AreaMap, bounds: Rect, unit_size: i32) {
 
         location.0 += i32::from(step.x);
         location.1 += i32::from(step.y);
+    }
+
+    if reserve_ring {
+        let mut position = (bounds.ulx - 1, bounds.lry);
+
+        'ring: for direction in (0..8usize).step_by(2) {
+            let step = crate::DIRECTION_OFFSETS[direction];
+
+            for _ in 0..=range {
+                position.0 += i32::from(step.x);
+                position.1 += i32::from(step.y);
+
+                if position.0 >= 0
+                    && position.0 < i32::from(crate::geo::MAP_WIDTH)
+                    && position.1 >= 0
+                    && position.1 < i32::from(crate::geo::MAP_HEIGHT)
+                    && map.marker(Point::new(position.0 as i16, position.1 as i16))
+                        < AREA_DANGERZONE
+                {
+                    map.set(
+                        Point::new(position.0 as i16, position.1 as i16),
+                        AREA_PATHWAY,
+                    );
+                    break 'ring;
+                }
+            }
+        }
     }
 
     if directions.len() == 1 {

@@ -46,9 +46,11 @@ mod geometry;
 mod scoring;
 
 // Re-exports of the moved items keep the crate paths unchanged.
+pub use self::geometry::blocks_factory_exit;
 pub use self::geometry::can_be_ordered;
 pub use self::geometry::damage;
 pub use self::geometry::disk;
+pub use self::geometry::factory_exit_cell;
 pub use self::geometry::flat_site;
 pub use self::geometry::footprint_cells;
 pub use self::geometry::hits;
@@ -69,6 +71,7 @@ pub use self::geometry::ring;
 pub use self::geometry::surface_of;
 pub use self::geometry::turns;
 pub use self::geometry::unit_blocks;
+pub use self::geometry::unit_exit_ring;
 pub use self::geometry::unit_flags_for;
 pub use self::geometry::unit_on_cell;
 pub use self::geometry::unit_value;

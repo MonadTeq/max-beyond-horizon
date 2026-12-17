@@ -140,6 +140,15 @@ pub(crate) fn finished_work_ready(blackboard: &AiBlackboard) -> bool {
     !finished_work(blackboard).is_empty()
 }
 
+/// An own mobile unit parks on an own factory's exit ring.
+///
+/// That unit must leave the ring before the factory can release (or keep releasing)
+/// queued work; the oracle's `TaskActivate` asks the AI to clear the zone in that case
+/// (`taskactivate.cpp:168-185`, `TaskClearZone`).
+pub(crate) fn factory_exit_blocked(blackboard: &AiBlackboard) -> bool {
+    super::construction::factory_exit_blocked(blackboard)
+}
+
 /// A factory has an empty queue and its complex can pay for a unit.
 pub(crate) fn factory_needs_unit(blackboard: &AiBlackboard) -> bool {
     !factories_needing_units(blackboard).is_empty()

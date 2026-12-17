@@ -888,6 +888,136 @@ fn a_factory_holding_a_ready_unit_releases_it() {
     );
 }
 
+/// Owner task 2026-12-17: the site search reserves the factory exit cell — the
+/// first open cell of the engine's activation walk (`unit_order::activation_exit_cell`).
+/// No building site may cover it; the other ring cells stay buildable.
+#[test]
+fn a_building_site_never_covers_a_factory_exit_ring() {
+    let mut universe = land_world();
+
+    spawn(
+        &mut universe,
+        UnitType::LightVehiclePlant,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    put_resource(&mut universe, Point::new(21, 21), 20, ResourceKind::Raw);
+    put_resource(&mut universe, Point::new(30, 30), 20, ResourceKind::Raw);
+
+    let blackboard = blackboard_of(&universe, TeamId::RED);
+    let view = blackboard.view().expect("view");
+    let threat = ThreatMap::from_view(view);
+
+    assert!(
+        heuristics::blocks_factory_exit(view, Point::new(18, 20), 2),
+        "a 2×2 site covering the exit cell (19,21) would block the factory"
+    );
+    assert!(
+        !heuristics::flat_site(view, Point::new(18, 20), 2, None),
+        "the flat-site predicate must reject a footprint over the factory exit cell"
+    );
+    assert!(
+        !heuristics::blocks_factory_exit(view, Point::new(22, 20), 2),
+        "the rest of the exit ring stays buildable (keeps the base connected)"
+    );
+
+    let inside =
+        heuristics::best_mine_site_for(view, &threat, |cell| *cell == Point::new(21, 21), None)
+            .expect("the deposit still has an anchor outside the exit cell");
+    assert!(
+        !heuristics::blocks_factory_exit(view, inside, 2),
+        "a mine next to the ring must not cover the factory exit cell: {inside:?}"
+    );
+
+    let site = heuristics::best_mine_site_for(view, &threat, |_| true, None)
+        .expect("the deposit outside the ring still has a site");
+    assert!(
+        !heuristics::blocks_factory_exit(view, site, 2),
+        "the tree must never choose a site over the factory exit cell: {site:?}"
+    );
+}
+
+/// Owner task 2026-12-17: the tree moves its own units off a blocked factory exit
+/// ring (`TaskClearZone` request of `TaskActivate` when no exit cell is accessible).
+/// All twelve ring cells are parked full; every blocker receives a move outside.
+#[test]
+fn the_tree_moves_own_units_out_of_a_factory_exit_ring() {
+    let mut universe = land_world();
+
+    let factory = spawn(
+        &mut universe,
+        UnitType::LightVehiclePlant,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let scout = spawn(
+        &mut universe,
+        UnitType::Scout,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+
+    {
+        let unit = universe.unit_mut(scout).expect("scout");
+        unit.orders = UnitOrder::Idle;
+        unit.state = UnitOrderState::Store;
+        unit.parent_unit = Some(factory);
+
+        let unit = universe.unit_mut(factory).expect("factory");
+        unit.orders = UnitOrder::Build;
+        unit.state = UnitOrderState::UnitReady;
+        unit.parent_unit = Some(scout);
+        unit.storage = 1;
+    }
+
+    // The 2×2 factory at (20,20) has a twelve-cell exit ring.
+    let ring: Vec<Point> = [
+        (19, 19),
+        (20, 19),
+        (21, 19),
+        (22, 19),
+        (19, 20),
+        (22, 20),
+        (19, 21),
+        (22, 21),
+        (19, 22),
+        (20, 22),
+        (21, 22),
+        (22, 22),
+    ]
+    .into_iter()
+    .map(|(x, y)| Point::new(x, y))
+    .collect();
+    let mut blockers = Vec::new();
+
+    for cell in &ring {
+        let id = spawn(&mut universe, UnitType::Surveyor, TeamId::RED, *cell);
+        universe.set_order(id, UnitOrder::Await, UnitOrderState::ExecutingOrder);
+        blockers.push(id);
+    }
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+
+    for id in &blockers {
+        let order = decoded
+            .iter()
+            .find(|entry| entry.unit == id.0)
+            .unwrap_or_else(|| panic!("blocker {id:?} must receive a move: {decoded:?}"));
+
+        assert_eq!(
+            order.order,
+            Some(UnitOrder::Move),
+            "the parked blocker {id:?} must be moved out of the ring"
+        );
+        assert!(
+            !ring.contains(&order.target),
+            "the blocker {id:?} must land outside every factory exit ring: {:?}",
+            order.target
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Scout: the surveyor
 // ---------------------------------------------------------------------------

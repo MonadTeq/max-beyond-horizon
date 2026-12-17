@@ -75,6 +75,152 @@ pub fn build_building_leaf(unit_type: UnitType) -> BoxedNode<AiBlackboard> {
     })
 }
 
+/// Cells of every own factory's exit ring, deduplicated and in cell order.
+///
+/// The engine picks the exiting cell from this ring (`activation_exit_cell`), so the
+/// driver treats the whole ring as the factory's exit (owner task 2026-12-17: no plan
+/// and no parked own unit may close it).
+pub(super) fn own_factory_exit_rings(blackboard: &AiBlackboard) -> Vec<Point> {
+    let mut cells: Vec<Point> = blackboard
+        .own_producers()
+        .into_iter()
+        .filter(|factory| factory.hits > 0)
+        .flat_map(heuristics::unit_exit_ring)
+        .collect();
+
+    cells.sort_by_key(|cell| (cell.x, cell.y));
+    cells.dedup();
+
+    cells
+}
+
+/// Own mobile units that park on an own factory's exit ring.
+///
+/// Only a unit the oracle's `TaskClearZone` would move is eligible: an idle mobile unit
+/// (`Await`/`Sentry`, `can_be_ordered`) that is not held inside a container and not
+/// building. The tree gives those units a move out of the ring so the factory can keep
+/// releasing work (`taskactivate.cpp:168-185` sends the `ClearZone` request when no exit
+/// cell is accessible).
+fn factory_exit_blockers(blackboard: &AiBlackboard) -> Vec<ViewUnit> {
+    let rings = own_factory_exit_rings(blackboard);
+
+    if rings.is_empty() {
+        return Vec::new();
+    }
+
+    blackboard
+        .own_mobile_units()
+        .into_iter()
+        .filter(|unit| unit.parent_unit.is_none())
+        .filter(|unit| unit.state != UnitOrderState::Store)
+        .filter(|unit| matches!(unit.orders, UnitOrder::Await | UnitOrder::Sentry))
+        .filter(|unit| can_be_ordered(unit))
+        .filter(|unit| rings.contains(&unit.grid))
+        .cloned()
+        .collect()
+}
+
+/// Whether an own mobile unit parks on an own factory's exit ring.
+pub(super) fn factory_exit_blocked(blackboard: &AiBlackboard) -> bool {
+    !factory_exit_blockers(blackboard).is_empty()
+}
+
+/// Releases the factory exit ring: every parked blocker steps to the nearest free cell
+/// outside every own factory ring. This is the driver's counterpart of the oracle's
+/// `TaskClearZone` request from `TaskActivate`; without it the last released unit
+/// never receives another order and the factory deadlocks in `Build/UnitReady`.
+pub fn clear_factory_exits_leaf() -> BoxedNode<AiBlackboard> {
+    action_leaf("ClearFactoryExits", |blackboard, outbox| {
+        clear_factory_exits(blackboard, outbox)
+    })
+}
+
+/// [`clear_factory_exits_leaf`]: move the parked own units off the factory exit rings.
+fn clear_factory_exits(blackboard: &mut AiBlackboard, outbox: &mut Outbox) -> Status {
+    let blockers = factory_exit_blockers(blackboard);
+
+    if blockers.is_empty() {
+        return Status::Failure;
+    }
+
+    let rings = own_factory_exit_rings(blackboard);
+    let mut claimed: Vec<Point> = Vec::new();
+    let mut produced = 0;
+
+    for unit in blockers {
+        let Some(destination) = exit_clear_destination(blackboard, &unit, &rings, &claimed) else {
+            continue;
+        };
+
+        if already_issued(blackboard, &unit, UnitOrder::Move, destination)
+            || move_issued_this_turn(blackboard, &unit)
+        {
+            continue;
+        }
+
+        let source = OrderSource::from_view(&unit);
+
+        if let Some(command) = move_order_from_source(&source, UnitId(unit.id), destination) {
+            outbox.push(command);
+            blackboard.mark_issued(UnitId(unit.id), UnitOrder::Move, destination);
+            claimed.push(destination);
+            produced += 1;
+        }
+    }
+
+    if produced > 0 {
+        Status::Success
+    } else {
+        Status::Failure
+    }
+}
+
+/// Search radius of the nearest free cell outside the factory exit rings (Chebyshev).
+const EXIT_CLEAR_SEARCH_RADIUS: i16 = 12;
+
+/// The nearest cell outside every own factory exit ring that the unit can occupy.
+///
+/// Mirrors the oracle's zone-clear search (`TaskClearZone::EvaluateSite`): a free,
+/// accessible cell at the smallest Chebyshev distance, in the ring's stable cell order.
+/// Cells of the ring itself and cells occupied by units or buildings are skipped, and
+/// the surface must match the unit (`unit_order::activation_exit_cell` uses the same
+/// type surface).
+fn exit_clear_destination(
+    blackboard: &AiBlackboard,
+    unit: &ViewUnit,
+    rings: &[Point],
+    claimed: &[Point],
+) -> Option<Point> {
+    let view = blackboard.view()?;
+    let surface = heuristics::surface_of(unit.unit_type);
+
+    for radius in 1..=EXIT_CLEAR_SEARCH_RADIUS {
+        for cell in heuristics::ring(unit.grid, radius) {
+            if rings.contains(&cell) || claimed.contains(&cell) {
+                continue;
+            }
+
+            let fits = match surface {
+                2 => true,
+                1 => heuristics::is_water(view, cell),
+                _ => heuristics::is_land(view, cell),
+            };
+
+            if !fits {
+                continue;
+            }
+
+            if heuristics::unit_blocks(view, cell, 1, Some(UnitId(unit.id))) {
+                continue;
+            }
+
+            return Some(cell);
+        }
+    }
+
+    None
+}
+
 /// [`release_finished_work_leaf`]: `ORDER_ACTIVATE` for every finished construction.
 pub(super) fn release_finished_work(
     blackboard: &mut AiBlackboard,

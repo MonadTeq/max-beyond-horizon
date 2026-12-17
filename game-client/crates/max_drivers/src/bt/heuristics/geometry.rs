@@ -90,6 +90,85 @@ pub fn footprint_cells(corner: Point, size: i16) -> Vec<Point> {
     cells
 }
 
+/// The perimeter cells one cell outside a container's footprint — its **exit ring**.
+///
+/// The engine's factory exit (`unit_order::activation_exit_cell`, `taskactivate.cpp:106-167`)
+/// starts at `(grid.x - 1, grid.y + size)` and walks the ring in the N, E, S, W order,
+/// `size + 1` cells per side. Every ring cell is a possible exit, so the driver treats
+/// the whole ring as the factory's exit in the site search and in the exit-clearing
+/// branch (owner task 2026-12-17: no plan and no parked own unit may close it).
+pub fn unit_exit_ring(unit: &ViewUnit) -> Vec<Point> {
+    let size = footprint(unit.unit_type).max(1);
+    let footprint = footprint_cells(unit.grid, size);
+    let mut ring = Vec::new();
+
+    for dy in -1..=size {
+        for dx in -1..=size {
+            let cell = Point::new(
+                unit.grid.x.saturating_add(dx),
+                unit.grid.y.saturating_add(dy),
+            );
+
+            if in_bounds(cell) && !footprint.contains(&cell) {
+                ring.push(cell);
+            }
+        }
+    }
+
+    ring
+}
+
+/// The cell the engine uses as the factory's exit when no mobile unit blocks it:
+/// the first ring cell of `activation_exit_cell`'s N, E, S, W walk that no own
+/// stationary unit occupies.
+pub fn factory_exit_cell(view: &PlayerView, factory: &ViewUnit) -> Option<Point> {
+    let size = footprint(factory.unit_type).max(1);
+    let blocked: Vec<Point> = view
+        .own_units
+        .iter()
+        .filter(|unit| unit.hits > 0 && unit.flags & unit_flags::STATIONARY != 0)
+        .flat_map(|unit| footprint_cells(unit.grid, footprint(unit.unit_type).max(1)))
+        .collect();
+
+    let mut position = Point::new(
+        factory.grid.x.saturating_sub(1),
+        factory.grid.y.saturating_add(size),
+    );
+
+    for direction in (0..8usize).step_by(2) {
+        let step = max_core::geo::DIRECTION_OFFSETS[direction];
+
+        for _ in 0..=size {
+            position = Point::new(
+                position.x.saturating_add(step.x),
+                position.y.saturating_add(step.y),
+            );
+
+            if in_bounds(position) && !blocked.contains(&position) {
+                return Some(position);
+            }
+        }
+    }
+
+    None
+}
+
+/// Whether a candidate footprint covers the exit cell of an own factory.
+///
+/// `flat_site` rejects such a site: the site search reserves the factory exit cell the
+/// same way `ClearPathways` reserves it for the built-in AI, so a new building can
+/// never close the factory's first way out. The rest of the exit ring stays buildable.
+pub fn blocks_factory_exit(view: &PlayerView, corner: Point, size: i16) -> bool {
+    let site = footprint_cells(corner, size.max(1));
+
+    view.own_units
+        .iter()
+        .filter(|unit| unit.hits > 0 && unit.flags & unit_flags::STATIONARY != 0)
+        .filter(|unit| is_factory(unit.unit_type))
+        .filter_map(|unit| factory_exit_cell(view, unit))
+        .any(|cell| site.contains(&cell))
+}
+
 /// `C(a, b)` of §3.2 in **half cells**: `2·d∞ + min(|dx|, |dy|)`.
 ///
 /// The oracle charges one per orthogonal step and 1.5 per diagonal one, so the full
@@ -348,6 +427,9 @@ pub fn kept_ore(view: &PlayerView, corner: Point, keep: &impl Fn(&Point) -> bool
 
 /// `Flat(c)` of §3.4 — the building footprint is land and free of units.
 ///
+/// A footprint that would cover an own factory's exit cell is not flat either: that
+/// cell is the factory's first way out (`factory_exit_cell`).
+///
 /// `ignore` — a unit that does not block the site (see [`unit_blocks`]): the builder
 /// himself stands on the anchor of his own construction site.
 pub fn flat_site(view: &PlayerView, corner: Point, size: i16, ignore: Option<UnitId>) -> bool {
@@ -358,6 +440,7 @@ pub fn flat_site(view: &PlayerView, corner: Point, size: i16, ignore: Option<Uni
             .iter()
             .all(|cell| in_bounds(*cell) && is_land(view, *cell))
         && !unit_blocks(view, corner, size.max(1), ignore)
+        && !blocks_factory_exit(view, corner, size.max(1))
 }
 
 /// The team's centre of mass (`team_cluster_coordinates`, `strategy.rs:2607-2636`),

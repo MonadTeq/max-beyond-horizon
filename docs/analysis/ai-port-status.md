@@ -2496,3 +2496,66 @@ report **0 drift** (including `production`, `ai-turn`, `sp-tb`, `combat-tb`,
 passed, 28 skipped (one pre-existing flaky `max_ai_llm` replay test passed on
 retry); `cargo fmt --check`, the workspace `cargo clippy` gate and the
 repository locks green for the changed files.
+
+## 2026-12-17 — factory exit cells reserved and exit rings cleared (AI-vs-AI observation #1)
+
+**Symptom.** The 100-turn full-visibility AI-vs-AI observation
+(`docs/qa/ai-vs-ai-observation-2026-12-17.md`, Q-AI-01/Q-AI-02) showed all four
+factories in `Build/UnitReady` with `factory_exit_cell` returning `None`: the
+second `MiningStation` covered the light plant's exit cell and parked own units
+filled the rest of the ring; production stopped at turn 42.
+
+**Oracle.** The original keeps the factory exit free in two layers:
+`TaskManageBuildings::ClearPathways` (`taskmanagebuildings.cpp:320-350`) reserves
+the last open perimeter cell and `IsSafeSite` (`:731-837`) requires a usable
+perimeter cell; when the ready unit has no accessible ring cell, `TaskActivate`
+(`taskactivate.cpp:168-185`) requests `TaskClearZone` through
+`AiPlayer::ClearZone` (`aiplayer.cpp:3367-3383`), and `TaskClearZone`
+(`taskclearzone.cpp`) moves a friendly unit out of the zone.
+
+**Root.** The port reserved `AREA_PATHWAY` only when one (or two collinear) ring
+cells were left, so in the dense base a new site could still take the cell the
+engine would use as the exit while several cells stayed open. The BT driver's
+`flat_site` ignored own factory exit cells, and its tree had no branch moving own
+units off the exit ring; the `TaskActivate` → `ClearZone` request was not
+represented.
+
+**Fix.**
+
+* `ai/tasks/create/site_marking.rs` — `ClearPathways` takes a `reserve_ring`
+  flag: for a unit factory (`production::is_factory`) it reserves the first open
+  cell of the engine's `activation_exit_cell` walk (N, E, S, W, corners included)
+  as `AREA_PATHWAY`, for own plants and for active factory plans. The oracle's
+  last-open rule is kept for the other structures. The rest of the ring stays
+  buildable, so the connected second mine remains at (20,20)/(60,60).
+* `bt/heuristics/geometry.rs` — `unit_exit_ring`, `factory_exit_cell` (the first
+  ring cell outside the own stationary footprints) and `blocks_factory_exit`;
+  `flat_site` rejects a footprint covering that cell.
+* `bt/tree/construction.rs`, `bt/tree/conditions.rs`, `bt/builder.rs` — the
+  `FactoryExitBlocked` → `ClearFactoryExits` branch. Idle own mobile units
+  (`Await`/`Sentry`, `can_be_ordered`, not stored, not building) on any own
+  factory ring receive a `Move` to the nearest free cell outside every factory
+  ring (Chebyshev ring order; destinations claimed by one unit per tick). This is
+  the driver counterpart of `TaskClearZone`.
+* Tests — `site_marking::tests::a_factory_reserves_its_exit_cell`,
+  `bt_training::a_building_site_never_covers_a_factory_exit_ring`,
+  `bt_training::the_tree_moves_own_units_out_of_a_factory_exit_ring`.
+
+**Re-check.** `cargo test -p max_drivers --test ai_vs_ai_observation -- --ignored
+--nocapture`: 100/100 rounds, 0 rejected orders. At turn 100 all four factories
+are `Build/ExecutingOrder` with a queue and a free exit; no `exit=NONE` with a
+queued client; the second mines stay in complex 2 at (20,20)/(60,60)
+(`conn=0x30`); spawns continue through turn 98 (final units RED 32, GREEN 30).
+
+**CRC.** The six `phase5_ai_determinism` rows do not change; the test is green
+without a re-pin. The pinned scenarios have no plan whose anchor covered an exit
+cell, so the new reservation leaves their decisions unchanged.
+
+**Golden.** All 27 stage-3 QA scenarios pass. 19 of the 20 golden checks have 0
+drift; `production` `build-done.png` differs by 22 445 pixels (7.306 %) with the
+same count on clean HEAD (reproduced from a stash), a pre-existing local
+difference of the notification bar, not introduced by this change.
+
+**Gates.** `RUST_MIN_STACK=16777216 cargo nextest run --profile ci` — 3957
+passed, 29 skipped; `cargo fmt --check`, the workspace `cargo clippy` gate and
+the repository locks (verified in a clean worktree with the changed files) green.

@@ -25,11 +25,11 @@ use super::events::{
 use super::profile::StrategyProfile;
 use super::tree::{
     advance_on_enemy_leaf, allocate_mining_leaf, attack_nearest_enemy_leaf, build_building_leaf,
-    buy_upgrade_leaf, conditions, end_turn_leaf, engage_priority_target_leaf, event_reaction_leaf,
-    finish_off_leaf, guard_leaf, produce_unit_leaf, profile_factory_branches,
-    release_finished_work_leaf, release_stale_attacks_leaf, retreat_by_rings_leaf,
-    retreat_from_threat_leaf, scout_nearest_resource_leaf, scout_resources_leaf,
-    survey_resource_leaf, UnitRole,
+    buy_upgrade_leaf, clear_factory_exits_leaf, conditions, end_turn_leaf,
+    engage_priority_target_leaf, event_reaction_leaf, finish_off_leaf, guard_leaf,
+    produce_unit_leaf, profile_factory_branches, release_finished_work_leaf,
+    release_stale_attacks_leaf, retreat_by_rings_leaf, retreat_from_threat_leaf,
+    scout_nearest_resource_leaf, scout_resources_leaf, survey_resource_leaf, UnitRole,
 };
 
 /// The demo strategy: threat response, engagement, scouting, hold (§4.6.8).
@@ -97,6 +97,7 @@ pub fn reference_tree() -> BehaviorTree<AiBlackboard> {
 /// ├─ guard(CanAdvance(profile))    → AdvanceOnEnemy(profile)
 /// ├─ guard(UpgradeAvailable)       → BuyUpgrade(profile)
 /// ├─ guard(FinishedWorkReady)      → ReleaseFinishedWork(profile.surface_exit)
+/// ├─ guard(FactoryExitBlocked)     → ClearFactoryExits
 /// ├─ guard(MineNeedsAllocation)    → AllocateMining(profile)
 /// ├─ guard(MinesBelow)             → BuildBuilding(MiningStation)
 /// ├─ guard(GoldOreKnown) → guard(BuildingCountBelow(GoldRefinery, 1)) → BuildBuilding  (if upgrades)
@@ -299,6 +300,17 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
         "FinishedWorkReady",
         conditions::finished_work_ready,
         release_finished_work_leaf(profile.surface_exit),
+    ));
+
+    // 4b. Owner task 2026-12-17: the AI moves its own units off a factory exit ring
+    //     instead of leaving them parked there. The oracle's `TaskActivate` asks the
+    //     AI's `TaskClearZone` for exactly this when no exit cell is accessible
+    //     (`taskactivate.cpp:168-185`); without the branch the last released unit
+    //     never receives another order and the factory deadlocks in `Build/UnitReady`.
+    branches.push(guard_leaf(
+        "FactoryExitBlocked",
+        conditions::factory_exit_blocked,
+        clear_factory_exits_leaf(),
     ));
 
     // 5. Eco: keep the extraction split right on the mines that already stand.

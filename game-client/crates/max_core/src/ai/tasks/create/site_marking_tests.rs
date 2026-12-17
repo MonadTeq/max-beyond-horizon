@@ -251,7 +251,7 @@ fn clear_pathways_reserves_the_last_open_exit_of_a_plant() {
     }
     map.set(Point::new(12, 11), AREA_FREE);
 
-    clear_pathways(&mut map, bounds, 2);
+    clear_pathways(&mut map, bounds, 2, false);
 
     assert_eq!(
         map.marker(Point::new(12, 11)),
@@ -274,12 +274,54 @@ fn clear_pathways_reserves_the_last_open_exit_of_a_plant() {
         map.set(Point::new(point.0, point.1), AREA_BUILT_IN);
     }
 
-    clear_pathways(&mut map, bounds, 2);
+    clear_pathways(&mut map, bounds, 2, false);
 
     assert_eq!(map.marker(Point::new(12, 10)), AREA_PATHWAY);
     assert_eq!(map.marker(Point::new(12, 11)), AREA_PATHWAY);
     assert!(!map.is_candidate_anchor(Point::new(12, 10)));
     assert!(!map.is_candidate_anchor(Point::new(12, 11)));
+}
+
+/// Factory exit-cell reserve (owner task 2026-12-17): a unit factory always reserves
+/// the first open cell of the engine's activation walk as `AREA_PATHWAY`, not only
+/// the last open cell. The dense base starts with several open ring cells; protecting
+/// only the last one let the second mine cover the light plant's exit cell.
+#[test]
+fn a_factory_reserves_its_exit_cell() {
+    let mut state = red_state();
+    state
+        .spawn_unit(
+            UnitType::LightVehiclePlant,
+            TeamId::RED,
+            Point::new(10, 10),
+            0,
+        )
+        .expect("light vehicle plant");
+
+    let area = build_area_map(&state, TeamId::RED, UnitType::Radar, &[], &[]);
+
+    // `activation_exit_cell` starts at (ulx-1, lry) = (9,12) and walks N, E, S, W;
+    // the first cell is the top-left ring cell (9,11).
+    assert_eq!(
+        area.marker(Point::new(9, 11)),
+        AREA_PATHWAY,
+        "the factory's exit cell must be reserved"
+    );
+    assert!(
+        !area.is_candidate_anchor(Point::new(9, 11)),
+        "no plan may be anchored on the factory exit cell"
+    );
+
+    assert!(
+        !crate::ai::tasks::create::create_building_site::is_safe_site(
+            &state,
+            &area,
+            UnitType::Radar,
+            Point::new(9, 11),
+            crate::team::Cargo::init(),
+        ),
+        "a building covering the factory exit cell must be rejected"
+    );
 }
 
 /// `LimitBlockSize`/`ClearBlocks` (`taskmanagebuildings.cpp:503-588`): a
