@@ -1817,4 +1817,66 @@ All other stage-3 golden sets and scenarios pass; the post-load `save-load.qa` a
 the fresh `qa/out` runs; the other production frames were restored from git (only
 `factory-unit-launched.png` had crossed the threshold).
 
+## 2026-12-17 — the constructor exit angle: the production/research re-pin
+
+**Diagnosis.** `731e35ab` ("drive the constructor off the site from the tape
+centre") ports the oracle measurement origin of `UnitInfo::GetTargetUnitAngle`
+(`unitinfo.cpp:4147`): the leave direction is measured from the pixel `x/y` — the
+tape centre during the `PositionInTape` drive — not from the builder's corner
+cell, and the four 8 px `OffsetDrawZones` steps follow that direction
+(`unitinfo.cpp:4473-4481`). Before the fix the port compared the target against
+the builder's own cell, so after a site exit the constructor turned to the wrong
+orthogonal/diagonal pose and could park on the wrong 2×2 corner (the building
+stayed `Idle`/`BuildingReady`). After the fix the constructor leaves toward the
+clicked cell and stands in the oracle pose. This is a deliberate simulation and
+renderer change, not a rendering regression. The owner confirmed the re-baseline
+on 2026-12-17.
+
+**A/B (the pre-fix HEAD vs the current build).** The same scenario runs on the
+pre-fix HEAD (`qa/out/production-head`, `qa/out/research-head`) and on `731e35ab`
+(`qa/out/production`, `qa/out/research`), both PASS with the same frame counts
+(890 / 7611). Between the two runs only the constructor differs — its sprite
+pose and, in `build-done` (the constructor is selected), its `Speed` row
+(`4/6` → `5/6`, 35 px; the correct exit path spends one point fewer): 1983 px
+(0.646 %) in `factory-work-a/-b`, `factory-unit-ready`,
+`factory-unit-label-blink`, `production-done`; `build-done` is 1969 px of
+sprite + 35 px of speed = 2009 px (0.654 %); `research-done` is 1973 px
+(0.642 %); max Δ=251 (255 in `research-done`). `build-placed`, `build-hint`,
+`build-done-waiting` are 0 px between HEAD and the fix (the exit pose is not
+drawn there). No other pixels changed.
+
+**Re-pinned frames.** From the fresh runs: `production.qa` — PASS, 890 frames,
+30 PNG; `research.qa` — PASS, 7611 frames, 2 PNG. The seven frames are copied
+from `qa/out/{production,research}` frame by frame; the other frames of both sets
+stay untouched:
+
+| Frame | Old golden → current | Reason |
+|---|---:|---|
+| `production/build-done.png` | 4825 px (1.571 %) | the constructor exit pose |
+| `production/factory-work-a.png` | 4789 px (1.559 %) | the same |
+| `production/factory-work-b.png` | 4789 px (1.559 %) | the same |
+| `production/factory-unit-ready.png` | 4968 px (1.617 %) | the same |
+| `production/factory-unit-label-blink.png` | 4968 px (1.617 %) | the same |
+| `production/production-done.png` | 4968 px (1.617 %) | the same |
+| `research/research-done.png` | 4109 px (1.338 %) | the same |
+
+The constructor delta alone is below the 1 % gate (0.64–0.65 %). Each of these
+frames was already drifted on the pre-fix HEAD — 2816–2985 px (0.92–0.97 %) in
+production, 2136 px (0.70 %) in research — by earlier changes (the mining
+station's animation frame and the AI units in the production frames; the
+impact-debris tile in `research-done`), and the sum pushed them over the
+threshold. Re-shooting the whole frame refreshes that sub-gate drift together;
+the A/B above proves it is not caused by `731e35ab`.
+
+**Verification.** `qa_golden_check` on `production` (30 frames, 5509 KiB) and
+`research` (2 frames, 328 KiB): both PASS, the seven re-shot frames at **0 px**
+and the other frames below the 1 % gate. All 20 CI stage-3 golden sets PASS
+(`visual-screens` root, `network-menu`, `pipeline`, `load-scenarios`,
+`production`, `upgrade`, `research`, `cargo`, `move-input`, `unit-menu`,
+`allocate`, `preferences`, `xfer`, `ai-turn`, `sp-tb`, `combat-tb`,
+`missile-line`, `build-cancel`, `panels`, `research-help`). The un-gated legacy
+sets (`hs-2`, `victory`, `edge-cases`, `sp-full`) remain at their previously
+recorded pre-existing drifts and were not re-pinned (outside this task). The
+oracles (`origins/max-cpp-port/`, `origins/max-original/`) did not change.
+
 
