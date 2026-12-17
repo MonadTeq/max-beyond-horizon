@@ -42,13 +42,26 @@ use crate::local::{LocalSetup, LOCAL_TEAM_COUNT};
 /// [`install_local_drivers_with`] resolves it; this constructor stays for callers
 /// that only need to know whether the id names a known adapter (`LocalSetup::validate`).
 pub fn driver_by_id(id: &DriverId) -> Option<Box<dyn PlayerDriver>> {
+    driver_by_id_with_mode(id, max_drivers::ThreadMode::Threaded)
+}
+
+/// [`driver_by_id`] with an explicit execution mode of the event-driven adapters.
+///
+/// Only `bt-tree` is affected: the scripted demo and the LLM adapters do not use
+/// the event adapter. The QA/golden lane installs the inline form.
+pub fn driver_by_id_with_mode(
+    id: &DriverId,
+    thread_mode: max_drivers::ThreadMode,
+) -> Option<Box<dyn PlayerDriver>> {
     match id.as_str() {
         SCRIPTED_DRIVER_ID => Some(Box::new(ScriptedDriver::new())),
-        // Cycles 1–6 (`scripted-ai-training.md`): the **fair** training tree, threaded
-        // adapter included. The honest manifest (`Fairness::Fair`) is what makes the
-        // `bt-tree` slot playable in a release build (gate G5); the strategy profile
-        // arrives through `DriverConfig::settings` at install time.
-        BT_DRIVER_ID => Some(Box::new(max_drivers::fair_training_driver())),
+        // Cycles 1–6 (`scripted-ai-training.md`): the **fair** training tree. The
+        // honest manifest (`Fairness::Fair`) is what makes the `bt-tree` slot
+        // playable in a release build (gate G5); the strategy profile arrives
+        // through `DriverConfig::settings` at install time.
+        BT_DRIVER_ID => Some(Box::new(max_drivers::fair_training_driver_with_mode(
+            thread_mode,
+        ))),
         // An LLM id is resolved against the slot document at install time; the bare
         // adapter still parses `DriverConfig::settings` in `configure` (defaults).
         id if crate::llm::is_llm_driver(&DriverId::new(id)) => Some(Box::new(LlmDriver::new())),
@@ -125,6 +138,33 @@ pub fn install_local_drivers_with<D>(
 where
     D: max_core::universe::Dispatcher,
 {
+    install_local_drivers_with_mode(
+        universe,
+        host,
+        setup,
+        providers,
+        transport,
+        max_drivers::ThreadMode::Threaded,
+    )
+}
+
+/// [`install_local_drivers_with`] with an explicit execution mode of the
+/// event-driven adapters.
+///
+/// The QA/golden lane installs [`max_drivers::ThreadMode::Inline`], so the
+/// `bt-tree` engine ticks synchronously inside `poll` and the frames do not depend
+/// on the scheduling of the driver thread.
+pub fn install_local_drivers_with_mode<D>(
+    universe: &mut max_core::universe::GameUniverse<D>,
+    host: &mut DriverHost,
+    setup: &LocalSetup,
+    providers: Option<&SlotProviders>,
+    transport: Option<Arc<dyn HttpTransport>>,
+    thread_mode: max_drivers::ThreadMode,
+) -> Vec<(TeamId, Result<(), DriverError>)>
+where
+    D: max_core::universe::Dispatcher,
+{
     let mut report = Vec::new();
 
     for index in 0..LOCAL_TEAM_COUNT {
@@ -167,7 +207,7 @@ where
                 None => Box::new(LlmDriver::with_settings_for_slot(settings, team)),
             }
         } else {
-            let Some(driver) = driver_by_id(&id) else {
+            let Some(driver) = driver_by_id_with_mode(&id, thread_mode) else {
                 report.push((
                     team,
                     Err(DriverError::Rejected(format!("unknown driver {id}"))),

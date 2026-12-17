@@ -118,12 +118,14 @@ impl App {
         // default match is the previous port bit for bit (gate G1).
         self.driver_host.shutdown_all();
         let providers = self.slot_providers.clone();
-        let installations = crate::drivers::install_local_drivers_with(
+        let driver_thread_mode = self.config.driver_thread_mode;
+        let installations = crate::drivers::install_local_drivers_with_mode(
             universe,
             &mut self.driver_host,
             &setup,
             providers.as_ref(),
             llm_transport,
+            driver_thread_mode,
         );
         let mut refused: Vec<(TeamId, max_drivers::DriverId, max_drivers::DriverError)> =
             Vec::new();

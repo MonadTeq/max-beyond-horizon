@@ -10,16 +10,7 @@ impl QaRunner {
         std::fs::create_dir_all(&config.out_dir)
             .map_err(|error| format!("каталог {}: {error}", config.out_dir.display()))?;
 
-        let app_config = AppConfig::default()
-            .with_data_dir(&config.data_dir)
-            .with_assets_dir(&config.assets_dir)
-            .with_mode(AppMode::Ui)
-            // P3: saves (including autosave) go to the QA output directory, not to
-            // `origins/max-original`: the run leaves no garbage in the game data.
-            .with_save_dir(&config.out_dir)
-            // S1.4: mission-category saves (`FilePathGameData`) go there too.
-            .with_save_data_dir(&config.out_dir);
-
+        let app_config = qa_app_config(&config);
         let mut app = App::new(app_config);
         app.init_assets()
             .map_err(|error| format!("ассеты: {error:#}"))?;

@@ -77,7 +77,23 @@ pub fn training_driver_for(profile: StrategyProfile) -> ReferenceDriver {
 /// (`scripted-ai-training.md` §4.1). The dev [`training_driver`] keeps the unfair
 /// manifest for the full-observation grids of cycles 1–3.
 pub fn fair_training_driver() -> ReferenceDriver {
+    fair_training_driver_with_mode(crate::event::ThreadMode::Threaded)
+}
+
+/// A fresh **fair** training driver in an explicit execution mode.
+///
+/// The engine and the manifest are the same as [`fair_training_driver`]; only the
+/// adapter's thread mode differs. The headless QA/golden lane asks for
+/// [`crate::event::ThreadMode::Inline`], so a frame is a pure function of the
+/// scenario steps instead of the driver thread's scheduling.
+pub fn fair_training_driver_with_mode(thread_mode: crate::event::ThreadMode) -> ReferenceDriver {
+    let settings = match thread_mode {
+        crate::event::ThreadMode::Inline => crate::event::EventDriverSettings::default().inline(),
+        crate::event::ThreadMode::Threaded => crate::event::EventDriverSettings::default(),
+    };
+
     crate::event::EventDriverHost::new(BtDriver::training(), fair_training_manifest())
+        .with_settings(settings)
 }
 
 /// A fresh **fair** training driver of one strategy profile (cycle 6).

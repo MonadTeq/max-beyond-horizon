@@ -73,6 +73,13 @@ pub struct AppConfig {
     pub mode: AppMode,
     /// How many ticks to run in demo mode.
     pub demo_turns: u32,
+    /// Execution mode of the event-driven AI drivers (`plugin.bt-tree`).
+    ///
+    /// The shipped desktop default is [`max_drivers::ThreadMode::Threaded`] (one
+    /// thread per slot). The headless QA/golden lane pins
+    /// [`max_drivers::ThreadMode::Inline`]: the engine ticks synchronously inside
+    /// `poll`, so a frame depends on the scenario steps, not on thread scheduling.
+    pub driver_thread_mode: max_drivers::ThreadMode,
     /// `FilePathGamePref` — the V70 save directory of `Custom`/`HotSeat`/`Multi`
     /// matches (`save1.dta`, autosave `save10.*`) and `preferences.ini`.
     /// `None` — `<user_dir>/saves` (the historical directory next to `MAX.RES`
@@ -130,6 +137,7 @@ impl Default for AppConfig {
             screen_height: max_render::layout::WINDOW_HEIGHT as u32,
             mode: AppMode::Demo,
             demo_turns: 5,
+            driver_thread_mode: max_drivers::ThreadMode::Threaded,
             save_dir: None,
             save_data_dir: None,
             user_dir: None,
@@ -224,6 +232,12 @@ impl AppConfig {
     /// Number of demo mode ticks.
     pub fn with_demo_turns(mut self, turns: u32) -> Self {
         self.demo_turns = turns;
+        self
+    }
+
+    /// Execution mode of the event-driven AI drivers.
+    pub fn with_driver_thread_mode(mut self, thread_mode: max_drivers::ThreadMode) -> Self {
+        self.driver_thread_mode = thread_mode;
         self
     }
 

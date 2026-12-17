@@ -1879,4 +1879,52 @@ sets (`hs-2`, `victory`, `edge-cases`, `sp-full`) remain at their previously
 recorded pre-existing drifts and were not re-pinned (outside this task). The
 oracles (`origins/max-cpp-port/`, `origins/max-original/`) did not change.
 
+## 2026-12-17 — QA/golden determinism: the inline BT adapter
+
+**Diagnosis.** The QA/golden lane installs the shipped fair training driver
+(`plugin.bt-tree`) on every `Computer` slot. The adapter defaulted to
+`EventDriverHost` `ThreadMode::Threaded`: the engine ticks on its own thread and the
+main loop reads whatever batches have arrived by its next poll, so the same scenario
+produced different unit positions depending on the driver thread's scheduling. The
+1.94/1.95 comparison diverged in `production` and `research-help` exactly on the
+AI-visible frames, and consecutive threaded runs of one tree produced different
+`production` digests. The QA runner now pins `AppConfig::driver_thread_mode` to
+`ThreadMode::Inline` (`qa_app_config`), so the engine ticks synchronously inside
+`poll`; the shipped desktop default stays `ThreadMode::Threaded`.
+
+**A/B (inline vs threaded, same tree).** SHA-256 comparison of every PNG in
+`production.qa` (30 frames) and `research-help.qa` (10 frames): only the 14 frames
+below differ; the other 26 frames are byte-identical. The 14 are exactly the frames
+that cross the 1 % gate. The differences are the AI units' positions/roster in the
+map window — these are the only two CI scenarios whose frames keep the `bt-tree` AI
+on screen — not the layout, the UI or the renderer.
+
+| Frame | Old golden → inline |
+|---|---:|
+| `production/build-done.png` | 7273 px (2.368 %) |
+| `production/build-done-leaving.png` | 7551 px (2.458 %) |
+| `production/build-done-waiting.png` | 7551 px (2.458 %) |
+| `production/factory-unit-label-blink.png` | 5095 px (1.659 %) |
+| `production/factory-unit-launched.png` | 8690 px (2.829 %) |
+| `production/factory-unit-ready.png` | 5094 px (1.658 %) |
+| `production/factory-work-a.png` | 4854 px (1.580 %) |
+| `production/factory-work-b.png` | 4854 px (1.580 %) |
+| `production/production-done.png` | 5094 px (1.658 %) |
+| `research-help/help-game.png` | 6004 px (1.954 %) |
+| `research-help/help-game-keys.png` | 6004 px (1.954 %) |
+| `research-help/help-research.png` | 4122 px (1.342 %) |
+| `research-help/research-menu.png` | 4122 px (1.342 %) |
+| `research-help/research-plan.png` | 9579 px (3.118 %) |
+
+**Re-pinned frames.** The 14 frames above are copied from the fresh inline
+`production.qa` (PASS, 1637 frames, 30 PNG) and `research-help.qa` (PASS, 2397
+frames, 10 PNG) runs; the other frames of both sets stay byte-identical.
+
+**Verification.** Two consecutive inline runs of `production.qa` and
+`research-help.qa` produce byte-identical PNG sets (30 + 10). The 1.95 inline build
+and a 1.94.0 build of the same tree produce byte-identical PNGs for every scenario
+of the CI QA list (211 frames). All 20 CI stage-3 golden sets PASS
+(`qa_golden_check`, 0 drift frames). The oracle trees and the CRC pins did not
+change.
+
 

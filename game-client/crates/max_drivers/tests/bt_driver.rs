@@ -15,8 +15,10 @@ use max_core::unit::UnitId;
 use max_core::universe::GameUniverse;
 
 use max_drivers::bt::{reference_tree, AiBlackboard, BtDriver, JOURNAL_CAPACITY};
-use max_drivers::event::DriverEngine;
-use max_drivers::{DriverRng, DriverSignal};
+use max_drivers::event::{DriverEngine, ThreadMode};
+use max_drivers::{
+    fair_training_driver, fair_training_driver_with_mode, DriverRng, DriverSignal, PlayerDriver,
+};
 
 fn world() -> GameUniverse {
     let mut universe = GameUniverse::with_setup(
@@ -363,6 +365,23 @@ fn the_reference_driver_declares_fair_play() {
     assert_eq!(manifest.fairness, max_drivers::Fairness::Fair);
     assert_eq!(manifest.api_min, max_drivers::DRIVER_API_VERSION);
     assert_eq!(manifest.api_max, max_drivers::DRIVER_API_VERSION);
+}
+
+/// The QA/golden lane selects the inline adapter: the same engine and manifest,
+/// ticking synchronously instead of on a driver thread.
+#[test]
+fn the_fair_training_driver_honours_the_requested_thread_mode() {
+    let threaded = fair_training_driver();
+    assert_eq!(
+        threaded.settings().thread_mode,
+        ThreadMode::Threaded,
+        "the shipped default keeps one thread per slot"
+    );
+
+    let inline = fair_training_driver_with_mode(ThreadMode::Inline);
+    assert_eq!(inline.settings().thread_mode, ThreadMode::Inline);
+    assert_eq!(inline.manifest().id.as_str(), max_drivers::BT_DRIVER_ID);
+    assert_eq!(inline.manifest().fairness, max_drivers::Fairness::Fair);
 }
 
 /// The tree's dice come from the driver's own generator: two blackboards with different

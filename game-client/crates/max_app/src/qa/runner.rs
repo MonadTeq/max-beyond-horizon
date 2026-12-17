@@ -137,6 +137,26 @@ impl QaConfig {
     }
 }
 
+/// Application configuration of a QA run.
+///
+/// The headless QA/golden lane pins the **inline** execution mode of the
+/// event-driven adapters: the default `bt-tree` driver ticks synchronously inside
+/// `poll` instead of on its own thread, so the AI output and the frames are a pure
+/// function of the scenario steps across runtimes (`EventDriverHost`
+/// `ThreadMode::Inline`; the shipped desktop default stays threaded).
+fn qa_app_config(config: &QaConfig) -> AppConfig {
+    AppConfig::default()
+        .with_data_dir(&config.data_dir)
+        .with_assets_dir(&config.assets_dir)
+        .with_mode(AppMode::Ui)
+        .with_driver_thread_mode(max_drivers::ThreadMode::Inline)
+        // P3: saves (including autosave) go to the QA output directory, not to
+        // `origins/max-original`: the run leaves no garbage in the game data.
+        .with_save_dir(&config.out_dir)
+        // S1.4: mission-category saves (`FilePathGameData`) go there too.
+        .with_save_data_dir(&config.out_dir)
+}
+
 /// Result of a script run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QaReport {

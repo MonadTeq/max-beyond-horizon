@@ -12,6 +12,16 @@ fn default_config_points_at_the_repository_data() {
     assert!(!repo_root().as_os_str().is_empty());
 }
 
+/// The QA/golden lane is deterministic across runtimes: the default `bt-tree`
+/// driver runs inline, not on its own thread.
+#[test]
+fn the_qa_application_pins_the_inline_driver_mode() {
+    let app = qa_app_config(&QaConfig::new("qa-out"));
+
+    assert_eq!(app.driver_thread_mode, max_drivers::ThreadMode::Inline);
+    assert_eq!(app.mode, AppMode::Ui);
+}
+
 #[test]
 fn screen_names_and_phase_labels_are_stable() {
     assert_eq!(ScreenName::parse("InGame"), Some(ScreenName::InGame));
