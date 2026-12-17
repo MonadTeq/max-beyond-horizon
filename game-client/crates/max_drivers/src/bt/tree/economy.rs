@@ -47,6 +47,15 @@ pub struct MiningSplit {
     pub fuel: u8,
     /// `gold_mining`.
     pub gold: u8,
+    /// Whether the split was computed from a surveyed footprint. The fog fallback is the
+    /// policy's default, not a statement about the deposit, so it is not "known".
+    pub deposit_known: bool,
+    /// Whether the mine's own 2×2 footprint holds any raw (when [`Self::deposit_known`]).
+    pub raw_available: bool,
+    /// Whether the mine's own 2×2 footprint holds any fuel (when [`Self::deposit_known`]).
+    pub fuel_available: bool,
+    /// Whether the mine's own 2×2 footprint holds any gold (when [`Self::deposit_known`]).
+    pub gold_available: bool,
 }
 
 /// The role of a unit the factory should queue (the practice "factory → units").
@@ -183,12 +192,26 @@ pub(super) fn mine_allocations(
         .own_mines()
         .into_iter()
         .map(|mine| {
-            let fuel_available =
-                heuristics::ore_of_kind(view, mine.grid, max_core::map::ResourceKind::Fuel) > 0;
-            let raw_available =
-                heuristics::ore_of_kind(view, mine.grid, max_core::map::ResourceKind::Raw) > 0;
-            let gold_available =
-                heuristics::ore_of_kind(view, mine.grid, max_core::map::ResourceKind::Gold) > 0;
+            // `SetInitialMining` / `Survey_GetResourcesInArea(grid, 1)` read the mine's own
+            // 2×2 footprint. The 4×4 planning window is where the mine was *placed*, not
+            // what it can draw: a deposit at (20,22) is in the window of a mine at (20,20)
+            // but not in its footprint, so the allocation must not assign that raw
+            // (`Q-AI-08`).
+            let fuel_available = heuristics::footprint_ore_of_kind(
+                view,
+                mine.grid,
+                max_core::map::ResourceKind::Fuel,
+            ) > 0;
+            let raw_available = heuristics::footprint_ore_of_kind(
+                view,
+                mine.grid,
+                max_core::map::ResourceKind::Raw,
+            ) > 0;
+            let gold_available = heuristics::footprint_ore_of_kind(
+                view,
+                mine.grid,
+                max_core::map::ResourceKind::Gold,
+            ) > 0;
 
             if fallback && !fuel_available && !raw_available && !gold_available {
                 let fuel = generators
@@ -206,6 +229,10 @@ pub(super) fn mine_allocations(
                         raw,
                         fuel,
                         gold: 0,
+                        deposit_known: false,
+                        raw_available: false,
+                        fuel_available: false,
+                        gold_available: false,
                     },
                 );
             }
@@ -225,21 +252,17 @@ pub(super) fn mine_allocations(
             } else {
                 0
             };
-            let mut raw = if raw_available {
+            let raw = if raw_available {
                 MINE_CAPACITY.saturating_sub(fuel).saturating_sub(gold)
             } else {
                 0
             };
 
-            // Cycle 4: the split is a **policy**, not knowledge. An unsurveyed window
-            // shows neither raw nor gold, and the full-observation tree read that as "no
-            // raw here" — the fog slot then mined fuel only (`total_mining = 6` instead of
-            // the policy's 16). With the fallback an unknown raw share is filled as if the
-            // deposit were there; mining a cell that turns out to be empty costs nothing.
-            if fallback && !raw_available && !gold_available {
-                raw = MINE_CAPACITY.saturating_sub(fuel).saturating_sub(gold);
-            }
-
+            // Q-AI-08: a footprint that shows a deposit is treated as surveyed — the raw
+            // share is never invented for a square that has no raw (the fixture's second
+            // mine stood on gold + fuel and still received 5 raw). The all-unknown fog
+            // case is the default split above; mining a cell that turns out to be empty
+            // costs nothing there.
             (
                 mine.clone(),
                 MiningSplit {
@@ -247,6 +270,10 @@ pub(super) fn mine_allocations(
                     raw,
                     fuel,
                     gold,
+                    deposit_known: true,
+                    raw_available,
+                    fuel_available,
+                    gold_available,
                 },
             )
         })
@@ -265,6 +292,14 @@ pub(super) fn allocation_differs(mine: &ViewUnit, split: &MiningSplit) -> bool {
         // Cycle 5: a gold refinery with no gold share on the mine would starve (the
         // refinery is then switched off by the power optimizer and never credits gold).
         || (split.gold > 0 && mine.gold_mining == 0)
+        // An allocation must match the mine's own footprint: a mine that still carries a
+        // raw/fuel/gold share for a kind its footprint does not hold is re-allocated
+        // (`Q-AI-08`: a fixture-seeded 5/6/5 split on a fuel-only square). The fog
+        // fallback is not a deposit statement, so it never strips a share.
+        || (split.deposit_known
+            && ((!split.raw_available && mine.raw_mining > 0)
+                || (!split.fuel_available && mine.fuel_mining > 0)
+                || (!split.gold_available && mine.gold_mining > 0)))
 }
 
 /// [`produce_unit_leaf`]: `ORDER_BUILD` (`08/P4`) on every factory that can pay.

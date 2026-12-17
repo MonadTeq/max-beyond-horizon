@@ -425,6 +425,27 @@ pub fn ore_of_kind(view: &PlayerView, corner: Point, kind: ResourceKind) -> i32 
         .sum()
 }
 
+/// The summed resource amount of one kind in the **footprint** of a mining station:
+/// the square `[corner, corner + 1]` of the 2×2 building, exactly the area
+/// `Survey_GetResourcesInArea(grid, 1)` / `SetInitialMining` (`alloc.rs`,
+/// `units_manager.cpp:1490`) reads.
+///
+/// Distinct from [`ore_of_kind`]: that is the built-in AI's 4×4 **planning** window
+/// (`create.rs:379-389`). A mine can stand next to ore in the planning window and still
+/// have a barren own footprint, so the allocation must follow this footprint and never
+/// assign a kind the mine cannot draw (`Q-AI-08`).
+pub fn footprint_ore_of_kind(view: &PlayerView, corner: Point, kind: ResourceKind) -> i32 {
+    let cells = footprint_cells(corner, footprint(UnitType::MiningStation));
+
+    view.map
+        .resources
+        .iter()
+        .filter(|resource| resource.kind == kind)
+        .filter(|resource| cells.contains(&Point::new(resource.x, resource.y)))
+        .map(|resource| i32::from(resource.amount))
+        .sum()
+}
+
 /// `Ore(c)` of §3.4 — every resource kind summed over the 4×4 window.
 pub fn ore_window(view: &PlayerView, corner: Point) -> i32 {
     ore_of_kind(view, corner, ResourceKind::Raw)

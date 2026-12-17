@@ -267,6 +267,140 @@ fn a_mine_without_an_allocation_gets_the_driver_split() {
     assert_eq!(gold, 0, "no gold cell in the window means no gold share");
 }
 
+/// Q-AI-08: the allocation follows the mine's own 2×2 footprint (`SetInitialMining` /
+/// `Survey_GetResourcesInArea(grid, 1)`), not the 4×4 **planning** window the site search
+/// uses. Raw and gold that stand two cells away are in the window but not in the footprint.
+#[test]
+fn a_mine_allocates_only_the_deposit_in_its_footprint() {
+    let mut universe = land_world();
+
+    // Footprint of the mine at (24,24): (24,24)..(25,25). The raw and gold stand at
+    // x = 26, inside the 4×4 window (x = 23..=26) but outside the footprint.
+    put_resource(&mut universe, Point::new(24, 24), 20, ResourceKind::Fuel);
+    put_resource(&mut universe, Point::new(26, 24), 20, ResourceKind::Raw);
+    put_resource(&mut universe, Point::new(26, 25), 20, ResourceKind::Gold);
+
+    let mine = spawn(
+        &mut universe,
+        UnitType::MiningStation,
+        TeamId::RED,
+        Point::new(24, 24),
+    );
+
+    {
+        let unit = universe.unit_mut(mine).expect("mine");
+        unit.total_mining = 0;
+        unit.raw_mining = 0;
+        unit.fuel_mining = 0;
+        unit.gold_mining = 0;
+    }
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+    let allocation = decoded
+        .iter()
+        .find(|entry| entry.payload_p5)
+        .unwrap_or_else(|| panic!("the tree must allocate the mine: {decoded:?}"));
+
+    assert_eq!(allocation.unit, mine.0);
+    let (total, raw, fuel, gold) = allocation.mining.expect("P5 split");
+
+    assert_eq!(
+        raw, 0,
+        "raw outside the footprint is not a deposit of the mine"
+    );
+    assert_eq!(
+        gold, 0,
+        "gold outside the footprint is not a deposit of the mine"
+    );
+    assert!(fuel > 0, "the fuel inside the footprint is allocated");
+    assert_eq!(
+        u16::from(raw) + u16::from(fuel) + u16::from(gold),
+        u16::from(total),
+        "total_mining = raw + fuel + gold"
+    );
+
+    // The control: raw inside the footprint is allocated and fills the capacity.
+    let mut inside = land_world();
+    put_resource(&mut inside, Point::new(24, 24), 20, ResourceKind::Fuel);
+    put_resource(&mut inside, Point::new(25, 25), 20, ResourceKind::Raw);
+    let mine = spawn(
+        &mut inside,
+        UnitType::MiningStation,
+        TeamId::RED,
+        Point::new(24, 24),
+    );
+    {
+        let unit = inside.unit_mut(mine).expect("mine");
+        unit.total_mining = 0;
+        unit.raw_mining = 0;
+        unit.fuel_mining = 0;
+        unit.gold_mining = 0;
+    }
+
+    let (orders, _) = tick_training(&inside);
+    let decoded = decode(&orders);
+    let allocation = decoded
+        .iter()
+        .find(|entry| entry.payload_p5)
+        .unwrap_or_else(|| panic!("the tree must allocate the mine: {decoded:?}"));
+    let (total, raw, fuel, gold) = allocation.mining.expect("P5 split");
+
+    assert!(raw > 0, "raw inside the footprint is allocated (raw={raw})");
+    assert!(fuel > 0, "the fuel inside the footprint is allocated");
+    assert_eq!(
+        u16::from(raw) + u16::from(fuel) + u16::from(gold),
+        u16::from(total)
+    );
+    assert_eq!(total, MINE_CAPACITY, "the split fills the mining capacity");
+}
+
+/// Q-AI-08: a mine that carries a raw/gold share for a kind its own footprint lacks is
+/// re-allocated (the fixture-seeded 5/6/5 split on a fuel-only square).
+#[test]
+fn a_mine_drops_a_share_its_footprint_lacks() {
+    let mut universe = land_world();
+
+    put_resource(&mut universe, Point::new(24, 24), 20, ResourceKind::Fuel);
+    // Raw in the 4×4 planning window, outside the 2×2 footprint.
+    put_resource(&mut universe, Point::new(26, 24), 20, ResourceKind::Raw);
+
+    let mine = spawn(
+        &mut universe,
+        UnitType::MiningStation,
+        TeamId::RED,
+        Point::new(24, 24),
+    );
+
+    {
+        let unit = universe.unit_mut(mine).expect("mine");
+        unit.total_mining = 16;
+        unit.raw_mining = 5;
+        unit.fuel_mining = 6;
+        unit.gold_mining = 5;
+    }
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+    let allocation = decoded
+        .iter()
+        .find(|entry| entry.payload_p5)
+        .unwrap_or_else(|| panic!("the tree must re-allocate the mine: {decoded:?}"));
+
+    assert_eq!(allocation.unit, mine.0);
+    assert_eq!(allocation.order, Some(UnitOrder::NewAllocate));
+
+    let (total, raw, fuel, gold) = allocation.mining.expect("P5 split");
+
+    assert_eq!(raw, 0, "the footprint holds no raw");
+    assert_eq!(gold, 0, "the footprint holds no gold");
+    assert!(fuel > 0, "the fuel in the footprint stays allocated");
+    assert_eq!(
+        u16::from(raw) + u16::from(fuel) + u16::from(gold),
+        u16::from(total)
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Expand: a mine next to an ore field
 // ---------------------------------------------------------------------------
@@ -482,11 +616,13 @@ fn a_builder_continues_the_base_plan_after_the_mine() {
         Point::new(30, 30),
     );
 
+    // The mine stands on raw only, so its allocation carries the whole capacity in raw
+    // (the tree would otherwise spend its turn re-allocating the seeded split).
     if let Some(unit) = universe.unit_mut(mine) {
         unit.total_mining = 16;
-        unit.raw_mining = 5;
-        unit.fuel_mining = 6;
-        unit.gold_mining = 5;
+        unit.raw_mining = 16;
+        unit.fuel_mining = 0;
+        unit.gold_mining = 0;
     }
 
     let site = walk_to_the_site_and_build(&mut universe, constructor, UnitType::AirUnitsPlant);

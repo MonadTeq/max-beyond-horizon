@@ -54,6 +54,7 @@ pub use self::geometry::disk;
 pub use self::geometry::factory_exit_cell;
 pub use self::geometry::flat_site;
 pub use self::geometry::footprint_cells;
+pub use self::geometry::footprint_ore_of_kind;
 pub use self::geometry::hits;
 pub use self::geometry::hub;
 pub use self::geometry::in_bounds;
