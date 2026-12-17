@@ -46,12 +46,257 @@ pub(crate) fn is_valid_building_site(
 /// Raw material in a cell (`ResourceMapEntry`): the amount.
 pub(crate) fn resource_amount(world: &crate::game::GameState, site: Point) -> i32 {
     if world.map.index(site.x, site.y).is_none() {
-        return 0;
+        0
+    } else {
+        i32::from(world.map.resource_at(site.x, site.y).amount())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Mining-site gate (TaskManageBuildings::IsFavorableMiningSite / IsSafeSite)
+// ---------------------------------------------------------------------------
+
+/// The surveyed resources of the mine's own 2×2 footprint
+/// (`Survey_GetTotalResourcesInArea(site, radius=1)`, `survey.cpp:157-191`).
+fn mining_footprint(world: &crate::game::GameState, site: Point) -> (i32, i32, i32) {
+    crate::deploy::survey_resources_in_area(world, site, 1)
+}
+
+/// `TaskManageBuildings::IsFavorableMiningSite` (`taskmanagebuildings.cpp:638-685`):
+/// a hard refusal of any mine site whose own 2×2 footprint holds fewer than ten
+/// resources, or — when the manager has a negative demand — fewer than eight of
+/// the demanded resource. The port's old ore score summed a 4×4 window and only
+/// ranked candidates, so a mine could be planted on a barren footprint next to a
+/// deposit.
+pub(crate) fn is_favorable_mining_site(
+    world: &crate::game::GameState,
+    site: Point,
+    cargo_demand: crate::team::Cargo,
+) -> bool {
+    let (raw, gold, fuel) = mining_footprint(world, site);
+
+    if raw + gold + fuel < 10 {
+        return false;
     }
 
-    let entry = world.map.resource_at(site.x, site.y);
+    if cargo_demand.raw < 0 || cargo_demand.gold < 0 || cargo_demand.fuel < 0 {
+        let mut cargo_total = -cargo_demand.raw;
 
-    i32::from(entry.amount())
+        if cargo_total < -cargo_demand.fuel {
+            cargo_total = -cargo_demand.fuel;
+        }
+
+        if cargo_total < -cargo_demand.gold {
+            cargo_total = -cargo_demand.gold;
+        }
+
+        if cargo_total > 8 {
+            cargo_total = 8;
+        }
+
+        if -cargo_demand.raw >= cargo_total && raw >= 8 {
+            return true;
+        }
+
+        if -cargo_demand.fuel >= cargo_total && fuel >= 8 {
+            return true;
+        }
+
+        if -cargo_demand.gold >= cargo_total && gold > 0 {
+            return true;
+        }
+
+        return false;
+    }
+
+    true
+}
+
+/// `TaskManageBuildings::IsViableMiningSite` (`taskmanagebuildings.cpp:687-729`):
+/// is there still a reachable 2×2 deposit anchor in the candidate's neighbourhood?
+/// A non-mine building must not take the last spot of a viable deposit.
+fn is_viable_mining_site(
+    world: &crate::game::GameState,
+    area: &super::site_marking::AreaMap,
+    ulx: i32,
+    uly: i32,
+    lrx: i32,
+    lry: i32,
+) -> bool {
+    let ulx = ulx.max(1);
+    let uly = uly.max(1);
+    let lrx = lrx.min(i32::from(crate::geo::MAP_WIDTH) - 1);
+    let lry = lry.min(i32::from(crate::geo::MAP_HEIGHT) - 1);
+
+    for site_x in ulx..lrx {
+        for site_y in uly..lry {
+            if area.marker(Point::new(site_x as i16, site_y as i16))
+                > super::site_marking::AREA_FREE
+            {
+                continue;
+            }
+
+            if resource_amount(world, Point::new(site_x as i16, site_y as i16)) < 8 {
+                continue;
+            }
+
+            for anchor_x in (site_x - 1)..=site_x {
+                for anchor_y in (site_y - 1)..=site_y {
+                    if anchor_x <= 0
+                        || anchor_x >= i32::from(crate::geo::MAP_WIDTH) - 1
+                        || anchor_y <= 0
+                        || anchor_y >= i32::from(crate::geo::MAP_HEIGHT) - 1
+                    {
+                        continue;
+                    }
+
+                    let mut occupied = false;
+
+                    for x in anchor_x..=anchor_x + 1 {
+                        for y in anchor_y..=anchor_y + 1 {
+                            if area.marker(Point::new(x as i16, y as i16))
+                                > super::site_marking::AREA_FREE
+                            {
+                                occupied = true;
+                            }
+                        }
+                    }
+
+                    if !occupied {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+
+    false
+}
+
+/// `TaskManageBuildings::IsSafeSite` (`taskmanagebuildings.cpp:731-837`) for the
+/// construction-map half the port uses: the footprint must be free of markers above
+/// `AREA_FREE` (so a reserved `AREA_PATHWAY` exit cannot be built over), the
+/// perimeter must not be enclosed by one building (the same `>= 10` site marker on
+/// two separated arcs — `LimitBlockSize` labels the built-in blocks), at least one
+/// perimeter cell must stay usable, and a non-mine building must not take the last
+/// viable mining site.
+pub(crate) fn is_safe_site(
+    world: &crate::game::GameState,
+    area: &super::site_marking::AreaMap,
+    unit_type: UnitType,
+    site: Point,
+    cargo_demand: crate::team::Cargo,
+) -> bool {
+    if unit_type == UnitType::MiningStation && !is_favorable_mining_site(world, site, cargo_demand)
+    {
+        return false;
+    }
+
+    let size = i32::from(crate::production::footprint(unit_type));
+    let ulx = i32::from(site.x);
+    let uly = i32::from(site.y);
+    let lrx = ulx + size;
+    let lry = uly + size;
+
+    if ulx < 0
+        || uly < 0
+        || lrx > i32::from(crate::geo::MAP_WIDTH)
+        || lry > i32::from(crate::geo::MAP_HEIGHT)
+    {
+        return false;
+    }
+
+    for y in uly..lry {
+        for x in ulx..lrx {
+            if area.marker(Point::new(x as i16, y as i16)) > super::site_marking::AREA_FREE {
+                return false;
+            }
+        }
+    }
+
+    // The oracle's ring walk (`:761-798`): outside the footprint, one cell
+    // out, around all four sides. Consecutive equal markers collapse; the first
+    // and last run join; the same built-in block (`>= 10`) on two separated arcs
+    // means the candidate is enclosed by one building.
+    let mut markers: Vec<u16> = Vec::new();
+    let mut location = (ulx - 1, lry);
+
+    for direction in (0..8usize).step_by(2) {
+        let step = crate::DIRECTION_OFFSETS[direction];
+
+        for _ in 0..(size + 1) {
+            location.0 += i32::from(step.x);
+            location.1 += i32::from(step.y);
+
+            if location.0 < 0
+                || location.0 >= i32::from(crate::geo::MAP_WIDTH)
+                || location.1 < 0
+                || location.1 >= i32::from(crate::geo::MAP_HEIGHT)
+            {
+                return false;
+            }
+
+            let marker = area.marker(Point::new(location.0 as i16, location.1 as i16));
+
+            if marker == super::site_marking::AREA_AIRZONE && unit_type != UnitType::MiningStation {
+                return false;
+            }
+
+            if (markers.is_empty() || markers.last() != Some(&marker)) && markers.len() < 12 {
+                markers.push(marker);
+            }
+        }
+    }
+
+    if markers.len() > 1 && markers[0] == markers[markers.len() - 1] {
+        markers.pop();
+    }
+
+    for i in 0..markers.len().saturating_sub(1) {
+        if markers[i] < 10 {
+            continue;
+        }
+
+        for j in i + 1..markers.len() {
+            if markers[i] == markers[j] {
+                return false;
+            }
+        }
+    }
+
+    // The usable perimeter cells (`:800-829`): no exit means no site.
+    let mut site_count = 0;
+    location = (ulx - 1, lry);
+
+    for direction in (0..8usize).step_by(2) {
+        let step = crate::DIRECTION_OFFSETS[direction];
+
+        for _ in 0..size {
+            location.0 += i32::from(step.x);
+            location.1 += i32::from(step.y);
+
+            if area.marker(Point::new(location.0 as i16, location.1 as i16))
+                < super::site_marking::AREA_DANGERZONE
+            {
+                site_count += 1;
+            }
+        }
+
+        location.0 += i32::from(step.x);
+        location.1 += i32::from(step.y);
+    }
+
+    if site_count == 0 {
+        return false;
+    }
+
+    if unit_type != UnitType::MiningStation
+        && is_viable_mining_site(world, area, ulx - 1, uly - 1, lrx + 1, lry + 1)
+    {
+        return false;
+    }
+
+    true
 }
 
 // ---------------------------------------------------------------------------
@@ -75,13 +320,15 @@ const TWO_CONNECTOR_SITE_BONUS: i32 = 1;
 /// distance to the fixed initial base (`taskmanagebuildings.cpp:617`), and the
 /// building is attached by `ReconnectBuildings` afterwards. The bonus here is a
 /// **deliberate port deviation** (owner decision 2026-12-08, "connected build
-/// sites"): the port does not have the oracle's `MarkBuildingAreas`/
-/// `LimitBlockSize` spacing pass (`build.rs:44-49`), so nothing else keeps a new
-/// plan beside the base, and every detached building costs a connector chain
-/// plus, until the chain is finished, a 1-member complex without stock
-/// (QA-4AI-01). The bonus only **orders** otherwise valid sites: it removes no
-/// candidate, so when no connected cell is free the search still falls back to
-/// the whole radius and the oracle's "place, then connect" contract holds. It is
+/// sites"): the port used to lack the oracle's `MarkBuildingAreas`/
+/// `LimitBlockSize` spacing pass, so nothing else kept a new plan beside the
+/// base, and every detached building cost a connector chain plus, until the
+/// chain was finished, a 1-member complex without stock (QA-4AI-01). The
+/// spacing and exit reservation are now ported (2026-12-17), but the bonus is
+/// kept as an owner-approved tie-breaker. The bonus only **orders** otherwise
+/// valid sites: it removes no candidate, so when no connected cell is free the
+/// search still falls back to the whole radius and the oracle's "place, then
+/// connect" contract holds. It is
 /// deliberately small (a few squared-distance units): it breaks ties between
 /// equally distant sites instead of overriding the oracle's distance and resource
 /// terms, so the plan set — and with it the builder schedule — stays close to the
@@ -270,18 +517,21 @@ impl SiteComplex {
 ///
 /// `task_id` — the task that searches (its own site is not a blocker); `allowed`
 /// — the units that do not block the footprint (the builder and the construction
-/// utilities of that site). The ore preference of a mining station is a port
-/// addition (the C++ volume search uses the resource survey instead); it is kept
-/// unchanged here. `active_planned` are the footprints of the actively building
-/// plans (the task loop of `MarkBuildingAreas`, `:247-258`).
+/// utilities of that site). A mining station is scored on the resources of its
+/// own 2×2 footprint (`Survey_GetTotalResourcesInArea(site, 1)`,
+/// `taskmanagebuildings.cpp:593-600`) and rejected unless `IsFavorableMiningSite`
+/// holds (`:638-685`); the connected-site bonus is scaled down so the deposit
+/// decides. `active_planned` are the footprints and types of the actively
+/// building plans (the task loop of `MarkBuildingAreas`, `:247-258`).
 pub(crate) fn find_build_site_for_task(
     world: &crate::game::GameState,
     team: TeamId,
     unit_type: UnitType,
     origin: Point,
     planned: &[(Point, i16)],
-    active_planned: &[(Point, i16)],
+    active_planned: &[(Point, i16, UnitType)],
     allowed: &[UnitId],
+    cargo_demand: crate::team::Cargo,
 ) -> Option<Point> {
     let site_is_free = |site: Point| {
         crate::production::site_is_free_except(world, team, unit_type, site, allowed)
@@ -372,15 +622,11 @@ pub(crate) fn find_build_site_for_task(
                     && reachable.as_ref().is_none_or(|map| map.contains(site))
                     && is_valid_building_site(world, team, unit_type, site)
                     && site_is_free(site)
+                    && is_safe_site(world, &area, unit_type, site, cargo_demand)
                 {
                     let score = if unit_type == UnitType::MiningStation {
-                        let mut ore = 0;
-                        for dy in -1..=2 {
-                            for dx in -1..=2 {
-                                ore += resource_amount(world, Point::new(x + dx, y + dy));
-                            }
-                        }
-                        ore
+                        let (raw, gold, fuel) = mining_footprint(world, site);
+                        raw + gold + fuel
                     } else {
                         0
                     };

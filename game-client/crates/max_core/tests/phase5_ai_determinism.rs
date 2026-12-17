@@ -69,7 +69,17 @@ use support::phase5::{
 /// (the deposits at (10,9)/(11,9) reserve their 2×2 cells); the PowerGenerator plan
 /// follows the mine's blocked cross to (8,10). `0xAD96/0xE9CA/0x9ED7` →
 /// `0x5D62/0x9A54/0xA229`.
-const STRATEGY_CRCS: (u16, u16, u16) = (0x5D62, 0x9A54, 0xA229);
+///
+/// Repinned (2026-12-17, site access reservation — `ClearPathways`,
+/// `LimitBlockSize`/`ClearBlocks`, the `IsSafeSite` ring walk and the mine 2×2
+/// gate): the completed `FindSite` contract rejects enclosed sites and reserves
+/// `AREA_PATHWAY` exits, and the scenario base now carries the fuel cell a real
+/// starting area has (the mine gate requires the most-demanded resource). The
+/// mine plan moves (9,9) → (10,9) (its 2×2 footprint includes the fuel cell at
+/// (10,10)) and the PowerGenerator follows to (9,10); the constructor's route and
+/// the AI state digest change with it. `0x5D62/0x9A54/0xA229` →
+/// `0x3A4C/0x6E4A/0xFF91`.
+const STRATEGY_CRCS: (u16, u16, u16) = (0x3A4C, 0x6E4A, 0xFF91);
 /// Pinned digests of the production scenario (A.3: base + first buildings, 12
 /// rounds).
 ///
@@ -105,7 +115,14 @@ const STRATEGY_CRCS: (u16, u16, u16) = (0x5D62, 0x9A54, 0xA229);
 /// (9,8) → (8,11), and the HeavyVehiclePlant appears at (7,8); every site is an anchor
 /// on the oracle's reserved deposit cells or blocked cross (`marker < AREA_FREE`).
 /// `0x4918/0x5536/0x8B7E` → `0x8F04/0xF473/0xE386`.
-const PRODUCTION_CRCS: (u16, u16, u16) = (0x8F04, 0xF473, 0xE386);
+///
+/// Repinned (2026-12-17, site access reservation — see [`STRATEGY_CRCS`]): the
+/// mine is built at (10,9) with the multi-resource footprint (raw/fuel), the
+/// PowerGenerator plan is (9,10) and the LightVehiclePlant plan (9,11); the
+/// 12-round snapshot therefore completes the mine on the new anchor and the
+/// constructor route moves. `0x8F04/0xF473/0xE386` →
+/// `0xE04B/0x4E66/0xEBA4`.
+const PRODUCTION_CRCS: (u16, u16, u16) = (0xE04B, 0x4E66, 0xEBA4);
 /// Pinned digests of the factory scenario (A.1/A.3: spotted enemy tank → heavy
 /// plant orders a tank, 4 rounds).
 ///
@@ -167,7 +184,13 @@ const PRODUCTION_CRCS: (u16, u16, u16) = (0x8F04, 0xF473, 0xE386);
 /// plant's blocked cross). The constructor's route changes with the mine anchor, so
 /// the replay digest moves as well: `0x0A68/0xC68B/0x36C8` → `0x0A68/0x008D/0xDFC0`
 /// (no unit completed, the packet 45 checksum is unchanged).
-const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0x008D, 0xDFC0);
+/// Repinned (2026-12-17, mine gate — see [`STRATEGY_CRCS`]): the base's stockpile
+/// makes the mine's demanded resource gold while the scenario has no gold deposit,
+/// so `IsFavorableMiningSite` refuses every mine site and the MiningStation plan
+/// leaves the task list; the remaining plans stay at (14,15)/(16,15)/(14,17) and
+/// the constructor's route changes. No unit completes, so the packet 45 checksum
+/// stays `0x0A68`; `0x008D/0xDFC0` → `0x47C1/0x5C3E`.
+const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0x47C1, 0x5C3E);
 /// Pinned digests of the combat scenario (A.4: spotted facility attacked, 6
 /// rounds).
 ///
@@ -224,7 +247,11 @@ const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0x008D, 0xDFC0);
 /// follows the blocked cross to (8,10); the constructor's changed route moves the
 /// packet 45 checksum and the replay digest too — `0x4CCC/0xC20A/0x4B43` →
 /// `0xAFAE/0xA790/0x91D6`. The attack sequence and the spotted target are unchanged.
-const COMBAT_CRCS: (u16, u16, u16) = (0xAFAE, 0xA790, 0x91D6);
+/// Repinned (2026-12-17, site access reservation — see [`STRATEGY_CRCS`]): the mine
+/// plan moves (9,9) → (10,9) and the PowerGenerator to (9,10); the constructor's
+/// route moves the packet 45 checksum and the replay digest, and the AI state
+/// digest follows the plan. `0xAFAE/0xA790/0x91D6` → `0xC14B/0x61A2/0xD690`.
+const COMBAT_CRCS: (u16, u16, u16) = (0xC14B, 0x61A2, 0xD690);
 /// Pinned digests of the research scenario (A.5: upgrades + powered centre, 4
 /// rounds).
 ///
@@ -249,7 +276,12 @@ const COMBAT_CRCS: (u16, u16, u16) = (0xAFAE, 0xA790, 0x91D6);
 /// Repinned (2026-12-16, radar need marking — see [`STRATEGY_CRCS`]): the old
 /// RADAR plan leaves the task list; `state_checksum`/`replay_digest_crc` stay and
 /// the AI state digest moves `0x9E7F` → `0x0E9A`.
-const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xE7DE, 0x0E9A);
+/// Repinned (2026-12-17, site access reservation — see [`STRATEGY_CRCS`]): the
+/// base's fuel cell and the completed `FindSite` contract change the planned
+/// LVP/Habitat/HeavyVehiclePlant sites to (13,12)/(15,12)/(17,16); the pre-placed
+/// research mine stays at (14,14). The packet 45 checksum stays `0x3936`;
+/// `0xE7DE/0x0E9A` → `0xCC98/0x652C`.
+const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xCC98, 0x652C);
 /// Pinned digests of the reconnaissance scenario (A.6: scout exploring, 8
 /// rounds).
 ///
@@ -285,7 +317,12 @@ const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xE7DE, 0x0E9A);
 /// the blocked cross (11,11); the constructor's shorter route moves the scout's
 /// budget edge, the packet 45 checksum and the replay digest —
 /// `0x3806/0x28CD/0x0B78` → `0x2301/0x1088/0xF498`.
-const RECON_CRCS: (u16, u16, u16) = (0x2301, 0x1088, 0xF498);
+/// Repinned (2026-12-17, site access reservation — see [`STRATEGY_CRCS`]): the mine
+/// plan moves to (11,12) (the fuel reserve shared with the raw deposits; the
+/// scout's route crosses the (11,11) footprint) and the PowerGenerator to (10,12);
+/// the scout's budget edge moves the packet 45 checksum and the replay digest too —
+/// `0x2301/0x1088/0xF498` → `0xC61F/0xFE71/0x9B35`.
+const RECON_CRCS: (u16, u16, u16) = (0xC61F, 0xFE71, 0x9B35);
 
 /// A.2: clan `AyersHand` resolves to `Missiles`; the base plays six rounds.
 fn strategy_scenario() -> GameUniverse {

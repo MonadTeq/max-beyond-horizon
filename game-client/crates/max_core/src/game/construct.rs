@@ -384,6 +384,15 @@ impl GameState {
             }
         }
 
+        // Load repair for port-only residue: an idle builder (human or AI) can
+        // keep the tape/cones/slab of an aborted site because the V70 save stores
+        // no task list that would clear it. The same cleanup runs for an AI team
+        // after `Ai_BeginTurn` rebuilds its tasks; here it covers every team
+        // (`save8.dta` human engineers 135/132).
+        for team in 0..PLAYER_TEAM_COUNT {
+            crate::production::clear_orphaned_construction_sites(self, TeamId(team as u8));
+        }
+
         // --- heat maps: `HeatMap::LoadV70` with negative clamping ---
         for team in 0..PLAYER_TEAM_COUNT {
             let Some(saved) = save.heat_maps[team].as_deref() else {

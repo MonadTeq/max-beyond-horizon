@@ -500,11 +500,19 @@ pub(crate) fn find_site_for_task(
     unit_type: UnitType,
     origin: Point,
     planned: &[(Point, i16)],
-    active_planned: &[(Point, i16)],
+    active_planned: &[(Point, i16, UnitType)],
     allowed: &[UnitId],
     manager: Option<u32>,
     task: u32,
 ) -> Option<Point> {
+    let cargo_demand = manager
+        .and_then(|manager_id| ctx.tm.task(manager_id))
+        .and_then(|manager| match &manager.kind {
+            TaskKind::ManageBuildings { cargo_demand, .. } => Some(*cargo_demand),
+            _ => None,
+        })
+        .unwrap_or_else(Cargo::init);
+
     if unit_type == UnitType::Radar {
         if let Some(manager_id) = manager {
             let manager_kind = ctx
@@ -525,5 +533,6 @@ pub(crate) fn find_site_for_task(
         planned,
         active_planned,
         allowed,
+        cargo_demand,
     )
 }

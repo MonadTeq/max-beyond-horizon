@@ -153,6 +153,7 @@ pub use self::build_rules::PROGRESS_LIST_ORDER;
 pub use self::build_rules::SITE_SEARCH_RADIUS;
 pub(crate) use self::construction_site::builder_awaiting_exit;
 pub(crate) use self::construction_site::builder_exit_cell;
+pub(crate) use self::construction_site::clear_orphaned_construction_sites;
 pub(crate) use self::construction_site::complex_raw_materials;
 pub use self::construction_site::construction_slab_type;
 pub(crate) use self::construction_site::construction_tape_for_builder;

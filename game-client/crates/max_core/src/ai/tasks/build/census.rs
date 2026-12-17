@@ -104,6 +104,10 @@ pub(crate) fn manage_create_building(
 ) -> Option<u32> {
     let site_base = manager_site(kind)?;
     let team = header.team;
+    let cargo_demand = match kind {
+        TaskKind::ManageBuildings { cargo_demand, .. } => *cargo_demand,
+        _ => Cargo::init(),
+    };
 
     if !is_buildable(unit_type) {
         return None;
@@ -191,6 +195,7 @@ pub(crate) fn manage_create_building(
             &planned,
             &active,
             &[],
+            cargo_demand,
         )?
     };
 

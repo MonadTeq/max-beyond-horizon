@@ -41,15 +41,20 @@
 //!   table by factory type → `RollUnitType` → `TaskObtainUnits`) is performed by
 //!   the manager each turn (`plan_unit_production`).
 //!
-//! NOT ported (they require the `AccessMap` marking, P5/P7): block maps
-//! (`MarkBuildingAreas`, `LimitBlockSize`, `ClearBlocks`), roads/bridges
-//! (`BuildBridge`, `BuildRoad`) and the defense-site search (`FindDefenseSite`);
-//! ordinary sites come from [`super::create::find_build_site`]. The radar need
-//! and site marking (`EvaluateNeedForRadar`/`FindSiteForRadar`) is ported on a
-//! local grid in [`radar`]. The **connector** half of that marking is ported in
-//! [`connection`] (`TaskConnectionAssistant` →
-//! `TaskManageBuildings::ReconnectBuildings`): a detached building of the base is
-//! pulled into the complex by `CNCT_4W` orders, one cell per turn.
+//! NOT ported (they require the `AccessMap` marking, P5/P7): the terrain
+//! conversion of `ClearPlannedBuildings` (water/coast/air markers),
+//! roads/bridges (`BuildBridge`, `BuildRoad`) and the defense-site search
+//! (`FindDefenseSite`); ordinary sites come from
+//! [`super::create::find_build_site`]. The construction-map marking and the
+//! exit/access reservation (`MarkMiningAreas`, `MarkBuildingAreas`,
+//! `ClearPathways`, `LimitBlockSize`/`ClearBlocks`) are ported in
+//! `ai::tasks::create::site_marking`, and the `IsSafeSite` evaluation in
+//! `ai::tasks::create::create_building_site`. The radar need and site marking
+//! (`EvaluateNeedForRadar`/`FindSiteForRadar`) is ported on a local grid in
+//! [`radar`]. The **connector** half of that marking is ported in [`connection`]
+//! (`TaskConnectionAssistant` → `TaskManageBuildings::ReconnectBuildings`): a
+//! detached building of the base is pulled into the complex by `CNCT_4W` orders,
+//! one cell per turn.
 
 use crate::enums::{UnitOrder, UnitType, UNIT_END};
 use crate::geo::Point;

@@ -57,12 +57,13 @@ fn footprint_distance(unit_type: UnitType, site: Point, target: Point) -> i32 {
     dx.max(dy)
 }
 
-/// The 4×4 resource survey of a mining site (the port's ore score).
+/// The resource survey of a mining site's own 2×2 footprint
+/// (`Survey_GetTotalResourcesInArea(site, 1)`).
 fn ore_around(state: &GameState, site: Point) -> i32 {
     let mut ore = 0;
 
-    for dy in -1..=2 {
-        for dx in -1..=2 {
+    for dy in 0..2 {
+        for dx in 0..2 {
             ore += resource_amount(state, Point::new(site.x + dx, site.y + dy));
         }
     }
@@ -101,6 +102,7 @@ fn a_build_site_prefers_the_complex_over_the_nearest_free_cell() {
         &[],
         &[],
         &[],
+        crate::team::Cargo::init(),
     )
     .expect("a free site inside the radius");
 
@@ -148,6 +150,7 @@ fn a_mining_station_still_follows_the_deposit_over_connectivity() {
         &[],
         &[],
         &[],
+        crate::team::Cargo::init(),
     )
     .expect("a free site inside the radius");
 
@@ -187,6 +190,7 @@ fn a_build_site_is_placed_at_the_assigned_constructor() {
         &[],
         &[],
         &[builder],
+        crate::team::Cargo::init(),
     )
     .expect("a free site near the constructor");
 
@@ -197,6 +201,63 @@ fn a_build_site_is_placed_at_the_assigned_constructor() {
     assert!(
         footprint_distance(UnitType::LightVehiclePlant, site, Point::new(14, 12)) > 8,
         "the site must not stay at the base (site {site:?})"
+    );
+}
+
+/// The mine's own 2×2 footprint is the surveyed area
+/// (`Survey_GetTotalResourcesInArea(site, 1)`): ore one cell outside the footprint
+/// does not make the site favorable.
+#[test]
+fn a_barren_2x2_footprint_is_not_saved_by_ore_in_the_border() {
+    let mut state = red_state();
+    state.map.resources.set(
+        30,
+        20,
+        ResourceMapEntry::new(20, Some(ResourceKind::Raw), 0x0F),
+    );
+
+    assert!(
+        !super::super::create_building_site::is_favorable_mining_site(
+            &state,
+            Point::new(28, 20),
+            crate::team::Cargo::init(),
+        ),
+        "a mine footprint of 0 resources is rejected even with ore in its border"
+    );
+}
+
+/// Regression for the 4×4 score: a deposit of 8 inside the footprint plus a rich
+/// deposit one cell beyond it used to make the edge candidate win. The oracle
+/// requires `raw + gold + fuel >= 10` in the footprint itself, so the mining-site
+/// search finds no site instead of anchoring on the 8-unit footprint.
+#[test]
+fn a_mine_site_with_only_eight_footprint_units_is_rejected() {
+    let mut state = red_state();
+    state.map.resources.set(
+        29,
+        20,
+        ResourceMapEntry::new(8, Some(ResourceKind::Raw), 0x0F),
+    );
+    state.map.resources.set(
+        30,
+        20,
+        ResourceMapEntry::new(20, Some(ResourceKind::Raw), 0x0F),
+    );
+
+    let site = find_build_site_for_task(
+        &state,
+        TeamId::RED,
+        UnitType::MiningStation,
+        Point::new(20, 20),
+        &[],
+        &[],
+        &[],
+        crate::team::Cargo::init(),
+    );
+
+    assert!(
+        site.is_none(),
+        "a candidate whose own footprint holds 8 units must be rejected: {site:?}"
     );
 }
 

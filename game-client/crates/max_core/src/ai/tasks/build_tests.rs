@@ -607,3 +607,138 @@ fn load_style_begin_turn_repins_a_drifted_builder_onto_its_tape() {
         "the resumed task is anchored on the tape cell"
     );
 }
+
+/// Owner repro `saves/save8.dta` (2026-12-17): a mine was saved on a barren cell
+/// while carrying the allocation of the deposit it had been planned on
+/// (`raw_mining = 16`, `raw_mining_max = 0`). The load repair re-surveys the mine's
+/// own 2×2 footprint through `UnitsManager_SetInitialMining`
+/// (`units_manager.cpp:1484`) so the allocation can never exceed the deposit.
+#[test]
+fn load_style_begin_turn_clamps_a_displaced_mine_to_its_footprint() {
+    let mut state = computer_state();
+    let barren = Point::new(24, 24);
+    let mine = state
+        .spawn_unit(UnitType::MiningStation, TeamId::RED, barren, 0)
+        .expect("mining station");
+    {
+        let mut info = state.unit(mine).expect("mining station").clone();
+        info.raw_mining = 16;
+        info.raw_mining_max = 16;
+        info.fuel_mining = 0;
+        info.fuel_mining_max = 0;
+        info.gold_mining = 0;
+        info.gold_mining_max = 0;
+        info.total_mining = 16;
+        state.write_unit(mine, info);
+    }
+
+    crate::ai::ai_file_load(&mut state, crate::enums::Opponent::Average as u8);
+    crate::ai::ai_begin_turn(&mut state, TeamId::RED);
+
+    let info = state.unit(mine).expect("mining station").clone();
+    assert_eq!(
+        info.raw_mining, 0,
+        "the allocation of a barren footprint is re-surveyed to zero"
+    );
+    assert_eq!(info.raw_mining_max, 0);
+    assert_eq!(info.total_mining, 0);
+}
+
+/// The same repair keeps a mine that already matches its footprint untouched: the
+/// surveyed deposit supports the allocation, so nothing is recomputed.
+#[test]
+fn load_style_begin_turn_keeps_an_on_deposit_mine() {
+    let mut state = computer_state();
+    let site = Point::new(24, 24);
+    let mine = state
+        .spawn_unit(UnitType::MiningStation, TeamId::RED, site, 0)
+        .expect("mining station");
+    state.map.resources.set(
+        24,
+        24,
+        crate::map::ResourceMapEntry::new(16, Some(crate::map::ResourceKind::Raw), 0x0F),
+    );
+    {
+        let mut info = state.unit(mine).expect("mining station").clone();
+        info.raw_mining = 14;
+        info.raw_mining_max = 16;
+        info.total_mining = 14;
+        state.write_unit(mine, info);
+    }
+
+    crate::ai::ai_file_load(&mut state, crate::enums::Opponent::Average as u8);
+    crate::ai::ai_begin_turn(&mut state, TeamId::RED);
+
+    let info = state.unit(mine).expect("mining station").clone();
+    assert_eq!(
+        info.raw_mining, 14,
+        "an on-deposit allocation within the survey is preserved"
+    );
+    assert_eq!(info.raw_mining_max, 16);
+}
+
+/// Owner repro `saves/save8.dta` (2026-12-17): a human engineer (`ENGINEER 135`)
+/// stands idle on its 1×1 `SMLTAPE` after the build was interrupted. The load
+/// repair runs for human teams too and removes the orphan site; a builder still in
+/// `ORDER_BUILD` keeps its site.
+#[test]
+fn load_removes_an_orphaned_small_tape_of_an_idle_engineer() {
+    let mut state = computer_state();
+    let site = Point::new(14, 14);
+    let engineer = state
+        .spawn_unit(UnitType::Engineer, TeamId::RED, site, 0)
+        .expect("engineer");
+    let tape = state
+        .spawn_unit(UnitType::SmallTape, TeamId::RED, site, 0)
+        .expect("small tape");
+    state.unit_mut(tape).expect("small tape").parent_unit = Some(engineer);
+    state
+        .spawn_unit(UnitType::SmallCones, TeamId::RED, site, 0)
+        .expect("small cones");
+    state
+        .spawn_unit(UnitType::SmallSlab, TeamId::RED, site, 0)
+        .expect("small slab");
+
+    crate::production::clear_orphaned_construction_sites(&mut state, TeamId::RED);
+
+    assert!(
+        !state
+            .units_at(site)
+            .iter()
+            .any(|id| state.unit(*id).is_some_and(|unit| {
+                matches!(
+                    unit.unit_type,
+                    UnitType::SmallTape | UnitType::SmallCones | UnitType::SmallSlab
+                )
+            })),
+        "the idle engineer's orphan 1×1 site is removed"
+    );
+
+    let active_site = Point::new(20, 20);
+    let active_engineer = state
+        .spawn_unit(UnitType::Engineer, TeamId::RED, active_site, 0)
+        .expect("active engineer");
+    {
+        let mut info = state.unit(active_engineer).expect("engineer").clone();
+        info.orders = UnitOrder::Build;
+        info.state = UnitOrderState::BuildInProgress;
+        info.build_list = vec![UnitType::Radar];
+        state.write_unit(active_engineer, info);
+    }
+    let active_tape = state
+        .spawn_unit(UnitType::SmallTape, TeamId::RED, active_site, 0)
+        .expect("active small tape");
+    state
+        .unit_mut(active_tape)
+        .expect("active small tape")
+        .parent_unit = Some(active_engineer);
+
+    crate::production::clear_orphaned_construction_sites(&mut state, TeamId::RED);
+
+    assert!(
+        state.units_at(active_site).iter().any(|id| state
+            .unit(*id)
+            .is_some_and(|unit| unit.unit_type == UnitType::SmallTape)),
+        "an engineer still building keeps its 1×1 site"
+    );
+}

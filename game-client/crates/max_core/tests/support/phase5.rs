@@ -167,9 +167,11 @@ pub fn spawn(
         .unwrap_or_else(|| panic!("spawn {unit_type:?} for {team:?} at {site:?}"))
 }
 
-/// The red starting base: a constructor with raw material, two ore cells, a
-/// tank (a team without a combat unit is "lost" for the victory check, which
-/// would close the match after the first round) and a team treasury.
+/// The red starting base: a constructor with raw material, two ore cells, a fuel
+/// cell (a real starting area has both, and the mining-site gate requires the
+/// most-demanded resource), a tank (a team without a combat unit is "lost" for
+/// the victory check, which would close the match after the first round) and a
+/// team treasury.
 pub struct RedBase {
     /// The builder.
     pub constructor: UnitId,
@@ -181,6 +183,7 @@ pub struct RedBase {
 pub fn red_base(universe: &mut GameUniverse, site: Point, gold: u32) -> RedBase {
     put_ore(universe, Point::new(site.x + 2, site.y + 1), 20);
     put_ore(universe, Point::new(site.x + 3, site.y + 1), 20);
+    put_fuel(universe, Point::new(site.x + 2, site.y + 2), 20);
 
     let constructor = spawn(universe, UnitType::Constructor, TeamId::RED, site);
     universe.unit_mut(constructor).expect("constructor").storage = 60;

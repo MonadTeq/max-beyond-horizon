@@ -257,7 +257,8 @@ impl AiPlayer {
         // queue has no task for them: the site would stand alone on the map while
         // its constructor walks away (owner repro 2026-12-17). The oracle removes
         // the utilities at the exit; repair the port's leftover here.
-        Self::clear_orphaned_construction_sites(world, team);
+        crate::production::clear_orphaned_construction_sites(world, team);
+        Self::repair_displaced_mines(world, team);
 
         // Reconnaissance and survey (`aiplayer.cpp:2318-2333`): created after
         // the construction manager in C++, so the first `BeginTurn` plans the
@@ -474,76 +475,36 @@ impl AiPlayer {
 
         self.target_location = best.map(|(_, site)| site).unwrap_or(position);
     }
-    /// Removes construction-site utilities whose builder is no longer building:
-    /// the tape, cones and slab of a site that has no building and no active
-    /// constructor. Called once after the load rebuilds the task queue.
-    fn clear_orphaned_construction_sites(world: &mut GameState, team: TeamId) {
-        let mut sites = Vec::new();
+    /// Re-surveys every mining station of the team and repairs a mine whose own
+    /// 2×2 footprint no longer covers its allocation: a saved mine can carry the
+    /// allocation of the deposit cell it was originally planned on while its own
+    /// `grid` is off the deposit (`save8.dta`: `raw_mining = 16` on a barren
+    /// footprint). `UnitsManager_SetInitialMining` (`units_manager.cpp:1484`)
+    /// recomputes the caps and the allocation from the mine's own cell, so a mine
+    /// can never draw more than its footprint holds. The building is not moved.
+    fn repair_displaced_mines(world: &mut GameState, team: TeamId) {
+        let ids: Vec<UnitId> = world.unit_list(UnitListKind::Stationary).to_vec();
 
-        for id in world.unit_list(UnitListKind::GroundCover).to_vec() {
-            let Some(tape) = world.unit(id) else {
+        for id in ids {
+            let Some(mine) = world.unit(id).cloned() else {
                 continue;
             };
 
-            if tape.team != team
-                || !matches!(tape.unit_type, UnitType::LargeTape | UnitType::SmallTape)
-            {
+            if mine.team != team || mine.unit_type != UnitType::MiningStation || mine.hits == 0 {
                 continue;
             }
 
-            let Some(builder) = tape.parent_unit.and_then(|parent| world.unit(parent)) else {
-                continue;
-            };
+            let (raw, gold, fuel) = crate::deploy::survey_resources_in_area(world, mine.grid, 1);
+            let barren = raw + gold + fuel == 0;
+            let exceeds = i32::from(mine.raw_mining) > raw
+                || i32::from(mine.fuel_mining) > fuel
+                || i32::from(mine.gold_mining) > gold;
 
-            if builder.team != team || builder.hits == 0 {
-                continue;
+            if barren || exceeds {
+                crate::deploy::set_initial_mining(world, id, mine.grid);
             }
-
-            // An active construction (or a finished builder waiting for its exit)
-            // keeps its site; an idle builder with no queue is a leftover.
-            if matches!(builder.orders, UnitOrder::Build | UnitOrder::HaltBuilding)
-                || !builder.build_list.is_empty()
-                || builder.parent_unit.is_some()
-            {
-                continue;
-            }
-
-            let size: i16 = if tape.unit_type == UnitType::LargeTape {
-                2
-            } else {
-                1
-            };
-            let building_on_site = (0..size).any(|dy| {
-                (0..size).any(|dx| {
-                    let cell = Point::new(tape.grid.x + dx, tape.grid.y + dy);
-                    world.units_at(cell).iter().any(|id| {
-                        world.unit(*id).is_some_and(|unit| {
-                            unit.team == team
-                                && unit.is_building()
-                                && !matches!(
-                                    unit.unit_type,
-                                    UnitType::LargeTape
-                                        | UnitType::SmallTape
-                                        | UnitType::LargeSlab
-                                        | UnitType::SmallSlab
-                                        | UnitType::LargeCones
-                                        | UnitType::SmallCones
-                                )
-                        })
-                    })
-                })
-            });
-
-            if !building_on_site {
-                sites.push(tape.grid);
-            }
-        }
-
-        for site in sites {
-            crate::access::destroy_utilities(world, site, true, false, false, false);
         }
     }
-
     /// `AiPlayer::CheckEndTurn` (`aiplayer.cpp:2828`).
     ///
     /// `tasks_pending` — the same flag as in C++: `Ai_SetTasksPendingFlag`

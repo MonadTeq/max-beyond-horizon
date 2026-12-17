@@ -2406,3 +2406,93 @@ report **0 drift** (including `production`, `ai-turn`, `sp-tb`, `combat-tb`,
 **Gates.** `RUST_MIN_STACK=16777216 cargo nextest run --profile ci` — 3942 passed,
 28 skipped; `cargo fmt --check`, the workspace `cargo clippy` gate and the
 repository locks green.
+
+## 2026-12-17 — the complete construction-site contract: reserved exits, mine footprint, load repair (owner repro `saves/save8.dta`)
+
+**Symptom (save8, turn 102).** Three defects of one structural class:
+(1) the human engineers `135`/`132` stood idle on their 1×1 `SMLTAPE` with a
+stale `target_grid` and the orphan sites remained after load, and the AI's
+constructors carried a stale movement goal; (2) the GREEN mines `8442`, `8453`
+and `8417` sat on footprints of 2 / 4 / 0 resources while their
+`raw/fuel/gold_mining` allocation was 16 — the pre-fix displacement residue;
+(3) the GREEN factories were packed flush in a solid block with no `CNCT_4W`
+and no free exit cell.
+
+**Root.** The port had only the marking half of `TaskManageBuildings::FindSite`
+(`MarkMiningAreas`/`MarkBuildingAreas`) and dropped the exit/access half
+(`ClearPathways`, `LimitBlockSize`/`ClearBlocks`, the `IsSafeSite` ring walk),
+scored a mine on a 4×4 window instead of its own 2×2 footprint, and never
+repaired a mine displaced before the marked pass existed. The engineer defect
+is the `save5` tape-as-site residual documented in
+`docs/analysis/constructor-site-root-cause.md`; the full analysis is
+`docs/analysis/ai-site-placement-root.md`.
+
+**Fix.**
+
+* `ai/tasks/create/site_marking.rs` — ported `ClearPathways`
+  (`taskmanagebuildings.cpp:320-350`: the lone open exit, or two collinear
+  exits of a 2×2 plant, becomes `AREA_PATHWAY`) and
+  `LimitBlockSize`/`ClearBlocks`/`FillBlockMap` (`:486-588`, with the per-block
+  `SiteMarker` flood fill `sitemarker.cpp:65`): every connected built-in block
+  gets a unique marker `>= 10` and an over-six-cell blocked band becomes
+  `AREA_PATHWAY`. The active plans carry their `UnitType` so the connector,
+  bridge and water-platform exclusions hold.
+* `ai/tasks/create/create_building_site.rs` — the mine is scored on
+  `Survey_GetTotalResourcesInArea(site, 1)` (`:593-600`) and refused unless
+  `IsFavorableMiningSite` (`:638-685`) holds: total `>= 10` in the mine's own
+  2×2 footprint and `>= 8` of the most-demanded resource. `IsSafeSite`
+  (`:731-837`) now rejects a footprint cell above `AREA_FREE` (so a reserved
+  `AREA_PATHWAY` cannot be built over), rejects an enclosed candidate (the same
+  `>= 10` block marker on two separated perimeter arcs), requires a usable
+  perimeter cell and applies `IsViableMiningSite` (`:687-729`). The manager
+  passes its `cargo_demand` through `find_site_for_task` and
+  `find_build_site_for_task`.
+* `ai/strategy/strategy_turn.rs` — `repair_displaced_mines`: the first
+  `Ai_BeginTurn` re-surveys every `MININGST` of the team through
+  `UnitsManager_SetInitialMining` (`units_manager.cpp:1484`) when its footprint
+  is barren or an allocation exceeds the re-surveyed deposit. The building is
+  not moved.
+* `production::clear_orphaned_construction_sites` — the load repair is now in
+  `production::construction_site` and runs for **every** team in
+  `GameState::load_state` (the human 1×1 `SMLTAPE` sites of save8), in addition
+  to the AI queue rebuild. `resume_builder_construction` already resolves the
+  site through the parented tape and re-pins `grid`/`target_grid`/`move_to`.
+
+**Tests.** `site_marking::tests::clear_pathways_reserves_the_last_open_exit_of_a_plant`,
+`limit_block_size_turns_an_oversized_blocked_band_into_a_pathway`,
+`a_candidate_enclosed_by_one_building_is_rejected`;
+`create_building_plan::tests::a_barren_2x2_footprint_is_not_saved_by_ore_in_the_border`,
+`a_mine_site_with_only_eight_footprint_units_is_rejected`;
+`build::tests::load_style_begin_turn_clamps_a_displaced_mine_to_its_footprint`,
+`load_style_begin_turn_keeps_an_on_deposit_mine`,
+`load_removes_an_orphaned_small_tape_of_an_idle_engineer`. The owner fixture
+`save8.dta` was checked locally: the load removes the orphan tapes, the first
+green `Ai_BeginTurn` clamps mines `8442`, `8453`, `8330` and `8417` to their
+footprints (for example `8417` becomes `0/0/0` and `8330` becomes `14/2/0`
+instead of `9/4/3`).
+
+**CRC.** All six phase-5 pins are re-pinned; the site search runs in every
+scenario, and the scenario base now carries the fuel cell a real starting area
+has (the mine gate requires the most-demanded resource). Triage:
+
+| scenario | plan change | old `state/replay/state_digest` | new |
+|---|---|---|---|
+| strategy | mine (9,9) → (10,9), PowerGenerator (8,10) → (9,10) | `0x5D62/0x9A54/0xA229` | `0x3A4C/0x6E4A/0xFF91` |
+| production | mine built at (10,9), PowerGenerator (9,10), LightVehiclePlant (9,11) | `0x8F04/0xF473/0xE386` | `0xE04B/0x4E66/0xEBA4` |
+| factory | the demanded gold has no deposit here, so the MiningStation plan leaves the list; the other plans stay at (14,15)/(16,15)/(14,17) | `0x0A68/0x008D/0xDFC0` | `0x0A68/0x47C1/0x5C3E` |
+| combat | mine (9,9) → (10,9), PowerGenerator (8,10) → (9,10) | `0xAFAE/0xA790/0x91D6` | `0xC14B/0x61A2/0xD690` |
+| research | LVP/Habitat/HeavyVehiclePlant plans at (13,12)/(15,12)/(17,16); the pre-placed mine stays at (14,14) | `0x3936/0xE7DE/0x0E9A` | `0x3936/0xCC98/0x652C` |
+| recon | mine (12,10) → (11,12), PowerGenerator (11,11) → (10,12) | `0x2301/0x1088/0xF498` | `0xC61F/0xFE71/0x9B35` |
+
+The changed decisions are the reserved exits, the blocked-band limit and the
+mine footprint gate; the deterministic run twice in each scenario still
+produces bit-identical snapshots.
+
+**QA/golden.** The 26 CI stage-3 `.qa` scenarios pass; the 20 CI golden checks
+report **0 drift** (including `production`, `ai-turn`, `sp-tb`, `combat-tb`,
+`panels`, `research-help` and `visual-screens`).
+
+**Gates.** `RUST_MIN_STACK=16777216 cargo nextest run --profile ci` — 3950
+passed, 28 skipped (one pre-existing flaky `max_ai_llm` replay test passed on
+retry); `cargo fmt --check`, the workspace `cargo clippy` gate and the
+repository locks green for the changed files.

@@ -78,6 +78,16 @@ fn put_ore(state: &mut GameUniverse, site: Point, amount: u8) {
     );
 }
 
+/// Places a fuel deposit on a cell (a real starting area has both raw and fuel;
+/// the mine gate requires the most-demanded resource in its 2×2 footprint).
+fn put_fuel(state: &mut GameUniverse, site: Point, amount: u8) {
+    state.map_mut().resources.set(
+        site.x,
+        site.y,
+        ResourceMapEntry::new(amount, Some(ResourceKind::Fuel), 0x0F),
+    );
+}
+
 /// Team tasks by type.
 fn tasks_of_type(state: &GameUniverse, team: TeamId, task_type: u8) -> Vec<u32> {
     state
@@ -111,6 +121,7 @@ fn ai_constructor_builds_mining_station() {
     let mut state = computer_state();
     put_ore(&mut state, Point::new(12, 11), 20);
     put_ore(&mut state, Point::new(13, 11), 20);
+    put_fuel(&mut state, Point::new(12, 12), 20);
 
     let constructor = state
         .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
@@ -654,6 +665,7 @@ fn ai_completes_a_build_queue_through_production() {
     state.team_units_table_mut()[TeamId::RED.0 as usize].set_gold(500);
     put_ore(&mut state, Point::new(12, 11), 20);
     put_ore(&mut state, Point::new(13, 11), 20);
+    put_fuel(&mut state, Point::new(12, 12), 20);
 
     let constructor = state
         .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)

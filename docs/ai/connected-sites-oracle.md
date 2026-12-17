@@ -127,10 +127,17 @@ chosen first, and the connection assistant attaches the new building afterwards
   `MarkBuildingAreas` / `MarkMiningAreas` (`taskmanagebuildings.cpp:162-259`, the
   `AREA_RESERVED`/`AREA_BLOCKED` corridors and the 10-tile mining clearance) live in
   `ai/tasks/create/site_marking.rs` and the generic site search accepts only the
-  marked candidate anchors (`EvaluateSite`, `:850`). The oracle's water/coast/air
-  terrain conversion and `LimitBlockSize` remain unported; the port's accessibility
-  and free-cell checks stand in for them. The mine still uses the port's
-  `ore×1000 − distance` score (the oracle's demand term is not ported).
+  marked candidate anchors (`EvaluateSite`, `:850`).
+- **Closed 2026-12-17 (Developer).** The exit/access half of `FindSite` is ported
+  too: `ClearPathways` (`:320-350`), `LimitBlockSize`/`ClearBlocks` (`:486-588`)
+  with the per-block `SiteMarker` flood fill, and the `IsSafeSite` ring/usable-
+  perimeter/`IsViableMiningSite` checks (`:731-837`). The mine is scored on its
+  own 2×2 footprint (`Survey_GetTotalResourcesInArea(site, 1)`, `:593-600`) and
+  gated by `IsFavorableMiningSite` (`:638-685`) with the manager's
+  `cargo_demand`; the oracle's demand term stays unported as a score, but the
+  gate enforces the demanded resource. The oracle's water/coast/air terrain
+  conversion of `ClearPlannedBuildings` remains unported; the port's
+  accessibility and free-cell checks stand in for it.
 - **Builder proximity (2026-12-17, Developer — owner decision).** The oracle keeps
   scoring the fixed base anchor (`EvaluateSiteValue`, `:617`); the port additionally
   keeps the construction site within the search radius of the **assigned builder**.

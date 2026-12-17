@@ -50,7 +50,7 @@ pub(crate) fn active_build_footprints(
     manager: &TaskManager,
     team: TeamId,
     exclude: Option<u32>,
-) -> Vec<(Point, i16)> {
+) -> Vec<(Point, i16, UnitType)> {
     let mut planned = Vec::new();
 
     for task in manager.tasks() {
@@ -62,7 +62,7 @@ pub(crate) fn active_build_footprints(
             unit_type, site, ..
         } = &task.kind
         {
-            planned.push((*site, crate::production::footprint(*unit_type)));
+            planned.push((*site, crate::production::footprint(*unit_type), *unit_type));
         }
     }
 

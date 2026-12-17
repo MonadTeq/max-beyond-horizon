@@ -129,10 +129,10 @@ fn building_areas_mark_the_reserved_cross_around_the_base() {
     // The 2×2 plant at (10,10): the free clearance is (7..13)×(7..13), the blocked
     // cross is (8..13)×(9..12) and (9..12)×(8..13); the reserved band continues to
     // x = 15 on the plant's rows.
-    assert_eq!(
-        area.marker(Point::new(10, 10)),
-        AREA_BUILT_IN,
-        "the plant's own footprint is an obstacle (ClearBuildingAreas)"
+    assert!(
+        area.marker(Point::new(10, 10)) >= 10,
+        "the plant's own footprint is an obstacle (ClearBuildingAreas) and carries its unique \
+         block marker (LimitBlockSize)"
     );
     assert_eq!(
         area.marker(Point::new(14, 10)),
@@ -179,14 +179,14 @@ fn an_active_plan_blocks_its_cross_but_a_planned_one_does_not() {
         &state,
         TeamId::RED,
         UnitType::Radar,
-        &[(plan, 2)],
+        &[(plan, 2, UnitType::Radar)],
         &[(plan, 2)],
     );
 
-    assert_eq!(
-        without.marker(Point::new(20, 10)),
-        AREA_BUILT_IN,
-        "ClearPlannedBuildings marks the plan's footprint"
+    assert!(
+        without.marker(Point::new(20, 10)) >= 10,
+        "ClearPlannedBuildings marks the plan's footprint and LimitBlockSize gives it a unique \
+         block marker"
     );
     assert_ne!(
         without.marker(Point::new(19, 10)),
@@ -220,5 +220,153 @@ fn a_unit_in_the_hold_does_not_mark_the_map() {
         area.marker(Point::new(20, 20)),
         AREA_FREE,
         "a unit in a factory hold is not a placed structure"
+    );
+}
+
+/// `ClearPathways` (`taskmanagebuildings.cpp:320-350`): when only one perimeter cell
+/// of a plant is usable, that cell becomes `AREA_PATHWAY`; the last exit cannot be
+/// built over. With two collinear open cells of a 2×2 plant both are reserved.
+#[test]
+fn clear_pathways_reserves_the_last_open_exit_of_a_plant() {
+    let bounds = Rect {
+        ulx: 10,
+        uly: 10,
+        lrx: 12,
+        lry: 12,
+    };
+    let mut map = AreaMap::new();
+
+    // Ring walk order (N, E, S, W from (ulx-1, lry)): (9,11), (9,10), (10,9),
+    // (11,9), (12,10), (12,11), (11,12), (10,12). Closed sides are built-in markers.
+    for point in [
+        (9, 11),
+        (9, 10),
+        (10, 9),
+        (11, 9),
+        (12, 10),
+        (11, 12),
+        (10, 12),
+    ] {
+        map.set(Point::new(point.0, point.1), AREA_BUILT_IN);
+    }
+    map.set(Point::new(12, 11), AREA_FREE);
+
+    clear_pathways(&mut map, bounds, 2);
+
+    assert_eq!(
+        map.marker(Point::new(12, 11)),
+        AREA_PATHWAY,
+        "the lone open perimeter cell is the reserved exit"
+    );
+    assert!(
+        !map.is_candidate_anchor(Point::new(12, 11)),
+        "a new plant cannot be anchored on the reserved exit"
+    );
+    assert_eq!(
+        map.marker(Point::new(12, 10)),
+        AREA_BUILT_IN,
+        "a closed perimeter cell is not touched"
+    );
+
+    let mut map = AreaMap::new();
+
+    for point in [(9, 11), (9, 10), (10, 9), (11, 9), (11, 12), (10, 12)] {
+        map.set(Point::new(point.0, point.1), AREA_BUILT_IN);
+    }
+
+    clear_pathways(&mut map, bounds, 2);
+
+    assert_eq!(map.marker(Point::new(12, 10)), AREA_PATHWAY);
+    assert_eq!(map.marker(Point::new(12, 11)), AREA_PATHWAY);
+    assert!(!map.is_candidate_anchor(Point::new(12, 10)));
+    assert!(!map.is_candidate_anchor(Point::new(12, 11)));
+}
+
+/// `LimitBlockSize`/`ClearBlocks` (`taskmanagebuildings.cpp:503-588`): a
+/// built-in block wider than six cells turns the blocked cell attached to it into
+/// `AREA_PATHWAY`, so the blocked band cannot grow into a wall.
+#[test]
+fn limit_block_size_turns_an_oversized_blocked_band_into_a_pathway() {
+    let mut map = AreaMap::new();
+
+    // An eleven-cell-wide built-in strip and one blocked cell attached to its west
+    // side: the horizontal overhang is wider than the six-cell limit.
+    map.fill(10, 10, 21, 12, AREA_BUILT_IN);
+    map.set(Point::new(9, 10), AREA_BLOCKED);
+
+    limit_block_size(&mut map, 2);
+
+    assert!(
+        map.marker(Point::new(10, 10)) >= 10,
+        "the built-in block gets its unique SiteMarker value"
+    );
+    assert_eq!(
+        map.marker(Point::new(9, 10)),
+        AREA_PATHWAY,
+        "the over-long blocked band becomes a pathway"
+    );
+}
+
+/// `IsSafeSite`'s ring walk (`taskmanagebuildings.cpp:761-798`): the same building
+/// marker (`>= 10`) on two separated arcs of the candidate's perimeter means the
+/// candidate would be enclosed by one building and is rejected.
+#[test]
+fn a_candidate_enclosed_by_one_building_is_rejected() {
+    let state = red_state();
+    let mut map = AreaMap::new();
+
+    // Left and right arcs of the perimeter of the 2×2 candidate at (20,20), joined
+    // by a bridge of the same building outside the perimeter ring.
+    for point in [
+        (19, 20),
+        (19, 21),
+        (22, 20),
+        (22, 21),
+        (18, 21),
+        (18, 20),
+        (18, 19),
+        (18, 18),
+        (19, 18),
+        (20, 18),
+        (21, 18),
+        (22, 18),
+        (23, 18),
+        (23, 19),
+        (23, 20),
+        (23, 21),
+    ] {
+        map.set(Point::new(point.0, point.1), AREA_BUILT_IN);
+    }
+    limit_block_size(&mut map, 2);
+
+    assert!(
+        !crate::ai::tasks::create::create_building_site::is_safe_site(
+            &state,
+            &map,
+            UnitType::LightVehiclePlant,
+            Point::new(20, 20),
+            crate::team::Cargo::init(),
+        ),
+        "one building on two separated perimeter arcs encloses the candidate"
+    );
+
+    // Without the bridge the two arcs are separate buildings with different
+    // markers: the candidate is not enclosed.
+    let mut map = AreaMap::new();
+
+    for point in [(19, 20), (19, 21), (22, 20), (22, 21)] {
+        map.set(Point::new(point.0, point.1), AREA_BUILT_IN);
+    }
+    limit_block_size(&mut map, 2);
+
+    assert!(
+        crate::ai::tasks::create::create_building_site::is_safe_site(
+            &state,
+            &map,
+            UnitType::LightVehiclePlant,
+            Point::new(20, 20),
+            crate::team::Cargo::init(),
+        ),
+        "separate buildings on two arcs do not enclose the candidate"
     );
 }
