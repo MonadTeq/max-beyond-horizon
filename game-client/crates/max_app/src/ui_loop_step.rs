@@ -116,7 +116,7 @@ pub(crate) fn step_local_session(
                             unit.unit_type as u8, unit.grid.x, unit.grid.y
                         ));
 
-                        if let Some(cell) = max_core::unit_order::active_build_site(unit) {
+                        if let Some(cell) = app.state_ref().active_build_site(unit) {
                             site = Some((id, unit.grid, cell));
                         }
                     }

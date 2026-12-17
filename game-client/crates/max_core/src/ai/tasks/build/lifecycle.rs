@@ -247,9 +247,10 @@ pub(crate) fn manage_buildings_add_unit(
 ///
 /// The fields follow `TaskCreateBuilding(UnitInfo*, TaskManageBuildings*)`
 /// (`taskcreatebuilding.cpp:83-94`) and `TaskCreate(Task*, UnitInfo*)`
-/// (`taskcreate.cpp:29-36`): `site` = the builder's cell, the type is the parent
-/// building's in `ORDER_STATE_UNIT_READY` (finished, waiting for the exit) or the
-/// constructed type otherwise, and the state is `MOVING_OFF_SITE`/`BUILDING`.
+/// (`taskcreate.cpp:29-36`): `site` = the parented construction tape (the
+/// builder's cell when the tape covers it), the type is the parent building's in
+/// `ORDER_STATE_UNIT_READY` (finished, waiting for the exit) or the constructed
+/// type otherwise, and the state is `MOVING_OFF_SITE`/`BUILDING`.
 fn resume_builder_construction(
     tasks: &mut Vec<u32>,
     ctx: &mut TaskCtx<'_>,
@@ -291,9 +292,53 @@ fn resume_builder_construction(
         crate::ai::tasks::create_building_state::BUILDING
     };
 
+    // The tape is the site. The oracle re-derives `site = unit->grid`
+    // (`taskcreatebuilding.cpp:84`) and can do so because the builder always
+    // stands on the tape (`unitinfo.cpp:3531`). The port broke that invariant by
+    // using the movement goal (`target_grid`/`move_to`) as the site identity; a
+    // builder saved off its footprint was resumed at the wrong cell. Resolve the
+    // site through the parented tape of the constructed footprint and restore the
+    // invariant: move the builder back onto the tape, and forget the stale goal.
+    let tape = crate::production::construction_tape_for_builder(
+        ctx.world,
+        header.team,
+        builder,
+        info.grid,
+        unit_type,
+    )
+    .and_then(|tape| ctx.unit(tape));
+
+    let site = match tape {
+        Some(tape) => {
+            let site = tape.grid;
+            let on_tape = crate::production::site_covers(tape.unit_type, tape.grid, info.grid);
+            let needs_repin =
+                !on_tape || info.target_grid != site || ctx.order_data(builder).move_to != site;
+
+            if needs_repin {
+                let mut updated = info.clone();
+
+                if !on_tape {
+                    updated.grid = site;
+                    crate::unit_order::update_grid_position(&mut updated);
+                }
+
+                updated.target_grid = site;
+                ctx.write_unit(builder, updated);
+
+                let mut data = ctx.order_data(builder);
+                data.move_to = site;
+                ctx.set_order_data(builder, data);
+            }
+
+            site
+        }
+        None => info.grid,
+    };
+
     let kind = TaskKind::CreateBuilding {
         unit_type,
-        site: info.grid,
+        site,
         op_state,
         builder: Some(builder),
         building: None,

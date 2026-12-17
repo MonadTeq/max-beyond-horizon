@@ -563,7 +563,7 @@ where
     if let Some(site) = app
         .state_ref()
         .unit(selected)
-        .and_then(max_core::unit_order::active_build_site)
+        .and_then(|unit| app.state_ref().active_build_site(unit))
     {
         app.hud_mut().preview = None;
         app.play_sfx(Sfx::Cancel);

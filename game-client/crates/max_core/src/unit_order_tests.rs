@@ -2012,41 +2012,102 @@ fn clear_build_list_and_path_variants() {
 }
 
 /// `active_build_site` returns the site only for a mobile builder with a
-/// running construction and a non-empty queue; terminal states hide it.
+/// running construction and a non-empty queue; terminal states hide it. The site
+/// comes from the construction tape, never from the movement goal.
 #[test]
 fn active_build_site_boundaries() {
-    let mut builder = UnitInfo::new(UnitType::Constructor, TeamId::RED, UnitId(1));
+    let mut state = GameState::new();
+    state.teams[0].team_type = TeamKind::Player;
+    state.team_units[0] = crate::team::TeamUnits::with_clan(TeamClan::Random);
+
+    let site = Point::new(7, 8);
+    let builder_id = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, site, 0)
+        .expect("constructor");
+    let mut builder = state.unit(builder_id).expect("constructor").clone();
     builder.flags = crate::access::unit_type_flags(UnitType::Constructor);
     builder.orders = UnitOrder::Build;
     builder.state = UnitOrderState::BuildInProgress;
-    builder.build_list = vec![UnitType::PowerGenerator];
-    builder.target_grid = Point::new(7, 8);
-    assert_eq!(active_build_site(&builder), Some(Point::new(7, 8)));
+    builder.build_list = vec![UnitType::TrainingHall];
+    // A movement goal that drifted away from the site must not be returned.
+    builder.target_grid = Point::new(40, 40);
+
+    assert_eq!(
+        active_build_site(&state, &builder),
+        None,
+        "no tape, no site"
+    );
+
+    let tape = state
+        .spawn_unit(UnitType::LargeTape, TeamId::RED, site, 0)
+        .expect("tape");
+    state.unit_mut(tape).expect("tape").parent_unit = Some(builder_id);
+
+    assert_eq!(
+        active_build_site(&state, &builder),
+        Some(site),
+        "the tape cell, not target_grid"
+    );
 
     builder.orders = UnitOrder::AwaitTapePositioning;
     builder.state = UnitOrderState::TapePositioningEnter;
-    assert_eq!(active_build_site(&builder), Some(Point::new(7, 8)));
+    assert_eq!(active_build_site(&state, &builder), Some(site));
 
-    for state in [
+    for state_ in [
         UnitOrderState::SelectSite,
         UnitOrderState::UnitReady,
         UnitOrderState::BuildCancel,
         UnitOrderState::BuildAbort,
     ] {
-        builder.state = state;
-        assert_eq!(active_build_site(&builder), None, "{state:?}");
+        builder.state = state_;
+        assert_eq!(active_build_site(&state, &builder), None, "{state_:?}");
     }
 
     builder.state = UnitOrderState::BuildInProgress;
     builder.build_list.clear();
-    assert_eq!(active_build_site(&builder), None, "empty queue");
+    assert_eq!(active_build_site(&state, &builder), None, "empty queue");
 
-    builder.build_list = vec![UnitType::PowerGenerator];
+    builder.build_list = vec![UnitType::TrainingHall];
     builder.orders = UnitOrder::Await;
-    assert_eq!(active_build_site(&builder), None, "not a build order");
+    assert_eq!(
+        active_build_site(&state, &builder),
+        None,
+        "not a build order"
+    );
 
     let tank = UnitInfo::new(UnitType::Tank, TeamId::RED, UnitId(2));
-    assert_eq!(active_build_site(&tank), None, "not a mobile builder");
+    assert_eq!(
+        active_build_site(&state, &tank),
+        None,
+        "not a mobile builder"
+    );
+}
+
+/// A builder that was saved off its tape still reports the tape cell: the site
+/// is recovered through the tape's `parent` link, never through `target_grid`.
+#[test]
+fn active_build_site_recovers_a_drifted_builder_through_the_tape_parent() {
+    let mut state = GameState::new();
+    state.teams[0].team_type = TeamKind::Player;
+    state.team_units[0] = crate::team::TeamUnits::with_clan(TeamClan::Random);
+
+    let site = Point::new(7, 8);
+    let drifted = Point::new(30, 30);
+    let builder_id = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, drifted, 0)
+        .expect("constructor");
+    let tape = state
+        .spawn_unit(UnitType::LargeTape, TeamId::RED, site, 0)
+        .expect("tape");
+    state.unit_mut(tape).expect("tape").parent_unit = Some(builder_id);
+
+    let mut builder = state.unit(builder_id).expect("constructor").clone();
+    builder.orders = UnitOrder::Build;
+    builder.state = UnitOrderState::BuildInProgress;
+    builder.build_list = vec![UnitType::TrainingHall];
+    builder.target_grid = Point::new(31, 30);
+
+    assert_eq!(active_build_site(&state, &builder), Some(site));
 }
 
 /// `Paths_CalculateStep` cost classes: `< 4` doubles `max_velocity`, `> 4`

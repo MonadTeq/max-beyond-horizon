@@ -122,6 +122,40 @@ pub(crate) fn construction_utility_for_builder(
     })
 }
 
+/// The construction tape that belongs to a mobile builder.
+///
+/// The oracle resolves the site by the builder's cell only
+/// (`Access_GetConstructionUtility(team, grid_x, grid_y)`, `access.cpp:1773`).
+/// That is lossless while the builder stands on its tape. The port's goal
+/// rewrites (`target_grid`/`move_to`) broke that invariant, so a saved builder can
+/// be off the footprint while its tape is still parented to it. Resolve the site
+/// through the tape of the **constructed footprint**: the tape at the builder's
+/// cell first, then the parented tape of the same builder. The movement goal is
+/// never the site identity.
+pub(crate) fn construction_tape_for_builder(
+    state: &GameState,
+    team: TeamId,
+    builder: UnitId,
+    builder_grid: Point,
+    unit_type: UnitType,
+) -> Option<UnitId> {
+    let expected = construction_utility_types(unit_type).0;
+
+    let at_cell = state.units_at(builder_grid).iter().copied().find(|id| {
+        state
+            .unit(*id)
+            .is_some_and(|unit| unit.team == team && unit.unit_type == expected)
+    });
+
+    at_cell.or_else(|| {
+        state.unit_ids_in_order().into_iter().find(|id| {
+            state.unit(*id).is_some_and(|unit| {
+                unit.team == team && unit.parent_unit == Some(builder) && unit.unit_type == expected
+            })
+        })
+    })
+}
+
 /// The site decal that belongs to a **dying** builder — `UnitsManager_BuildClearing`
 /// (`units_manager.cpp:3759-3778`).
 ///

@@ -36,6 +36,26 @@ pub(crate) fn process_order_build(ctx: &mut OrderContext<'_>) {
             let constructor_cancel =
                 ctx.unit.unit_type == UnitType::Constructor && ctx.unit.is_mobile();
 
+            // The site is the construction tape, not the movement goal: resolve it
+            // before `CancelBuilding` clears the queue. A builder that stands off
+            // the tape still finds its own tape through the parent link.
+            let tape_site = ctx
+                .unit
+                .build_list
+                .first()
+                .copied()
+                .and_then(|unit_type| {
+                    production::construction_tape_for_builder(
+                        ctx.world,
+                        ctx.unit.team,
+                        ctx.unit.id,
+                        ctx.unit.grid,
+                        unit_type,
+                    )
+                })
+                .and_then(|tape| ctx.world.unit(tape))
+                .map(|tape| tape.grid);
+
             if constructor_cancel {
                 ctx.data.move_to = ctx.unit.grid;
             }
@@ -43,20 +63,12 @@ pub(crate) fn process_order_build(ctx: &mut OrderContext<'_>) {
             cancel_building(&mut ctx.unit);
             // `Access_DestroyUtilities(grid, true, false, false, false)`
             // (`unitinfo.cpp:4269`): only the site utilities and the slab.
-            // In C++ the builder already stands on the site; in the port it stays on
-            // the original cell, so we remove the site from `target_grid`.
             // The constructor's site is removed when its tape drive-back ends
             // (`PositionInTape` LEAVE, `unit_order::tape`): the tape unit anchors the
             // DEINIT/LEAVE sprite shift (`buildsite::tape_center_offset`).
             if !constructor_cancel {
-                access::destroy_utilities(
-                    ctx.world,
-                    ctx.unit.target_grid,
-                    true,
-                    false,
-                    false,
-                    false,
-                );
+                let site = tape_site.unwrap_or(ctx.unit.grid);
+                access::destroy_utilities(ctx.world, site, true, false, false, false);
             }
         }
         UnitOrderState::SelectSite => {

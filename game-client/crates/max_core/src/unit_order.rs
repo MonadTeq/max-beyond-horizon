@@ -92,7 +92,7 @@ mod tape;
 mod terrain;
 mod unit_state;
 
-pub use self::build::active_build_site;
+pub(crate) use self::build::active_build_site;
 pub use self::build::cancel_building;
 pub use self::build::clear_build_list_and_path;
 pub(crate) use self::build::power_down;

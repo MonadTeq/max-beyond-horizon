@@ -71,6 +71,11 @@ impl<'a> StateRef<'a> {
     pub fn path_markers(&self, unit: &crate::unit::UnitInfo) -> Vec<crate::unit_order::PathMarker> {
         crate::unit_order::path_markers(self.state, unit)
     }
+    /// Active construction site of a mobile builder — the construction tape cell,
+    /// never the movement goal (`target_grid`/`move_to`).
+    pub fn active_build_site(&self, unit: &crate::unit::UnitInfo) -> Option<Point> {
+        crate::unit_order::active_build_site(self.state, unit)
+    }
     /// `GameManager_PlayMode`.
     pub fn play_mode(&self) -> PlayMode {
         self.state.play_mode

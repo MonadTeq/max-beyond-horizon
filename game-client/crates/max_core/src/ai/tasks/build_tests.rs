@@ -533,3 +533,77 @@ fn load_style_begin_turn_resumes_the_in_progress_builder() {
         "a TaskCreateBuilding for the site must exist"
     );
 }
+
+/// Owner repro `saves/save5.dta` (2026-12-17): the constructor was saved in
+/// `Build/BuildInProgress` off its construction tape, with `target_grid`/`move_to`
+/// pointing at the drift. The load rebuild must resume the task on the tape cell,
+/// re-pin the builder onto its tape and clear the stale movement goal.
+#[test]
+fn load_style_begin_turn_repins_a_drifted_builder_onto_its_tape() {
+    let mut state = computer_state();
+    let tape_site = Point::new(12, 12);
+    let drifted = Point::new(16, 16);
+
+    let builder = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, drifted, 0)
+        .expect("constructor");
+    let tape = state
+        .spawn_unit(UnitType::LargeTape, TeamId::RED, tape_site, 0)
+        .expect("tape");
+    state.unit_mut(tape).expect("tape").parent_unit = Some(builder);
+    state
+        .spawn_unit(UnitType::LargeCones, TeamId::RED, tape_site, 0)
+        .expect("cones");
+    state
+        .spawn_unit(UnitType::LargeSlab, TeamId::RED, tape_site, 0)
+        .expect("slab");
+
+    let stale_goal = Point::new(drifted.x, drifted.y - 1);
+    {
+        let mut info = state.unit(builder).expect("constructor").clone();
+        info.orders = UnitOrder::Build;
+        info.state = UnitOrderState::BuildInProgress;
+        info.build_list = vec![UnitType::MiningStation];
+        info.build_time = 4;
+        info.target_grid = stale_goal;
+        state.write_unit(builder, info);
+    }
+    {
+        let mut data = state.order_data(builder);
+        data.move_to = stale_goal;
+        state.set_order_data(builder, data);
+    }
+
+    crate::ai::ai_file_load(&mut state, crate::enums::Opponent::Average as u8);
+    crate::ai::ai_begin_turn(&mut state, TeamId::RED);
+
+    let builder_info = state.unit(builder).expect("constructor").clone();
+    assert_eq!(
+        builder_info.grid, tape_site,
+        "the builder is re-pinned onto the tape"
+    );
+    assert_eq!(
+        builder_info.target_grid, tape_site,
+        "the stale movement goal is cleared"
+    );
+    assert_eq!(state.order_data(builder).move_to, tape_site);
+
+    let site = state
+        .ai
+        .task_manager
+        .tasks()
+        .iter()
+        .find_map(|task| match &task.kind {
+            TaskKind::CreateBuilding {
+                site,
+                builder: task_builder,
+                ..
+            } if *task_builder == Some(builder) => Some(*site),
+            _ => None,
+        })
+        .expect("the resumed TaskCreateBuilding");
+    assert_eq!(
+        site, tape_site,
+        "the resumed task is anchored on the tape cell"
+    );
+}

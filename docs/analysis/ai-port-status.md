@@ -2349,3 +2349,60 @@ repository locks green for the changed files.
 
 **Docs.** `ai/connected-sites-oracle.md` §2.4 records the builder-proximity
 deviation.
+
+## 2026-12-17 — the construction tape is the site identity (owner repro `saves/save5.dta`)
+
+**Symptom (save5, turn 38).** The AI constructor `8286` stood at `(83,55)` in
+`ORDER_BUILD`/`ORDER_STATE_BUILD_IN_PROGRESS` with `target_grid`/`move_to` at
+`(83,54)`, while its own `LRGTAPE`/`LRGCONES`/`LRGSLAB` site was at `(81,53)`
+(`tape.parent_unit = 8286`). The constructor was outside its site footprint, the
+residual of the save4 defect described in
+`docs/analysis/constructor-site-root-cause.md`.
+
+**Root.** The V70 save does not persist the `TaskCreateBuilding` site; like the
+oracle, the load re-derives it. The oracle re-derives `site = unit->grid`
+(`taskcreatebuilding.cpp:84`) and is lossless because the builder always stands
+on the tape (`unitinfo.cpp:3531`). The port had used the movement goal
+(`target_grid`/`move_to`) as the site identity in `active_build_site`,
+`start_building`, the load resume and the cancel cleanup. A re-task can rewrite
+that goal while the deployed tape stays where it was; after a load the resume
+anchored the task on the builder's drifted cell instead of the tape, so the
+constructor ended up away from its own site.
+
+**Fix.**
+* `production::construction_tape_for_builder` resolves the site through the
+  tape of the constructed footprint: the tape at the builder's cell first
+  (`Access_GetConstructionUtility`), then the parented tape of the same builder.
+  `target_grid`/`move_to` is no longer a site authority.
+* `resume_builder_construction` (`ai/tasks/build/lifecycle.rs`) resumes on the
+  tape cell; a builder saved off the footprint is re-pinned there (`grid`,
+  `target_grid`, `move_to`), restoring the oracle's invariant.
+* `active_build_site` (now taking the state; exposed through
+  `StateRef::active_build_site`) returns the tape cell.
+* `start_building` deploys against the tape, or the builder's own cell on a fresh
+  order, never against the movement goal; the non-constructor cancel cleanup
+  removes the utilities at the tape cell.
+* `spawn_new_unit` already anchors the completed building on the tape; that
+  cell-only discipline is unchanged.
+
+**Tests.** `build_tests::load_style_begin_turn_repins_a_drifted_builder_onto_its_tape`
+(a drifted `Build`/`BuildInProgress` constructor resumes on the parented tape
+cell, with `grid`/`target_grid`/`move_to` and the task `site` equal to the tape);
+`unit_order_tests::active_build_site_boundaries` and
+`active_build_site_recovers_a_drifted_builder_through_the_tape_parent` (the site
+comes from the tape, not from `target_grid`). The owner fixture was loaded
+locally as well: constructor `8286` moves from `(83,55)`/`(83,54)` to the tape
+`(81,53)` after `Ai_BeginTurn`. The save is owner-local (`saves/` is ignored),
+so it is not a committed fixture.
+
+**CRC.** The six phase-5 pins do not move; `phase5_ai_determinism` stays green
+without a re-pin. The changed paths run only on a resumed builder or on a site
+lookup that used the tape all along in the pinned scenarios.
+
+**QA/golden.** The 26 CI stage-3 `.qa` scenarios pass; the 20 CI golden checks
+report **0 drift** (including `production`, `ai-turn`, `sp-tb`, `combat-tb`,
+`panels`, `research-help` and `visual-screens`).
+
+**Gates.** `RUST_MIN_STACK=16777216 cargo nextest run --profile ci` — 3942 passed,
+28 skipped; `cargo fmt --check`, the workspace `cargo clippy` gate and the
+repository locks green.

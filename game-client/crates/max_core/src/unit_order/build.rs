@@ -24,7 +24,9 @@ pub(crate) fn power_down(state: &mut GameState, unit: &mut UnitInfo) {
 ///
 /// For a mobile builder it places the construction site — [`crate::production::
 /// deploy_construction_site`] (`DeployConstructionSiteUtilities` +
-/// `PrepareConstructionSite`): tape/cones/slab on the `target_grid` cell.
+/// `PrepareConstructionSite`): tape/cones/slab on the site cell of the tape (or
+/// of the builder standing on it). The movement goal is not the site identity:
+/// `target_grid` can be rewritten by a re-task while the tape stays on the map.
 /// The function is idempotent: `ProductionManager::commit` (the `Done` click in
 /// `BuildMenu`) and `events::apply_command` (packet 08/P4 after a map click)
 /// already place the site synchronously, so here on the next tick there is no
@@ -42,9 +44,21 @@ pub(crate) fn start_building(state: &mut GameState, unit: &mut UnitInfo) {
         unit.state = UnitOrderState::ExecutingOrder;
     } else {
         // `DeployConstructionSiteUtilities(unit_to_build)` +
-        // `PrepareConstructionSite`: the site on the `move_to`/`target_grid` cell.
-        let _ =
-            production::deploy_construction_site(state, unit.id, unit_to_build, unit.target_grid);
+        // `PrepareConstructionSite`: deploy against the tape (the site identity) or
+        // the builder's own cell on a fresh order — never against the movement
+        // goal, which a re-task can rewrite while the tape is already on the map.
+        let site = production::construction_tape_for_builder(
+            state,
+            unit.team,
+            unit.id,
+            unit.grid,
+            unit_to_build,
+        )
+        .and_then(|tape| state.unit(tape))
+        .map(|tape| tape.grid)
+        .unwrap_or(unit.grid);
+
+        let _ = production::deploy_construction_site(state, unit.id, unit_to_build, site);
 
         unit.moved = 0;
         unit.state = UnitOrderState::BuildInProgress;
@@ -111,7 +125,8 @@ pub fn cancel_building(unit: &mut UnitInfo) {
     }
 }
 
-/// Active construction of a mobile builder: the site cell (`target_grid`).
+/// Active construction of a mobile builder: the site cell of its construction
+/// tape.
 ///
 /// C++ `ORDER_BUILD` of a mobile builder passes states
 /// `INIT → IN_PROGRESS → BUILD_IN_PROGRESS`, and the constructor also
@@ -121,8 +136,14 @@ pub fn cancel_building(unit: &mut UnitInfo) {
 /// in the first there is no site yet (the `GameManager_TempTape` ghost), in the second the building
 /// is already built and the builder waits for an order to leave.
 ///
+/// The site is the tape, never the movement goal: `target_grid`/`move_to` can be
+/// rewritten by a re-task while the tape stays where it was deployed. The tape is
+/// looked up at the builder's cell first (the oracle's
+/// `Access_GetConstructionUtility`), then through its `parent` link for a builder
+/// that drifted off the footprint.
+///
 /// Returns `None` if the unit is not a mobile builder or construction is not running.
-pub fn active_build_site(unit: &UnitInfo) -> Option<Point> {
+pub(crate) fn active_build_site(state: &GameState, unit: &UnitInfo) -> Option<Point> {
     if !production::is_mobile_builder(unit.unit_type) {
         return None;
     }
@@ -149,11 +170,11 @@ pub fn active_build_site(unit: &UnitInfo) -> Option<Point> {
     // `AWAIT_TAPE_POSITIONING` is already the builder **leaving** a completed site
     // (`TAPE_POSITIONING_DEINIT`, `ActivateEngineer`), not construction: utilities and the slab
     // under the completed building must not be removed.
-    if unit.build_list.is_empty() {
-        return None;
-    }
+    let head = *unit.build_list.first()?;
 
-    Some(unit.target_grid)
+    production::construction_tape_for_builder(state, unit.team, unit.id, unit.grid, head)
+        .and_then(|tape| state.unit(tape))
+        .map(|tape| tape.grid)
 }
 
 /// `UnitInfo::ClearBuildListAndPath` (`unitinfo.cpp:1681`).

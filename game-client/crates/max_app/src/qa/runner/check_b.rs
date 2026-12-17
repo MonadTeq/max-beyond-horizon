@@ -465,7 +465,7 @@ impl QaRunner {
                     .hud()
                     .selected
                     .and_then(|id| self.app.state_ref().unit(id))
-                    .is_some_and(|unit| max_core::unit_order::active_build_site(unit).is_some());
+                    .is_some_and(|unit| self.app.state_ref().active_build_site(unit).is_some());
 
                 self.expect(
                     actual == expected,
