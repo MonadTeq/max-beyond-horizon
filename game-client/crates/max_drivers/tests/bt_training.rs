@@ -1378,6 +1378,152 @@ fn a_mobile_anti_air_targets_an_aircraft() {
 }
 
 // ---------------------------------------------------------------------------
+// Raids: no lone unit marches without support
+// ---------------------------------------------------------------------------
+
+/// Q-AI-07: one tank marched across the map at the enemy base alone and died; the army
+/// never followed. The march waits for the gathered group (`gather` armed units) and
+/// then moves the whole group together.
+#[test]
+fn a_raid_waits_for_support_and_then_marches_together() {
+    let mut universe = land_world();
+
+    let tank = spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let enemy_cell = Point::new(30, 20);
+    spawn(&mut universe, UnitType::Tank, TeamId::GREEN, enemy_cell);
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+
+    assert!(
+        decoded
+            .iter()
+            .all(|entry| entry.order != Some(UnitOrder::Move)),
+        "a lone tank must not march on the enemy: {decoded:?}"
+    );
+    assert!(
+        decoded
+            .iter()
+            .all(|entry| entry.order != Some(UnitOrder::MoveToAttack)),
+        "a lone tank must not attack the enemy: {decoded:?}"
+    );
+
+    // Three more tanks form the CombinedArms raid group.
+    for cell in [Point::new(20, 22), Point::new(22, 20), Point::new(18, 22)] {
+        spawn(&mut universe, UnitType::Tank, TeamId::RED, cell);
+    }
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+    let marches: Vec<&Decoded> = decoded
+        .iter()
+        .filter(|entry| entry.order == Some(UnitOrder::Move))
+        .collect();
+
+    assert_eq!(
+        marches.len(),
+        4,
+        "the supported group marches together: {decoded:?}"
+    );
+    assert!(
+        marches.iter().any(|entry| entry.unit == tank.0),
+        "the original tank joins the raid: {decoded:?}"
+    );
+    assert!(
+        marches
+            .iter()
+            .all(|entry| chebyshev(entry.target, enemy_cell) <= heuristics::reach(UnitType::Tank)),
+        "every marcher stops on the firing ring of the enemy: {marches:?}"
+    );
+    assert!(
+        decoded
+            .iter()
+            .all(|entry| entry.order != Some(UnitOrder::MoveToAttack)),
+        "the group marches before it fires: {decoded:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Reconnaissance: no surveyor walks into the enemy's fire
+// ---------------------------------------------------------------------------
+
+/// Q-AI-07: the surveyor walked across the map to the enemy base and died. A deposit
+/// that stands near a visible enemy is not a recon destination; the surveyor takes the
+/// nearest safe deposit instead.
+#[test]
+fn a_surveyor_avoids_a_deposit_under_enemy_guard() {
+    let mut universe = land_world();
+
+    let surveyor = spawn(
+        &mut universe,
+        UnitType::Surveyor,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+
+    // The nearer deposit (distance 5) stands next to a visible enemy tank; the safe
+    // deposit (distance 6) is out of the enemy's reach.
+    let guarded = Point::new(25, 20);
+    let safe = Point::new(20, 26);
+    put_resource(&mut universe, guarded, 20, ResourceKind::Raw);
+    put_resource(&mut universe, safe, 20, ResourceKind::Raw);
+    spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(25, 22),
+    );
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+    let scouting = decoded
+        .iter()
+        .find(|entry| entry.order == Some(UnitOrder::Move))
+        .unwrap_or_else(|| panic!("the surveyor must scout: {decoded:?}"));
+
+    assert_eq!(scouting.unit, surveyor.0);
+    assert_eq!(
+        scouting.target, safe,
+        "the surveyor takes the safe deposit, not the one under the enemy's guard: {decoded:?}"
+    );
+}
+
+/// Q-AI-07: a resource far across the map is not a survey destination — the surveyor
+/// serves its own neighbourhood and explores from there instead of taking a one-way trip.
+#[test]
+fn a_surveyor_does_not_cross_the_map_to_a_far_deposit() {
+    let mut universe = land_world();
+
+    let start = Point::new(20, 20);
+    let surveyor = spawn(&mut universe, UnitType::Surveyor, TeamId::RED, start);
+
+    let far = Point::new(45, 20);
+    put_resource(&mut universe, far, 20, ResourceKind::Raw);
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+
+    assert!(
+        decoded
+            .iter()
+            .all(|entry| !(entry.unit == surveyor.0 && entry.target == far)),
+        "the surveyor must not take a one-way trip to a far deposit: {decoded:?}"
+    );
+    assert!(
+        decoded
+            .iter()
+            .filter(|entry| entry.unit == surveyor.0 && entry.order == Some(UnitOrder::Move))
+            .all(|entry| chebyshev(entry.target, start) <= 12),
+        "any surveyor move stays in the local neighbourhood: {decoded:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
 // The map-hack harness: the baseline against the built-in AI (`§4.2`, `§4.3`)
 // ---------------------------------------------------------------------------
 
@@ -5466,12 +5612,17 @@ fn cycle3_scenario_matrix() {
 fn an_enemy_beyond_the_engagement_bound_is_approached() {
     let mut universe = land_world();
 
+    // A raid is a formed group (the gather rule of `pick_advance`), so the scenario
+    // fields the four tanks the TankHorde gathers before it marches.
     let tank = spawn(
         &mut universe,
         UnitType::Tank,
         TeamId::RED,
         Point::new(20, 20),
     );
+    for cell in [Point::new(20, 22), Point::new(22, 20), Point::new(18, 22)] {
+        spawn(&mut universe, UnitType::Tank, TeamId::RED, cell);
+    }
     let enemy_cell = Point::new(30, 20);
     spawn(&mut universe, UnitType::Tank, TeamId::GREEN, enemy_cell);
 
@@ -5480,10 +5631,17 @@ fn an_enemy_beyond_the_engagement_bound_is_approached() {
     let decoded = decode(&orders);
     let advance = decoded
         .iter()
-        .find(|entry| entry.order == Some(UnitOrder::Move))
+        .find(|entry| entry.unit == tank.0 && entry.order == Some(UnitOrder::Move))
         .unwrap_or_else(|| panic!("the group must march: {decoded:?}"));
 
-    assert_eq!(advance.unit, tank.0);
+    assert_eq!(
+        decoded
+            .iter()
+            .filter(|entry| entry.order == Some(UnitOrder::Move))
+            .count(),
+        4,
+        "the supported group marches together: {decoded:?}"
+    );
     assert!(
         chebyshev(advance.target, enemy_cell) <= heuristics::reach(UnitType::Tank),
         "the march stops on the firing ring of the enemy: {:?}",

@@ -195,13 +195,19 @@ pub(super) fn pick_advance(
         return None;
     }
 
-    let candidates: Vec<ViewUnit> = armed_units(blackboard)
-        .into_iter()
+    // Support: a march is a raid, and a raid must be a formed group, not one unit (nor a
+    // token group with members that cannot even hit the target). The fog search has
+    // always required `gather` armed units; the visible and remembered targets use the
+    // same rule, counted over the units that can actually attack the target type.
+    let army = armed_units(blackboard);
+    let candidates: Vec<ViewUnit> = army
+        .iter()
         .filter(|unit| {
             heuristics::can_be_ordered(unit) || (release && attack_order_is_stale(blackboard, unit))
         })
         .filter(|unit| unit.ammo > 0)
         .filter(|unit| !blackboard.threat_map().is_lethal_for(unit))
+        .cloned()
         .collect();
 
     if candidates.is_empty() {
@@ -216,11 +222,14 @@ pub(super) fn pick_advance(
             return None;
         }
 
-        let mut best: Option<(i16, i16, i16, u16, Point)> = None;
+        let mut best: Option<(i16, i16, i16, u16, Point, UnitType)> = None;
 
         for (id, seen) in blackboard.seen_enemies() {
-            let Some(distance) = candidates
-                .iter()
+            if support_units(&army, seen.unit_type).count() < gather as usize {
+                continue;
+            }
+
+            let Some(distance) = support_units(&candidates, seen.unit_type)
                 .map(|unit| blackboard::chebyshev(unit.grid, seen.cell))
                 .min()
             else {
@@ -228,14 +237,14 @@ pub(super) fn pick_advance(
             };
 
             let key = (distance, seen.cell.x, seen.cell.y, *id);
-            let current = best.map(|(d, x, y, i, _)| (d, x, y, i));
+            let current = best.map(|(d, x, y, i, _, _)| (d, x, y, i));
 
             if current.is_none_or(|current| key < current) {
-                best = Some((key.0, key.1, key.2, key.3, seen.cell));
+                best = Some((key.0, key.1, key.2, key.3, seen.cell, seen.unit_type));
             }
         }
 
-        if let Some((_, _, _, _, cell)) = best {
+        if let Some((_, _, _, _, cell, unit_type)) = best {
             // Cycle 6: a sighting is a lead, not a destination. Once the whole group
             // stands within its engagement reach of the last-seen cell and still sees
             // nothing, the lead is spent — fall through to the waypoint sweep instead of
@@ -243,14 +252,13 @@ pub(super) fn pick_advance(
             // cycle-5 tree keeps the group at the cell forever (the long-soak
             // before-cut).
             let reached = release
-                && candidates
-                    .iter()
+                && support_units(&candidates, unit_type)
                     .all(|unit| blackboard::chebyshev(unit.grid, cell) <= max_range.max(1));
 
             if !reached {
                 return Some(Advance {
                     cell,
-                    units: candidates,
+                    units: support_units(&candidates, unit_type).cloned().collect(),
                     search: false,
                 });
             }
@@ -264,7 +272,7 @@ pub(super) fn pick_advance(
         // tree into a searching one; the march stops as soon as a real enemy is seen and
         // the endgame takes over once the army has the advantage. A defensive profile
         // keeps the turtle: it holds its base and lets the enemy come to it.
-        if !search || (armed_units(blackboard).len() as u32) < gather {
+        if !search || (army.len() as u32) < gather {
             return None;
         }
 
@@ -277,13 +285,15 @@ pub(super) fn pick_advance(
         });
     }
 
-    // The nearest enemy any of the candidates can actually reach, ties by id.
+    // The nearest enemy the gathered group can actually hit, ties by id.
     let mut best: Option<(i16, u16, &ViewEnemyUnit)> = None;
 
     for enemy in enemies {
-        let Some(distance) = candidates
-            .iter()
-            .filter(|unit| heuristics::can_attack_target(unit.unit_type, enemy.unit_type))
+        if support_units(&army, enemy.unit_type).count() < gather as usize {
+            continue;
+        }
+
+        let Some(distance) = support_units(&candidates, enemy.unit_type)
             .map(|unit| blackboard::chebyshev(unit.grid, enemy.grid))
             .min()
         else {
@@ -302,10 +312,8 @@ pub(super) fn pick_advance(
 
     // One of the candidates already has the target in weapon reach: the group saw it and
     // refused it, so it holds.
-    let in_reach = candidates.iter().any(|unit| {
-        heuristics::can_attack_target(unit.unit_type, target.unit_type)
-            && within_weapon_reach(unit, target.grid, max_range, release)
-    });
+    let in_reach = support_units(&candidates, target.unit_type)
+        .any(|unit| within_weapon_reach(unit, target.grid, max_range, release));
 
     if in_reach {
         return None;
@@ -313,9 +321,21 @@ pub(super) fn pick_advance(
 
     Some(Advance {
         cell: target.grid,
-        units: candidates,
+        units: support_units(&candidates, target.unit_type)
+            .cloned()
+            .collect(),
         search: false,
     })
+}
+
+/// The units of `units` whose weapon can hit `target` (`can_attack_target`).
+fn support_units<'a>(
+    units: &'a [ViewUnit],
+    target: UnitType,
+) -> impl Iterator<Item = &'a ViewUnit> + 'a {
+    units
+        .iter()
+        .filter(move |unit| heuristics::can_attack_target(unit.unit_type, target))
 }
 
 /// A free cell on the firing ring of `enemy`: `standoff..=reach` away (Chebyshev) and on
