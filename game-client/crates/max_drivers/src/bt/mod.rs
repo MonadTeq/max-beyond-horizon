@@ -23,6 +23,7 @@
 pub mod blackboard;
 pub mod builder;
 pub mod driver;
+pub mod events;
 pub mod heuristics;
 pub mod profile;
 pub mod tree;
@@ -39,6 +40,12 @@ pub use builder::{reference_tree, training_tree, training_tree_for};
 pub use driver::{
     bt_manifest, fair_training_manifest, training_manifest, BtDriver, SyncBtDriver, BT_DRIVER_ID,
     BT_DRIVER_VERSION, BT_MAX_OPERATIONS, DEMO_ORDERS, REACTIVE_EVENTS,
+};
+pub use events::{
+    ATTACK_AGGREGATE_EVENTS, CHAT_EVENTS, ENEMY_COMPOSITION_AGGREGATE_EVENTS, ENEMY_LOST_EVENTS,
+    ENEMY_SPOTTED_EVENTS, INDUSTRY_EVENTS, MINEFIELD_SPOTTED_EVENTS, ORDER_REJECTED_EVENTS,
+    PHASE_EVENTS, PRODUCTION_EVENTS, RESEARCH_EVENTS, RESOURCE_OPEN_AGGREGATE_EVENTS,
+    SABOTAGE_EVENTS, UNIT_ATTACKED_EVENTS, UNIT_DESTROYED_EVENTS, VISIBLE_EVENT_BUS,
 };
 pub use heuristics::{march_cost_half, ring, TargetScore, SITE_SEARCH_RADIUS};
 pub use profile::{Aggression, StrategyProfile, UnitWeight, UpgradeOrder, UPGRADE_TARGET_BONUS};

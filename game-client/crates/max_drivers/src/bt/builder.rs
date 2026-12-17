@@ -19,13 +19,17 @@ use super::blackboard::AiBlackboard;
 use super::driver::{
     BT_MAX_OPERATIONS, DEFAULT_ENGAGEMENT_RANGE, DEFAULT_RETREAT_STEPS, DEFAULT_THREAT_RADIUS,
 };
+use super::events::{
+    ENEMY_SPOTTED_EVENTS, PRODUCTION_EVENTS, UNIT_ATTACKED_EVENTS, UNIT_DESTROYED_EVENTS,
+};
 use super::profile::StrategyProfile;
 use super::tree::{
     advance_on_enemy_leaf, allocate_mining_leaf, attack_nearest_enemy_leaf, build_building_leaf,
-    buy_upgrade_leaf, conditions, end_turn_leaf, engage_priority_target_leaf, finish_off_leaf,
-    guard_leaf, produce_unit_leaf, profile_factory_branches, release_finished_work_leaf,
-    release_stale_attacks_leaf, retreat_by_rings_leaf, retreat_from_threat_leaf,
-    scout_nearest_resource_leaf, scout_resources_leaf, survey_resource_leaf, UnitRole,
+    buy_upgrade_leaf, conditions, end_turn_leaf, engage_priority_target_leaf, event_reaction_leaf,
+    finish_off_leaf, guard_leaf, produce_unit_leaf, profile_factory_branches,
+    release_finished_work_leaf, release_stale_attacks_leaf, retreat_by_rings_leaf,
+    retreat_from_threat_leaf, scout_nearest_resource_leaf, scout_resources_leaf,
+    survey_resource_leaf, UnitRole,
 };
 
 /// The demo strategy: threat response, engagement, scouting, hold (§4.6.8).
@@ -37,7 +41,22 @@ pub fn reference_tree() -> BehaviorTree<AiBlackboard> {
             move |blackboard| conditions::threat_near_own_unit(blackboard, DEFAULT_THREAT_RADIUS),
             retreat_from_threat_leaf(DEFAULT_THREAT_RADIUS, DEFAULT_RETREAT_STEPS),
         ),
-        // 2. Reaction to a spotted/visible enemy: engage the nearest one.
+        // 2. Reaction to a spotted/visible enemy: engage the nearest one. The event
+        //    branch is the fast path of the same facts (`EnemySpotted` switches the
+        //    reactive selector to the branch); the condition branch below is its
+        //    steady-state fallback, so the event never changes the decision itself.
+        event_reaction_leaf(
+            ENEMY_SPOTTED_EVENTS,
+            guard_leaf(
+                "EnemyVisible",
+                conditions::enemy_visible,
+                guard_leaf(
+                    "OwnArmyAtLeastOne",
+                    conditions::own_army_at_least_one,
+                    attack_nearest_enemy_leaf(DEFAULT_ENGAGEMENT_RANGE),
+                ),
+            ),
+        ),
         guard_leaf(
             "EnemyVisible",
             conditions::enemy_visible,
@@ -110,16 +129,50 @@ pub fn training_tree() -> BehaviorTree<AiBlackboard> {
 pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard> {
     let aggression = profile.aggression;
 
-    let mut branches: Vec<BoxedNode<AiBlackboard>> = vec![
-        // 1. Combat, safety: a unit standing on a lethal cell withdraws to the best
-        //    Chebyshev ring cell (analyst §3.3).
+    let mut branches: Vec<BoxedNode<AiBlackboard>> = Vec::new();
+
+    // 1. Combat, safety: a unit standing on a lethal cell withdraws to the best
+    //    Chebyshev ring cell (analyst §3.3). The `UnitAttacked` event is the fast path
+    //    of the same branch; the condition branch is the steady-state fallback.
+    branches.push(event_reaction_leaf(
+        UNIT_ATTACKED_EVENTS,
         guard_leaf(
             "ThreatenedOwnUnit",
             conditions::threatened_own_unit,
             retreat_by_rings_leaf(aggression.threat_radius, aggression.retreat_steps),
         ),
-        // 2. Combat, offence: the group engages only a target its projected damage can
-        //    kill within the oracle's demand margin (§3.5).
+    ));
+    branches.push(guard_leaf(
+        "ThreatenedOwnUnit",
+        conditions::threatened_own_unit,
+        retreat_by_rings_leaf(aggression.threat_radius, aggression.retreat_steps),
+    ));
+
+    // 1b. Cycle 6: a dead `MoveToAttack` (target gone, or out of reach with no route)
+    //     parks the unit for the rest of the match. Clear it with `ORDER_SENTRY` before
+    //     the combat branches, so this tick's or the next tick's engagement/advance can
+    //     order the unit again. The branch is data: the cycle-6 before-cut turns it off.
+    if profile.release_stale_targets {
+        branches.push(event_reaction_leaf(
+            UNIT_DESTROYED_EVENTS,
+            guard_leaf(
+                "StaleAttackOrder",
+                conditions::stale_attack_order,
+                release_stale_attacks_leaf(),
+            ),
+        ));
+        branches.push(guard_leaf(
+            "StaleAttackOrder",
+            conditions::stale_attack_order,
+            release_stale_attacks_leaf(),
+        ));
+    }
+
+    // 2. Combat, offence: the group engages only a target its projected damage can
+    //    kill within the oracle's demand margin (§3.5). The `EnemySpotted` event is the
+    //    fast path of the same branch.
+    branches.push(event_reaction_leaf(
+        ENEMY_SPOTTED_EVENTS,
         guard_leaf(
             "CanEngage",
             move |blackboard| {
@@ -136,22 +189,23 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
                 profile.release_stale_targets,
             ),
         ),
-    ];
-
-    // 1b. Cycle 6: a dead `MoveToAttack` (target gone, or out of reach with no route)
-    //     parks the unit for the rest of the match. Clear it with `ORDER_SENTRY` before
-    //     the combat branches, so this tick's or the next tick's engagement/advance can
-    //     order the unit again. The branch is data: the cycle-6 before-cut turns it off.
-    if profile.release_stale_targets {
-        branches.insert(
-            1,
-            guard_leaf(
-                "StaleAttackOrder",
-                conditions::stale_attack_order,
-                release_stale_attacks_leaf(),
-            ),
-        );
-    }
+    ));
+    branches.push(guard_leaf(
+        "CanEngage",
+        move |blackboard| {
+            conditions::can_engage(
+                blackboard,
+                aggression.engagement_range,
+                aggression.demand_quarters,
+                profile.release_stale_targets,
+            )
+        },
+        engage_priority_target_leaf(
+            aggression.engagement_range,
+            aggression.demand_quarters,
+            profile.release_stale_targets,
+        ),
+    ));
 
     // 2b. Combat, the endgame (cycle 4): with the army clearly stronger, stop trading and
     //     concentrate on the enemy complex — buildings and key units by `P(t)` (§3.5).
@@ -209,7 +263,16 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
     }
 
     // 4. Build order: free what the base is waiting on (a factory holding a unit, a
-    //    constructor standing on a completed site).
+    //    constructor standing on a completed site). The `Production` event is the fast
+    //    path of the same branch.
+    branches.push(event_reaction_leaf(
+        PRODUCTION_EVENTS,
+        guard_leaf(
+            "FinishedWorkReady",
+            conditions::finished_work_ready,
+            release_finished_work_leaf(profile.surface_exit),
+        ),
+    ));
     branches.push(guard_leaf(
         "FinishedWorkReady",
         conditions::finished_work_ready,

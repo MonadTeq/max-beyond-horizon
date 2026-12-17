@@ -40,6 +40,8 @@ pub(super) struct AiBlackboardState {
     pub(super) history: ViewHistory,
     /// `true` for the first snapshot after a resync: the journal was repaired.
     pub(super) resynced: bool,
+    /// How many resyncs the blackboard has adopted (the event-queue drain anchor).
+    pub(super) resync_generation: u64,
     /// Events lost before the last resync (diagnostics, §4.6.4 item 3).
     pub(super) lost_events: u64,
     /// Linked action-leaf visits of the current tick (diagnostics, §4.6.7). Commands

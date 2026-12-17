@@ -321,6 +321,7 @@ impl AiBlackboard {
             journal: VecDeque::with_capacity(JOURNAL_CAPACITY),
             history: ViewHistory::new(history_window_ticks),
             resynced: false,
+            resync_generation: 0,
             lost_events: 0,
             operations: 0,
             signal: None,
@@ -369,6 +370,12 @@ impl AiBlackboard {
     /// Whether the last snapshot was a resync (the journal was repaired, not restored).
     pub fn resynced(&self) -> bool {
         *self.state(&AiBlackboardState::RESYNCED)
+    }
+
+    /// How many resyncs the blackboard has adopted (`playact-adoption.md` §1.4: the
+    /// unread event tail is cleared once per resync, together with the journal).
+    pub fn resync_generation(&self) -> u64 {
+        *self.state(&AiBlackboardState::RESYNC_GENERATION)
     }
 
     /// How many events were lost before the last resync.
@@ -442,6 +449,12 @@ impl AiBlackboard {
             .set(&AiBlackboardState::HISTORY, view.history.clone());
         self.board.set(&AiBlackboardState::RESYNCED, resync);
         self.board.set(&AiBlackboardState::LOST_EVENTS, lost_events);
+
+        if resync {
+            let generation = self.resync_generation().saturating_add(1);
+            self.board
+                .set(&AiBlackboardState::RESYNC_GENERATION, generation);
+        }
 
         // Cycle 4: remember every enemy this snapshot shows. The memory is a pure
         // function of the observations, so the same seed still produces the same
@@ -532,6 +545,28 @@ impl AiBlackboard {
         }
 
         journal.push_back(event);
+    }
+
+    /// The journal serial of the oldest event still retained (the window start).
+    ///
+    /// The serial counts every `push_event`; a bounded journal drops the oldest events,
+    /// so the retained window is `journal_window_start()..journal_serial()`.
+    pub fn journal_window_start(&self) -> u64 {
+        self.journal_serial()
+            .saturating_sub(self.journal().len() as u64)
+    }
+
+    /// The journal events starting at `serial`, oldest first.
+    ///
+    /// This is the ordered feed of the playact event queues (`playact-adoption.md`
+    /// §1.4): the driver publishes the events observed since its cursor in journal
+    /// order. An event already dropped by the bounded journal cannot be replayed; the
+    /// caller receives the retained tail, and a resync's aggregates are the repair.
+    pub fn events_since(&self, serial: u64) -> Vec<AiVisibleEvent> {
+        let start = self.journal_window_start();
+        let skip = usize::try_from(serial.saturating_sub(start)).unwrap_or(usize::MAX);
+
+        self.journal().iter().skip(skip).cloned().collect()
     }
 
     /// Whether the journal holds an event of `kind`.

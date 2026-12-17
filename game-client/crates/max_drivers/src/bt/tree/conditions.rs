@@ -38,11 +38,6 @@ pub(crate) fn threat_near_own_unit(blackboard: &AiBlackboard, radius: i16) -> bo
         .any(|unit| threat.threat_at(unit.grid, radius).is_some())
 }
 
-/// The journal holds an event of `kind`.
-pub(crate) fn event_in_journal(blackboard: &AiBlackboard, kind: AiVisibleEventKind) -> bool {
-    blackboard.has_event(kind)
-}
-
 /// An own unit is damaged and can still move.
 pub(crate) fn damaged_own_unit(blackboard: &AiBlackboard) -> bool {
     blackboard
@@ -312,13 +307,6 @@ pub fn no_enemy_visible_leaf() -> BoxedNode<AiBlackboard> {
 pub fn threat_near_own_unit_leaf(radius: i16) -> BoxedNode<AiBlackboard> {
     condition_leaf("ThreatNearOwnUnit", move |blackboard| {
         threat_near_own_unit(blackboard, radius)
-    })
-}
-
-/// The journal holds an event of `kind`.
-pub fn event_in_journal_leaf(kind: AiVisibleEventKind) -> BoxedNode<AiBlackboard> {
-    condition_leaf("EventInJournal", move |blackboard| {
-        event_in_journal(blackboard, kind)
     })
 }
 

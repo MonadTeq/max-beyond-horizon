@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 use max_core::enums::{unit_flags, AiStrategy, UnitOrder, UnitOrderState, UnitType};
 use max_core::geo::Point;
 use max_core::input::{Command, Packet09TeamState, Packet10UpgradeUnitType};
-use max_core::observer::{AiVisibleEventKind, ViewEnemyUnit, ViewPhaseKind, ViewUnit};
+use max_core::observer::{ViewEnemyUnit, ViewPhaseKind, ViewUnit};
 use max_core::order_build::{move_order_from_source, order_from_source, OrderSource};
 use max_core::unit::UnitId;
 use max_core::{UnitValues, MAP_HEIGHT, MAP_WIDTH};
@@ -311,6 +311,7 @@ pub(crate) mod conditions;
 mod construction;
 mod economy;
 mod endgame;
+mod events;
 
 // Action leaves.
 pub use self::actions::{
@@ -325,16 +326,20 @@ pub use self::economy::{
 };
 pub use self::endgame::finish_off_leaf;
 
+// Event-driven leaves (playact `EventKey` queues, `OnEvent`/`WaitForEvent`/`OnBroadcastEvent`).
+pub use self::events::{
+    event_pending_leaf, event_reaction_leaf, interrupt_on_broadcast_leaf, interrupt_on_event_leaf,
+};
+
 // Condition leaves.
 pub use self::conditions::{
     always_leaf, armed_units_below_leaf, building_count_below_leaf, can_advance_leaf,
-    can_engage_leaf, damaged_own_unit_leaf, enemy_visible_leaf, event_in_journal_leaf,
-    factory_missing_leaf, factory_needs_unit_leaf, finish_off_condition_leaf,
-    finished_work_ready_leaf, gold_ore_known_leaf, mine_needs_allocation_leaf, mines_below_leaf,
-    no_enemy_visible_leaf, own_army_at_least_one_leaf, phase_is_leaf, plant_expansion_below_leaf,
-    power_shortage_leaf, reserve_below_quota_leaf, scouts_idle_leaf, stale_attack_order_leaf,
-    surveyor_idle_leaf, threat_near_own_unit_leaf, threatened_own_unit_leaf,
-    upgrade_available_leaf,
+    can_engage_leaf, damaged_own_unit_leaf, enemy_visible_leaf, factory_missing_leaf,
+    factory_needs_unit_leaf, finish_off_condition_leaf, finished_work_ready_leaf,
+    gold_ore_known_leaf, mine_needs_allocation_leaf, mines_below_leaf, no_enemy_visible_leaf,
+    own_army_at_least_one_leaf, phase_is_leaf, plant_expansion_below_leaf, power_shortage_leaf,
+    reserve_below_quota_leaf, scouts_idle_leaf, stale_attack_order_leaf, surveyor_idle_leaf,
+    threat_near_own_unit_leaf, threatened_own_unit_leaf, upgrade_available_leaf,
 };
 
 // Shared helper predicates imported into the tree root for the leaf modules.

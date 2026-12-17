@@ -45,8 +45,9 @@ use crate::event::{AiBlackboard, DriverEngine, EngineOutput};
 use crate::manifest::DriverManifest;
 use crate::manifest::{DriverCaps, DriverKind, Fairness};
 
-use super::blackboard::COMMAND_OUTBOX;
+use super::blackboard::{COMMAND_OUTBOX, JOURNAL_CAPACITY};
 use super::builder::training_tree_for;
+use super::events::{clear_event_queues, initialize_event_queues, publish_visible_event};
 use super::profile::StrategyProfile;
 
 /// Id of the reference behavior-tree driver (`LocalSetup::team_drivers` selector).
@@ -132,6 +133,12 @@ pub struct BtDriver {
     strategy_cooldown: crate::strategy::SwitchCooldown,
     /// How many canonical strategy log lines the engine has already reported.
     strategy_log_seen: u64,
+    /// The journal serial of the first event not yet published to the playact event
+    /// queues (`playact-adoption.md` §1.4). The journal keeps the history; this cursor
+    /// makes the typed `EventKey<AiVisibleEvent>` queues the tree's event feed.
+    event_cursor: u64,
+    /// The resync generation whose unread event tail is already cleared.
+    event_resync_generation: u64,
 }
 
 impl Default for BtDriver {
@@ -171,6 +178,7 @@ impl BtDriver {
     pub fn with_tree(mut tree: BehaviorTree<AiBlackboard>, max_operations: u32) -> Self {
         let max_operations = max_operations.max(1);
         tree.set_step_budget(usize::try_from(max_operations).unwrap_or(usize::MAX));
+        initialize_tree_events(&mut tree);
 
         Self {
             manifest: bt_manifest(),
@@ -182,6 +190,8 @@ impl BtDriver {
                 crate::strategy::DEFAULT_MIN_STABLE_TURNS,
             ),
             strategy_log_seen: 0,
+            event_cursor: 0,
+            event_resync_generation: 0,
         }
     }
 
@@ -245,6 +255,11 @@ impl DriverEngine for BtDriver {
         self.tree.blackboard_mut().clear_key(&COMMAND_OUTBOX);
 
         let time = Time::from_millis(blackboard.seq(), 1);
+
+        // Phase 4: the events observed since the previous tick enter the typed playact
+        // queues in journal order before the tree runs. A resync clears the unread tail
+        // with the journal (the aggregates in the view history are the repair).
+        self.publish_pending_events(blackboard, time);
         self.tree.tick(blackboard, time);
 
         let orders = self
@@ -281,6 +296,11 @@ impl BtDriver {
         self.tree = training_tree_for(directive.profile);
         self.tree
             .set_step_budget(usize::try_from(self.max_operations).unwrap_or(usize::MAX));
+        initialize_tree_events(&mut self.tree);
+
+        // The rebuilt tree has a fresh blackboard; re-seed its event queues from the
+        // retained journal window so a switch does not lose the events of the turn.
+        self.event_cursor = blackboard.journal_window_start();
     }
 
     /// The canonical strategy log lines written since the previous tick (the HUD/report
@@ -296,6 +316,45 @@ impl BtDriver {
 
         ring.iter().skip(ring.len() - count).cloned().collect()
     }
+
+    /// Publishes the journal events observed since the previous tick into the tree's
+    /// typed playact queues, in journal order (`playact-adoption.md` §1.4).
+    fn publish_pending_events(&mut self, blackboard: &AiBlackboard, time: Time) {
+        if blackboard.resynced() {
+            let generation = blackboard.resync_generation();
+
+            if self.event_resync_generation != generation {
+                let mut scratch = ();
+                let mut context =
+                    playact::Context::new(&mut scratch, self.tree.blackboard_mut(), time);
+
+                clear_event_queues(&mut context);
+                self.event_resync_generation = generation;
+            }
+        }
+
+        let events = blackboard.events_since(self.event_cursor);
+        self.event_cursor = blackboard.journal_serial();
+
+        if events.is_empty() {
+            return;
+        }
+
+        let mut scratch = ();
+        let mut context = playact::Context::new(&mut scratch, self.tree.blackboard_mut(), time);
+
+        for event in events {
+            publish_visible_event(&mut context, event);
+        }
+    }
+}
+
+/// Creates the bounded playact event queues on a fresh tree blackboard.
+fn initialize_tree_events(tree: &mut BehaviorTree<AiBlackboard>) {
+    let mut scratch = ();
+    let mut context = playact::Context::new(&mut scratch, tree.blackboard_mut(), Time::ZERO);
+
+    initialize_event_queues(&mut context, JOURNAL_CAPACITY);
 }
 
 impl BtDriver {
@@ -438,10 +497,12 @@ impl PlayerDriver for SyncBtDriver {
     }
 }
 
-/// Event kinds the demo strategy reacts to (documentation of the reactive surface).
+/// Event kinds the trees react to (documentation of the reactive surface).
 pub const REACTIVE_EVENTS: &[AiVisibleEventKind] = &[
     AiVisibleEventKind::EnemySpotted,
     AiVisibleEventKind::UnitAttacked,
+    AiVisibleEventKind::UnitDestroyed,
+    AiVisibleEventKind::Production,
     AiVisibleEventKind::Phase,
 ];
 
