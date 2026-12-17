@@ -1,0 +1,427 @@
+# AI-vs-AI full-visibility observation — 100 turns (2026-12-17)
+
+- **Role:** QA (DeepSeek v4 Flash).
+- **HEAD:** `5f6e2014` — `fix(ai): complete the construction-site contract`.
+- **Task:** run a headless AI-vs-AI match for 100 turns without fog of war, take
+  per-team state snapshots, and report what the AI does badly.
+- **Harness:** [`game-client/crates/max_drivers/tests/ai_vs_ai_observation.rs`](../../game-client/crates/max_drivers/tests/ai_vs_ai_observation.rs)
+  — new QA scenario (the existing `soak-100.qa` has one human + builtin AI and
+  cannot provide two AI slots under full observation).
+- **Verdict:** the 100-turn gate **PASSES**, but the AI behaviour is **not healthy**:
+  all four factories deadlock on blocked exit cells, production stops at turn 42,
+  both armies stand still for the last 58 turns, and the combat branches spend
+  291 of 332 `MoveToAttack` commands on enemy `SmallRubble` objects.
+  Both mines are on resources and both complexes are connected; those two classes
+  did **not** reproduce.
+
+## 1. Setup
+
+### 1.1 Slots, driver and visibility
+
+| Item | Value |
+|---|---|
+| Match seed | `20261217` |
+| Rounds | 100 (turn counter 1 → 101) |
+| Play mode | Turn Based |
+| Victory | Duration, limit 1000 (the run ends by the round budget) |
+| Slots | RED `plugin.bt-tree.red`, GREEN `plugin.bt-tree.green` — **both Computer + External**, no human, no builtin AI |
+| Driver | `plugin.bt-tree` training tree (`BtDriver::training()`, `StrategySettings::slot_settings(Opponent::Average)`) |
+| Visibility | `Visibility::Full` for both drivers; `AiState::all_visible = true`; `update_visibility_status(false)` |
+| Manifest | `training_manifest()` (`Fairness::Unfair`) — only the manifest is unfair, the tree is the shipped one |
+| World | flat 112 × 112 land map, symmetric cycle-6 soak bases at RED (20,20) / GREEN (60,60), deep ore |
+| Fast movement | on (both sides, fixture setting) |
+
+The `--no-fow` flag is **presentation only** (`docs/analysis/ai-port-status.md`
+§"Debugging: --no-fow"); it does not change what the AI observes. For an AI-side
+full-visibility run the harness therefore uses the dev `Visibility::Full`
+projection and turns the simulation's `all_visible` flag on, exactly as the
+cycle-3 full-observation training grid does. The `dev-unfair-observer` feature is
+already a dev-dependency of `max_drivers`; a release build refuses the manifest
+(gate G5). The AI tree itself is the same `plugin.bt-tree` training tree the
+Players screen installs.
+
+### 1.2 Run and gate result
+
+```sh
+cd game-client
+cargo test -p max_drivers --test ai_vs_ai_observation -- --ignored --nocapture
+```
+
+| Result | Value |
+|---|---|
+| Rounds played | **100 / 100** |
+| Turn counter at stop | 101 |
+| Game over before 100 | no |
+| Driver stats (RED / GREEN) | turns 100 / 100, accepted 191 / 348, rejected 0 / 0, timeouts 0 / 0, fallbacks 0 / 0, failures 0 / 0 |
+| Final units | RED 20, GREEN 22 (includes 2 stored-in-factory units per side) |
+| Decoded `08/P*` orders | 415 (RED 129, GREEN 286) |
+| Determinism | a second run produced byte-identical artifacts (all 7 output files) |
+
+The run takes about 1.3 s; the whole match is deterministic under the seed and
+the two driver ids.
+
+## 2. What each team built and produced
+
+### 2.1 Turn 1: the fixture base
+
+The starting base is part of the scenario fixture (the cycle-5/6 tournament
+layout); it is not built by the AI. Both sides are identical:
+
+| Role | RED | GREEN |
+|---|---|---|
+| Light vehicle plant | #4 @ (18,22) | #8207 @ (58,62) |
+| Heavy vehicle plant | #5 @ (17,22) | #8208 @ (57,62) |
+| Material storage | #6 @ (19,22) | #8209 @ (59,62) |
+| Fuel storage | #7 @ (20,22) | #8210 @ (60,62) |
+| Mining station | #8 @ (21,22) | #8211 @ (61,62) |
+| Power station | #10 @ (16,24) | #8213 @ (56,64) |
+| Power station | #9 @ (17,24) | #8212 @ (57,64) |
+| Gold refinery | #11 @ (19,24) | #8214 @ (59,64) |
+| Complex | id 2, 8 members | id 2, 8 members |
+
+Mobile at turn 1: Constructor #1/#8204, Surveyor #2/#8205, Tank #3/#8206.
+The base starts with `raw=105`, `fuel=94`, `gold=0`, `power=10`. The mine's
+initial allocation is seeded by the fixture (`16 total: 5 raw / 6 fuel / 5 gold`).
+
+### 2.2 AI construction and production over the 100 turns
+
+**Buildings.** Each AI built exactly **one** new structure: a second
+`MiningStation`, completed by turn 14 and joined to complex 2.
+
+| Team | Building | Cell | First seen | Complex | Connectors |
+|---|---|---|---|---|---|
+| RED | MiningStation #33 | (20,20) | turn 14 | 2 | 0x30 |
+| GREEN | MiningStation #8228 | (60,60) | turn 14 | 2 | 0x30 |
+
+No connector, no second plant, no turret, no other building was raised in the
+remaining 86 turns. Both constructors received `ORDER_BUILD` on turn 1. The new
+mine was placed **inside the base block**, directly over the free exit cell of
+the light plant (see Q-AI-01).
+
+**Produced units.** First turn at which the unit is present in the state (the
+release occurs on the previous turn boundary):
+
+| Turn | RED | GREEN |
+|---|---|---|
+| 5 | Scout #29 (lost turn 18) | Scout #8222 (kept; at (25,16)) |
+| 11 | MobileAntiAir #31 (lost turn 25) | MobileAntiAir #8224 (kept; ghost target) |
+| 14 | **MiningStation #33** built; MissileCrawler #34; Scout #35 (lost turn 27) | **MiningStation #8228** built; MissileCrawler #8229; Scout #8230 |
+| 18 | Tank #71 | — |
+| 20 | MobileAntiAir #96 | MobileAntiAir #8290 |
+| 22 | Tank #120 | — |
+| 23 | Scout #142 | Scout #8335 |
+| 26 | — | MissileCrawler #8360 |
+| 29 | Engineer #187 | Engineer #8380 |
+| 30 | Constructor #189 | — |
+| 32 | Scout #190 | — |
+| 34 | — | Constructor #8383 |
+| 35 | — | Engineer #8384 |
+| 38 | Engineer #193 — **stuck in LightVehiclePlant #4** | — |
+| 41 | — | Engineer #8386 — **stuck in LightVehiclePlant #8207** |
+| 42 | MissileCrawler #195 — **stuck in HeavyVehiclePlant #5** | Constructor #8388 — **stuck in HeavyVehiclePlant #8208** |
+
+**Losses.** RED: Tank #3 (turn 16 @ 57,53), Scout #29 (turn 18 @ 55,60),
+Surveyor #2 (turn 21 @ 62,61), MobileAntiAir #31 (turn 25 @ 51,54), Scout #35
+(turn 27 @ 54,57). GREEN: Tank #8206 (turn 20 @ 24,23), Surveyor #8205 (turn 22
+@ 30,26). No other unit or building was lost.
+
+### 2.3 Requested-turn snapshots
+
+Snapshots are taken at the start of the named turn (after the previous round
+closes). `units` is all live real units, including units held inside a factory.
+
+**RED**
+
+| Turn | Structures | Complex | Factories: queue / exit | Mines | Mobile | Units |
+|---|---|---|---|---|---|---|
+| 1 | 8 | 1 × 8 members | both PowerOn, empty, no client | 1 (fuel) | Constructor, Surveyor, Tank | 11 |
+| 10 | 8 | 1 × 8 | Heavy [MissileCrawler] exit (16,23); Light [MobileAntiAir] exit (17,21) | 1 | +Scout | 12 |
+| 20 | 9 | 1 × 9 | Heavy [Tank] exit (16,23); Light [Scout] exit (18,21) | 2 | 7 | 16 |
+| 40 | 9 | 1 × 9 | Heavy [MissileCrawler] **exit NONE**; Light `Build/UnitReady` Engineer #193, **exit NONE** | 2 | 10 | 19 |
+| 60 | 9 | 1 × 9 | both `Build/UnitReady`, queue empty, **exit NONE** | 2 | 11 (2 stored) | 20 |
+| 80 | 9 | 1 × 9 | same | 2 | 11 (2 stored) | 20 |
+| 100 | 9 | 1 × 9 | same | 2 | 11 (2 stored) | 20 |
+
+**GREEN**
+
+| Turn | Structures | Complex | Factories: queue / exit | Mines | Mobile | Units |
+|---|---|---|---|---|---|---|
+| 1 | 8 | 1 × 8 members | both PowerOn, empty, no client | 1 (fuel) | Constructor, Surveyor, Tank | 11 |
+| 10 | 8 | 1 × 8 | Heavy [MissileCrawler] exit (56,63); Light [MobileAntiAir] exit (57,61) | 1 | +Scout | 12 |
+| 20 | 9 | 1 × 9 | Heavy [MissileCrawler] exit (56,63); Light [Scout] exit (58,61) | 2 | 7 | 16 |
+| 40 | 9 | 1 × 9 | Heavy [Constructor] **exit NONE**; Light [Engineer] **exit NONE** | 2 | 11 | 20 |
+| 60 | 9 | 1 × 9 | both `Build/UnitReady`, queue empty, **exit NONE** | 2 | 13 (2 stored) | 22 |
+| 80 | 9 | 1 × 9 | same | 2 | 13 (2 stored) | 22 |
+| 100 | 9 | 1 × 9 | same | 2 | 13 (2 stored) | 22 |
+
+The second mine is the only new structure after turn 1; the four factory rows
+from turn 40 onward show the deadlock.
+
+### 2.4 Complex connectivity and mine placement
+
+- **Complex:** both teams keep one complex (id 2) for the whole match.
+  `declared_buildings` equals the number of members (8 at turn 1, 9 from turn
+  20), every structure has `complex=2`, and all structures have a non-zero
+  `connectors` mask. The second mine joined complex 2 and is connected
+  (`connectors=0x30`). **Connected — PASS.**
+- **Mines:** both mines of both teams stand on a resource cell (live survey
+  non-zero). **On resources — PASS.**
+
+| Team | Mine | Cell | Live survey (raw/gold/fuel) | Allocation (total/raw/fuel/gold) | On resource |
+|---|---|---|---|---|---|
+| RED | #8 | (21,22) | 0 / 0 / 16 | 16 / 5 / 6 / 5 | yes |
+| RED | #33 | (20,20) | 0 / 16 / 16 | 16 / 5 / 6 / 5 | yes |
+| GREEN | #8211 | (61,62) | 0 / 0 / 16 | 16 / 5 / 6 / 5 | yes |
+| GREEN | #8228 | (60,60) | 0 / 16 / 16 | 16 / 5 / 6 / 5 | yes |
+
+The second mine's square has gold + fuel but no raw; the AI's own
+`NewAllocate` (turn 13, both sides) still set 5 raw points. The base mine's
+`5/6/5` split came from the fixture. See Q-AI-08.
+
+### 2.5 Factory exits and production
+
+| Team | Factory | Cell | Exit NONE from | Last released onto the exit | Stuck ready unit | Ready from |
+|---|---|---|---|---|---|---|
+| RED | LightVehiclePlant #4 | (18,22) | **turn 32** | Scout #190 @ (20,23) | Engineer #193 | turn 38 |
+| RED | HeavyVehiclePlant #5 | (17,22) | **turn 30** | Constructor #189 @ (16,23) | MissileCrawler #195 | turn 42 |
+| GREEN | LightVehiclePlant #8207 | (58,62) | **turn 35** | Engineer #8384 @ (60,63) | Engineer #8386 | turn 41 |
+| GREEN | HeavyVehiclePlant #8208 | (57,62) | **turn 34** | Constructor #8383 @ (56,63) | Constructor #8388 | turn 42 |
+
+At turns 40/60/80/100 the exit cell is `NONE` for all four factories. The
+engine's own `factory_exit_cell` returns `None`; this is not a QA construct.
+
+The exit ring is a rectangle one cell around the 2×2 plant. At turn 60 every
+ring cell is occupied by an own building or a parked own unit:
+
+- **RED Heavy #5 (17,22):** (16,23) Constructor #189, (16,22) Tank #120,
+  (16,21) Tank #71, (17,21) MobileAntiAir #96, (18,21) Scout #142,
+  (19,21) Engineer #187; the remaining ring cells are complex buildings.
+- **RED Light #4 (18,22):** (17,21) MobileAntiAir #96, (18,21) Scout #142,
+  (19,21) Engineer #187, (20,21) MiningStation #33, (20,23) Scout #190;
+  the remaining ring cells are complex buildings.
+- **GREEN Heavy #8208 (57,62):** (56,63) Constructor #8383,
+  (56,62) MissileCrawler #8360, (56,61) MissileCrawler #8229,
+  (57,61) MobileAntiAir #8290, (58,61) Scout #8335, (59,61) Engineer #8380;
+  the remaining ring cells are complex buildings.
+- **GREEN Light #8207 (58,62):** (57,61) MobileAntiAir #8290,
+  (58,61) Scout #8335, (59,61) Engineer #8380, (60,61) MiningStation #8228,
+  (60,63) Engineer #8384; the remaining ring cells are complex buildings.
+
+The order of closure is the same on all four factories: a unit is released
+onto the last free cell of the ring and never receives another order; the
+already queued next unit is nevertheless built and ends as `Build/UnitReady`
+with no way out. The production branch has no exit-clearance gate at all
+(`factories_needing_units`, `game-client/crates/max_drivers/src/bt/tree.rs:208-225`,
+checks the queue, the parent, and the complex resources only).
+
+## 3. AI nonsense
+
+### Q-AI-01 — All four factories deadlock on blocked exit cells (high)
+
+The AI's own units block every exit cell of its factories. The AI itself placed
+the second `MiningStation` inside the base block: RED #33 at (20,20) covers the
+light plant's free ring cell (20,21); GREEN #8228 at (60,60) covers (60,61).
+The remaining free cells were filled one by one by units the plants had just
+released; the last free cell was taken by Constructor #189 / Scout #190 (RED)
+and Constructor #8383 / Engineer #8384 (GREEN). None of those units ever moves
+away.
+
+The raw evidence (turn 60, RED Light #4):
+
+```text
+id=4 LightVehiclePlant @(18,22) orders=Build/UnitReady btime=0 queue=[] source=[ready 193 Engineer] exit=NONE exit_free=no
+  exit_candidates: (17,21):X(MobileAntiAir#96) (18,21):X(Scout#142) (19,21):X(Engineer#187)
+                   (20,21):X(MiningStation#33,LargeSlab#25) (20,23):X(Scout#190) ... all other cells X(building)
+```
+
+The engine correctly refuses the release when no cell is accessible
+(`game-client/crates/max_core/src/unit_order/orders_build.rs`, `issue_factory_exit`);
+the AI never clears the ring, moves a blocker, or waits. The tree's
+`release_finished_work` gives up when `exit_cell` returns `None`
+(`game-client/crates/max_drivers/src/bt/tree/construction.rs:79-151`), and the
+production branch has no exit-clearance check
+(`game-client/crates/max_drivers/src/bt/tree.rs:208-225`). This is an AI
+planning defect, not an engine order defect.
+
+### Q-AI-02 — No production for the last 58 turns (high)
+
+The last unit first observed in the state is on turn 42. From turn 43 through
+turn 100 no new unit appears. At turn 100 all four factories are
+`Build/UnitReady` with an empty queue and a ready unit inside; both complexes
+still hold `raw=105`, `fuel=50`, and the factories report `paused=false` and
+`power=+4`. The stop is the exit deadlock, **not** a resource or power shortage.
+
+Stuck units and the last queue entries:
+
+| Factory | Stuck unit | Unit state | First seen |
+|---|---|---|---|
+| RED Light #4 | Engineer #193 | `Idle/Store` @ (18,22) | turn 38 |
+| RED Heavy #5 | MissileCrawler #195 | `Idle/Store` @ (17,22) | turn 42 |
+| GREEN Light #8207 | Engineer #8386 | `Idle/Store` @ (58,62) | turn 41 |
+| GREEN Heavy #8208 | Constructor #8388 | `Idle/Store` @ (57,62) | turn 42 |
+
+### Q-AI-03 — Both armies stand still from turn 42; no offensive after turn 27 (high)
+
+No unit changes its cell between turns 43 and 100 (58 turns). The last position
+change is GREEN Scout #8222 from (22,19) to (25,16) on turn 42; RED's last
+plain `Move` order is on turn 23, GREEN's on turn 41. The only orders the
+drivers keep producing are the ghost `MoveToAttack` commands of Q-AI-04.
+
+Final on-map armies (turn 100, two units per side are stored in factories):
+
+- RED: Tanks #71 (16,21) and #120 (16,22), MobileAntiAir #96 (17,21),
+  Scouts #142 (18,21) and #190 (20,23), MissileCrawler #34 (24,30); plus
+  Constructors #1/#189 and Engineers #187/#193 (the last stored).
+- GREEN: MobileAntiAirs #8224 (55,59) and #8290 (57,61),
+  MissileCrawlers #8229 (56,61) and #8360 (56,62), Scouts #8222 (25,16),
+  #8230 (57,56), #8335 (58,61); plus Constructors #8204/#8383 and Engineers
+  #8380/#8384/#8386 (the last stored).
+
+Both sides have seven armed mobile units at the end (RED's seven include the
+stored MissileCrawler #195). No structure is lost after the opening exchange and
+the score stays 0/0 at all snapshots. Most of the army sits at home while the
+enemy base is visible and undamaged.
+
+### Q-AI-04 — Combat branches target `SmallRubble`: 291 futile `MoveToAttack` commands (high)
+
+The attack branches treat non-unit effect objects as enemies and lock the
+whole combat branch on them:
+
+- RED Scout #29 is destroyed at (55,60) on turn 18; the game leaves
+  `SmallRubble #72` (team RED, `hits=0`) at that cell through turn 100. From
+  turn 20 onward the cell holds only that object. GREEN issues **239**
+  `MoveToAttack` orders at (55,60), **232** of them from turn 20 onward:
+  MobileAntiAir #8224 (79), MobileAntiAir #8290 (79),
+  MissileCrawler #8360 (75), MissileCrawler #8229 (6).
+- GREEN Surveyor #8205 is destroyed at (30,26) on turn 22; `SmallRubble #8333`
+  (team GREEN, `hits=0`) remains there. From turn 42 through turn 100 RED
+  MissileCrawler #34 issues **59** `MoveToAttack` orders at that cell.
+- In total **291 of the 332** `MoveToAttack` commands in the match are aimed at
+  a cell that then contains only an enemy `SmallRubble`.
+
+State evidence: at turns 18–23 GREEN MobileAntiAir #8224 is
+`MoveToAttack/NewOrder` with `enemy=72`; `objects.txt` shows
+`id=72 type=SmallRubble @(55,60) hits=0 flags=0x201`. At turn 60/80/100 the
+cell still contains #72, and the unit has long since returned to
+`Await/ExecutingOrder` while the tree reissues the order.
+
+The view carries non-unit objects too: `PlayerView::observe` puts every visible
+unit in `visible_units` (no `is_unit()` filter,
+`game-client/crates/max_core/src/observer.rs:548-581`). The tree's
+`pick_engagement` / `attack` branches consume `visible_enemies()` without an
+object-kind or valid-target-type check
+(`game-client/crates/max_drivers/src/bt/tree/combat.rs:63-135`,
+`game-client/crates/max_drivers/src/bt/tree/actions.rs:204-253`). The engine
+does not progress a `MoveToAttack` on a zero-hit effect, so the unit stays put
+and the tree repeats the same command next turn. Because the engagement branch
+has priority over `finish_off` and `advance`, one unit "engaged" with rubble
+suppresses the offensive of the entire team.
+
+### Q-AI-05 — MobileAntiAir ordered at a ground Scout, 22 futile commands (medium)
+
+From turn 19 through turn 41 RED MobileAntiAir #96 is ordered
+`MoveToAttack` at (22,19) every turn (22 orders). The cell holds GREEN Scout
+#8222 until turn 41, but a `MobileAntiAir` can attack only air targets
+(`max_core::access::valid_attack_target_types(MobileAntiAir) == MOBILE_AIR_UNIT`).
+The Scout keeps `hits=16`; the order never fires and the unit stays at (17,21).
+The tree does not check the target type before issuing the order. After the
+Scout leaves at turn 42 the MAA stops ordering and remains idle through turn 100.
+
+### Q-AI-06 — Builders and engineers are produced but never used; no construction after turn 14 (medium)
+
+Each side ends with 2–3 Constructors and 2–3 Engineers (RED: 2 + 2; GREEN: 3 + 3),
+but no constructor or engineer receives a `Build` order after the turn-1 mine
+order. No connector, no expansion mine, and no other structure is raised in the
+remaining 86 turns despite a visible, unexploited resource field at RED
+(30,26)/(31,26)/(30,27) and GREEN (70,66)/(71,66)/(70,67) and plenty of
+materials. The last Build orders are the ones that produced the stuck units:
+RED Light (Engineer, turn 31), RED Heavy (MissileCrawler, turn 29),
+GREEN Light (Engineer, turn 34), GREEN Heavy (Constructor, turn 33). The AI
+keeps paying for builders it never gives a site to.
+
+### Q-AI-07 — One-way surveyor trips and single-unit suicides (low/medium)
+
+Under full visibility both surveyors still make long blind trips across the
+map and die at the enemy base: RED Surveyor #2 walks from (22,20) to (62,61)
+over turns 2–19 and is destroyed on turn 21 at GREEN's base; GREEN Surveyor
+#8205 walks from (62,60) to (31,27) over turns 2–21 and is destroyed on turn 22
+at RED's expansion field. Both had already surveyed their local fields.
+
+The opening is likewise a series of single-unit pushes: initial Tank #3 and
+Surveyor #2 (RED), Tank #8206 and Surveyor #8205 (GREEN) move across the map
+alone and die. RED's newly produced Scout #29, MobileAntiAir #31 and Scout #35
+are sent forward piecemeal and die (five RED losses, two GREEN losses in total);
+the surviving seven-armed-unit armies never follow up (Q-AI-03). This is a waste
+of the opening force, not a source of progress.
+
+### Q-AI-08 — The AI's own `NewAllocate` ignores the local deposit (low)
+
+Both second mines are built on a square with gold + fuel and no raw, yet the
+AI's `NewAllocate` order on turn 13 sets `16 total: 5 raw / 6 fuel / 5 gold`.
+Five raw points are allocated to a square with `live_raw=0`. The base mine's
+split was seeded by the fixture (5/6/5) and the tree never re-issues it because
+`allocation_differs` only checks `total_mining == 0`, missing fuel, and missing
+gold (`game-client/crates/max_drivers/src/bt/tree/economy.rs:264-270`) — the
+raw share is not checked against the survey. Minor economy loss; mines are on
+resources.
+
+## 4. Checks passed
+
+| Check | Result |
+|---|---|
+| 100-turn gate | **PASS** — rounds 100/100, turn 101, no early game over |
+| Crashes/hangs/watchdog | none — 0 timeouts, 0 fallbacks, 0 failures, 0 rejected commands |
+| Complex connectivity | **PASS** — one complex per side, declared = members, all structures connected |
+| Mines on resources | **PASS** — all four mines have a non-zero live survey |
+| Power shortage | none — complex power +4 at turn 100, facilities not paused |
+| Resource starvation | none — `raw=105`, `fuel=50` at turn 100; factories blocked, not paused |
+| Determinism | **PASS** — a second run reproduced every artifact byte-for-byte |
+
+Not reproduced: off-resource mines, orphan complexes, disconnected buildings,
+resource-starved factories, or a stuck turn-close in this scenario.
+
+## 5. Likely causes and handoff
+
+1. **Rubble targeting (driver, high priority).** Filter the enemy list by real
+   unit (`ObjectKind::Unit` / `UnitTypeClassify::is_unit`) or by
+   `is_valid_attack_target_type` before `pick_engagement` and `attack`; add a
+   regression fixture with a visible `SmallRubble` near the army. The missing
+   valid-target-type check explains the MobileAntiAir-vs-Scout case.
+2. **Exit deadlock (driver, high priority).** The production/release branches
+   need an exit-clearance rule: do not queue a unit while the exit ring is
+   blocked, and move a parked own unit off the ring instead of giving up on the
+   release. The tree's `exit_cell` correctly sees the occupied ring and returns
+   `None`; it simply has no fallback that moves a blocker.
+3. **Army concentration (driver).** The combat branch priority lets a
+   non-progressing engagement suppress `finish_off` and `advance`; invalid or
+   non-unit targets must be rejected before the branch consumes the turn.
+4. **Test fixture limitation.** The match is the dense cycle-5/6 tournament
+   base, not a generated planet; the exit deadlock is easiest to reproduce
+   there. Re-run the scenario on a generated planet before treating the
+   frequency as campaign-wide. The rubble-targeting root cause is
+   observation-independent and should be checked under normal fog as well.
+
+## 6. Artifacts and reproduction
+
+Run from `game-client/`:
+
+```sh
+cargo test -p max_drivers --test ai_vs_ai_observation -- --ignored --nocapture
+```
+
+The harness writes to `qa/out/ai-vs-ai-observation-2026-12-17/` (ignored by
+git):
+
+| File | Content |
+|---|---|
+| `state-dump.txt` | every round, every live unit of both teams (position, order/state, complex/connectors, build queue/time, mining, target, enemy) |
+| `snapshots.txt` | turns 1/10/20/40/60/80/100: complex members, structures, factory queues/exits and exit candidates, mine surveys, mobile units |
+| `factories.txt` | per-turn factory state: queue, ready unit, exit cell, free/blocked |
+| `events.txt` | spawns, losses, long turns, fallbacks, strategy log |
+| `orders.txt` | every decoded `08/P*` order (round is 0-based; report turn = round + 1) |
+| `objects.txt` | non-unit objects (effects, rubble, slabs, tapes) at the snapshots |
+| `summary.txt` | seed, rounds, final counts, driver stats |
+
+The observed scenario is the cycle-6-style symmetric fixture at seed
+`20261217`; the full run is deterministic and the report quotes the artifacts
+listed above.
