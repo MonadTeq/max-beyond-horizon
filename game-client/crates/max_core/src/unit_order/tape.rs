@@ -3,6 +3,28 @@
 
 use super::*;
 
+/// The cell whose pixel the C++ `GetTargetUnitAngle` compares with `move_to`
+/// while the builder is leaving a tape.
+///
+/// C++ keeps the **pixel** `x/y` at the tape centre during `PositionInTape`, so
+/// the target direction is measured from the tape centre, not from the
+/// centre of the builder's own cell. For a 2×2 tape the centre is the corner
+/// between the four cells: comparing the target cell centre with it gives the
+/// same sign on each axis as comparing it with the **anchor cell centre**.
+/// A 1×1 tape has its centre on the builder's cell, and with no tape (a
+/// clearing drive-off, `ReturnToConstructionSite`) the pixel is the builder's
+/// cell centre, so in both cases the builder's own cell is the origin.
+fn leave_origin_cell(state: &GameState, unit: &UnitInfo) -> Point {
+    production::construction_utility(state, unit.team, unit.grid)
+        .and_then(|id| state.unit(id))
+        .filter(|tape| {
+            tape.unit_type == UnitType::LargeTape
+                && production::site_covers(tape.unit_type, tape.grid, unit.grid)
+        })
+        .map(|tape| tape.grid)
+        .unwrap_or(unit.grid)
+}
+
 /// `UnitInfo::GetTargetUnitAngle` (`unitinfo.cpp:4147`) — the direction in
 /// which the builder enters the tape center and leaves it.
 ///
@@ -14,9 +36,9 @@ use super::*;
 ///   tape cells, so normally the angle is always diagonal (45°).
 /// * the other states (`LEAVE`) — toward `move_to` (C++
 ///   `move_to_grid_x/move_to_grid_y`, in the port — `OrderData::move_to`): the sign
-///   of the difference on each axis independently; the builder's pixel position — the center
-///   of its cell (`UnitInfo::SetPosition`; in the port `x/y` are not recomputed when
-///   walking, so the cell is used).
+///   of the difference on each axis independently. C++ measures it from the
+///   **tape-centre pixel** (the builder drove into it, so its cell corner is not
+///   the origin any more); [`leave_origin_cell`] is that pixel's cell.
 pub(crate) fn get_target_unit_angle(state: &GameState, unit: &UnitInfo, move_to: Point) -> i32 {
     const UNIT_ANGLE_NE: i32 = 1;
     const UNIT_ANGLE_SE: i32 = 3;
@@ -44,10 +66,11 @@ pub(crate) fn get_target_unit_angle(state: &GameState, unit: &UnitInfo, move_to:
             UNIT_ANGLE_NW
         }
     } else {
+        let origin = leave_origin_cell(state, unit);
         let target_x = i32::from(move_to.x) * GFX_MAP_TILE_SIZE + GFX_MAP_TILE_SIZE / 2;
         let target_y = i32::from(move_to.y) * GFX_MAP_TILE_SIZE + GFX_MAP_TILE_SIZE / 2;
-        let x = i32::from(unit.grid.x) * GFX_MAP_TILE_SIZE + GFX_MAP_TILE_SIZE / 2;
-        let y = i32::from(unit.grid.y) * GFX_MAP_TILE_SIZE + GFX_MAP_TILE_SIZE / 2;
+        let x = i32::from(origin.x) * GFX_MAP_TILE_SIZE + GFX_MAP_TILE_SIZE / 2;
+        let y = i32::from(origin.y) * GFX_MAP_TILE_SIZE + GFX_MAP_TILE_SIZE / 2;
 
         if target_x > x {
             if target_y > y {

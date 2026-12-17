@@ -695,6 +695,103 @@ fn builder_exit_click_zone_is_a_four_by_four_block_around_the_site() {
     }
 }
 
+/// `GameManager_GetBuilderUnitCursor` (`game_manager.cpp:5832-5843`): a completed
+/// builder's click is `CURSOR_UNIT_GO` — and so an exit order — only on a cell of
+/// the 4×4 zone that is **accessible** for the builder type. The 2×2 building
+/// itself blocks those four cells (`Access_IsAccessible`, `access.cpp:107-220`);
+/// the ring cells are free, an occupied ring cell is not. Clicking a footprint
+/// cell used to issue an exit order C++ never gives: the constructor drove to a
+/// cell it could not leave and the building stayed `Idle`/`BuildingReady`.
+#[test]
+fn exit_click_requires_an_accessible_cell() {
+    use max_core::universe::{GameUniverse, StateRef};
+
+    let mut state = GameUniverse::default();
+    state
+        .team_mut(max_core::TeamId::RED)
+        .expect("RED slot")
+        .team_type = TeamKind::Player;
+    *state
+        .team_units_mut(max_core::TeamId::RED)
+        .expect("RED economy") = max_core::TeamUnits::with_clan(TeamClan::Random);
+    let team = max_core::TeamId::RED;
+    let building = state
+        .spawn_unit(UnitType::TrainingHall, team, Point::new(40, 40), 0)
+        .expect("building");
+    let builder = state
+        .spawn_unit(UnitType::Constructor, team, Point::new(40, 40), 0)
+        .expect("builder");
+
+    // A completed site: building `Idle`/`BuildingReady`, builder `Build`/`UnitReady`.
+    let mut building_unit = state.snapshot().unit(building).expect("building").clone();
+    building_unit.orders = UnitOrder::Idle;
+    building_unit.state = UnitOrderState::BuildingReady;
+    building_unit.parent_unit = Some(builder);
+    state.write_unit(building, building_unit);
+    let mut builder_unit = state.snapshot().unit(builder).expect("builder").clone();
+    builder_unit.orders = UnitOrder::Build;
+    builder_unit.state = UnitOrderState::UnitReady;
+    builder_unit.parent_unit = Some(building);
+    state.write_unit(builder, builder_unit);
+
+    let ring = [
+        Point::new(39, 39),
+        Point::new(40, 39),
+        Point::new(42, 39),
+        Point::new(42, 40),
+        Point::new(42, 42),
+        Point::new(41, 42),
+        Point::new(39, 42),
+        Point::new(39, 41),
+    ];
+    for cell in ring {
+        assert!(
+            max_app::hud::build_builder_exit_click_order(StateRef::from(&state), builder, cell)
+                .is_some(),
+            "кольцо {cell:?}: C++ CURSOR_UNIT_GO → ORDER_ACTIVATE"
+        );
+    }
+
+    for cell in [
+        Point::new(40, 40),
+        Point::new(41, 40),
+        Point::new(40, 41),
+        Point::new(41, 41),
+    ] {
+        assert!(
+            max_app::hud::build_builder_exit_click_order(StateRef::from(&state), builder, cell)
+                .is_none(),
+            "клетка {cell:?} под зданием непроходима для конструктора: CURSOR_UNIT_NO_GO"
+        );
+    }
+
+    assert!(
+        max_app::hud::build_builder_exit_click_order(
+            StateRef::from(&state),
+            builder,
+            Point::new(50, 50)
+        )
+        .is_none(),
+        "клик вне 4×4 вокруг здания — не приказ выхода"
+    );
+
+    // A friendly unit on a ring cell makes that cell inaccessible too
+    // (`Access_IsAccessible` `SameClassBlocks`).
+    let blocker = state
+        .spawn_unit(UnitType::Tank, team, Point::new(39, 39), 0)
+        .expect("tank");
+    assert!(state.snapshot().unit(blocker).is_some());
+    assert!(
+        max_app::hud::build_builder_exit_click_order(
+            StateRef::from(&state),
+            builder,
+            Point::new(39, 39)
+        )
+        .is_none(),
+        "занятая клетка кольца — CURSOR_UNIT_NO_GO"
+    );
+}
+
 /// A complete left click — `GameManager_ProcessInput` (`game_manager.cpp:6473-6493`
 /// and `:6705-6964`): the press only arms the rectangle selection, the release in the
 /// same cell runs the map action (select / attack / move / activate).

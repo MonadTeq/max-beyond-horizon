@@ -518,10 +518,13 @@ where
 
     // A completed builder stands on the site (`ORDER_BUILD`/`UNIT_READY`,
     // building `ORDER_IDLE`/`BUILDING_READY`): the click gives `ORDER_ACTIVATE`/
-    // `IN_TRANSITION` — exactly `game_manager.cpp:6879-6890`. The path is not built
-    // (C++ sets only `move_to`), so `build_move_order` is not called
-    // here.
-    if let Some(command) = hud::build_builder_exit_order(app.state_ref(), selected, destination) {
+    // `IN_TRANSITION` — exactly `game_manager.cpp:6879-6890`, and only under the
+    // oracle cursor gate: the cell must be in the 4×4 zone **and** accessible for
+    // the builder (`GameManager_GetBuilderUnitCursor`, `game_manager.cpp:5832-5843`).
+    // A far or blocked click is `CURSOR_UNIT_NO_GO` and creates no order.
+    if let Some(command) =
+        hud::build_builder_exit_click_order(app.state_ref(), selected, destination)
+    {
         app.hud_mut().preview = None;
         app.hud_mut().pending.push(command);
         app.hud_mut().push_log(format!(

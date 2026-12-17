@@ -674,6 +674,44 @@ fn tape_center_offset_keeps_the_builder_on_the_tape_while_waiting() {
     );
 }
 
+/// The drive-off direction is measured from the **tape-centre pixel**, not from
+/// the builder's corner cell (`unitinfo.cpp:4147`): a constructor in the
+/// bottom-right corner leaving toward the cell south of the site turns `SE`,
+/// not `SW`.
+#[test]
+fn tape_center_offset_leaves_from_the_tape_centre_not_the_corner_cell() {
+    let (mut state, builder) = land_state();
+    let anchor = Point::new(29, 19);
+    state.unit_mut(builder).unwrap().grid = Point::new(30, 20);
+    state
+        .deploy_construction_site(builder, UnitType::TrainingHall, anchor)
+        .expect("площадка поставлена");
+
+    let mut unit = state.snapshot().unit(builder).unwrap().clone();
+    unit.orders = UnitOrder::AwaitTapePositioning;
+    unit.state = UnitOrderState::TapePositioningLeave;
+    // The ring cell south of the 2×2: relative to the anchor it is (+1, +2).
+    state.set_order_data(
+        builder,
+        max_core::game::OrderData {
+            move_to: Point::new(30, 21),
+            fire_on: Point::ZERO,
+        },
+    );
+
+    // Direction SE (`+1,+1`) from the tape centre: the constructor keeps its
+    // bottom-right cell, unlike the old corner-relative SW (`−1,+1`).
+    for moved in 0..=4u8 {
+        unit.moved = moved;
+        let step = i32::from(moved);
+        assert_eq!(
+            tape_center_offset(StateRef::from(&state), &unit),
+            (-32 + 8 * step, -32 + 8 * step),
+            "шаг {moved}: C++ GetTargetUnitAngle от центра ленты, а не от клетки"
+        );
+    }
+}
+
 #[test]
 fn position_in_tape_turns_to_the_tape_before_the_four_slide_ticks() {
     let (mut state, builder) = land_state();

@@ -127,7 +127,16 @@ pub fn tape_center_offset(state: StateRef<'_>, unit: &UnitInfo) -> (i32, i32) {
                 if move_to == unit.grid && (enter_x != 0 || enter_y != 0) {
                     (-enter_x, -enter_y)
                 } else {
-                    let angle = leave_angle(unit.grid, move_to);
+                    // C++ `GetTargetUnitAngle` measures from the **pixel** `x/y`,
+                    // which is the tape centre while the builder slides out
+                    // (`unitinfo.cpp:4147`/`:4473-4481`): the direction is toward
+                    // `move_to` from the tape anchor, not from the builder's own
+                    // corner cell.
+                    let origin = match tape {
+                        Some(tape) if tape.unit_type == UnitType::LargeTape => tape.grid,
+                        _ => unit.grid,
+                    };
+                    let angle = leave_angle(origin, move_to);
                     let direction = DIRECTION_OFFSETS[usize::from(angle & 0x07)];
 
                     (i32::from(direction.x), i32::from(direction.y))
@@ -159,7 +168,8 @@ pub fn tape_center_offset(state: StateRef<'_>, unit: &UnitInfo) -> (i32, i32) {
 }
 
 /// `GetTargetUnitAngle` for leaving (`state != TAPE_POSITIONING_ENTER`) —
-/// the sign of the difference to `move_to` on each axis; the diagonals are encoded by the angles
+/// the sign of the difference to `move_to` on each axis from `origin` (the cell
+/// the comparison is measured against); the diagonals are encoded by the angles
 /// `NE/SE/SW/NW` exactly as in C++.
 fn leave_angle(grid: Point, move_to: Point) -> u8 {
     let target_x = i32::from(move_to.x);

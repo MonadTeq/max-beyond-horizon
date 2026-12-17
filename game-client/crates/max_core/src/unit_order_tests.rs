@@ -2958,3 +2958,129 @@ fn a_computer_pursuit_stops_when_the_target_leaves_the_attack_range() {
         "the unit must not walk after the out-of-range target"
     );
 }
+
+/// `UnitInfo::PositionInTape` LEAVE with a 2×2 tape: C++
+/// `GetTargetUnitAngle` measures `move_to` from the **tape-centre pixel**
+/// (`unitinfo.cpp:4147`, `:4473-4481`), not from the builder's corner cell. The
+/// four `8 px` steps end on the footprint corner nearest the clicked cell.
+/// Regression for the QA exit matrix (`constructor_built_2x2_buildings_...`):
+/// a corner-relative direction sent the constructor to another corner.
+#[test]
+fn tape_leave_parks_on_the_corner_facing_the_target() {
+    let anchor = Point::new(30, 30);
+    let corners = [
+        Point::new(0, 0),
+        Point::new(1, 0),
+        Point::new(0, 1),
+        Point::new(1, 1),
+    ];
+    let targets = [
+        Point::new(-1, -1),
+        Point::new(0, -1),
+        Point::new(2, -1),
+        Point::new(2, 0),
+        Point::new(2, 2),
+        Point::new(1, 2),
+        Point::new(-1, 2),
+        Point::new(-1, 1),
+        // The cells of the footprint itself (a click C++ rejects, a
+        // cancelled/returned build): still measured from the tape centre.
+        Point::new(0, 0),
+        Point::new(1, 0),
+        Point::new(0, 1),
+        Point::new(1, 1),
+    ];
+
+    for corner in corners {
+        for target in targets {
+            let mut state = GameState::new();
+            let builder_grid = Point::new(anchor.x + corner.x, anchor.y + corner.y);
+            let builder = state
+                .spawn_unit(UnitType::Constructor, TeamId::RED, builder_grid, 0)
+                .expect("constructor");
+            let tape = state
+                .spawn_unit(UnitType::LargeTape, TeamId::RED, anchor, 0)
+                .expect("tape");
+            state.unit_mut(tape).expect("tape").parent_unit = Some(builder);
+
+            let mut unit = state.unit(builder).expect("builder").clone();
+            unit.orders = UnitOrder::AwaitTapePositioning;
+            unit.state = UnitOrderState::TapePositioningDeinit;
+            unit.prior_orders = UnitOrder::Activate;
+            unit.prior_state = UnitOrderState::BuildInProgress;
+            unit.angle = 0;
+            unit.moved = 0;
+
+            let move_to = Point::new(anchor.x + target.x, anchor.y + target.y);
+            for _ in 0..16 {
+                position_in_tape(&mut state, &mut unit, move_to);
+                if unit.orders != UnitOrder::AwaitTapePositioning {
+                    break;
+                }
+            }
+
+            assert_eq!(unit.orders, UnitOrder::Activate, "{corner:?} -> {target:?}");
+            assert_eq!(
+                unit.state,
+                UnitOrderState::BuildInProgress,
+                "{corner:?} -> {target:?}"
+            );
+            let expected = Point::new(
+                anchor.x + if target.x > 0 { 1 } else { 0 },
+                anchor.y + if target.y > 0 { 1 } else { 0 },
+            );
+            assert_eq!(
+                unit.grid, expected,
+                "corner {corner:?} -> target {target:?}: the drive-off must end on the \
+                 footprint corner nearest the target (C++ measures from the tape centre)"
+            );
+        }
+    }
+}
+
+/// A cancelled constructor build (`CancelBuilding` → `move_to` = its own cell)
+/// still drives back to the cell it came from: the tape-centre origin makes the
+/// direction the opposite diagonal of the entry.
+#[test]
+fn tape_cancel_drive_back_keeps_the_builder_cell() {
+    let anchor = Point::new(30, 30);
+    for corner in [
+        Point::new(0, 0),
+        Point::new(1, 0),
+        Point::new(0, 1),
+        Point::new(1, 1),
+    ] {
+        let mut state = GameState::new();
+        let builder_grid = Point::new(anchor.x + corner.x, anchor.y + corner.y);
+        let builder = state
+            .spawn_unit(UnitType::Constructor, TeamId::RED, builder_grid, 0)
+            .expect("constructor");
+        let tape = state
+            .spawn_unit(UnitType::LargeTape, TeamId::RED, anchor, 0)
+            .expect("tape");
+        state.unit_mut(tape).expect("tape").parent_unit = Some(builder);
+
+        let mut unit = state.unit(builder).expect("builder").clone();
+        unit.orders = UnitOrder::AwaitTapePositioning;
+        unit.state = UnitOrderState::TapePositioningDeinit;
+        unit.prior_orders = UnitOrder::Await;
+        unit.prior_state = UnitOrderState::ExecutingOrder;
+        unit.angle = 0;
+        unit.moved = 0;
+        unit.build_list.clear();
+
+        let move_to = builder_grid;
+        for _ in 0..16 {
+            position_in_tape(&mut state, &mut unit, move_to);
+            if unit.orders != UnitOrder::AwaitTapePositioning {
+                break;
+            }
+        }
+
+        assert_eq!(unit.orders, UnitOrder::Await, "{corner:?}");
+        assert_eq!(
+            unit.grid, builder_grid,
+            "{corner:?}: cancel returns to the own cell"
+        );
+    }
+}

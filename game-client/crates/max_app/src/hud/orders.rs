@@ -377,10 +377,15 @@ pub fn builder_exit_zone_contains(building: &UnitInfo, cell: Point) -> bool {
 /// `CURSOR_UNIT_GO` → `ORDER_ACTIVATE`/`IN_TRANSITION`
 /// (`game_manager.cpp:5832-5843` + `:6879-6890`).
 ///
-/// The difference from [`build_builder_exit_order`] is only the zone check: C++ gives
-/// this order only when the cursor is over a cell "next to the building" (4×4), otherwise
-/// the cursor — `CURSOR_UNIT_NO_GO` and `GameManager_ManagePlayerAction` clears
-/// the selection.
+/// The difference from [`build_builder_exit_order`] is the **cursor gate**: C++
+/// gives this order only when the cursor is over a cell "next to the building"
+/// (4×4) **and** the builder type can stand there
+/// (`Access_IsAccessible(..., SameClassBlocks)`). The second test excludes the
+/// four cells of the building footprint itself (the `Idle`/`BuildingReady`
+/// building blocks the mobile builder) and any occupied/impassable ring cell;
+/// without it the click issued an exit order C++ never gives and the constructor
+/// drove to a cell it could not leave, stalling the building in
+/// `Idle`/`BuildingReady`.
 pub fn build_builder_exit_click_order(
     state: StateRef<'_>,
     id: UnitId,
@@ -388,8 +393,19 @@ pub fn build_builder_exit_click_order(
 ) -> Option<Command> {
     let building_id = state.builder_awaiting_exit(id)?;
     let building = state.unit(building_id)?;
+    let unit = state.unit(id)?;
 
     if !builder_exit_zone_contains(building, destination) {
+        return None;
+    }
+
+    if state.is_accessible(
+        unit.unit_type,
+        unit.team,
+        destination,
+        max_core::access::ACCESS_MODIFIER_SAME_CLASS_BLOCKS,
+    ) == 0
+    {
         return None;
     }
 
