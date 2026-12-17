@@ -82,6 +82,20 @@
 
 ### Changed
 
+- **The reference AI driver runs on playact 0.5.** The hand-rolled behavior-tree
+  engine in `max_drivers/src/bt/` is replaced by the type-safe playact engine
+  (`docs/architecture/client/playact-adoption.md`, phases 0–6): reactive
+  composites, the typed blackboard (`Key<CommandBuffer<Command>>` and the derived
+  memory slots), typed event queues, `UtilitySelector` tactical ranking over the
+  value function and the playact `Cooldown` strategy gate. The action/condition
+  functions, heuristics, profile data, the strategic layer, `DriverRng` and the
+  `PlayerView`/`Command` contracts stay; `DRIVER_API_VERSION` stays 1 and
+  `BT_DRIVER_VERSION` moves 0.1.0 → 0.2.0. The built-in `AiPlayer` and the
+  `phase5_ai_determinism`/`p7` CRC pins are untouched. `bt_tick_bench` measures a
+  tick at 2.6 µs (reference tree) and 4.4 µs (training tree) on the i9-9900K,
+  +0.3/+0.5 µs over the hand-rolled engine (`docs/development/profiling.md`); the
+  driver scenario suites replay byte-for-byte on two runs.
+
 - **The Windows setup and the uninstaller carry the project icon, and the optional
   shortcut lives on the Desktop.** Owner decision 2026-12-13:
   `installer/game-icon.ico` is the executable icon of the setup and the uninstaller

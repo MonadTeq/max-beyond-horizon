@@ -16,23 +16,31 @@ policy is [`hard-requirements.md` §2 and §8](../../../docs/development/hard-re
 
 | File | Module | Purpose |
 |---|---|---|
-| `src/bt/blackboard.rs` | `crate::bt::blackboard` | The driver's blackboard (`W`): observation, event journal, resync history and threat map. |
+| `src/bt/blackboard.rs` | `crate::bt::blackboard` | The driver's blackboard (`W`): observation, event journal, resync history, threat map and driver memory on typed playact slots. |
+| `src/bt/blackboard/census.rs` | `crate::bt::blackboard::census` | The visible enemy census of the blackboard for the strategic layer. |
+| `src/bt/blackboard/state.rs` | `crate::bt::blackboard::state` | The typed playact key schema of the driver's owned state. |
+| `src/bt/blackboard/strategy_state.rs` | `crate::bt::blackboard::strategy_state` | The strategic layer's blackboard state: directive, last decision, anchors and HUD log. |
 | `src/bt/blackboard/value.rs` | `crate::bt::blackboard::value` | The value function: weights, integer features, lazy `V(c)` cache and target action value. |
-| `src/bt/driver.rs` | `crate::bt::driver` | `BtDriver`/`SyncBtDriver` and the reference/training tree builders. |
+| `src/bt/builder.rs` | `crate::bt::builder` | The reference and training playact trees (strategies as data). |
+| `src/bt/driver.rs` | `crate::bt::driver` | `BtDriver`/`SyncBtDriver`: the playact tree tick, event publication and strategy adoption. |
+| `src/bt/events.rs` | `crate::bt::events` | The playact event surface: typed event queues and publication helpers. |
 | `src/bt/heuristics.rs` | `crate::bt::heuristics` | Chebyshev heuristics of the training tree — metric, sites and targets. |
 | `src/bt/heuristics/geometry.rs` | `crate::bt::heuristics::geometry` | Chebyshev metric, cell sets, static unit data and map queries. |
 | `src/bt/heuristics/scoring.rs` | `crate::bt::heuristics::scoring` | Site and target scoring, and the tree's small unit predicates. |
 | `src/bt/mod.rs` | `crate::bt::mod` | The reference behavior-tree driver: re-exports and the driver factories. |
 | `src/bt/profile.rs` | `crate::bt::profile` | The strategies of the original as data — profile types and constants. |
+| `src/bt/profile/reserve.rs` | `crate::bt::profile::reserve` | The defense-reserve composition tables of the ten strategies. |
 | `src/bt/profile/strategy.rs` | `crate::bt::profile::strategy` | Profile construction, the cycle cuts and the settings resolution. |
 | `src/bt/profile/tables.rs` | `crate::bt::profile::tables` | The §2.1 weight, upgrade, plant and defense tables of the ten strategies. |
-| `src/bt/tree.rs` | `crate::bt::tree` | Behavior-tree engine: node, operation budget and shared leaf helpers. |
-| `src/bt/tree/actions.rs` | `crate::bt::tree::actions` | Action catalogue, its dispatch and the basic leaf orders. |
+| `src/bt/tree.rs` | `crate::bt::tree` | Shared leaf helpers on playact: leaf constructors, operation accounting and the state the leaves read. |
+| `src/bt/tree/actions.rs` | `crate::bt::tree::actions` | Action catalogue and the basic leaf orders as named playact leaves. |
 | `src/bt/tree/combat.rs` | `crate::bt::tree::combat` | Combat branches: engagement demand, approach and firing-ring movement. |
 | `src/bt/tree/conditions.rs` | `crate::bt::tree::conditions` | Condition catalogue and its evaluation against the blackboard. |
 | `src/bt/tree/construction.rs` | `crate::bt::tree::construction` | Construction branches: building sites, exits and finished work. |
 | `src/bt/tree/economy.rs` | `crate::bt::tree::economy` | Economy branches: mining, production, upgrades, surveyors and scouts. |
+| `src/bt/tree/economy/scouting.rs` | `crate::bt::tree::economy::scouting` | Scouting helpers: the unsurveyed deposit edge, the frontier search and the scan demand. |
 | `src/bt/tree/endgame.rs` | `crate::bt::tree::endgame` | Finish-off branch: target choice and army concentration. |
+| `src/bt/tree/events.rs` | `crate::bt::tree::events` | Event-driven leaves: `OnEvent`/`WaitForEvent` reactions and interrupts. |
 | `src/bt/utility.rs` | `crate::bt::utility` | Playact `UtilitySelector` ranking of the tactical choices over the value function. |
 | `src/driver.rs` | `crate::driver` | The driver contract (`PlayerDriver`) and its value types. |
 | `src/event/channel.rs` | `crate::event::channel` | The bounded, non-blocking driver channel. |
@@ -44,6 +52,12 @@ policy is [`hard-requirements.md` §2 and §8](../../../docs/development/hard-re
 | `src/ownership.rs` | `crate::ownership` | The ownership filter — the honesty gate between a driver and the simulation. |
 | `src/rng.rs` | `crate::rng` | The driver's own deterministic RNG. |
 | `src/scripted.rs` | `crate::scripted` | The scripted demo driver: a deterministic, dependency-free `PlayerDriver`. |
+| `src/strategy/mod.rs` | `crate::strategy::mod` | The strategic layer: scoring, selection, triggers and the directive. |
+| `src/strategy/cooldown.rs` | `crate::strategy::cooldown` | The strategy switch cooldown on playact's `Cooldown` decorator. |
+| `src/strategy/geography.rs` | `crate::strategy::geography` | The driver-side continent projection from the public map surface. |
+| `src/strategy/rules.rs` | `crate::strategy::rules` | The scoring rules of the strategic layer and the single mutation point. |
+| `src/strategy/triggers.rs` | `crate::strategy::triggers` | The triggers and hysteresis of the strategy switch. |
+| `src/strategy/types.rs` | `crate::strategy::types` | The strategic layer's value types: strategy, directive, settings and scores. |
 
 ## Tests
 
@@ -52,4 +66,11 @@ Unit tests live in `src/` next to the code and are included with
 do not count toward HR-2.2 and get no row above:
 
 `src/bt/blackboard_tests.rs`, `src/bt/profile_tests.rs`, `src/host_tests.rs`,
-`src/ownership_tests.rs`, `src/rng_tests.rs`, `src/scripted_tests.rs`.
+`src/ownership_tests.rs`, `src/rng_tests.rs`, `src/scripted_tests.rs`,
+`src/strategy/strategy_tests.rs`.
+
+## Examples
+
+| File | Purpose |
+|---|---|
+| `examples/bt_tick_bench.rs` | `BtDriver::tick` micro-benchmark of the playact migration (`docs/development/profiling.md`, phase 6). |

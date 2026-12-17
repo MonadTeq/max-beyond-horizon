@@ -1,8 +1,9 @@
 # playact adoption — evaluation and migration plan for the driver BT
 
-> Status: **DRAFT architecture** (role: Architect, DeepSeek v4 Pro; 2026-12-17).
-> Owner decision: adopt **playact 0.5** (type-safe behavior-tree engine) instead of
-> the hand-rolled BT in `max_drivers/src/bt/`. This document evaluates what is
+> Status: **Implemented — phases 0–6 done** (2026-12-17; design: Architect,
+> DeepSeek v4 Pro; implementation: Developer). Owner decision: adopt **playact 0.5**
+> (type-safe behavior-tree engine) instead of the hand-rolled BT in
+> `max_drivers/src/bt/`. This document evaluates what is
 > replaced and what stays, maps our nodes/blackboard/events onto the playact API,
 > fixes the migration phases and the acceptance gates, and records the
 > recommendation (phased) and the license/dependency facts. The built-in
@@ -265,15 +266,15 @@ All phases are additive inside `max_drivers`; nothing in `max_core`, the seam,
 the event vocabulary, the built-in `AiPlayer`, or the `Command`/`DriverSignal`
 contract moves. Phases 1–6 are independently mergeable except where noted.
 
-| Phase | Work | Replaces | Stays | Gate |
-|---|---|---|---|---|
-| **0. Prerequisites** | Bump `rust-toolchain.toml` 1.94.0 → 1.95.x (Release Engineer sign-off); add `playact = "=0.5.0"` (+ `macros` for derives, `test-util` dev) | — | the whole build | `cargo build`/`clippy`/`fmt` green on 1.95; CI MSRV updated |
-| **1. BT core** | Replace `Node`/`BtStatus`/`OperationBudget` dispatch with `BehaviorTree<AiBlackboard>`; `reference_tree`/`training_tree_for` become a playact builder; `with_step_budget = BT_MAX_OPERATIONS`; the `Action`/`Condition` **functions** rehosted as thin leaves | `tree::Node`, `BtStatus`, `OperationBudget`, `Node::tick` | every action/condition function, `heuristics`, `profile` | `tests/bt_driver.rs`, `bt_training.rs`, `bt_scouting.rs`, `bt_attack_timing.rs` green; two-run determinism |
-| **2. Blackboard** | Split into `W = AiBlackboard` (observation/journal/RNG/intents) + typed slots; `Key<CommandBuffer<Command>>` for the outbox; `#[derive(BlackboardState)]` for `ThreatMemory`/`BasePlan`/`ValueField`/`Directive` (co-land with `ai-memory-architecture.md` M1–M3) | `AiBlackboard::outbox`/`push_command`, the accessor boilerplate | `ThreatMap`, `SeenEnemy`, `threat_map()`, the `fn(&AiBlackboard)` strategy contract, `DRIVER_API_VERSION` | `blackboard_tests.rs`, `strategy_*` suites; `Send + Sync + 'static` bound holds |
-| **3. Business-logic nodes** | Convert the `Action`/`Condition` **enums** into named playact leaves (`Action::new`, condition closures, `Guard`, `EmitCommandWith`, `SetValue`); delete the enum dispatch; keep the functions | the `Action`/`Condition` enums + `execute`/`evaluate` dispatch | the ~30 action/condition functions, `combat.rs`/`construction.rs`/`economy.rs`/`endgame.rs` bodies | the full `bt_*` + `ai_vs_ai` + `strategy_difficulty` suites; no behaviour drift |
-| **4. Events** | Feed the typed `EventKey<AiVisibleEvent>` queue from `push_event`; swap `EventInJournal`/`has_event` for `OnEvent`/`WaitForEvent` + `ReactiveSelector` | the journal-scan conditions | the host `EventDriverHost` staging/resync, `filter_for_ai`, `JOURNAL_CAPACITY` | `event_stream.rs`, `event_adapter_gates.rs`; resync-repair pin |
-| **5. Utility/value** | `UtilitySelector` for `pick_engagement`/`finish_target`/`best_*_site` ranking over `ValueField`/`ValueWeights`; keep `score_strategies` in Rust (already pure + hysteresis-guarded) | the hand-rolled `pick_*`/`best_*` ranking loops | `heuristics/scoring.rs` (`E_mine`/`E_build`/`P(t)`), `ValueWeights` defaults bit-for-bit | `scoring` tests unchanged; `bt_training`/`strategy_difficulty` green |
-| **6. Perf/determinism** | Measure tick cost (before/after, `HR-5.3`); prove the two-run gate, golden/CRC G1, `cargo nextest`; optionally add `trace-record` trace comparison as QA tooling | — | G1/G2/F2 pins | perf measurement committed; `phase5_ai_determinism`/`p7` not re-pinned |
+| Phase | Status | Work | Replaces | Stays | Gate |
+|---|---|---|---|---|---|
+| **0. Prerequisites** | Done | Bump `rust-toolchain.toml` 1.94.0 → 1.95.x (Release Engineer sign-off); add `playact = "=0.5.0"` (+ `macros` for derives, `test-util` dev) | — | the whole build | `cargo build`/`clippy`/`fmt` green on 1.95; CI MSRV updated |
+| **1. BT core** | Done | Replace `Node`/`BtStatus`/`OperationBudget` dispatch with `BehaviorTree<AiBlackboard>`; `reference_tree`/`training_tree_for` become a playact builder; `with_step_budget = BT_MAX_OPERATIONS`; the `Action`/`Condition` **functions** rehosted as thin leaves | `tree::Node`, `BtStatus`, `OperationBudget`, `Node::tick` | every action/condition function, `heuristics`, `profile` | `tests/bt_driver.rs`, `bt_training.rs`, `bt_scouting.rs`, `bt_attack_timing.rs` green; two-run determinism |
+| **2. Blackboard** | Done | Split into `W = AiBlackboard` (observation/journal/RNG/intents) + typed slots; `Key<CommandBuffer<Command>>` for the outbox; `#[derive(BlackboardState)]` for `ThreatMemory`/`BasePlan`/`ValueField`/`Directive` (co-land with `ai-memory-architecture.md` M1–M3) | `AiBlackboard::outbox`/`push_command`, the accessor boilerplate | `ThreatMap`, `SeenEnemy`, `threat_map()`, the `fn(&AiBlackboard)` strategy contract, `DRIVER_API_VERSION` | `blackboard_tests.rs`, `strategy_*` suites; `Send + Sync + 'static` bound holds |
+| **3. Business-logic nodes** | Done | Convert the `Action`/`Condition` **enums** into named playact leaves (`Action::new`, condition closures, `Guard`, `EmitCommandWith`, `SetValue`); delete the enum dispatch; keep the functions | the `Action`/`Condition` enums + `execute`/`evaluate` dispatch | the ~30 action/condition functions, `combat.rs`/`construction.rs`/`economy.rs`/`endgame.rs` bodies | the full `bt_*` + `ai_vs_ai` + `strategy_difficulty` suites; no behaviour drift |
+| **4. Events** | Done | Feed the typed `EventKey<AiVisibleEvent>` queue from `push_event`; swap `EventInJournal`/`has_event` for `OnEvent`/`WaitForEvent` + `ReactiveSelector` | the journal-scan conditions | the host `EventDriverHost` staging/resync, `filter_for_ai`, `JOURNAL_CAPACITY` | `event_stream.rs`, `event_adapter_gates.rs`; resync-repair pin |
+| **5. Utility/value** | Done | `UtilitySelector` for `pick_engagement`/`finish_target`/`best_*_site` ranking over `ValueField`/`ValueWeights`; keep `score_strategies` in Rust (already pure + hysteresis-guarded) | the hand-rolled `pick_*`/`best_*` ranking loops | `heuristics/scoring.rs` (`E_mine`/`E_build`/`P(t)`), `ValueWeights` defaults bit-for-bit | `scoring` tests unchanged; `bt_training`/`strategy_difficulty` green |
+| **6. Perf/determinism** | Done | Measure tick cost (before/after, `HR-5.3`); prove the two-run gate, golden/CRC G1, `cargo nextest`; optionally add `trace-record` trace comparison as QA tooling | — | G1/G2/F2 pins | perf measurement committed; `phase5_ai_determinism`/`p7` not re-pinned |
 
 **Phase 4 is the only one that changes the tick/event path** and therefore
 carries the strongest two-run + resync pin; phases 1–3 can land first because
@@ -344,3 +345,49 @@ pure folds over `(seed, view sequence, event sequence)`, outside the snapshot
 6. The `Command`/`DriverSignal` contract, the ownership filter, the rate limits.
 7. `DriverRng`/`driver_seed` — the only domain randomness, seeded by the host.
 8. `evaluate_strategy` + the hysteresis — the strategic layer stays ours, over playact.
+
+## 8. Final status (phase 6, 2026-12-17)
+
+Phases 0–6 are **done**. The engine stays behind the same `BtDriver`/`DriverEngine`
+boundary (`bt/driver.rs`): `BT_DRIVER_ID` is still `plugin.bt-tree`,
+`BT_DRIVER_VERSION` is `0.2.0` and `DRIVER_API_VERSION` is `1`. `max_core` and the
+built-in `AiPlayer` are untouched.
+
+### 8.1 Perf (HR-5.3)
+
+`game-client/crates/max_drivers/examples/bt_tick_bench.rs` measures one
+`BtDriver::tick` over a fixed mid-game training world (23 RED units, 8 spotted
+enemies, visible resources, the honest `FogOfWar` projection), rebuilds the
+blackboard outside the timed region and links the same harness against three
+revisions. Three runs of 50 000 ticks each, release build, Intel Core i9-9900K,
+Windows 10 x64:
+
+| Tick | Hand-rolled `698924b8` | Playact engine swap `4417e343` | Playact final `029087c8` | Final vs hand-rolled |
+|---|---:|---:|---:|---:|
+| reference tree, median | 2.3 µs | 2.5 µs | 2.6 µs | +0.3 µs (+13 %) |
+| training tree (`CombinedArms`), median | 3.9 µs | 4.1 µs | 4.4 µs | +0.5 µs (+13 %) |
+
+The engine swap alone costs +0.2 µs on the reference tree and +0.2 µs on the
+training tree; the complete migration (typed blackboard, typed event queues,
+utility/value ranking) adds +0.3 µs and +0.5 µs. A tick stays below 5 µs, well
+inside the frame and turn budgets, so the playact overhead is accepted. The full
+min/median/mean/p95 table and the reproduction command are in
+[`../../development/profiling.md`](../../development/profiling.md).
+
+### 8.2 Determinism and CRC (G1/G2/F2)
+
+The final two-run verification ran each driver scenario suite twice, each pass
+green; the byte comparisons are the in-test determinism gates (commands,
+decisions, per-turn `checksums`, `snapshot_bytes`, `state_checksum`,
+`replay_digest_crc`):
+
+| Suite | Gate | Two passes |
+|---|---|---|
+| `max_drivers` (unit + `bt_driver`, `bt_training`, `bt_scouting`, `bt_attack_timing`, `ai_vs_ai`, `strategy_difficulty`, `event_*`, `scripted_driver`, `driver_host`, `ownership_filter`) | `the_baseline_is_deterministic_for_one_seed`, `the_strategy_profiles_are_deterministic_for_one_seed`, `the_cycle3_scenarios_are_deterministic_for_one_seed`, `gate1_two_runs_with_one_seed_are_byte_identical`, `the_event_fold_is_deterministic_for_one_seed`, `the_same_match_seed_produces_the_same_commands`, `the_threaded_and_the_inline_modes_produce_the_same_commands`, `two_runs_of_the_scripted_driver_are_bit_identical` | 177 passed, 6 skipped, both times |
+| `max_tests` `binary(ai)` (the `strategy_*` integrator scenarios) | `pr_a_014_the_same_seed_and_events_give_the_same_decisions`, `pr_a_015_the_layer_is_crc_neutral`, `the_same_seed_and_map_give_the_same_choice` | 21 passed, both times |
+| `max_core` `phase5_ai_determinism` + `p7` (G1) | the six pinned scenarios and the `p7` vectors, the pins unchanged | 16 passed, both times |
+
+`cargo nextest run --profile ci` (the full workspace lane, with
+`RUST_MIN_STACK=16777216` on Windows for the HD fallback test): 3938 passed,
+28 skipped. The repository locks (`cicd/ci.sh` stage 0) are green; the CRC/golden
+pins in `max_core` were not re-pinned.
