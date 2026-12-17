@@ -964,6 +964,7 @@ dependencies = [
  "max_core",
  "max_types",
  "mockall",
+ "playact",
  "serde_json",
  "tracing",
 ]
@@ -1337,6 +1338,12 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
+name = "playact"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a4eb4e3e4b6c6f4c30ad9d2359c61e4163bc7296f09858cdf7ab5628288b5f6"
 
 [[package]]
 name = "portable-atomic"
