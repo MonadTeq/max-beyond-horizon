@@ -10,7 +10,7 @@
 > Three base-strategy behaviors are required regardless of goal: **material
 > utilization** (an unspent resource is stagnation), **geography-aware
 > scouting** (do not search for the enemy base in the sea / impassable ground),
-> and **complex integrity** (a periodic audit — repair, connect by pipeline,
+> and **complex integrity** (a per-turn audit — repair, connect by pipeline,
 > accelerate, clear rubble).
 >
 > Canon: [`architecture/ai-plugin-design.md`](../architecture/ai-plugin-design.md)
@@ -183,7 +183,8 @@ pub struct WeightState {
     pub current: NeedWeights,
     /// Events folded into `current` (the determinism anchor, like `journal_serial`).
     pub serial: u64,
-    /// The turn of the last integrity/material audit (§6.1/§6.3).
+    /// The turn of the last integrity/material audit (§6.1/§6.3; the integrity
+    /// audit runs every turn at both boundaries — observability only).
     pub last_audit_turn: i32,
 }
 
@@ -458,17 +459,18 @@ switches, not task switches (§7.2).
   **excluded from the candidate set**, not merely down-weighted — the enemy base
   cannot stand there.
 
-### 6.3 Complex integrity (the periodic audit)
+### 6.3 Complex integrity (the per-turn audit)
 
-> Periodic audit: what to repair, what to connect by pipeline, what to
+> Per-turn audit: what to repair, what to connect by pipeline, what to
 > accelerate, where to clear rubble.
 
-- An audit runs every `N` turns (`INTEGRITY_AUDIT_CADENCE = 10`, aligned with
-  the strategy cadence `DEFAULT_CADENCE`, `types.rs:339`). It reads the
-  `BasePlan` (ai-memory-architecture.md §1.2) plus the existing conditions —
-  `damaged_own_unit` (`conditions.rs:42`), `station_detached` (`:286`),
-  `connector_needed` (`:300`), `factory_exit_blocked` (`:279`) — and the
-  `Complex` list of `ViewEconomy`.
+- An audit runs **every turn, at the start and at the end of the turn**
+  (`INTEGRITY_AUDIT_CADENCE = 1`, `audit_phase: Begin | End`). This is a hard
+  requirement: a destroyed pipeline must not leave the complex disconnected for
+  a whole cadence window. It reads the `BasePlan` (ai-memory-architecture.md
+  §1.2) plus the existing conditions — `damaged_own_unit` (`conditions.rs:42`),
+  `station_detached` (`:286`), `connector_needed` (`:300`),
+  `factory_exit_blocked` (`:279`) — and the `Complex` list of `ViewEconomy`.
 - Findings raise `NeedKind::Integrity`:
   - **repair** — a damaged building/unit (highest urgency);
   - **connect** — a detached station needs a connector/pipeline;
@@ -476,8 +478,9 @@ switches, not task switches (§7.2).
   - **clear rubble** — rubble cells block a factory exit / a build site.
 - Rubble is a non-unit object (`object-classifier.md`); if the rubble cells are
   not exposed by `ViewMap`, it is a CG-class gap and the "clear" sub-finding
-  degrades to `0` until an additive extension lands. The audit writes
-  `WeightState.last_audit_turn` and re-runs only at the cadence (never per turn).
+  degrades to `0` until an additive extension lands. The audit runs at both
+  turn boundaries and is cheap (conditions + `ViewEconomy`, no full map scan);
+  `WeightState.last_audit_turn` records the last run for observability only.
 
 ## 7. Integration with playact, `AiBlackboard` and `evaluate_strategy`
 
