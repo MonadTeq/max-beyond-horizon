@@ -18,6 +18,22 @@
 
 ### Added
 
+- **The strategic layer scores with the match goal.** The goal-weight layer
+  (`docs/ai/ai-goal-weight-architecture.md`, phases 1–6 complete) now feeds its
+  `GoalProfile.strategy_bias` into the driver tick: the cadence scores call
+  `score_strategies_for_goal`, the `MatchStart` baseline uses
+  `starting_strategy_for_goal`, and the challenger uses
+  `evaluate_strategy_for_goal`. The bias is additive, clamped to `PRESSURE_CAP`
+  and difficulty-gated, while the goal-less `score_strategies`,
+  `starting_strategy`, `evaluate_strategy`, the hysteresis/cooldown and
+  `select_strategy`/`roll_strategy` are unchanged. The goal layer's event fold,
+  task arbiter and read-only tree consumption are part of the same phase set
+  (phases 1–5). Tests: `tests/ai/goal_strategy.rs` pins the bias in the tick
+  table, the difficulty gate and the two-run determinism through
+  `driver_seed`/`DriverRng`. No CRC or golden re-pin: `phase5_ai_determinism` and
+  `p7` stay 16/16, the built-in `AiPlayer` and the oracles are untouched; the
+  `max_drivers` `FILES.md` and the architecture document are updated.
+
 - **The AI scouts resources and the enemy by the oracle.** The builtin core ports
   `EvaluateNeedForRadar`/`FindSiteForRadar`
   (`taskmanagebuildings.cpp:1664-1725,2627-2668`, `ai/tasks/build/radar.rs`): the

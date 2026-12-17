@@ -13,7 +13,9 @@
 //!   difficulty-gated analysis of the map ([`super::rules::starting_strategy`],
 //!   `aiplayer.cpp:3765-3955`). The match difficulty owns the start; neither
 //!   `settings.jsonc` nor the team clan selects it. The starting choice has priority
-//!   until the first re-evaluation.
+//!   until the first re-evaluation. The tick path uses the goal-aware
+//!   [`super::rules::starting_strategy_for_goal`], so the victory goal's strategy bias
+//!   joins the baseline (`ai-goal-weight-architecture.md` §7.1).
 //! * `TurnStart` every `N` turns (`turn_counter % N == 0`), inside the evaluation window
 //!   turns 10…40 of a 50-turn match (`strategy-triggers.md` §2–3, N = 10).
 //!
@@ -45,7 +47,10 @@ use max_core::observer::{AiVisibleEventKind, ViewPhaseKind};
 use crate::bt::AiBlackboard;
 
 use super::cooldown::SwitchCooldown;
-use super::rules::{apply_directive_scored, starting_strategy};
+use super::rules::{
+    apply_directive_scored, evaluate_strategy_for_goal, score_strategies_for_goal,
+    starting_strategy_for_goal,
+};
 use super::types::{
     is_significant, Directive, Strategy, StrategyDecision, StrategyScores, StrategySettings,
     StrategyTrigger, DEFAULT_CADENCE,
@@ -154,7 +159,9 @@ pub fn tick(
 /// The gate is ticked only when a real switch is due: an admitted tick starts the
 /// cooldown at the current turn, a blocked tick keeps the incumbent. This is the
 /// driver's call site; [`apply_directive`](super::apply_directive) remains the only
-/// mutation of the blackboard.
+/// mutation of the blackboard. The pass scores, starts and challenges through the
+/// goal-aware entry points, so the goal's strategy bias reaches the selection while
+/// the trigger, hysteresis and cooldown contracts stay unchanged.
 pub fn tick_with_gate(
     blackboard: &mut AiBlackboard,
     settings: &StrategySettings,
@@ -167,11 +174,13 @@ pub fn tick_with_gate(
         // At MatchStart no scoring is consulted (§4.2): the configured baseline wins.
         StrategyScores::ZERO
     } else {
-        super::rules::score_strategies_with(blackboard, settings)
+        // The tick path scores with the goal bias (`ai-goal-weight-architecture.md`
+        // §7.1); the goal-less entry points stay for the pre-match/contract paths.
+        score_strategies_for_goal(blackboard, settings)
     };
 
     let chosen = if first {
-        resolve_random(starting_strategy(blackboard, settings))
+        resolve_random(starting_strategy_for_goal(blackboard, settings))
     } else if settings.allow_roll {
         let rolled = resolve_random(super::rules::roll_strategy(blackboard.rng_mut(), &scores));
 
@@ -193,7 +202,7 @@ pub fn tick_with_gate(
         // The `ai.evaluate_strategy` span wraps the pure scoring + selection
         // (telemetry catalog §4); the hysteresis then decides whether the selected
         // challenger may replace the incumbent.
-        let challenger = super::rules::evaluate_strategy_with(blackboard, settings);
+        let challenger = evaluate_strategy_for_goal(blackboard, settings);
 
         choose_with_gate(
             blackboard,

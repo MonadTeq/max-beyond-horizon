@@ -52,10 +52,11 @@ mod types;
 pub use cooldown::SwitchCooldown;
 pub use geography::{ContinentShape, Geography, DEFAULT_PROXIMITY_RANGE, VIABLE_SITE_SIDE};
 pub use rules::{
-    apply_directive, evaluate_strategy, evaluate_strategy_with, roll_strategy, score_geography,
-    score_geography_with_profile, score_strategies, score_strategies_for_goal,
-    score_strategies_with, score_strategies_with_profile, select_strategy, starting_strategy,
-    starting_strategy_for_geography, starting_strategy_for_surface, AIR_MANY_CONTINENTS,
+    apply_directive, evaluate_strategy, evaluate_strategy_for_goal, evaluate_strategy_with,
+    roll_strategy, score_geography, score_geography_with_profile, score_strategies,
+    score_strategies_for_goal, score_strategies_with, score_strategies_with_profile,
+    select_strategy, starting_strategy, starting_strategy_for_geography,
+    starting_strategy_for_goal, starting_strategy_for_surface, AIR_MANY_CONTINENTS,
     AIR_MEAN_SMALL_CELLS, CENSUS_FRESH_TURNS, HUGE_LAND_CELLS, PRESSURE_CAP, SEA_WATER_BONUS_CAP,
     SEA_WATER_BONUS_DIVISOR, WATER_MIN_PER_MILLE,
 };

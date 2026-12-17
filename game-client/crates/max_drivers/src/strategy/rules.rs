@@ -195,6 +195,30 @@ pub fn evaluate_strategy_with(blackboard: &AiBlackboard, settings: &StrategySett
     strategy
 }
 
+/// [`evaluate_strategy_with`] with the goal profile selected from the observation —
+/// the driver tick's scored pass (`ai-goal-weight-architecture.md` §7.1). The goal-less
+/// [`evaluate_strategy_with`] and [`evaluate_strategy`] contracts stay unchanged.
+#[tracing::instrument(
+    name = "ai.evaluate_strategy",
+    level = "debug",
+    skip_all,
+    fields(
+        team = max_core::telemetry::team_label(blackboard.slot()),
+        chosen_strategy = tracing::field::Empty
+    )
+)]
+pub fn evaluate_strategy_for_goal(
+    blackboard: &AiBlackboard,
+    settings: &StrategySettings,
+) -> Strategy {
+    let scores = score_strategies_for_goal(blackboard, settings);
+    let strategy = select_strategy(&scores);
+
+    tracing::Span::current().record("chosen_strategy", strategy.name());
+
+    strategy
+}
+
 /// The slot's starting strategy — the difficulty-gated analysis of the map.
 ///
 /// This is the `MatchStart` baseline of `strategic-layer-design.md` §4.2. It is **not**
@@ -218,21 +242,41 @@ pub fn starting_strategy(blackboard: &AiBlackboard, settings: &StrategySettings)
     }
 }
 
+/// [`starting_strategy`] with the goal bias — the tick's `MatchStart` baseline
+/// (`ai-goal-weight-architecture.md` §7.1).
+///
+/// The goal is read from the observation, so the first posture follows the victory type
+/// as well as the difficulty and the map; the goal-less [`starting_strategy`] stays the
+/// pre-match `G3` surface contract.
+pub fn starting_strategy_for_goal(
+    blackboard: &AiBlackboard,
+    settings: &StrategySettings,
+) -> Strategy {
+    let strategy = select_strategy(&score_strategies_for_goal(blackboard, settings));
+
+    if strategy == Strategy::Random {
+        Strategy::CombinedArms
+    } else {
+        strategy
+    }
+}
+
 /// Pure: per-strategy utility scores (`strategic-layer-design.md` §3.4, A1 §2).
 ///
 /// The map-aware rules of `docs/ai/map-aware-strategy.md` §3.2 run on the default
-/// [`StrategySettings`]; the driver's tick calls [`score_strategies_with`] with the slot's
-/// tuned settings.
+/// [`StrategySettings`]. The driver's tick uses the goal-aware
+/// [`score_strategies_for_goal`] with the slot's tuned settings; this goal-less entry
+/// point keeps the oracle table for the pre-match and contract paths.
 pub fn score_strategies(blackboard: &AiBlackboard) -> StrategyScores {
     score_strategies_with(blackboard, &StrategySettings::default())
 }
 
 /// [`score_strategies`] with the slot's settings — the §3.2 tuners as data.
 ///
-/// The goal bias stays off on this path: the scoring table is today's, so every existing
-/// gate, the hysteresis and the CRC are unchanged (`ai-goal-weight-architecture.md` §2).
-/// The goal-aware path is [`score_strategies_with_profile`] and its lazy form
-/// [`score_strategies_for_goal`].
+/// The goal bias stays off on this path: the goal-less contract keeps the oracle table
+/// for the pre-match and scoring gates. The goal-aware paths are
+/// [`score_strategies_with_profile`] and its lazy form [`score_strategies_for_goal`],
+/// which the driver tick uses (`ai-goal-weight-architecture.md` §7.1).
 pub fn score_strategies_with(
     blackboard: &AiBlackboard,
     settings: &StrategySettings,
@@ -266,8 +310,8 @@ pub fn score_strategies_with_profile(
 /// [`GoalProfile::for_goal`]).
 ///
 /// A slot without an observation falls back to [`score_strategies_with`], so a missing
-/// view never invents a goal. This is the goal-aware scoring entry point; the driver
-/// tick does not call it yet (`ai-goal-weight-architecture.md` §9, phase 2).
+/// view never invents a goal. This is the driver tick's goal-aware scoring entry point
+/// (`ai-goal-weight-architecture.md` §7.1, phase 6).
 pub fn score_strategies_for_goal(
     blackboard: &AiBlackboard,
     settings: &StrategySettings,

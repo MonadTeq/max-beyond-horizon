@@ -15,10 +15,12 @@
 //! the three base-strategy urgencies: material utilization, geography-aware scouting
 //! and the every-turn integrity audit. Phase 5 wires the fold and the arbiter into the
 //! driver tick: the blackboard folds the journal events into `WeightState.current` and
-//! writes `current_task`, which the trees read as a read-only indicator. The strategy
-//! bias reaches the scorer only through the explicit profile path of the strategic
-//! layer (`score_strategies_for_goal`), so the posture scoring and the CRC stay
-//! unchanged for now.
+//! writes `current_task`, which the trees read as a read-only indicator. Phase 6 wires
+//! the strategy bias into the tick path: the strategic layer scores, starts and
+//! challenges through the goal-aware entry points (`score_strategies_for_goal`,
+//! `starting_strategy_for_goal`, `evaluate_strategy_for_goal`), so the goal profile's
+//! additive, capped bias reaches the posture selection while the hysteresis, cooldown
+//! and the goal-less contracts stay unchanged.
 //!
 //! All weights are integers and the state is owned driver data (the blackboard never
 //! serializes), so the layer adds no wall-clock or RNG dependency of its own.

@@ -18,6 +18,7 @@ policy is [`hard-requirements.md` §2 and §8](../../../docs/development/hard-re
 |---|---|---|
 | `src/bt/blackboard.rs` | `crate::bt::blackboard` | The driver's blackboard (`W`): observation, event journal, resync history, threat map and driver memory on typed playact slots. |
 | `src/bt/blackboard/census.rs` | `crate::bt::blackboard::census` | The visible enemy census of the blackboard for the strategic layer. |
+| `src/bt/blackboard/goal.rs` | `crate::bt::blackboard::goal` | The goal layer's blackboard state: weight block, current/last task, fold and resync repair. |
 | `src/bt/blackboard/state.rs` | `crate::bt::blackboard::state` | The typed playact key schema of the driver's owned state. |
 | `src/bt/blackboard/strategy_state.rs` | `crate::bt::blackboard::strategy_state` | The strategic layer's blackboard state: directive, last decision, anchors and HUD log. |
 | `src/bt/blackboard/value.rs` | `crate::bt::blackboard::value` | The value function: weights, integer features, lazy `V(c)` cache and target action value. |
@@ -46,6 +47,11 @@ policy is [`hard-requirements.md` §2 and §8](../../../docs/development/hard-re
 | `src/event/channel.rs` | `crate::event::channel` | The bounded, non-blocking driver channel. |
 | `src/event/host.rs` | `crate::event::host` | The host-side adapter that runs an engine on a driver thread. |
 | `src/event/mod.rs` | `crate::event::mod` | The event-driven driver adapter: threads, channels and resync. |
+| `src/goal/arbiter.rs` | `crate::goal::arbiter` | The task arbiter: need/threat collection, urgencies, the material audit, geography-aware scouting and the every-turn integrity audit. |
+| `src/goal/fold.rs` | `crate::goal::fold` | The goal-weight event fold, the `Phase` decay and the resync rebuild. |
+| `src/goal/mod.rs` | `crate::goal::mod` | The goal layer: structures, profile tables, fold and arbiter. |
+| `src/goal/profile.rs` | `crate::goal::profile` | The goal → profile tables: `Goal::of_view`, `GoalProfile::for_goal` and the difficulty-gated strategy bias. |
+| `src/goal/types.rs` | `crate::goal::types` | The goal layer's value types: goal, profile, needs, weights, tasks and decision records. |
 | `src/host.rs` | `crate::host` | `DriverHost`: one driver per slot, budgets, timeout and fallback. |
 | `src/lib.rs` | `crate` | `max_drivers` — swappable order sources (player drivers) for M.A.X. BRH. |
 | `src/manifest.rs` | `crate::manifest` | The driver manifest: identity, version, capabilities and fairness. |
@@ -65,9 +71,10 @@ Unit tests live in `src/` next to the code and are included with
 `#[cfg(test)] #[path = "<name>_tests.rs"] mod tests;` — the `*_tests.rs` files
 do not count toward HR-2.2 and get no row above:
 
-`src/bt/blackboard_tests.rs`, `src/bt/profile_tests.rs`, `src/host_tests.rs`,
-`src/ownership_tests.rs`, `src/rng_tests.rs`, `src/scripted_tests.rs`,
-`src/strategy/strategy_tests.rs`.
+`src/bt/blackboard_tests.rs`, `src/bt/profile_tests.rs`,
+`src/goal/arbiter_tests.rs`, `src/goal/fold_tests.rs`, `src/goal/goal_tests.rs`,
+`src/goal/profile_tests.rs`, `src/host_tests.rs`, `src/ownership_tests.rs`,
+`src/rng_tests.rs`, `src/scripted_tests.rs`, `src/strategy/strategy_tests.rs`.
 
 ## Examples
 

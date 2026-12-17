@@ -1,6 +1,7 @@
 # Goal-driven weight architecture — Goal → profile → weights → events → tasks
 
-> Status: **DRAFT design** (role: Architect, DeepSeek v4 Pro; 2026-12-17).
+> Status: **Implemented — phases 1–6 done** (2026-12-18; design: Architect,
+> DeepSeek v4 Pro; implementation: Developer).
 > Owner decision (the task): the driver AI is organized around a **goal** (the
 > match victory type). The goal selects a **strategy profile = base weights** —
 > the starting point only. **Events mutate those weights** (event-driven, on
@@ -486,15 +487,20 @@ switches, not task switches (§7.2).
 
 ### 7.1 The strategic layer — goal bias, unchanged contract
 
-`score_strategies` (`rules.rs:225`) stays; the goal adds one additive, capped
-term before `select_strategy`:
+The goal-less `score_strategies` (`rules.rs:225`) stays; the driver tick scores
+through the goal-aware `score_strategies_for_goal`, and its `MatchStart` baseline
+and challenger use the same goal-aware selection
+(`starting_strategy_for_goal`, `evaluate_strategy_for_goal`). The goal adds one
+additive, capped term before `select_strategy`:
 
 ```rust
 // the goal bias is added to the raw table before the census/event pressure:
 raw[kind] = geography_table[kind] + goal_profile.strategy_bias[kind];  // then + pressure
 ```
 
-The `fn(&AiBlackboard) -> Strategy` contract (`rules.rs:172`), the purity
+The bias is the difficulty-gated table of §3 (a posture the difficulty does not
+offer receives zero) and is clamped to ±`PRESSURE_CAP`, exactly like one pressure
+class. The `fn(&AiBlackboard) -> Strategy` contract (`rules.rs:172`), the purity
 (shared borrow, no `rng_mut()`), the triggers and the hysteresis (`triggers.rs`)
 are **untouched**. The goal bias changes *what the evaluator scores*, never
 *when it runs* — the same boundary the memory layer already respects
@@ -540,32 +546,32 @@ layer reuses them, it does not duplicate them.
    sequences and on every resync — a drift is a determinism bug, not a tuning
    issue (the `ai-memory-architecture.md` §5 item 5 rule).
 5. **G1.** `phase5_ai_determinism` and `p7` are not re-pinned: the goal layer
-   never runs for `Builtin` slots, and with it disabled the driver behavior is
-   today's.
+   never runs for `Builtin` slots, and phase 6 leaves all 16 pins green.
 
 ## 9. Implementation plan
 
 All phases are additive (N10), land in `max_drivers/src/goal/` +
-`bt/blackboard/goal.rs` + one touch of `strategy/rules.rs` (phase 6); nothing in
-`max_core` (N9), the built-in `AiPlayer` (N1), the `PlayerView`/event vocabulary
-(no version bump) or the `Command`/`DriverSignal` contract moves.
+`bt/blackboard/goal.rs` + one touch of `strategy/rules.rs` and
+`strategy/triggers.rs` (phase 6); nothing in `max_core` (N9), the built-in
+`AiPlayer` (N1), the `PlayerView`/event vocabulary (no version bump) or the
+`Command`/`DriverSignal` contract moves.
 
-| Phase | Work | Gates | Must not break |
-|---|---|---|---|
-| **1. Structures** | `goal/` module + `bt/blackboard/goal.rs` child module: `Goal`, `GoalProfile`, `NeedWeights`, `NeedKind`, `WeightState`, `NeedTask`/`ThreatTask`, `NeedScores`, `TaskDecision`; `AiBlackboard` accessors (`weight_state`, `need_weight`, `current_task`) | unit tests per module (`#[cfg(test)]`); `AiBlackboard` still `Clone`/`Debug`/`PartialEq` | the strategic layer, `evaluate_strategy`, `DRIVER_API_VERSION`, `ValueWeights` defaults |
-| **2. Goal → profile** | `GoalProfile::for_goal(goal, opponent)`; the base-weight and `strategy_bias` tables | table tests (`Duration` vs `Score` bias); `Goal::of_view` test | `StrategyProfile::for_strategy`, the profile tables |
-| **3. Event fold** | `apply_weight_event` (the §4 delta table), the `Phase` decay, `rebuild_weights` on resync | equivalence gate `fold == rebuild`; resync repair test | the journal ring (`JOURNAL_CAPACITY`), `journal_serial`, the census fold order |
-| **4. Arbiter** | `score_tasks`/`select_task`/`roll_task`/`apply_task`; the urgency table over `ValueField`/`ThreatMemory`/`BasePlan`; the playact `UtilitySelector` selection | arbiter tests (tie order, non-positive never wins, roll); two-run determinism | `strategy::tick` cadence + hysteresis, the demo `reference_tree` |
-| **5. BT consumption** | the top-level `ReactiveSelector` reads `current_task`; wire the three base needs (`Utilization`/`Scouting`/`Integrity`) into the corresponding branches | `bt_driver`/`bt_scouting`/`bt_training`/`strategy_layer` suites stay green | the branches' `Command` assembly, `issued`/`construction_sites` idempotence |
-| **6. Strategic integration** | add `strategy_bias` to `score_strategies` (one additive, capped term); the full determinism gate | the two-run pin; G1 (no CRC re-pin); `cargo fmt`/`clippy` green | `evaluate_strategy`, `choose` (hysteresis), `select_strategy`/`roll_strategy` |
+| Phase | Status | Work | Gates | Must not break |
+|---|---|---|---|---|
+| **1. Structures** | Done | `goal/` module + `bt/blackboard/goal.rs` child module: `Goal`, `GoalProfile`, `NeedWeights`, `NeedKind`, `WeightState`, `NeedTask`/`ThreatTask`, `NeedScores`, `TaskDecision`; `AiBlackboard` accessors (`weight_state`, `need_weight`, `current_task`) | unit tests per module (`#[cfg(test)]`); `AiBlackboard` still `Clone`/`Debug`/`PartialEq` | the strategic layer, `evaluate_strategy`, `DRIVER_API_VERSION`, `ValueWeights` defaults |
+| **2. Goal → profile** | Done | `GoalProfile::for_goal(goal, opponent)`; the base-weight and `strategy_bias` tables | table tests (`Duration` vs `Score` bias); `Goal::of_view` test | `StrategyProfile::for_strategy`, the profile tables |
+| **3. Event fold** | Done | `apply_weight_event` (the §4 delta table), the `Phase` decay, `rebuild_weights` on resync | equivalence gate `fold == rebuild`; resync repair test | the journal ring (`JOURNAL_CAPACITY`), `journal_serial`, the census fold order |
+| **4. Arbiter** | Done | `score_tasks`/`select_task`/`roll_task`/`apply_task`; the urgency table over `ValueField`/`ThreatMemory`/`BasePlan`; the playact `UtilitySelector` selection | arbiter tests (tie order, non-positive never wins, roll); two-run determinism | `strategy::tick` cadence + hysteresis, the demo `reference_tree` |
+| **5. BT consumption** | Done | the top-level `ReactiveSelector` reads `current_task`; wire the three base needs (`Utilization`/`Scouting`/`Integrity`) into the corresponding branches | `bt_driver`/`bt_scouting`/`bt_training`/`strategy_layer` suites stay green | the branches' `Command` assembly, `issued`/`construction_sites` idempotence |
+| **6. Strategic integration** | Done | wire the goal bias into the tick path: `score_strategies_for_goal` for the cadence scores, `starting_strategy_for_goal` for `MatchStart` and `evaluate_strategy_for_goal` for the challenger (one additive, capped term); the full determinism gate | the two-run pin; G1 (no CRC re-pin); `cargo fmt`/`clippy` green | `evaluate_strategy`, `choose` (hysteresis), `select_strategy`/`roll_strategy`, the goal-less `score_strategies`/`starting_strategy` |
 
 **What is explicitly not broken:** the built-in `AiPlayer` (N1), the
 `PlayerView`/`AiVisibleEvent` vocabulary (N10), the `Command`/`DriverSignal`
 contract and the ownership/rate filters, the `DriverRng`/`driver_seed` scheme,
 the strategic layer's cadence and hysteresis, and the `ThreatMap`/`ThreatMemory`/
 `BasePlan`/`ValueField` public surfaces. Phases 1–5 are independently mergeable;
-phase 5 is the only one that changes the tick path and phase 6 the only one that
-touches the posture scorer, so both carry the two-run pin.
+phase 5 wires the goal fold and task arbiter into the tick path and phase 6 wires
+the goal bias into its strategic scoring, so both carry the two-run pin.
 
 ## 10. Risks and open questions
 
@@ -581,8 +587,9 @@ touches the posture scorer, so both carry the two-run pin.
 
 1. **Base-weight calibration** — the §3 table numbers are initial; the training
    harness (R1–R8 / M1–M5) must measure them before the layer ships as the
-   default. Until then the goal layer stays **off by default** (the fixed
-   profile + the existing strategic layer are the shipped behavior).
+   default. Until then the strategy bias rides the existing **opt-in** strategic
+   layer (`"strategy":"auto"`), and the task decision stays a read-only indicator
+   for the trees.
 2. **The material-capacity and rubble reads** — whether `ViewEconomy`/`ViewMap`
    already expose them, or they become new `CG-*` entries (the Analyst owns the
    register; implementation order per the owner).

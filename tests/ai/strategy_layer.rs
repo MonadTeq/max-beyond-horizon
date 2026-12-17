@@ -426,10 +426,11 @@ fn pr_a_012_the_override_fires_only_on_s1_divergence_and_never_for_defensive() {
 
     at_turn(&mut universe, 1);
     observe(&mut board, &view(&universe));
-    tick(&mut board, &settings).expect("MatchStart writes CombinedArms");
+    tick(&mut board, &settings).expect("MatchStart writes the goal-biased baseline");
     assert_eq!(
         board.current_strategy().map(|directive| directive.strategy),
-        Some(Strategy::CombinedArms)
+        Some(Strategy::TankHorde),
+        "the Duration goal bias lifts TankHorde over the goal-less CombinedArms start"
     );
 
     at_turn(&mut universe, 11);
