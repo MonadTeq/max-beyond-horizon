@@ -8,7 +8,7 @@
 //!
 //! Source: `docs/analysis/bt-tree-difficulty-strategy-oracle.md` §1.
 
-use max_core::enums::{GameStateType, Opponent, PlayMode, Surface};
+use max_core::enums::{GameStateType, Opponent, PlayMode, Surface, VictoryType};
 use max_core::geo::MAP_TILES;
 use max_core::map::{Map, ResourceMap, SurfaceMap};
 use max_core::observer::{PlayerView, Visibility};
@@ -17,10 +17,10 @@ use max_core::universe::GameUniverse;
 
 use max_drivers::bt::AiBlackboard;
 use max_drivers::strategy::{
-    score_strategies_with, starting_strategy, starting_strategy_for_surface, Strategy,
-    StrategySettings,
+    score_strategies_for_goal, score_strategies_with, score_strategies_with_profile,
+    starting_strategy, starting_strategy_for_surface, Strategy, StrategySettings,
 };
-use max_drivers::DriverRng;
+use max_drivers::{DriverRng, Goal, GoalProfile};
 
 /// One landmass (the whole map) — the oracle's `continent_score == 1` force.
 fn one_continent_world() -> GameUniverse {
@@ -170,6 +170,45 @@ fn the_starting_strategy_is_a_function_of_the_difficulty() {
     assert_eq!(
         starting_strategy(&board, &settings(Opponent::God)),
         Strategy::TankHorde
+    );
+}
+
+/// The goal is read from the observation: the victory type plus the limit
+/// (`ai-goal-weight-architecture.md` §2.1).
+#[test]
+fn the_goal_reads_the_victory_type_and_the_limit() {
+    let mut universe = one_continent_world();
+
+    for (victory, limit) in [(VictoryType::Duration, 50), (VictoryType::Score, 400)] {
+        universe.set_victory_type(victory);
+        universe.set_victory_limit(limit);
+
+        let view = PlayerView::observe(universe.snapshot(), TeamId::RED, Visibility::FogOfWar)
+            .expect("the public view of RED");
+
+        assert_eq!(Goal::of_view(&view), Goal::from_parts(victory, limit));
+    }
+}
+
+/// The lazy goal profile is exactly the explicit one, and the goal-less table keeps its
+/// value: the phase-2 hook is additive and opt-in (`ai-goal-weight-architecture.md` §3).
+#[test]
+fn the_lazy_goal_profile_matches_the_explicit_profile() {
+    let universe = one_continent_world();
+    let board = blackboard(&universe);
+    let settings = settings(Opponent::Expert);
+    let view = board.view().expect("the blackboard has a view");
+    let profile = GoalProfile::for_goal(Goal::of_view(view), settings.opponent);
+    let lazy = score_strategies_for_goal(&board, &settings);
+    let explicit = score_strategies_with_profile(&board, &settings, &profile);
+    let base = score_strategies_with(&board, &settings);
+    let bias = profile.strategy_bias[Strategy::TankHorde.index()];
+
+    assert_eq!(lazy, explicit, "lazy and explicit selection agree");
+    assert_eq!(
+        lazy.score(Strategy::TankHorde),
+        base.score(Strategy::TankHorde) + u16::try_from(bias).expect("the bias is small"),
+        "the goal bias is added to the goal-less table"
     );
 }
 

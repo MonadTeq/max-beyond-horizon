@@ -1,10 +1,9 @@
 //! The goal layer's value types (`docs/ai/ai-goal-weight-architecture.md` §2).
 //!
-//! Phase 1 is **structures only**: the goal, the goal-selected base-weight profile,
-//! the event-mutated weight block, the need/threat task records and the per-tick
-//! decision anchor. No selection or fold logic lives here yet; every weight is an
-//! integer, so the layer stays deterministic and outside the snapshot and the CRC
-//! (N2, §8).
+//! The goal, the goal-selected base-weight profile, the event-mutated weight block,
+//! the need/threat task records and the per-tick decision anchor. The goal-to-profile
+//! tables live in [`super::profile`]; every weight is an integer, so the layer stays
+//! deterministic and outside the snapshot and the CRC (N2, §8).
 
 use max_core::enums::VictoryType;
 use max_core::geo::Point;
@@ -37,8 +36,8 @@ impl Goal {
 /// The base weights the goal selects — the starting point, not the end state.
 ///
 /// `base` seeds the task arbiter; `strategy_bias` is added to the posture scorer
-/// before the strategy selection. Both are data tables filled by `for_goal` in a
-/// later phase.
+/// before the strategy selection. Both are data tables filled by
+/// [`GoalProfile::for_goal`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GoalProfile {
     /// The goal the profile was selected for.

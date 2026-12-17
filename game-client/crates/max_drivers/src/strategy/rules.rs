@@ -67,6 +67,7 @@ use max_core::enums::{Opponent, UnitType};
 use max_core::observer::AiVisibleEvent;
 
 use crate::bt::AiBlackboard;
+use crate::goal::GoalProfile;
 use crate::rng::DriverRng;
 
 use super::geography::{Geography, DEFAULT_PROXIMITY_RANGE};
@@ -227,6 +228,11 @@ pub fn score_strategies(blackboard: &AiBlackboard) -> StrategyScores {
 }
 
 /// [`score_strategies`] with the slot's settings — the §3.2 tuners as data.
+///
+/// The goal bias stays off on this path: the scoring table is today's, so every existing
+/// gate, the hysteresis and the CRC are unchanged (`ai-goal-weight-architecture.md` §2).
+/// The goal-aware path is [`score_strategies_with_profile`] and its lazy form
+/// [`score_strategies_for_goal`].
 pub fn score_strategies_with(
     blackboard: &AiBlackboard,
     settings: &StrategySettings,
@@ -235,7 +241,46 @@ pub fn score_strategies_with(
     let census = census_pressure(blackboard);
     let events = event_pressure(blackboard);
 
-    score_from_geography(&geography, settings, &census, &events)
+    score_from_geography(&geography, settings, &census, &events, None)
+}
+
+/// [`score_strategies_with`] with the goal's strategy bias added (§3, §7.1).
+///
+/// The bias is a signed, capped additive term on the geography table, applied before the
+/// census/event pressure. The selection, the trigger and the hysteresis are untouched:
+/// the goal changes what is scored, never when the evaluator runs.
+pub fn score_strategies_with_profile(
+    blackboard: &AiBlackboard,
+    settings: &StrategySettings,
+    profile: &GoalProfile,
+) -> StrategyScores {
+    let geography = Geography::from_view(blackboard.view());
+    let census = census_pressure(blackboard);
+    let events = event_pressure(blackboard);
+
+    score_from_geography(&geography, settings, &census, &events, Some(profile))
+}
+
+/// [`score_strategies_with_profile`] with the profile selected lazily from the current
+/// observation ([`Goal::of_view`](crate::goal::Goal::of_view) and
+/// [`GoalProfile::for_goal`]).
+///
+/// A slot without an observation falls back to [`score_strategies_with`], so a missing
+/// view never invents a goal. This is the goal-aware scoring entry point; the driver
+/// tick does not call it yet (`ai-goal-weight-architecture.md` §9, phase 2).
+pub fn score_strategies_for_goal(
+    blackboard: &AiBlackboard,
+    settings: &StrategySettings,
+) -> StrategyScores {
+    match blackboard.view() {
+        Some(view) => {
+            let goal = crate::goal::Goal::of_view(view);
+            let profile = GoalProfile::for_goal(goal, settings.opponent);
+
+            score_strategies_with_profile(blackboard, settings, &profile)
+        }
+        None => score_strategies_with(blackboard, settings),
+    }
 }
 
 /// The strategy table from a bare geography — the pre-observation form used by
@@ -247,6 +292,22 @@ pub fn score_geography(geography: &Geography, settings: &StrategySettings) -> St
         settings,
         &[0i32; Strategy::COUNT],
         &[0i32; Strategy::COUNT],
+        None,
+    )
+}
+
+/// [`score_geography`] with the goal's strategy bias added (§3, §7.1).
+pub fn score_geography_with_profile(
+    geography: &Geography,
+    settings: &StrategySettings,
+    profile: &GoalProfile,
+) -> StrategyScores {
+    score_from_geography(
+        geography,
+        settings,
+        &[0i32; Strategy::COUNT],
+        &[0i32; Strategy::COUNT],
+        Some(profile),
     )
 }
 
@@ -285,6 +346,7 @@ fn score_from_geography(
     settings: &StrategySettings,
     census: &[i32; Strategy::COUNT],
     events: &[i32; Strategy::COUNT],
+    profile: Option<&GoalProfile>,
 ) -> StrategyScores {
     let count = i32::try_from(geography.viable_count()).unwrap_or(i32::MAX);
     let close = i32::try_from(geography.close_count(DEFAULT_PROXIMITY_RANGE)).unwrap_or(0);
@@ -348,7 +410,12 @@ fn score_from_geography(
 
     for strategy in Strategy::ALL {
         let index = strategy.index();
-        let value = raw[index].saturating_add(clamp_pressure(census[index] + events[index]));
+        let bias = profile.map_or(0, |profile| {
+            profile.strategy_bias[index].clamp(-PRESSURE_CAP, PRESSURE_CAP)
+        });
+        let value = raw[index]
+            .saturating_add(bias)
+            .saturating_add(clamp_pressure(census[index] + events[index]));
 
         scores.set(strategy, u16::try_from(value.max(0)).unwrap_or(u16::MAX));
     }

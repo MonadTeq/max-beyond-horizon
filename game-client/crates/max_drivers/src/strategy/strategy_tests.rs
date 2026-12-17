@@ -6,11 +6,12 @@
 //! the integration category `tests/ai/` (`PR-A-007`–`PR-A-016`,
 //! `docs/qa/property-registry.md` §5.1).
 
-use max_core::enums::AiStrategy;
+use max_core::enums::{AiStrategy, Opponent, VictoryType};
 use max_core::observer::AiVisibleEventKind;
 
 use super::*;
 use crate::bt::blackboard::ValueWeights;
+use crate::goal::{Goal, GoalProfile, NeedWeights};
 use crate::rng::DriverRng;
 
 /// Every strategy converts to the engine enum and back without loss (`D2`).
@@ -245,6 +246,97 @@ fn the_hud_lines_use_the_canonical_format() {
     assert_eq!(
         override_line(),
         "Strategy override: S1 divergence, forcing re-evaluation"
+    );
+}
+
+/// One large continent: Missiles, Defensive, ScoutHorde, Air, FastAttack and CombinedArms
+/// get a non-zero raw score, so the goal bias is checked against a real table.
+fn one_large_continent() -> Geography {
+    Geography {
+        continents: vec![ContinentShape {
+            size: 200,
+            bounds: (0, 0, 14, 14),
+            isolated: false,
+        }],
+        water_per_mille: 0,
+        average_continent_size: 200,
+        max_continent_size: 200,
+    }
+}
+
+/// The goal bias is strictly additive on the geography table: a zero profile is the
+/// identity, a real profile adds its per-strategy bias.
+#[test]
+fn the_goal_bias_is_additive_on_the_geography_table() {
+    let geography = one_large_continent();
+    let settings = StrategySettings {
+        opponent: Opponent::Average,
+        ..StrategySettings::default()
+    };
+    let base = score_geography(&geography, &settings);
+    let zero = GoalProfile {
+        goal: Goal::from_parts(VictoryType::Duration, 50),
+        base: NeedWeights::default(),
+        strategy_bias: [0; Strategy::COUNT],
+    };
+
+    assert_eq!(
+        score_geography_with_profile(&geography, &settings, &zero),
+        base,
+        "a zero goal profile keeps the scoring table"
+    );
+
+    let profile = GoalProfile::for_goal(
+        Goal::from_parts(VictoryType::Duration, 50),
+        Opponent::Average,
+    );
+    let biased = score_geography_with_profile(&geography, &settings, &profile);
+
+    for strategy in Strategy::ALL {
+        let expected = i32::from(base.score(strategy))
+            .saturating_add(profile.strategy_bias[strategy.index()])
+            .max(0);
+
+        assert_eq!(
+            i32::from(biased.score(strategy)),
+            expected,
+            "the goal bias of {strategy} is additive"
+        );
+    }
+}
+
+/// The applied bias is clamped to the pressure cap even if the profile carries a larger
+/// value: one term cannot flip the table on its own (`ai-goal-weight-architecture.md` §3).
+#[test]
+fn the_goal_bias_is_clamped_to_the_pressure_cap() {
+    let geography = one_large_continent();
+    let settings = StrategySettings {
+        opponent: Opponent::Average,
+        ..StrategySettings::default()
+    };
+    let base = score_geography(&geography, &settings);
+    let mut profile = GoalProfile {
+        goal: Goal::from_parts(VictoryType::Duration, 50),
+        base: NeedWeights::default(),
+        strategy_bias: [0; Strategy::COUNT],
+    };
+
+    profile.strategy_bias[Strategy::Air.index()] = 100;
+
+    let positive = score_geography_with_profile(&geography, &settings, &profile);
+
+    assert_eq!(
+        i32::from(positive.score(Strategy::Air)),
+        i32::from(base.score(Strategy::Air)) + PRESSURE_CAP
+    );
+
+    profile.strategy_bias[Strategy::Air.index()] = -100;
+
+    let negative = score_geography_with_profile(&geography, &settings, &profile);
+
+    assert_eq!(
+        i32::from(negative.score(Strategy::Air)),
+        (i32::from(base.score(Strategy::Air)) - PRESSURE_CAP).max(0)
     );
 }
 

@@ -7,12 +7,16 @@
 //!
 //! Phase 1 ships the **structures only**: [`Goal`], [`GoalProfile`], [`NeedKind`],
 //! [`NeedWeights`], [`WeightState`], [`NeedTask`]/[`ThreatTask`], [`NeedScores`] and
-//! [`TaskDecision`]. The goal-to-profile tables, the event fold and the arbiter land
-//! in later phases; no driver behavior changes yet.
+//! [`TaskDecision`]. Phase 2 adds the goal-to-profile tables ([`GoalProfile::for_goal`])
+//! and the goal read from the observation ([`Goal::of_view`]); the event fold and the
+//! arbiter land in later phases. The strategy bias reaches the scorer only through the
+//! explicit profile path of the strategic layer (`score_strategies_for_goal`), so the
+//! tick path and the CRC stay unchanged for now.
 //!
 //! All weights are integers and the state is owned driver data (the blackboard never
 //! serializes), so the layer adds no wall-clock or RNG dependency of its own.
 
+mod profile;
 mod types;
 
 pub use types::{
@@ -23,3 +27,7 @@ pub use types::{
 #[cfg(test)]
 #[path = "goal_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "profile_tests.rs"]
+mod profile_tests;
