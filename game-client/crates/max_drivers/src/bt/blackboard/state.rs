@@ -18,7 +18,7 @@ use max_core::team::TeamId;
 use crate::rng::DriverRng;
 use crate::DriverSignal;
 
-use super::{EnemyCensusEntry, SeenEnemy, StrategyState, ThreatMap};
+use super::{EnemyCensusEntry, SeenEnemy, StrategyState, ThreatMap, ValueField, ValueWeights};
 
 /// Every field of the driver state as a typed playact slot.
 ///
@@ -117,4 +117,9 @@ pub(super) struct AiBlackboardState {
     pub(super) threat_map: ThreatMap,
     /// The driver's own generator.
     pub(super) rng: DriverRng,
+    /// The static value-function weights of the active strategy profile
+    /// (`ai-memory-architecture.md` §3.2, `playact-adoption.md` §5).
+    pub(super) value_weights: ValueWeights,
+    /// The lazy value-field cache `V(c)` of the current observation.
+    pub(super) value_field: ValueField,
 }

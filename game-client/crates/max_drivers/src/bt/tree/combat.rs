@@ -81,6 +81,7 @@ pub(super) fn pick_engagement(
     let demand = demand_quarters.max(1);
     let threat = blackboard.threat_map();
     let mut candidates: Vec<Scored<Engagement>> = Vec::new();
+    let weights = blackboard.value_weights();
 
     for enemy in enemies {
         let target_hits = enemy
@@ -116,12 +117,16 @@ pub(super) fn pick_engagement(
         let anchor = in_range
             .iter()
             .min_by_key(|unit| (blackboard::chebyshev(unit.grid, enemy.grid), unit.id))?;
-        let score =
-            heuristics::target_score(anchor, enemy.unit_type, enemy.grid, target_hits, projected)
-                .score;
+        let features = heuristics::target_features(
+            anchor,
+            enemy.unit_type,
+            enemy.grid,
+            target_hits,
+            projected,
+        );
 
         candidates.push(Scored {
-            score,
+            utility: utility::UtilityScore::target(features),
             value: Engagement {
                 target: enemy.clone(),
                 attackers: in_range,
@@ -129,9 +134,10 @@ pub(super) fn pick_engagement(
         });
     }
 
-    // The `UtilitySelector` ranks the feasible engagements by our `P(t)` score; the
-    // scan order of the view is the tie order, exactly as the former strict `>` scan.
-    utility::pick(candidates)
+    // The `UtilitySelector` ranks the feasible engagements by the value function's
+    // `P(t)` under the active weights; the scan order of the view is the tie order,
+    // exactly as the former strict `>` scan.
+    utility::pick(weights, candidates)
 }
 
 /// One engagement the group accepts.

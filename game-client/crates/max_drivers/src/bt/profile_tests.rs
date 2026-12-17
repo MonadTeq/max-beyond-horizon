@@ -10,6 +10,7 @@
 use max_core::enums::{AiStrategy, TeamClan, UnitType};
 
 use super::{StrategyProfile, UPGRADE_TARGET_BONUS};
+use crate::bt::blackboard::ValueWeights;
 
 /// The ten strategies of the oracle: one profile each, in `AiStrategy` order.
 #[test]
@@ -28,6 +29,7 @@ fn every_strategy_has_exactly_one_profile() {
 
     let mut names: Vec<&str> = profiles.iter().map(StrategyProfile::name).collect();
     names.sort_unstable();
+
     names.dedup();
 
     assert_eq!(names.len(), AiStrategy::COUNT, "strategy names are unique");
@@ -631,4 +633,18 @@ fn the_reserve_goal_is_the_oracle_percent() {
 
     assert!(quota(300) > quota(100), "the quota grows with the threat");
     assert_eq!(quota(100), 50);
+}
+
+/// `playact-adoption.md` §5 / `ai-memory-architecture.md` §3.2: every profile carries
+/// the static value weights, and the default block is the former scoring constants.
+#[test]
+fn every_profile_carries_the_default_value_weights() {
+    for profile in StrategyProfile::all() {
+        assert_eq!(
+            profile.value,
+            ValueWeights::DEFAULT,
+            "{:?} must carry the default value weights",
+            profile.strategy
+        );
+    }
 }

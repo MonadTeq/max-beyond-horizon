@@ -64,7 +64,7 @@ pub(super) fn finish_target(blackboard: &AiBlackboard, ratio: i32) -> Option<Fin
         .iter()
         .map(|enemy| enemy.id)
         .collect();
-    let mut candidates: Vec<(i32, (i16, i16, i16), FinishTarget)> = Vec::new();
+    let mut candidates: Vec<(utility::UtilityScore, (i16, i16, i16), FinishTarget)> = Vec::new();
 
     for enemy in blackboard.visible_enemies() {
         let building = heuristics::unit_flags_for(enemy.unit_type) & unit_flags::STATIONARY != 0;
@@ -126,16 +126,17 @@ pub(super) fn finish_target(blackboard: &AiBlackboard, ratio: i32) -> Option<Fin
         }
     }
 
-    // The `UtilitySelector` ranks the targets by our `P(t)` score. The former key was
-    // `(score, x, y, id)` with the maximum winning, so the tie key is ordered ascending
-    // and the selector's insertion-order tie-break keeps the same winner.
-    utility::pick_with_ties(candidates)
+    // The `UtilitySelector` ranks the targets by the value function's `P(t)` under the
+    // active weights. The former key was `(score, x, y, id)` with the maximum winning,
+    // so the tie key is ordered ascending and the selector's insertion-order tie-break
+    // keeps the same winner.
+    utility::pick_with_ties(blackboard.value_weights(), candidates)
 }
 
-/// Scores one endgame candidate by `P(t)` and records it with its tie key.
+/// Builds one endgame candidate's `P(t)` features and records it with its tie key.
 fn push_finish_candidate(
     attackers: &[ViewUnit],
-    candidates: &mut Vec<(i32, (i16, i16, i16), FinishTarget)>,
+    candidates: &mut Vec<(utility::UtilityScore, (i16, i16, i16), FinishTarget)>,
     cell: Point,
     unit_type: UnitType,
     id: Option<u16>,
@@ -157,7 +158,7 @@ fn push_finish_candidate(
         })
         .map(|unit| heuristics::damage(unit.unit_type))
         .sum();
-    let score = heuristics::target_score(anchor, unit_type, cell, hits, projected).score;
+    let features = heuristics::target_features(anchor, unit_type, cell, hits, projected);
     let tie = (
         cell.x,
         cell.y,
@@ -165,7 +166,7 @@ fn push_finish_candidate(
     );
 
     candidates.push((
-        score,
+        utility::UtilityScore::target(features),
         tie,
         FinishTarget {
             cell,

@@ -15,22 +15,41 @@ use crate::bt::utility;
 /// The weights are the tree's data, tuned during the cycle-1 training run: a high
 /// `SITE_WEIGHT_HUB` keeps the expansion next to the base instead of the richer but
 /// distant field (the constructor then walks half the map and never finishes inside a
-/// normal match).
-pub const MINE_WEIGHT_ORE: i32 = 1;
+/// normal match). These constants are the magnitudes of the default [`ValueWeights`]
+/// block (`ai-memory-architecture.md` §3.2); the scoring reads the block, the
+/// constants stay as the compatibility surface.
+pub const MINE_WEIGHT_ORE: i32 = ValueWeights::DEFAULT.resource;
 /// Weight of the distance to the team hub in `E_mine` and `E_build`.
-pub const SITE_WEIGHT_HUB: i32 = 4;
+pub const SITE_WEIGHT_HUB: i32 = -ValueWeights::DEFAULT.proximity;
 /// Weight of the threat sum in both site scores.
-pub const SITE_WEIGHT_THREAT: i32 = 2;
+pub const SITE_WEIGHT_THREAT: i32 = -ValueWeights::DEFAULT.threat;
 /// Penalty of an unusable (`Flat = 0`) site in `E_mine`.
-pub const MINE_WEIGHT_FLAT: i32 = 24;
+pub const MINE_WEIGHT_FLAT: i32 = -ValueWeights::DEFAULT.flat;
 /// Weight of the base connectivity in `E_build`.
-pub const BUILD_WEIGHT_CONNECTIVITY: i32 = 8;
+pub const BUILD_WEIGHT_CONNECTIVITY: i32 = ValueWeights::DEFAULT.connectivity;
 /// Radius of the ring scan around the resource cells and the hub (§3.4: `≤ 8`).
 pub const SITE_SEARCH_RADIUS: i16 = 8;
 
 /// `E_mine(c)` of §3.4 at a clipped, integral score.
 pub fn mine_site_score(view: &PlayerView, threat: &ThreatMap, corner: Point) -> i32 {
-    mine_site_score_with_ore(ore_window(view, corner), view, threat, corner, None)
+    mine_site_score_with_weights(view, threat, corner, ValueWeights::DEFAULT)
+}
+
+/// `E_mine(c)` under an explicit weight block.
+pub fn mine_site_score_with_weights(
+    view: &PlayerView,
+    threat: &ThreatMap,
+    corner: Point,
+    weights: ValueWeights,
+) -> i32 {
+    mine_site_score_with_ore_and_weights(
+        ore_window(view, corner),
+        view,
+        threat,
+        corner,
+        None,
+        weights,
+    )
 }
 
 /// `E_mine(c)` with an explicit resource value (the caller may count only unmined
@@ -42,18 +61,28 @@ pub fn mine_site_score_with_ore(
     corner: Point,
     ignore: Option<UnitId>,
 ) -> i32 {
-    let distance = i32::from(chebyshev(corner, hub(view)));
-    let danger = threat.damage_at(corner);
-    let flat = if flat_site(view, corner, 2, ignore) {
-        1
-    } else {
-        0
+    mine_site_score_with_ore_and_weights(ore, view, threat, corner, ignore, ValueWeights::DEFAULT)
+}
+
+/// [`mine_site_score_with_ore`] under an explicit weight block.
+pub fn mine_site_score_with_ore_and_weights(
+    ore: i32,
+    view: &PlayerView,
+    threat: &ThreatMap,
+    corner: Point,
+    ignore: Option<UnitId>,
+    weights: ValueWeights,
+) -> i32 {
+    let features = ValueFeatures {
+        threat: threat.damage_at(corner),
+        resource: ore,
+        proximity: i32::from(chebyshev(corner, hub(view))),
+        front: 0,
+        connectivity: 0,
+        flat: flat_site(view, corner, 2, ignore),
     };
 
-    MINE_WEIGHT_ORE * ore
-        - SITE_WEIGHT_HUB * distance
-        - SITE_WEIGHT_THREAT * danger
-        - MINE_WEIGHT_FLAT * (1 - flat)
+    weights.mine_value(&features)
 }
 
 /// The best mine corner next to a resource cell, or `None` when every candidate is
@@ -76,8 +105,26 @@ pub fn best_mine_site_for(
     keep: impl Fn(&Point) -> bool,
     ignore: Option<UnitId>,
 ) -> Option<Point> {
-    let team_hub = hub(view);
-    let mut candidates: Vec<(i32, (i32, i16, i16), Point)> = Vec::new();
+    let mut field = ValueField::default();
+
+    best_mine_site_for_with(view, threat, keep, ignore, &mut field)
+}
+
+/// [`best_mine_site_for`] under the weight block and lazy value field of `field`.
+///
+/// The candidate score is the value function `ValueWeights::mine_value` applied to the
+/// candidate's integer features (the threat and hub proximity come from the value-field
+/// cache); the playact `UtilitySelector` ranks the candidates, the tie key is
+/// `(distance to the hub, cell.x, cell.y)`.
+pub fn best_mine_site_for_with(
+    view: &PlayerView,
+    threat: &ThreatMap,
+    keep: impl Fn(&Point) -> bool,
+    ignore: Option<UnitId>,
+    field: &mut ValueField,
+) -> Option<Point> {
+    let weights = field.weights;
+    let mut candidates: Vec<(utility::UtilityScore, (i32, i16, i16), Point)> = Vec::new();
 
     for resource in &view.map.resources {
         if resource.amount == 0 {
@@ -107,16 +154,26 @@ pub fn best_mine_site_for(
                     continue;
                 }
 
-                let score = mine_site_score_with_ore(ore, view, threat, corner, ignore);
-                let distance = i32::from(chebyshev(corner, team_hub));
-                let tie = (distance, corner.x, corner.y);
+                let features = ValueFeatures {
+                    threat: field.threat_at(threat, corner),
+                    resource: ore,
+                    proximity: field.proximity_at(view, corner),
+                    front: 0,
+                    connectivity: 0,
+                    flat: true,
+                };
+                let tie = (features.proximity, corner.x, corner.y);
 
-                candidates.push((score, tie, corner));
+                candidates.push((
+                    utility::UtilityScore::cell(features, utility::CellPurpose::Mine),
+                    tie,
+                    corner,
+                ));
             }
         }
     }
 
-    utility::pick_with_ties(candidates)
+    utility::pick_with_ties(weights, candidates)
 }
 
 /// `Connectivity(c)` of §3.4 — the share of ring-1 cells occupied by an own building.
@@ -148,11 +205,26 @@ pub fn connectivity(view: &PlayerView, corner: Point) -> i32 {
 
 /// `E_build(c)` of §3.4.
 pub fn build_site_score(view: &PlayerView, threat: &ThreatMap, corner: Point) -> i32 {
-    let link = connectivity(view, corner);
-    let distance = i32::from(chebyshev(corner, hub(view)));
-    let danger = threat.damage_at(corner);
+    build_site_score_with_weights(view, threat, corner, ValueWeights::DEFAULT)
+}
 
-    BUILD_WEIGHT_CONNECTIVITY * link - SITE_WEIGHT_HUB * distance - SITE_WEIGHT_THREAT * danger
+/// `E_build(c)` under an explicit weight block.
+pub fn build_site_score_with_weights(
+    view: &PlayerView,
+    threat: &ThreatMap,
+    corner: Point,
+    weights: ValueWeights,
+) -> i32 {
+    let features = ValueFeatures {
+        threat: threat.damage_at(corner),
+        resource: 0,
+        proximity: i32::from(chebyshev(corner, hub(view))),
+        front: 0,
+        connectivity: connectivity(view, corner),
+        flat: true,
+    };
+
+    weights.build_value(&features)
 }
 
 /// The best building corner next to the base, or `None`.
@@ -168,6 +240,25 @@ pub fn best_build_site(
     size: i16,
     ignore: Option<UnitId>,
 ) -> Option<Point> {
+    let mut field = ValueField::default();
+
+    best_build_site_with(view, threat, size, ignore, &mut field)
+}
+
+/// [`best_build_site`] under the weight block and lazy value field of `field`.
+///
+/// The candidate score is the value function `ValueWeights::build_value` applied to the
+/// candidate's integer features (threat, hub proximity and connectivity come from the
+/// value-field cache); the playact `UtilitySelector` ranks the candidates, the tie key is
+/// `(distance to the hub, cell.x, cell.y)`.
+pub fn best_build_site_with(
+    view: &PlayerView,
+    threat: &ThreatMap,
+    size: i16,
+    ignore: Option<UnitId>,
+    field: &mut ValueField,
+) -> Option<Point> {
+    let weights = field.weights;
     let anchors: Vec<Point> = view
         .own_units
         .iter()
@@ -179,8 +270,7 @@ pub fn best_build_site(
         return None;
     }
 
-    let team_hub = hub(view);
-    let mut candidates: Vec<(i32, (i32, i16, i16), Point)> = Vec::new();
+    let mut candidates: Vec<(utility::UtilityScore, (i32, i16, i16), Point)> = Vec::new();
 
     for anchor in anchors {
         for radius in 1..=SITE_SEARCH_RADIUS {
@@ -189,14 +279,26 @@ pub fn best_build_site(
                     continue;
                 }
 
-                let tie = (i32::from(chebyshev(corner, team_hub)), corner.x, corner.y);
+                let features = ValueFeatures {
+                    threat: field.threat_at(threat, corner),
+                    resource: 0,
+                    proximity: field.proximity_at(view, corner),
+                    front: 0,
+                    connectivity: field.connectivity_at(view, corner),
+                    flat: true,
+                };
+                let tie = (features.proximity, corner.x, corner.y);
 
-                candidates.push((build_site_score(view, threat, corner), tie, corner));
+                candidates.push((
+                    utility::UtilityScore::cell(features, utility::CellPurpose::Build),
+                    tie,
+                    corner,
+                ));
             }
         }
     }
 
-    utility::pick_with_ties(candidates)
+    utility::pick_with_ties(weights, candidates)
 }
 
 /// The building footprint of a type in cells (`production::footprint`, 1 or 2).
@@ -274,22 +376,16 @@ pub fn is_quad(unit_type: UnitType) -> bool {
 // ---------------------------------------------------------------------------
 
 /// Constants of the target score `P(t)` (§3.5); tree data, not canon.
-pub const TARGET_WEIGHT_PRIORITY: i32 = 3;
+///
+/// The magnitudes of the default [`ValueWeights`] target block; the scoring reads the
+/// block, the constants stay as the compatibility surface.
+pub const TARGET_WEIGHT_PRIORITY: i32 = ValueWeights::DEFAULT.target_priority;
 /// Weight of the oracle's `GetTargetWorth` term.
-pub const TARGET_WEIGHT_WORTH: i32 = 2;
+pub const TARGET_WEIGHT_WORTH: i32 = ValueWeights::DEFAULT.target_worth;
 /// Weight of the normalized Chebyshev distance to the target.
-pub const TARGET_WEIGHT_DISTANCE: i32 = 4;
+pub const TARGET_WEIGHT_DISTANCE: i32 = -ValueWeights::DEFAULT.target_distance;
 /// Weight of the "how much of the target's durability is left" term.
-pub const TARGET_WEIGHT_DAMAGE: i32 = 2;
-
-/// The score of one visible enemy for one attacker (§3.5).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TargetScore {
-    /// `P(t)` — higher is better.
-    pub score: i32,
-    /// The Chebyshev distance the score was computed at.
-    pub distance: i16,
-}
+pub const TARGET_WEIGHT_DAMAGE: i32 = -ValueWeights::DEFAULT.target_damage;
 
 /// `Worth(t)` of §2.3 as a type-level value (1..=7).
 ///
@@ -348,6 +444,30 @@ pub fn is_key_facility(unit_type: UnitType) -> bool {
     )
 }
 
+/// The integer features of `P(t)` for `attacker` against a target of `target_type`
+/// at `target_cell` (the value function consumes these; the legacy `target_score` is
+/// their default-weight projection).
+pub fn target_features(
+    attacker: &ViewUnit,
+    target_type: UnitType,
+    target_cell: Point,
+    target_hits: i32,
+    projected_damage: i32,
+) -> TargetFeatures {
+    let distance = chebyshev(attacker.grid, target_cell);
+    let reach_radius = reach(attacker.unit_type).max(1);
+    let one_shot = projected_damage >= target_hits;
+    let hits = target_hits.max(1);
+
+    TargetFeatures {
+        priority: target_priority(target_type, one_shot),
+        worth: target_worth(target_type),
+        distance_term: (i32::from(distance) * 16 / i32::from(reach_radius.max(1))).min(0x200),
+        damage_term: (hits - projected_damage).max(0) * 16 / hits,
+        distance,
+    }
+}
+
 /// `P(t)` for `attacker` against a visible enemy of `target_type` at `target_cell`.
 pub fn target_score(
     attacker: &ViewUnit,
@@ -356,22 +476,34 @@ pub fn target_score(
     target_hits: i32,
     projected_damage: i32,
 ) -> TargetScore {
-    let distance = chebyshev(attacker.grid, target_cell);
-    let reach_radius = reach(attacker.unit_type).max(1);
-    let one_shot = projected_damage >= target_hits;
-    let hits = target_hits.max(1);
+    target_score_with_weights(
+        attacker,
+        target_type,
+        target_cell,
+        target_hits,
+        projected_damage,
+        ValueWeights::DEFAULT,
+    )
+}
 
-    let priority = target_priority(target_type, one_shot);
-    let worth = target_worth(target_type);
-    let distance_term = i32::from(distance) * 16 / i32::from(reach_radius.max(1));
-    let damage_term = (hits - projected_damage).max(0) * 16 / hits;
+/// `P(t)` under an explicit weight block.
+pub fn target_score_with_weights(
+    attacker: &ViewUnit,
+    target_type: UnitType,
+    target_cell: Point,
+    target_hits: i32,
+    projected_damage: i32,
+    weights: ValueWeights,
+) -> TargetScore {
+    let features = target_features(
+        attacker,
+        target_type,
+        target_cell,
+        target_hits,
+        projected_damage,
+    );
 
-    TargetScore {
-        score: TARGET_WEIGHT_PRIORITY * priority + TARGET_WEIGHT_WORTH * worth
-            - TARGET_WEIGHT_DISTANCE * distance_term.min(0x200)
-            - TARGET_WEIGHT_DAMAGE * damage_term,
-        distance,
-    }
+    weights.action_value(&features)
 }
 
 // ---------------------------------------------------------------------------

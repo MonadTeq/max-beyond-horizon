@@ -10,6 +10,7 @@ use max_core::enums::AiStrategy;
 use max_core::observer::AiVisibleEventKind;
 
 use super::*;
+use crate::bt::blackboard::ValueWeights;
 use crate::rng::DriverRng;
 
 /// Every strategy converts to the engine enum and back without loss (`D2`).
@@ -174,6 +175,64 @@ fn malformed_settings_are_the_disabled_default() {
         (settings.window_min, settings.window_max),
         (default.window_min, default.window_max)
     );
+}
+
+/// `playact-adoption.md` §5: the value weights are parsed from the additive keys, the
+/// absent keys keep their defaults, and a tuned block is a slot override.
+#[test]
+fn the_value_weights_override_parses_additively() {
+    let settings = StrategySettings::from_settings(
+        "{\"strategy\":\"auto\",\"value_threat\":-5,\"value_resource\":2,\
+         \"value_proximity\":-7,\"value_front\":1,\"value_connectivity\":9,\
+         \"value_flat\":-12,\"target_priority\":4,\"target_worth\":3,\
+         \"target_distance\":-6,\"target_damage\":-1}",
+    );
+
+    assert!(settings.value_overridden);
+    assert_eq!(
+        settings.value,
+        ValueWeights {
+            threat: -5,
+            resource: 2,
+            proximity: -7,
+            front: 1,
+            connectivity: 9,
+            flat: -12,
+            target_priority: 4,
+            target_worth: 3,
+            target_distance: -6,
+            target_damage: -1,
+        }
+    );
+    assert_eq!(settings.value_override(), Some(settings.value));
+
+    let partial = StrategySettings::from_settings("{\"value_threat\":-5}");
+    let mut expected = ValueWeights::DEFAULT;
+    expected.threat = -5;
+
+    assert!(partial.value_overridden);
+    assert_eq!(partial.value, expected);
+    assert_eq!(partial.value.proximity, ValueWeights::DEFAULT.proximity);
+
+    let plain = StrategySettings::from_settings("{\"strategy\":\"auto\"}");
+
+    assert!(!plain.value_overridden);
+    assert_eq!(plain.value_override(), None);
+}
+
+/// The directive carries a value override into the profile; without one the strategy's
+/// own default block reaches the tree.
+#[test]
+fn the_directive_carries_the_value_override() {
+    let settings = StrategySettings::from_settings("{\"value_threat\":-5}");
+    let tuned = Directive::for_strategy_with_settings(Strategy::Air, &settings);
+
+    assert_eq!(tuned.profile.value.threat, -5);
+    assert_eq!(tuned.profile.value.resource, ValueWeights::DEFAULT.resource);
+
+    let default = Directive::for_strategy(Strategy::Air);
+
+    assert_eq!(default.profile.value, ValueWeights::DEFAULT);
 }
 
 /// The canonical HUD lines (owner decision 2026-12-06, `strategic-layer-risks.md` §4).

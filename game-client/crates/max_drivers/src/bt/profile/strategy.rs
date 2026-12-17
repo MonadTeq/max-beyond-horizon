@@ -333,6 +333,9 @@ impl StrategyProfile {
             // Cycle 6: a stale attack order and a spent sighting are released; the
             // sweep then takes over (the long soak's late-game stall).
             release_stale_targets: true,
+            // Cycle 7: the value-function weights; the default reproduces the former
+            // scoring constants, the settings profile may override them.
+            value: ValueWeights::DEFAULT,
         }
     }
 

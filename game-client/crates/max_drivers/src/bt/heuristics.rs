@@ -37,6 +37,7 @@ use max_core::{
 };
 
 use super::blackboard::{chebyshev, ThreatMap};
+pub use super::blackboard::{TargetFeatures, TargetScore, ValueFeatures, ValueField, ValueWeights};
 
 // The `heuristics` body is split by concern into private child
 // modules (HR-2.2); their items are re-exported below, so the
@@ -73,9 +74,12 @@ pub use self::geometry::unit_on_cell;
 pub use self::geometry::unit_value;
 pub use self::geometry::window_4x4;
 pub use self::scoring::best_build_site;
+pub use self::scoring::best_build_site_with;
 pub use self::scoring::best_mine_site;
 pub use self::scoring::best_mine_site_for;
+pub use self::scoring::best_mine_site_for_with;
 pub use self::scoring::build_site_score;
+pub use self::scoring::build_site_score_with_weights;
 pub use self::scoring::connectivity;
 pub use self::scoring::covering_sites;
 pub use self::scoring::is_builder;
@@ -86,13 +90,16 @@ pub use self::scoring::is_quad;
 pub use self::scoring::mine_covers;
 pub use self::scoring::mine_site_score;
 pub use self::scoring::mine_site_score_with_ore;
+pub use self::scoring::mine_site_score_with_ore_and_weights;
+pub use self::scoring::mine_site_score_with_weights;
 pub use self::scoring::near_own_building;
 pub use self::scoring::site_still_usable;
+pub use self::scoring::target_features;
 pub use self::scoring::target_priority;
 pub use self::scoring::target_score;
+pub use self::scoring::target_score_with_weights;
 pub use self::scoring::target_worth;
 pub use self::scoring::unit_footprint;
-pub use self::scoring::TargetScore;
 pub use self::scoring::BUILD_WEIGHT_CONNECTIVITY;
 pub use self::scoring::MINE_WEIGHT_FLAT;
 pub use self::scoring::MINE_WEIGHT_ORE;

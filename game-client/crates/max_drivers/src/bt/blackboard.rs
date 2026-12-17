@@ -44,9 +44,11 @@ pub static COMMAND_OUTBOX: Key<CommandBuffer<max_core::input::Command>> =
 mod census;
 mod state;
 mod strategy_state;
+mod value;
 
 pub use self::census::EnemyCensusEntry;
 pub use self::strategy_state::STRATEGY_LOG_CAPACITY;
+pub use self::value::{TargetFeatures, TargetScore, ValueFeatures, ValueField, ValueWeights};
 
 use self::state::AiBlackboardState;
 use self::strategy_state::StrategyState;
@@ -340,6 +342,8 @@ impl AiBlackboard {
             surveyed: vec![false; max_core::MAP_TILES],
             threat_map: ThreatMap::default(),
             rng,
+            value_weights: ValueWeights::default(),
+            value_field: ValueField::default(),
         };
         let mut board = playact::Blackboard::new();
         state.write_to(&mut board);
@@ -445,6 +449,10 @@ impl AiBlackboard {
         self.board.set(&AiBlackboardState::SEQ, seq);
         self.board.set(&AiBlackboardState::PHASE, phase);
         self.board.set(&AiBlackboardState::TURN_COUNTER, turn);
+        // A new observation changes every feature and therefore the value field
+        // (`ai-memory-architecture.md` §3.3): the cached V(c) is rebuilt lazily.
+        self.state_mut(&AiBlackboardState::VALUE_FIELD)
+            .invalidate(seq);
         self.board
             .set(&AiBlackboardState::HISTORY, view.history.clone());
         self.board.set(&AiBlackboardState::RESYNCED, resync);

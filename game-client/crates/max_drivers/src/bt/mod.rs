@@ -33,8 +33,9 @@ pub mod tree;
 mod utility;
 
 pub use blackboard::{
-    chebyshev, AiBlackboard, EnemyCensusEntry, SeenEnemy, ThreatEntry, ThreatMap, COMMAND_OUTBOX,
-    DEFAULT_THREAT_RADIUS, JOURNAL_CAPACITY, STRATEGY_LOG_CAPACITY,
+    chebyshev, AiBlackboard, EnemyCensusEntry, SeenEnemy, TargetFeatures, ThreatEntry, ThreatMap,
+    ValueFeatures, ValueField, ValueWeights, COMMAND_OUTBOX, DEFAULT_THREAT_RADIUS,
+    JOURNAL_CAPACITY, STRATEGY_LOG_CAPACITY,
 };
 pub use builder::{reference_tree, training_tree, training_tree_for};
 pub use driver::{

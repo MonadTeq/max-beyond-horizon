@@ -17,6 +17,7 @@ policy is [`hard-requirements.md` §2 and §8](../../../docs/development/hard-re
 | File | Module | Purpose |
 |---|---|---|
 | `src/bt/blackboard.rs` | `crate::bt::blackboard` | The driver's blackboard (`W`): observation, event journal, resync history and threat map. |
+| `src/bt/blackboard/value.rs` | `crate::bt::blackboard::value` | The value function: weights, integer features, lazy `V(c)` cache and target action value. |
 | `src/bt/driver.rs` | `crate::bt::driver` | `BtDriver`/`SyncBtDriver` and the reference/training tree builders. |
 | `src/bt/heuristics.rs` | `crate::bt::heuristics` | Chebyshev heuristics of the training tree — metric, sites and targets. |
 | `src/bt/heuristics/geometry.rs` | `crate::bt::heuristics::geometry` | Chebyshev metric, cell sets, static unit data and map queries. |
@@ -32,6 +33,7 @@ policy is [`hard-requirements.md` §2 and §8](../../../docs/development/hard-re
 | `src/bt/tree/construction.rs` | `crate::bt::tree::construction` | Construction branches: building sites, exits and finished work. |
 | `src/bt/tree/economy.rs` | `crate::bt::tree::economy` | Economy branches: mining, production, upgrades, surveyors and scouts. |
 | `src/bt/tree/endgame.rs` | `crate::bt::tree::endgame` | Finish-off branch: target choice and army concentration. |
+| `src/bt/utility.rs` | `crate::bt::utility` | Playact `UtilitySelector` ranking of the tactical choices over the value function. |
 | `src/driver.rs` | `crate::driver` | The driver contract (`PlayerDriver`) and its value types. |
 | `src/event/channel.rs` | `crate::event::channel` | The bounded, non-blocking driver channel. |
 | `src/event/host.rs` | `crate::event::host` | The host-side adapter that runs an engine on a driver thread. |

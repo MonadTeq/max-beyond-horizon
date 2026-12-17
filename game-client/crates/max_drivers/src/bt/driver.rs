@@ -220,6 +220,27 @@ impl DriverEngine for BtDriver {
         self.strategy_cooldown =
             crate::strategy::SwitchCooldown::new(self.strategy.min_stable_turns);
 
+        // `playact-adoption.md` §5: a slot override of the value weights reaches the
+        // standing profile even before/without a strategic evaluation; the weights are
+        // baked into the profile tree's root node, so a change rebuilds that tree. The
+        // strategy layer applies the same override to every directive it commits.
+        if let Some(value) = self.strategy.value_override() {
+            if let Some(profile) = self.profile {
+                if profile.value != value {
+                    let mut tuned = profile;
+
+                    tuned.value = value;
+                    self.profile = Some(tuned);
+                    self.tree = training_tree_for(tuned);
+                    self.tree.set_step_budget(
+                        usize::try_from(self.max_operations).unwrap_or(usize::MAX),
+                    );
+                    initialize_tree_events(&mut self.tree);
+                    self.event_cursor = 0;
+                }
+            }
+        }
+
         // Strategies as data: the profile is the layer's directive. The constructed
         // profile is the placeholder for the first tick (the Start baseline), and
         // `configure` no longer accepts a strategy name from the settings: the

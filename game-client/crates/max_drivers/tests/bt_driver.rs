@@ -14,10 +14,13 @@ use max_core::team::{TeamId, TeamKind};
 use max_core::unit::UnitId;
 use max_core::universe::GameUniverse;
 
-use max_drivers::bt::{reference_tree, AiBlackboard, BtDriver, JOURNAL_CAPACITY};
+use max_drivers::bt::{
+    reference_tree, AiBlackboard, BtDriver, StrategyProfile, ValueWeights, JOURNAL_CAPACITY,
+};
 use max_drivers::event::{DriverEngine, ThreadMode};
 use max_drivers::{
-    fair_training_driver, fair_training_driver_with_mode, DriverRng, DriverSignal, PlayerDriver,
+    fair_training_driver, fair_training_driver_with_mode, DriverConfig, DriverRng, DriverSignal,
+    PlayerDriver,
 };
 
 fn world() -> GameUniverse {
@@ -461,4 +464,64 @@ fn the_tree_only_orders_own_units() {
 
     assert_eq!(units, vec![own]);
     assert!(!units.contains(&enemy));
+}
+
+/// `playact-adoption.md` §5: the value weights are static profile data and reach the
+/// tree's blackboard before the tick; the same block is used on every tick.
+#[test]
+fn the_profile_value_weights_reach_the_tree_blackboard() {
+    let mut universe = world();
+    universe
+        .spawn_unit(UnitType::Tank, TeamId::RED, Point::new(20, 20), 0)
+        .expect("red tank");
+
+    let value = ValueWeights {
+        threat: -7,
+        connectivity: 3,
+        ..ValueWeights::DEFAULT
+    };
+    let profile = StrategyProfile {
+        value,
+        ..StrategyProfile::default()
+    };
+    let mut blackboard = blackboard_of(&universe);
+    let mut driver = BtDriver::training_with(profile);
+
+    let _ = driver.tick(&mut blackboard);
+    assert_eq!(blackboard.value_weights(), value);
+
+    let _ = driver.tick(&mut blackboard);
+    assert_eq!(
+        blackboard.value_weights(),
+        value,
+        "the static profile block is the same on every tick"
+    );
+}
+
+/// `playact-adoption.md` §5: a slot settings override of the value weights reaches the
+/// standing profile before the tree tick (even with the strategic layer off).
+#[test]
+fn the_settings_value_override_reaches_the_tree_blackboard() {
+    let mut universe = world();
+    universe
+        .spawn_unit(UnitType::Tank, TeamId::RED, Point::new(20, 20), 0)
+        .expect("red tank");
+
+    let mut blackboard = blackboard_of(&universe);
+    let mut driver = BtDriver::training();
+    let config = DriverConfig::for_slot(TeamId::RED)
+        .with_settings("{\"value_threat\":-9,\"target_priority\":7}");
+
+    DriverEngine::configure(&mut driver, &config);
+    let _ = driver.tick(&mut blackboard);
+
+    let weights = blackboard.value_weights();
+
+    assert_eq!(weights.threat, -9);
+    assert_eq!(weights.target_priority, 7);
+    assert_eq!(weights.resource, ValueWeights::DEFAULT.resource);
+    assert_eq!(
+        weights.target_distance,
+        ValueWeights::DEFAULT.target_distance
+    );
 }

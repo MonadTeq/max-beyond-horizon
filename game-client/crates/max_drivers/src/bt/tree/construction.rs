@@ -152,9 +152,9 @@ pub(super) fn release_finished_work(
 
 /// [`build_building_leaf`]: `ORDER_BUILD` (`08/P4`) on an idle builder.
 ///
-/// The site is the best Chebyshev corner: [`heuristics::best_mine_site_for`] for a
-/// mining station (the `E_mine` score) and [`heuristics::best_build_site`] for the other
-/// buildings (the `E_build` score).
+/// The site is the best Chebyshev corner ranked by the value function under the active
+/// `ValueWeights`: `E_mine(c)` for a mining station and `E_build(c)` for the other
+/// buildings (the lazy `ValueField` of the blackboard caches the shared features).
 pub(super) fn build_building(
     blackboard: &mut AiBlackboard,
     outbox: &mut Outbox,
@@ -191,32 +191,35 @@ pub(super) fn build_building(
         return Status::Success;
     }
 
-    let Some(view) = blackboard.view() else {
-        return Status::Failure;
-    };
-    let threat = blackboard.threat_map();
     let mines: Vec<ViewUnit> = blackboard.own_mines().into_iter().cloned().collect();
     let keep_cell = |cell: &Point| {
         !mines
             .iter()
             .any(|mine| heuristics::mine_covers(mine, *cell))
     };
+    let size = heuristics::unit_footprint(unit_type);
 
     // A site that covers the builder can start at once (no walk): the player's
     // `GameManager_PathBuild` confirmation is exactly such an anchor. It is taken only
     // when it is also a good site — the building then still stands next to the base
     // (`near_own_building`) or, for a mine, over the ore (`site_still_usable`).
-    let covering = heuristics::covering_sites(builder.grid, unit_type)
+    let covering: Vec<Point> = {
+        let Some(view) = blackboard.view() else {
+            return Status::Failure;
+        };
+
+        heuristics::covering_sites(builder.grid, unit_type)
+            .into_iter()
+            .filter(|site| heuristics::site_still_usable(view, unit_type, *site, Some(builder_id)))
+            .filter(|site| {
+                unit_type == UnitType::MiningStation || heuristics::near_own_building(view, *site)
+            })
+            .filter(|site| unit_type != UnitType::MiningStation || keep_cell(site))
+            .collect()
+    };
+    let covering = covering
         .into_iter()
-        .filter(|site| heuristics::site_still_usable(view, unit_type, *site, Some(builder_id)))
-        .filter(|site| {
-            unit_type == UnitType::MiningStation || heuristics::near_own_building(view, *site)
-        })
-        .filter(|site| unit_type != UnitType::MiningStation || keep_cell(site))
-        .max_by_key(|site| match unit_type {
-            UnitType::MiningStation => heuristics::mine_site_score(view, &threat, *site),
-            _ => heuristics::build_site_score(view, &threat, *site),
-        });
+        .max_by_key(|site| blackboard.site_score(unit_type, *site));
 
     // A builder already walking to a committed site keeps that target. The site
     // score carries the Chebyshev distance to the team hub (`E_mine`/`E_build`), and
@@ -225,9 +228,15 @@ pub(super) fn build_building(
     // oscillates instead of arriving. The oracle's `TaskCreateBuilding` owns its
     // `site` for the whole walk (`taskcreatebuilding.cpp`: a task field until
     // `Finish`/`Abort`); the blackboard intent is that commitment.
-    let walking = blackboard
-        .construction_site(builder_id)
-        .filter(|site| heuristics::site_still_usable(view, unit_type, *site, Some(builder_id)));
+    let walking = {
+        let Some(view) = blackboard.view() else {
+            return Status::Failure;
+        };
+
+        blackboard
+            .construction_site(builder_id)
+            .filter(|site| heuristics::site_still_usable(view, unit_type, *site, Some(builder_id)))
+    };
 
     let mut site = if walking.is_some() {
         // A committed walk is not abandoned for a covering corner on the way.
@@ -237,18 +246,11 @@ pub(super) fn build_building(
     };
 
     if site.is_none() {
-        let picked = if unit_type == UnitType::MiningStation {
-            heuristics::best_mine_site_for(view, &threat, keep_cell, Some(builder_id))
+        site = if unit_type == UnitType::MiningStation {
+            blackboard.best_mine_site_for(keep_cell, Some(builder_id))
         } else {
-            heuristics::best_build_site(
-                view,
-                &threat,
-                heuristics::unit_footprint(unit_type),
-                Some(builder_id),
-            )
+            blackboard.best_build_site(size, Some(builder_id))
         };
-
-        site = picked;
     }
 
     let Some(site) = site else {
@@ -277,7 +279,6 @@ pub(super) fn build_building(
     // so a builder that does not stand on (or inside the 2×2 anchor of) the chosen
     // site walks there first; the build is re-issued on the next turn, when it stands
     // on the anchor.
-    let size = heuristics::unit_footprint(unit_type);
     let covers = heuristics::footprint_cells(site, size).contains(&builder.grid);
 
     if !covers {

@@ -435,17 +435,26 @@ pub fn apply_directive(blackboard: &mut AiBlackboard, strategy: Strategy) {
     };
     let trigger = pending_trigger(blackboard);
 
-    apply_directive_scored(blackboard, strategy, scores, trigger, false);
+    apply_directive_scored(
+        blackboard,
+        strategy,
+        scores,
+        trigger,
+        false,
+        &StrategySettings::default(),
+    );
 }
 
 /// [`apply_directive`] with the scores and the trigger already computed by
-/// [`super::tick`] — the single write path behind both forms.
+/// [`super::tick`] — the single write path behind both forms. `settings` carries the
+/// slot's value-weight override into the directive's profile (`playact-adoption.md` §5).
 pub(crate) fn apply_directive_scored(
     blackboard: &mut AiBlackboard,
     strategy: Strategy,
     scores: StrategyScores,
     trigger: super::types::StrategyTrigger,
     overridden: bool,
+    settings: &StrategySettings,
 ) {
     let incumbent = blackboard
         .current_strategy()
@@ -473,7 +482,7 @@ pub(crate) fn apply_directive_scored(
     };
 
     blackboard.commit_strategy(
-        Directive::for_strategy(strategy),
+        Directive::for_strategy_with_settings(strategy, settings),
         decision,
         started_turn,
         switched,

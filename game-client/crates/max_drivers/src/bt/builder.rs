@@ -15,7 +15,7 @@ use max_core::enums::UnitType;
 use max_core::observer::ViewPhaseKind;
 use playact::{BehaviorTree, BoxedNode, ReactiveSelector};
 
-use super::blackboard::AiBlackboard;
+use super::blackboard::{AiBlackboard, ValueWeights};
 use super::driver::{
     BT_MAX_OPERATIONS, DEFAULT_ENGAGEMENT_RANGE, DEFAULT_RETREAT_STEPS, DEFAULT_THREAT_RADIUS,
 };
@@ -123,6 +123,28 @@ pub fn reference_tree() -> BehaviorTree<AiBlackboard> {
 /// profile carried by the leaf, and the driver's own seeded die.
 pub fn training_tree() -> BehaviorTree<AiBlackboard> {
     training_tree_for(StrategyProfile::default())
+}
+
+/// Installs the profile's value weights into the world slot before every root tick.
+///
+/// The weights are **profile data** (`playact-adoption.md` §5): a tree built from a
+/// [`StrategyProfile`] is self-contained, so ticking [`training_tree_for`] directly
+/// honours its weight block, not only the `BtDriver` adapter. The node spends no
+/// operation budget and never changes the status of the root.
+fn with_value_weights(
+    root: BoxedNode<AiBlackboard>,
+    weights: ValueWeights,
+) -> BoxedNode<AiBlackboard> {
+    let install = Box::new(playact::Action::new(
+        "SetValueWeights",
+        move |context: &mut playact::Context<'_, AiBlackboard>| {
+            context.world().set_value_weights(weights);
+
+            playact::Status::Success
+        },
+    ));
+
+    Box::new(playact::ReactiveSequence::new(vec![install, root]))
 }
 
 /// The training tree of one strategy profile (strategies as data, §2.1/§4.6.8).
@@ -420,7 +442,10 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
     // 13. Nothing left this turn.
     branches.push(end_turn_leaf());
 
-    BehaviorTree::new(Box::new(ReactiveSelector::new(branches)))
-        .with_name("TrainingStrategy")
-        .with_step_budget(BT_MAX_OPERATIONS as usize)
+    BehaviorTree::new(with_value_weights(
+        Box::new(ReactiveSelector::new(branches)),
+        profile.value,
+    ))
+    .with_name("TrainingStrategy")
+    .with_step_budget(BT_MAX_OPERATIONS as usize)
 }

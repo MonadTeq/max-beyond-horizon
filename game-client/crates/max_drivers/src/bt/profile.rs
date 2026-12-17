@@ -32,6 +32,8 @@
 
 use max_core::enums::{AiStrategy, TeamClan, UnitType};
 
+use crate::bt::blackboard::ValueWeights;
+
 /// One unit multiplier of the §2.1 weight tables (`RebuildWeightTables(type, factor)`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnitWeight {
@@ -194,6 +196,12 @@ pub struct StrategyProfile {
     ///
     /// Off in the cycle-6 before-cut (the cycle-5 tree).
     pub release_stale_targets: bool,
+    /// Cycle 7 / `playact-adoption.md` §5: the value-function weights of the strategy
+    /// (`V(c)` cell features and the `P(t)` target terms). Static profile data, one
+    /// default per strategy; a per-slot override comes from
+    /// [`crate::strategy::StrategySettings`]. The default reproduces the former
+    /// `heuristics::scoring` constants bit-for-bit.
+    pub value: ValueWeights,
 }
 
 /// Multiplier a type gets when the strategy's upgrade list names it.

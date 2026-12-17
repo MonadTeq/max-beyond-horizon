@@ -8,6 +8,7 @@
 use max_core::enums::{AiStrategy, Opponent};
 use max_core::observer::AiVisibleEventKind;
 
+use crate::bt::blackboard::ValueWeights;
 use crate::bt::profile::StrategyProfile;
 
 use super::rules::{
@@ -200,6 +201,19 @@ impl Directive {
             profile: StrategyProfile::for_strategy(strategy.into()),
         }
     }
+
+    /// [`Directive::for_strategy`] with the slot's value-weight override
+    /// (`playact-adoption.md` §5): a tuned mission replaces the strategy's default
+    /// `ValueWeights` without rebuilding the rules.
+    pub fn for_strategy_with_settings(strategy: Strategy, settings: &StrategySettings) -> Self {
+        let mut directive = Self::for_strategy(strategy);
+
+        if let Some(value) = settings.value_override() {
+            directive.profile.value = value;
+        }
+
+        directive
+    }
 }
 
 /// Why an evaluation ran (`strategic-layer-design.md` §3.1, D4).
@@ -289,6 +303,12 @@ pub struct StrategySettings {
     pub air_many_continents: u32,
     /// Rule 8: one continent at least this large reinforces the land postures.
     pub huge_land_cells: u32,
+    // — The value-function weights (`playact-adoption.md` §5) —
+    /// The slot's value-function weight block (defaults: the former `scoring.rs`
+    /// constants). A mission tunes `V(c)` and `P(t)` without a rebuild.
+    pub value: ValueWeights,
+    /// `true` when the settings text carried at least one value-weight key.
+    pub value_overridden: bool,
 }
 
 impl Default for StrategySettings {
@@ -309,6 +329,8 @@ impl Default for StrategySettings {
             air_mean_small_cells: AIR_MEAN_SMALL_CELLS,
             air_many_continents: AIR_MANY_CONTINENTS,
             huge_land_cells: HUGE_LAND_CELLS,
+            value: ValueWeights::DEFAULT,
+            value_overridden: false,
         }
     }
 }
@@ -431,7 +453,57 @@ impl StrategySettings {
             parsed.huge_land_cells = u32::try_from(value).unwrap_or(HUGE_LAND_CELLS);
         }
 
+        // The value-function weights (`playact-adoption.md` §5): each key is optional
+        // and keeps the default when absent; a negative weight is valid (the sign
+        // lives in the weight). Any key marks the block as a slot override.
+        if let Some(value) = number_setting(settings, "value_threat") {
+            parsed.value.threat = value;
+            parsed.value_overridden = true;
+        }
+        if let Some(value) = number_setting(settings, "value_resource") {
+            parsed.value.resource = value;
+            parsed.value_overridden = true;
+        }
+        if let Some(value) = number_setting(settings, "value_proximity") {
+            parsed.value.proximity = value;
+            parsed.value_overridden = true;
+        }
+        if let Some(value) = number_setting(settings, "value_front") {
+            parsed.value.front = value;
+            parsed.value_overridden = true;
+        }
+        if let Some(value) = number_setting(settings, "value_connectivity") {
+            parsed.value.connectivity = value;
+            parsed.value_overridden = true;
+        }
+        if let Some(value) = number_setting(settings, "value_flat") {
+            parsed.value.flat = value;
+            parsed.value_overridden = true;
+        }
+        if let Some(value) = number_setting(settings, "target_priority") {
+            parsed.value.target_priority = value;
+            parsed.value_overridden = true;
+        }
+        if let Some(value) = number_setting(settings, "target_worth") {
+            parsed.value.target_worth = value;
+            parsed.value_overridden = true;
+        }
+        if let Some(value) = number_setting(settings, "target_distance") {
+            parsed.value.target_distance = value;
+            parsed.value_overridden = true;
+        }
+        if let Some(value) = number_setting(settings, "target_damage") {
+            parsed.value.target_damage = value;
+            parsed.value_overridden = true;
+        }
+
         parsed
+    }
+
+    /// The slot's value-weight override, or `None` when the settings text tuned no
+    /// value weight (the strategy's own default then applies).
+    pub fn value_override(&self) -> Option<ValueWeights> {
+        self.value_overridden.then_some(self.value)
     }
 }
 

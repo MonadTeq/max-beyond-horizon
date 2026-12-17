@@ -211,6 +211,7 @@ pub fn tick_with_gate(
         scores,
         request.trigger,
         request.overridden,
+        settings,
     );
 
     blackboard.last_evaluation().copied()
