@@ -75,6 +75,7 @@
 pub mod bt;
 pub mod driver;
 pub mod event;
+pub mod goal;
 pub mod host;
 pub mod manifest;
 pub mod ownership;
@@ -97,6 +98,10 @@ pub use driver::{
 pub use event::{
     DriverChannelError, DriverInput, DriverLink, DriverObservation, DriverOutput, EventDriverHost,
     EventDriverSettings, EventDriverStats, ThreadMode,
+};
+pub use goal::{
+    Goal, GoalProfile, NeedKind, NeedScores, NeedTask, NeedWeights, TaskDecision, TaskReason,
+    ThreatKind, ThreatTask, WeightState,
 };
 pub use host::{DriverHost, DriverPoll, DriverSlotState, DriverStats, DriverTurnOutcome};
 pub use manifest::{DriverCaps, DriverKind, DriverManifest, Fairness};

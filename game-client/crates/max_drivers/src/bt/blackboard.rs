@@ -26,6 +26,7 @@ use max_core::team::TeamId;
 use max_core::unit::UnitId;
 use playact::{CommandBuffer, Key};
 
+use crate::goal::WeightState;
 use crate::rng::DriverRng;
 
 /// How many events the journal keeps (older ones fall out; the aggregates in the view's
@@ -42,6 +43,7 @@ pub static COMMAND_OUTBOX: Key<CommandBuffer<max_core::input::Command>> =
 // modules under HR-2.2; their items are re-exported below, so the
 // `crate::bt::blackboard::*` paths are unchanged.
 mod census;
+mod goal;
 mod state;
 mod strategy_state;
 mod value;
@@ -50,6 +52,7 @@ pub use self::census::EnemyCensusEntry;
 pub use self::strategy_state::STRATEGY_LOG_CAPACITY;
 pub use self::value::{TargetFeatures, TargetScore, ValueFeatures, ValueField, ValueWeights};
 
+use self::goal::GoalState;
 use self::state::AiBlackboardState;
 use self::strategy_state::StrategyState;
 
@@ -344,6 +347,8 @@ impl AiBlackboard {
             rng,
             value_weights: ValueWeights::default(),
             value_field: ValueField::default(),
+            weight_state: WeightState::default(),
+            goal: GoalState::default(),
         };
         let mut board = playact::Blackboard::new();
         state.write_to(&mut board);

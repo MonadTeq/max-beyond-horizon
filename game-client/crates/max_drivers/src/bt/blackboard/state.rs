@@ -15,10 +15,14 @@ use max_core::geo::Point;
 use max_core::observer::{AiVisibleEvent, PlayerView, ViewHistory, ViewPhaseKind};
 use max_core::team::TeamId;
 
+use crate::goal::WeightState;
 use crate::rng::DriverRng;
 use crate::DriverSignal;
 
-use super::{EnemyCensusEntry, SeenEnemy, StrategyState, ThreatMap, ValueField, ValueWeights};
+use super::{
+    AiBlackboard, EnemyCensusEntry, GoalState, SeenEnemy, StrategyState, ThreatMap, ValueField,
+    ValueWeights,
+};
 
 /// Every field of the driver state as a typed playact slot.
 ///
@@ -27,7 +31,7 @@ use super::{EnemyCensusEntry, SeenEnemy, StrategyState, ThreatMap, ValueField, V
 /// `AiBlackboardState::RNG`, …) and the round-trip helpers. The schema stays private
 /// to the blackboard module: the public API is the accessor surface of
 /// [`super::AiBlackboard`].
-#[derive(Debug, Clone, playact::BlackboardState)]
+#[derive(Debug, Clone, PartialEq, Eq, playact::BlackboardState)]
 #[blackboard(prefix = "ai")]
 pub(super) struct AiBlackboardState {
     /// The slot the driver leads.
@@ -122,4 +126,23 @@ pub(super) struct AiBlackboardState {
     pub(super) value_weights: ValueWeights,
     /// The lazy value-field cache `V(c)` of the current observation.
     pub(super) value_field: ValueField,
+    /// The goal layer's event-mutated weight block
+    /// (`ai-goal-weight-architecture.md` §7.3).
+    pub(super) weight_state: WeightState,
+    /// The goal layer's current/last task decision (the `StrategyState` analog).
+    pub(super) goal: GoalState,
 }
+
+impl PartialEq for AiBlackboard {
+    fn eq(&self, other: &Self) -> bool {
+        match (
+            AiBlackboardState::read_from(&self.board),
+            AiBlackboardState::read_from(&other.board),
+        ) {
+            (Some(left), Some(right)) => left == right,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for AiBlackboard {}
