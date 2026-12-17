@@ -269,6 +269,27 @@ pub(crate) fn factory_branches(profile: &StrategyProfile) -> Vec<BoxedNode<AiBla
         ));
     }
 
+    // The oracle's support block (`taskmanagebuildings.cpp:1032-1051`): once both the
+    // light and the heavy plant stand, the base raises the air plant, a habitat, a
+    // greenhouse and a research centre before the strategy's own plant expansion.
+    // Without this continuation the tree stops at the starting row and its builders
+    // never receive another `Build` after the first mine.
+    for building in [
+        UnitType::AirUnitsPlant,
+        UnitType::Habitat,
+        UnitType::EcoSphere,
+        UnitType::ResearchCentre,
+    ] {
+        branches.push(guard_leaf(
+            "BuildingCountBelow",
+            move |blackboard| {
+                conditions::bootstrap_plants_present(blackboard)
+                    && conditions::building_count_below(blackboard, building, 1)
+            },
+            build_building_leaf(building),
+        ));
+    }
+
     for plant in profile.plants {
         if matches!(
             plant,
@@ -300,7 +321,36 @@ pub(crate) fn factory_branches(profile: &StrategyProfile) -> Vec<BoxedNode<AiBla
         }
     }
 
+    // The repair shops of `taskmanagebuildings.cpp:1145-1163`: one per producer line.
+    // The water shop (`DOCK`) and the naval branch are left out while the tree has no
+    // water-aware site search (`flat_site` is land-only).
+    for (producer, shop) in [
+        (UnitType::HeavyVehiclePlant, UnitType::Depot),
+        (UnitType::AirUnitsPlant, UnitType::Hangar),
+        (UnitType::TrainingHall, UnitType::Barracks),
+    ] {
+        branches.push(guard_leaf(
+            "BuildingCountBelow",
+            move |blackboard| {
+                !conditions::building_count_below(blackboard, producer, 1)
+                    && conditions::building_count_below(blackboard, shop, 1)
+            },
+            build_building_leaf(shop),
+        ));
+    }
+
     branches
+}
+
+/// The base-connection branch of the tree: a detached own building is pulled into the
+/// complex one `CNCT_4W` at a time (the oracle's `TaskConnectionAssistant` →
+/// `TaskManageBuildings::ReconnectBuildings`).
+pub(crate) fn base_connection_branch() -> BoxedNode<AiBlackboard> {
+    guard_leaf(
+        "ConnectorNeeded",
+        conditions::connector_needed,
+        reconnect_building_leaf(),
+    )
 }
 
 // The `tree` body is split by concern into child modules (HR-2.2); the leaves
@@ -320,7 +370,8 @@ pub use self::actions::{
 };
 pub use self::combat::{advance_on_enemy_leaf, engage_priority_target_leaf};
 pub use self::construction::{
-    build_building_leaf, clear_factory_exits_leaf, release_finished_work_leaf,
+    build_building_leaf, clear_factory_exits_leaf, reconnect_building_leaf,
+    release_finished_work_leaf,
 };
 pub use self::economy::{
     allocate_mining_leaf, buy_upgrade_leaf, produce_unit_leaf, scout_resources_leaf,

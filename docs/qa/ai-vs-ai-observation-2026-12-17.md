@@ -425,3 +425,91 @@ git):
 The observed scenario is the cycle-6-style symmetric fixture at seed
 `20261217`; the full run is deterministic and the report quotes the artifacts
 listed above.
+
+## 7. Follow-up — builders and engineers idle after the first mine (owner task #6)
+
+- **Role:** Developer (DeepSeek v4 Flash).
+- **Task:** after the first mine the tree must keep planning the base — connectors
+  for a detached building and the next buildings of `PlanNextBuildJob` — and give
+  its builders/engineers `Build` orders.
+- **Run:** the same harness, the same seed `20261217`, 100 rounds, after the fix.
+
+### 7.1 Root cause
+
+The training tree exposed only the mine arm (`MinesBelow`, target `profile.mines`
+= 2 for `CombinedArms`) and the strategy plant arms (`plant_expansion_below` with
+`factory_count / 3`). After the second mine `MinesBelow` is false, and at two
+factories `2 / 3 = 0` makes the plant expansion arm false too. The oracle's
+continuation of `PlanNextBuildJob` (`taskmanagebuildings.cpp:1032-1051` support
+block `AIRPLT`/`HABITAT`/`GREENHSE`/`RESEARCH`, `:1145-1163` repair shops) had no
+branches in the tree. A detached building was never reconnected either
+(`TaskConnectionAssistant`/`ReconnectBuildings` missing).
+
+### 7.2 Fix
+
+- `factory_branches` now carries the oracle support block after the bootstrap pair:
+  `AirUnitsPlant`, `Habitat`, `EcoSphere`, `ResearchCentre` (guarded by both
+  bootstrap plants), and the land repair shops `Depot` (heavy plant), `Hangar` (air
+  plant), `Barracks` (training hall).
+- A new `ConnectorNeeded` → `ReconnectBuilding` branch finds a detached own
+  building, ranks the free cells touching the primary complex by their Chebyshev
+  distance to it, and gives an Engineer the connector `Build` (walk-then-build, one
+  `CNCT_4W` per turn).
+- `building_count_below` counts a building whose site is already running (the
+  builder's `build_list`); a builder committed to a walk keeps ownership of that
+  type, so another builder cannot start a duplicate while the committed branch
+  resumes.
+- The site searches precompute the blocking footprints, connectivity cells and
+  factory exits once per search: a late-game full-visibility search crossed the
+  250 ms driver watchdog (54 fallbacks in the first fix attempt).
+
+### 7.3 New tests
+
+| Test | Pins |
+|---|---|
+| `a_builder_continues_the_base_plan_after_the_mine` | with the starting mine allocated and both bootstrap plants standing, the Constructor walks to and orders `AirUnitsPlant` — a `Build` for expansion after the mine |
+| `a_detached_building_gets_a_connector_from_the_engineer` | a detached building receives a `Connector` `Build` from the Engineer on a cell touching the connected complex |
+
+### 7.4 Re-run result
+
+| Item | Result |
+|---|---|
+| Rounds played | 100 / 100, game over early: no |
+| Driver stats RED / GREEN | 100 / 100 turns, accepted 142 / 2131, rejected 0 / 0, timeouts 0 / 0, fallbacks 0 / 0, failures 0 / 0 |
+| Final units RED / GREEN | 9 / 30 |
+| Structures at turns 1 / 10 / 20 / 40 / 60 / 80 / 100 (RED) | 8 / 8 / 9 / 9 / 8 / 7 / 6 |
+| Structures at turns 1 / 10 / 20 / 40 / 60 / 80 / 100 (GREEN) | 8 / 8 / 9 / 10 / 10 / 11 / 11 |
+
+Structures raised after turn 14 (`events.txt`):
+
+| Team | Building | Cell | First seen |
+|---|---|---|---|
+| RED | `AirUnitsPlant` #235 | (18,19) | turn 35 |
+| RED | `Habitat` #323 | (16,17) | turn 47 |
+| GREEN | `AirUnitsPlant` #8428 | (58,59) | turn 35 |
+| GREEN | `EcoSphere` #8576 | (61,64) | turn 69 |
+
+Builder/engineer `Build` orders after round 13 (`orders.txt`): `AirUnitsPlant`
+(both teams, round 13), `Habitat` (GREEN round 32, RED round 35), `EcoSphere`
+(GREEN rounds 35 and 57), and the RED `MiningStation` rebuilds (rounds 50 and 62).
+At turn 100 GREEN Constructor #8423 was still `Build/BuildInProgress` on a
+`Habitat` (paused until power returns); RED Constructor #1 was idle after losing
+its base (three complexes remained).
+
+No connector was placed in this particular fixture: every new building site
+joined complex 2, so the reconnect branch never had a detached building. The
+branch is covered by the focused test above.
+
+### 7.5 Side observations (outside task #6)
+
+GREEN's new `AirUnitsPlant` produced Fighters and attacked; RED lost the
+`FuelStorage` (turn 21), `MiningStation` (turn 45), `GoldRefinery` (turn 59),
+`LightVehiclePlant` (turn 70) and a `PowerStation` (turn 82), which is why its
+final structure count is below the starting eight. GREEN's order count (2131) is
+dominated by alternating `Move`/`MoveToAttack` combat commands — the same
+long-turn symptom the earlier report recorded under Q-AI-03/Q-AI-04. Both are
+combat-driver topics, not construction planning, and remain for their own task.
+
+The rebuilt artifacts are in `qa/out/ai-vs-ai-observation-2026-12-17/`; the
+connector and support-block unit tests are in
+`game-client/crates/max_drivers/tests/bt_training.rs`.

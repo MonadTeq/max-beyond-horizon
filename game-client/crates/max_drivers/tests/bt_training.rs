@@ -446,6 +446,95 @@ fn a_slot_without_a_factory_orders_the_light_plant() {
     );
 }
 
+/// Owner task 2026-12-17 (#6): after the starting mine the tree keeps planning the
+/// base. With both bootstrap plants standing, the oracle's support block
+/// (`taskmanagebuildings.cpp:1032-1051`) raises the air plant next; the constructor
+/// receives a `Build` order for it instead of standing idle for the rest of the match.
+#[test]
+fn a_builder_continues_the_base_plan_after_the_mine() {
+    let mut universe = land_world();
+    let constructor = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+
+    // The bootstrap pair is already up; the two mines cover the only deposit, so the
+    // mine branch has nothing to do and the support block is the next plan item.
+    spawn(
+        &mut universe,
+        UnitType::LightVehiclePlant,
+        TeamId::RED,
+        Point::new(24, 24),
+    );
+    spawn(
+        &mut universe,
+        UnitType::HeavyVehiclePlant,
+        TeamId::RED,
+        Point::new(27, 24),
+    );
+    put_resource(&mut universe, Point::new(31, 31), 20, ResourceKind::Raw);
+    let mine = spawn(
+        &mut universe,
+        UnitType::MiningStation,
+        TeamId::RED,
+        Point::new(30, 30),
+    );
+
+    if let Some(unit) = universe.unit_mut(mine) {
+        unit.total_mining = 16;
+        unit.raw_mining = 5;
+        unit.fuel_mining = 6;
+        unit.gold_mining = 5;
+    }
+
+    let site = walk_to_the_site_and_build(&mut universe, constructor, UnitType::AirUnitsPlant);
+
+    assert!(
+        chebyshev(site, Point::new(24, 24)) <= heuristics::SITE_SEARCH_RADIUS
+            || chebyshev(site, Point::new(27, 24)) <= heuristics::SITE_SEARCH_RADIUS,
+        "the air plant stands next to the bootstrap factories: {site:?}"
+    );
+}
+
+/// Owner task 2026-12-17 (#6): a detached own building is pulled into the primary
+/// complex with `CNCT_4W` (the oracle's `TaskConnectionAssistant` →
+/// `TaskManageBuildings::ReconnectBuildings`). The Engineer walks to the connector cell
+/// adjacent to the connected base and receives the `Build` order for the connector.
+#[test]
+fn a_detached_building_gets_a_connector_from_the_engineer() {
+    let mut universe = land_world();
+
+    // Base complex and a detached building: each single building forms its own complex,
+    // so the connection branch has to join the smaller one to the base.
+    spawn(
+        &mut universe,
+        UnitType::PowerStation,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    spawn(
+        &mut universe,
+        UnitType::PowerGenerator,
+        TeamId::RED,
+        Point::new(30, 20),
+    );
+    let engineer = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+
+    let site = walk_to_the_site_and_build(&mut universe, engineer, UnitType::Connector);
+
+    assert!(
+        chebyshev(site, Point::new(20, 20)) <= 2,
+        "the first connector cell touches the connected building: {site:?}"
+    );
+}
+
 /// `taskmanagebuildings.cpp:1071`: the expansion demand is `floor(factory_count / 3)`,
 /// so six factories of a `Defensive` slot need a second light plant; the fixed
 /// `count == 1` branch of the old tree left the base at one.
@@ -467,6 +556,12 @@ fn a_six_factory_base_expands_the_light_plant_by_demand() {
         (UnitType::AirUnitsPlant, Point::new(24, 26)),
         (UnitType::Shipyard, Point::new(26, 26)),
         (UnitType::TrainingHall, Point::new(28, 26)),
+        // The oracle's support block precedes the strategy's plant expansion
+        // (`taskmanagebuildings.cpp:1032-1051`); its already-raised buildings keep the
+        // focused test on the expansion demand (G2).
+        (UnitType::Habitat, Point::new(30, 26)),
+        (UnitType::EcoSphere, Point::new(32, 26)),
+        (UnitType::ResearchCentre, Point::new(34, 26)),
     ] {
         spawn(&mut universe, unit_type, TeamId::RED, site);
     }

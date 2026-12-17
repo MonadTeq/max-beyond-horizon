@@ -199,6 +199,10 @@ it is recorded for the bit-for-bit cross-check.
 The G1/G2 entries above describe the gap before the 2026-12-16 closure recorded
 in §4 and §6.
 
+G6 (below) closes the post-mine continuation gap: the support block, the repair
+shops and the building-connector branch were missing from the training tree and
+now mirror the `PlanNextBuildJob` / `TaskConnectionAssistant` behaviour.
+
 ## 6. What to change (status)
 
 1. **G1 — reproduce the oracle's `LIGHTPLT` + `LANDPLT` bootstrap (closed
@@ -235,3 +239,18 @@ in §4 and §6.
 5. **G5 — note only.** No code change; document the ScoutHorde injection as a
    deliberate flattening, or re-add it if the driver ever gains the 18-table
    `WeightTable` model.
+6. **G6 — the post-mine continuation (closed 2026-12-17).** After the two
+   bootstrap plants the tree now carries the oracle's support block
+   (`taskmanagebuildings.cpp:1032-1051`): `AirUnitsPlant`, `Habitat`, `EcoSphere`
+   and `ResearchCentre`, gated by both bootstrap plants. The land repair shops of
+   `:1145-1163` follow the expansion arms: `Depot` for the heavy plant, `Hangar`
+   for the air plant and `Barracks` for the training hall (`Dock`/water shops stay
+   out while the site search is land-only). An Engineer `ConnectorNeeded` →
+   `ReconnectBuilding` branch raises one `CNCT_4W` per turn toward a building that
+   sits outside the primary complex, mirroring `TaskConnectionAssistant` /
+   `TaskManageBuildings::ReconnectBuildings`. The focused tests are
+   `a_builder_continues_the_base_plan_after_the_mine` and
+   `a_detached_building_gets_a_connector_from_the_engineer` in
+   `max_drivers/tests/bt_training.rs`; the re-run observation is
+   [ai-vs-ai-observation-2026-12-17.md](../qa/ai-vs-ai-observation-2026-12-17.md)
+   §7.

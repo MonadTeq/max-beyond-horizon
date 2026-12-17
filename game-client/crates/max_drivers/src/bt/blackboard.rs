@@ -629,13 +629,20 @@ impl AiBlackboard {
     pub fn construction_site(&self, unit: UnitId) -> Option<Point> {
         self.state(&AiBlackboardState::CONSTRUCTION_SITES)
             .get(&unit.0)
-            .copied()
+            .map(|(_, site)| *site)
     }
 
-    /// Commits a builder to `site` for the walk (see the field note).
-    pub fn remember_construction_site(&mut self, unit: UnitId, site: Point) {
+    /// The building type `unit` is walking to build, if the tree committed to one.
+    pub fn construction_type(&self, unit: UnitId) -> Option<UnitType> {
+        self.state(&AiBlackboardState::CONSTRUCTION_SITES)
+            .get(&unit.0)
+            .map(|(unit_type, _)| *unit_type)
+    }
+
+    /// Commits a builder to `unit_type` at `site` for the walk (see the field note).
+    pub fn remember_construction_site(&mut self, unit: UnitId, unit_type: UnitType, site: Point) {
         self.state_mut(&AiBlackboardState::CONSTRUCTION_SITES)
-            .insert(unit.0, site);
+            .insert(unit.0, (unit_type, site));
     }
 
     /// Releases a builder's construction intent (the site was reached or dropped).

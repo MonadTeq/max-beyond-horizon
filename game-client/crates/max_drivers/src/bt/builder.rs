@@ -24,8 +24,8 @@ use super::events::{
 };
 use super::profile::StrategyProfile;
 use super::tree::{
-    advance_on_enemy_leaf, allocate_mining_leaf, attack_nearest_enemy_leaf, build_building_leaf,
-    buy_upgrade_leaf, clear_factory_exits_leaf, conditions, end_turn_leaf,
+    advance_on_enemy_leaf, allocate_mining_leaf, attack_nearest_enemy_leaf, base_connection_branch,
+    build_building_leaf, buy_upgrade_leaf, clear_factory_exits_leaf, conditions, end_turn_leaf,
     engage_priority_target_leaf, event_reaction_leaf, finish_off_leaf, guard_leaf,
     produce_unit_leaf, profile_factory_branches, release_finished_work_leaf,
     release_stale_attacks_leaf, retreat_by_rings_leaf, retreat_from_threat_leaf,
@@ -312,6 +312,11 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
         conditions::factory_exit_blocked,
         clear_factory_exits_leaf(),
     ));
+
+    // 4c. Owner task 2026-12-17: a building that sits outside every own complex is
+    //     pulled in with a `CNCT_4W` before the base expands further; the oracle's
+    //     `TaskConnectionAssistant` does the same (`ReconnectBuildings`).
+    branches.push(base_connection_branch());
 
     // 5. Eco: keep the extraction split right on the mines that already stand.
     branches.push(guard_leaf(

@@ -193,18 +193,35 @@ pub(crate) fn mines_below(blackboard: &AiBlackboard, target: usize) -> bool {
     blackboard.own_mines().len() < target && !unmined_resources(blackboard).is_empty()
 }
 
+/// How many `unit_type` buildings the base plan already counts.
+///
+/// Own structures plus the ones a builder has already started: a builder's
+/// `build_list` while the site is running (`is_building`). A builder that is still
+/// walking to the anchor is **not** counted here: its branch must stay enabled so the
+/// same builder can resume the walk/build next turn (the committed `construction_sites`
+/// intent keeps it on that site). Starting a second copy is prevented inside
+/// `build_building`, which prefers the builder already committed to the type.
+fn counted_buildings(blackboard: &AiBlackboard, unit_type: UnitType) -> usize {
+    let units = blackboard.own_units();
+    let owned = units
+        .iter()
+        .filter(|unit| unit.unit_type == unit_type)
+        .count();
+    let in_progress = units
+        .iter()
+        .filter(|unit| unit.build_list.contains(&unit_type))
+        .count();
+
+    owned + in_progress
+}
+
 /// The slot owns fewer than `count` units of `unit_type`.
 pub(crate) fn building_count_below(
     blackboard: &AiBlackboard,
     unit_type: UnitType,
     count: usize,
 ) -> bool {
-    blackboard
-        .own_units()
-        .iter()
-        .filter(|unit| unit.unit_type == unit_type)
-        .count()
-        < count
+    counted_buildings(blackboard, unit_type) < count
 }
 
 /// The slot's expansion demand for a plant: `floor(factory_count / divisor)`.
@@ -220,13 +237,73 @@ pub(crate) fn plant_expansion_below(
     }
 
     let demand = factory_count / divisor;
-    let owned = blackboard
-        .own_units()
-        .iter()
-        .filter(|unit| unit.unit_type == unit_type)
-        .count();
+    let owned = counted_buildings(blackboard, unit_type);
 
     owned < demand
+}
+
+/// Whether the two bootstrap plants exist (`LIGHTPLT` and `LANDPLT`), the gate of the
+/// oracle's support block (`taskmanagebuildings.cpp:1032`).
+pub(crate) fn bootstrap_plants_present(blackboard: &AiBlackboard) -> bool {
+    let units = blackboard.own_units();
+
+    [UnitType::LightVehiclePlant, UnitType::HeavyVehiclePlant]
+        .into_iter()
+        .all(|plant| units.iter().any(|unit| unit.unit_type == plant))
+}
+
+/// The complex with the most own stationary buildings (lowest id on a tie).
+///
+/// A detached building forms a complex of its own, so `complex.is_none()` does not
+/// identify it: the base is the complex that holds the bulk of the buildings.
+pub(crate) fn primary_complex(blackboard: &AiBlackboard) -> Option<i16> {
+    let mut counts: std::collections::BTreeMap<i16, usize> = std::collections::BTreeMap::new();
+
+    for unit in blackboard.own_units() {
+        if unit.hits > 0 && unit.flags & unit_flags::STATIONARY != 0 {
+            if let Some(complex) = unit.complex {
+                *counts.entry(complex).or_insert(0) += 1;
+            }
+        }
+    }
+
+    let mut best: Option<(i16, usize)> = None;
+
+    for (complex, count) in counts {
+        if best.is_none_or(|(_, best_count)| count > best_count) {
+            best = Some((complex, count));
+        }
+    }
+
+    best.map(|(complex, _)| complex)
+}
+
+/// Whether an own stationary building stands outside the primary base complex.
+///
+/// The oracle's base manager reconnects those with `CNCT_4W` (`TaskConnectionAssistant`
+/// → `TaskManageBuildings::ReconnectBuildings`); an isolated plant shares neither power
+/// nor cargo with the base.
+pub(crate) fn station_detached(blackboard: &AiBlackboard) -> bool {
+    let Some(primary) = primary_complex(blackboard) else {
+        return false;
+    };
+
+    blackboard.own_units().iter().any(|unit| {
+        unit.hits > 0
+            && unit.flags & unit_flags::STATIONARY != 0
+            && unit.unit_type != UnitType::Connector
+            && unit.complex != Some(primary)
+    })
+}
+
+/// A detached own building and an Engineer that can place the next connector.
+pub(crate) fn connector_needed(blackboard: &AiBlackboard) -> bool {
+    station_detached(blackboard)
+        && blackboard.own_builders().iter().any(|unit| {
+            heuristics::can_be_ordered(unit)
+                && !heuristics::is_building(unit)
+                && max_core::can_build(unit.unit_type, UnitType::Connector)
+        })
 }
 
 /// An own surveyor can still be ordered and there is either a resource cell not

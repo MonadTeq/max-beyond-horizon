@@ -110,6 +110,103 @@ pub fn best_mine_site_for(
     best_mine_site_for_with(view, threat, keep, ignore, &mut field)
 }
 
+/// The cells of every unit footprint that blocks a site (`unit_blocks`), in cell order.
+///
+/// Precomputed once per site search: `unit_blocks` rebuilds this list for every
+/// candidate corner, which made a full-visibility late-game search exceed the driver's
+/// watchdog window.
+fn blocked_unit_cells(view: &PlayerView, ignore: Option<UnitId>) -> Vec<Point> {
+    let mut cells: Vec<Point> = Vec::new();
+
+    for unit in &view.own_units {
+        if ignore.is_some_and(|id| id.0 == unit.id) {
+            continue;
+        }
+
+        let size = if unit.flags & unit_flags::STATIONARY != 0 {
+            footprint(unit.unit_type)
+        } else {
+            1
+        };
+
+        cells.extend(footprint_cells(unit.grid, size));
+    }
+
+    for unit in &view.visible_units {
+        let size = if unit_flags_for(unit.unit_type) & unit_flags::STATIONARY != 0 {
+            footprint(unit.unit_type)
+        } else {
+            1
+        };
+
+        cells.extend(footprint_cells(unit.grid, size));
+    }
+
+    cells.sort_by_key(|cell| (cell.x, cell.y));
+    cells.dedup();
+
+    cells
+}
+
+/// The footprint cells of every own stationary building, in cell order.
+fn own_building_cells(view: &PlayerView) -> Vec<Point> {
+    let mut cells: Vec<Point> = view
+        .own_units
+        .iter()
+        .filter(|unit| unit.flags & unit_flags::STATIONARY != 0)
+        .flat_map(|unit| footprint_cells(unit.grid, footprint(unit.unit_type).max(1)))
+        .collect();
+
+    cells.sort_by_key(|cell| (cell.x, cell.y));
+    cells.dedup();
+
+    cells
+}
+
+/// The cells of every own factory's first exit (`blocks_factory_exit`).
+fn own_exit_cells(view: &PlayerView) -> Vec<Point> {
+    view.own_units
+        .iter()
+        .filter(|unit| unit.hits > 0 && unit.flags & unit_flags::STATIONARY != 0)
+        .filter(|unit| is_factory(unit.unit_type))
+        .filter_map(|unit| factory_exit_cell(view, unit))
+        .collect()
+}
+
+/// `flat_site` against precomputed blockers: in bounds, land, free, no factory exit.
+fn flat_for_search(
+    view: &PlayerView,
+    corner: Point,
+    size: i16,
+    blocked: &[Point],
+    exits: &[Point],
+) -> bool {
+    let footprint = footprint_cells(corner, size.max(1));
+
+    !footprint.is_empty()
+        && footprint
+            .iter()
+            .all(|cell| in_bounds(*cell) && is_land(view, *cell))
+        && !footprint.iter().any(|cell| sorted_contains(blocked, *cell))
+        && !footprint.iter().any(|cell| sorted_contains(exits, *cell))
+}
+
+/// `Connectivity(c)` against the precomputed own-building cells.
+fn connectivity_of(building_cells: &[Point], corner: Point) -> i32 {
+    let neighbours = ring(corner, 1);
+
+    if neighbours.is_empty() {
+        return 0;
+    }
+
+    let connected = neighbours
+        .iter()
+        .filter(|cell| sorted_contains(building_cells, **cell))
+        .count();
+
+    i32::try_from(connected * 10 / neighbours.len()).unwrap_or(0)
+}
+
 /// [`best_mine_site_for`] under the weight block and lazy value field of `field`.
 ///
 /// The candidate score is the value function `ValueWeights::mine_value` applied to the
@@ -126,6 +223,11 @@ pub fn best_mine_site_for_with(
     let weights = field.weights;
     let mut candidates: Vec<(utility::UtilityScore, (i32, i16, i16), Point)> = Vec::new();
 
+    let blocked = blocked_unit_cells(view, ignore);
+    let exits = own_exit_cells(view);
+
+    let mut corners: Vec<Point> = Vec::new();
+
     for resource in &view.map.resources {
         if resource.amount == 0 {
             continue;
@@ -138,39 +240,43 @@ pub fn best_mine_site_for_with(
         }
 
         for radius in 1..=SITE_SEARCH_RADIUS {
-            for corner in ring(cell, radius) {
-                if !flat_site(view, corner, 2, ignore) {
-                    continue;
-                }
-
-                // A mine that does not stand on a deposit mines nothing (§1.4): the
-                // 4×4 window of the candidate must carry resources the caller still
-                // wants mined. Without this the `−β·d∞` term can pull the site to the
-                // far edge of the search ring, where only an already-mined deposit is
-                // in the window.
-                let ore = kept_ore(view, corner, &keep);
-
-                if ore <= 0 {
-                    continue;
-                }
-
-                let features = ValueFeatures {
-                    threat: field.threat_at(threat, corner),
-                    resource: ore,
-                    proximity: field.proximity_at(view, corner),
-                    front: 0,
-                    connectivity: 0,
-                    flat: true,
-                };
-                let tie = (features.proximity, corner.x, corner.y);
-
-                candidates.push((
-                    utility::UtilityScore::cell(features, utility::CellPurpose::Mine),
-                    tie,
-                    corner,
-                ));
-            }
+            corners.extend(ring(cell, radius));
         }
+    }
+
+    corners.sort_by_key(|corner| (corner.x, corner.y));
+    corners.dedup();
+
+    for corner in corners {
+        if !flat_for_search(view, corner, 2, &blocked, &exits) {
+            continue;
+        }
+
+        // A mine that does not stand on a deposit mines nothing (§1.4): the 4×4 window
+        // of the candidate must carry resources the caller still wants mined. Without
+        // this the `−β·d∞` term can pull the site to the far edge of the search ring,
+        // where only an already-mined deposit is in the window.
+        let ore = kept_ore(view, corner, &keep);
+
+        if ore <= 0 {
+            continue;
+        }
+
+        let features = ValueFeatures {
+            threat: field.threat_at(threat, corner),
+            resource: ore,
+            proximity: field.proximity_at(view, corner),
+            front: 0,
+            connectivity: 0,
+            flat: true,
+        };
+        let tie = (features.proximity, corner.x, corner.y);
+
+        candidates.push((
+            utility::UtilityScore::cell(features, utility::CellPurpose::Mine),
+            tie,
+            corner,
+        ));
     }
 
     utility::pick_with_ties(weights, candidates)
@@ -245,6 +351,13 @@ pub fn best_build_site(
     best_build_site_with(view, threat, size, ignore, &mut field)
 }
 
+/// Whether the cell-ordered set `cells` contains `cell`.
+fn sorted_contains(cells: &[Point], cell: Point) -> bool {
+    cells
+        .binary_search_by_key(&(cell.x, cell.y), |p| (p.x, p.y))
+        .is_ok()
+}
+
 /// [`best_build_site`] under the weight block and lazy value field of `field`.
 ///
 /// The candidate score is the value function `ValueWeights::build_value` applied to the
@@ -272,30 +385,49 @@ pub fn best_build_site_with(
 
     let mut candidates: Vec<(utility::UtilityScore, (i32, i16, i16), Point)> = Vec::new();
 
+    // Every anchor scans the same rings; collect the corners once and score each unique
+    // cell. The blocking footprint, the connectivity rings and the factory exit cells
+    // are the same for every candidate; stamp them once instead of rebuilding a
+    // `Vec<Point>` per unit inside `unit_blocks`/`connectivity`/`blocks_factory_exit` for
+    // every corner (the 100-turn observation's late-game search crossed the 250 ms
+    // watchdog without this).
+    let blocked = blocked_unit_cells(view, ignore);
+    let exits = own_exit_cells(view);
+    let building_cells = own_building_cells(view);
+
+    let mut corners: Vec<Point> = Vec::new();
+
     for anchor in anchors {
         for radius in 1..=SITE_SEARCH_RADIUS {
-            for corner in ring(anchor, radius) {
-                if !flat_site(view, corner, size, ignore) {
-                    continue;
-                }
-
-                let features = ValueFeatures {
-                    threat: field.threat_at(threat, corner),
-                    resource: 0,
-                    proximity: field.proximity_at(view, corner),
-                    front: 0,
-                    connectivity: field.connectivity_at(view, corner),
-                    flat: true,
-                };
-                let tie = (features.proximity, corner.x, corner.y);
-
-                candidates.push((
-                    utility::UtilityScore::cell(features, utility::CellPurpose::Build),
-                    tie,
-                    corner,
-                ));
-            }
+            corners.extend(ring(anchor, radius));
         }
+    }
+
+    corners.sort_by_key(|corner| (corner.x, corner.y));
+    corners.dedup();
+
+    for corner in corners {
+        if !flat_for_search(view, corner, size, &blocked, &exits) {
+            continue;
+        }
+
+        let connectivity = connectivity_of(&building_cells, corner);
+
+        let features = ValueFeatures {
+            threat: field.threat_at(threat, corner),
+            resource: 0,
+            proximity: field.proximity_at(view, corner),
+            front: 0,
+            connectivity,
+            flat: true,
+        };
+        let tie = (features.proximity, corner.x, corner.y);
+
+        candidates.push((
+            utility::UtilityScore::cell(features, utility::CellPurpose::Build),
+            tie,
+            corner,
+        ));
     }
 
     utility::pick_with_ties(weights, candidates)

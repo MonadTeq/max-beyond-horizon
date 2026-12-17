@@ -75,6 +75,161 @@ pub fn build_building_leaf(unit_type: UnitType) -> BoxedNode<AiBlackboard> {
     })
 }
 
+/// Reconnects a detached own building with one `CNCT_4W` (the oracle's
+/// `TaskConnectionAssistant` → `TaskManageBuildings::ReconnectBuildings`).
+pub fn reconnect_building_leaf() -> BoxedNode<AiBlackboard> {
+    action_leaf("ReconnectBuilding", |blackboard, outbox| {
+        reconnect_building(blackboard, outbox)
+    })
+}
+
+/// [`reconnect_building_leaf`]: build the first connector cell of the shortest free
+/// route from the connected base to the nearest detached own building.
+fn reconnect_building(blackboard: &mut AiBlackboard, outbox: &mut Outbox) -> Status {
+    let builder = blackboard
+        .own_builders()
+        .into_iter()
+        .filter(|unit| heuristics::can_be_ordered(unit) && !heuristics::is_building(unit))
+        .filter(|unit| max_core::can_build(unit.unit_type, UnitType::Connector))
+        .min_by_key(|unit| unit.id)
+        .cloned();
+
+    let Some(builder) = builder else {
+        return Status::Failure;
+    };
+
+    let builder_id = UnitId(builder.id);
+
+    // A committed walk keeps its target until the engineer reaches the cell.
+    let committed = blackboard
+        .construction_site(builder_id)
+        .filter(|_| blackboard.construction_type(builder_id) == Some(UnitType::Connector));
+
+    let Some(site) = committed.or_else(|| connector_site(blackboard, builder_id)) else {
+        return Status::Failure;
+    };
+
+    walk_or_build(blackboard, outbox, &builder, UnitType::Connector, site)
+}
+
+/// The connector cell next to the connected complex on the way to a detached own
+/// building.
+///
+/// Every free cell touching a connected own building (8-neighbour cells, the connector
+/// graph's adjacency) is ranked by its Chebyshev distance to the detached footprint;
+/// the closest one wins, ties by cell order (deterministic, no RNG). Each turn's engineer
+/// raises one `CNCT_4W` and the next turn ranks from the extended complex, so the chain
+/// walks from the base to the detached building one cell at a time — the oracle's
+/// `TaskConnectionAssistant` direction, without its full `AccessMap`.
+fn connector_site(blackboard: &AiBlackboard, ignore: UnitId) -> Option<Point> {
+    let view = blackboard.view()?;
+    let primary = super::conditions::primary_complex(blackboard)?;
+
+    let mut target_cells: Vec<Point> = Vec::new();
+    let mut connected_cells: Vec<Point> = Vec::new();
+
+    for unit in blackboard.own_units() {
+        if unit.hits == 0 || unit.flags & unit_flags::STATIONARY == 0 {
+            continue;
+        }
+
+        let size = heuristics::unit_footprint(unit.unit_type).max(1);
+        let cells = heuristics::footprint_cells(unit.grid, size);
+
+        if unit.complex == Some(primary) {
+            connected_cells.extend(cells);
+        } else if unit.unit_type != UnitType::Connector {
+            target_cells.extend(cells);
+        }
+    }
+
+    if target_cells.is_empty() || connected_cells.is_empty() {
+        return None;
+    }
+
+    connected_cells.sort_by_key(|cell| (cell.x, cell.y));
+    connected_cells.dedup();
+
+    // Precompute the blocking footprints and factory exits once (see the same caching
+    // in `heuristics/best_build_site_with`): the per-neighbour `flat_site` would repeat
+    // the whole unit scan for every candidate connector cell.
+    let mut blocked: Vec<Point> = Vec::new();
+
+    for unit in &view.own_units {
+        if unit.id == ignore.0 {
+            continue;
+        }
+
+        let size = if unit.flags & unit_flags::STATIONARY != 0 {
+            heuristics::unit_footprint(unit.unit_type).max(1)
+        } else {
+            1
+        };
+
+        blocked.extend(heuristics::footprint_cells(unit.grid, size));
+    }
+
+    for unit in &view.visible_units {
+        let size = if heuristics::unit_flags_for(unit.unit_type) & unit_flags::STATIONARY != 0 {
+            heuristics::unit_footprint(unit.unit_type).max(1)
+        } else {
+            1
+        };
+
+        blocked.extend(heuristics::footprint_cells(unit.grid, size));
+    }
+
+    blocked.sort_by_key(|cell| (cell.x, cell.y));
+    blocked.dedup();
+
+    let exits: Vec<Point> = view
+        .own_units
+        .iter()
+        .filter(|unit| unit.hits > 0 && unit.flags & unit_flags::STATIONARY != 0)
+        .filter(|unit| max_core::is_factory(unit.unit_type))
+        .filter_map(|unit| heuristics::factory_exit_cell(view, unit))
+        .collect();
+
+    let free = |cell: Point| {
+        heuristics::in_bounds(cell)
+            && heuristics::is_land(view, cell)
+            && !contains_cell(&blocked, cell)
+            && !contains_cell(&exits, cell)
+    };
+
+    let mut best: Option<(i16, i16, i16, Point)> = None;
+
+    for cell in &connected_cells {
+        for neighbour in heuristics::ring(*cell, 1) {
+            if !free(neighbour) {
+                continue;
+            }
+
+            let distance = target_cells
+                .iter()
+                .map(|target| blackboard::chebyshev(*target, neighbour))
+                .min()
+                .unwrap_or(i16::MAX);
+            let key = (distance, neighbour.x, neighbour.y);
+
+            if best.is_none_or(|(best_distance, best_x, best_y, _)| {
+                key < (best_distance, best_x, best_y)
+            }) {
+                best = Some((distance, neighbour.x, neighbour.y, neighbour));
+            }
+        }
+    }
+
+    best.map(|(_, _, _, cell)| cell)
+}
+
+/// Whether the cell-ordered set `cells` contains `cell`.
+fn contains_cell(cells: &[Point], cell: Point) -> bool {
+    cells
+        .binary_search_by_key(&(cell.x, cell.y), |p| (p.x, p.y))
+        .is_ok()
+}
+
 /// Cells of every own factory's exit ring, deduplicated and in cell order.
 ///
 /// The engine picks the exiting cell from this ring (`activation_exit_cell`), so the
@@ -310,13 +465,33 @@ pub(super) fn build_building(
     // constructor cannot raise a power generator, an engineer cannot raise a mine. The
     // filter runs before the pick, so a slot whose only constructor is a lower id still
     // lets its engineer raise the structure the strategy asks for.
-    let builder = blackboard
+    //
+    // A builder already committed to `unit_type` owns the walk: the branch resumes with
+    // that builder (or waits for it to arrive) instead of letting a second builder start
+    // the same building. A builder committed to another type is left to that type.
+    let committed = blackboard
         .own_builders()
         .into_iter()
-        .filter(|unit| heuristics::can_be_ordered(unit) && !heuristics::is_building(unit))
-        .filter(|unit| max_core::can_build(unit.unit_type, unit_type))
+        .filter(|unit| blackboard.construction_type(UnitId(unit.id)) == Some(unit_type))
         .min_by_key(|unit| unit.id)
         .cloned();
+
+    let builder = if let Some(builder) = committed {
+        if !heuristics::can_be_ordered(&builder) || heuristics::is_building(&builder) {
+            return Status::Failure;
+        }
+
+        Some(builder)
+    } else {
+        blackboard
+            .own_builders()
+            .into_iter()
+            .filter(|unit| heuristics::can_be_ordered(unit) && !heuristics::is_building(unit))
+            .filter(|unit| max_core::can_build(unit.unit_type, unit_type))
+            .filter(|unit| blackboard.construction_type(UnitId(unit.id)).is_none())
+            .min_by_key(|unit| unit.id)
+            .cloned()
+    };
 
     let Some(builder) = builder else {
         return Status::Failure;
@@ -407,28 +582,44 @@ pub(super) fn build_building(
         return Status::Failure;
     }
 
-    let mut source = OrderSource::from_view(&builder);
+    walk_or_build(blackboard, outbox, &builder, unit_type, site)
+}
+
+/// Walk `builder` to `site` and raise `unit_type` there: the shared tail of
+/// [`build_building`] and [`reconnect_building`].
+///
+/// A construction site can only be raised under its builder: `UnitInfo::StartBuilding`
+/// deploys the tape at `move_to` and the constructor only slides **inside** it
+/// (`DeployConstructionSiteUtilities`, `unitinfo.cpp:3816-3827`), so an anchor away
+/// from the builder leaves a tape nobody walks to. The oracle's AI therefore walks
+/// the builder to the site first and issues `BuildOrder()` once `grid == site`
+/// (`TaskCreateBuilding::Execute` appends a `TaskMove` to `site`,
+/// `taskcreatebuilding.cpp:735-...`, and `BeginBuilding` sends the order at
+/// `:227-236`). The tree picks the site by the map score, not by the builder's cell,
+/// so a builder that does not stand on (or inside the 2×2 anchor of) the chosen
+/// site walks there first; the build is re-issued on the next turn, when it stands
+/// on the anchor.
+fn walk_or_build(
+    blackboard: &mut AiBlackboard,
+    outbox: &mut Outbox,
+    builder: &ViewUnit,
+    unit_type: UnitType,
+    site: Point,
+) -> Status {
+    let builder_id = UnitId(builder.id);
+    let size = heuristics::unit_footprint(unit_type);
+
+    let mut source = OrderSource::from_view(builder);
     source.build_list = vec![unit_type];
     source.build_time = heuristics::turns(unit_type).clamp(1, 255) as u8;
     source.build_rate = 1;
     source.repeat_build = false;
     source.move_to = site;
 
-    // A construction site can only be raised under its builder: `UnitInfo::StartBuilding`
-    // deploys the tape at `move_to` and the constructor only slides **inside** it
-    // (`DeployConstructionSiteUtilities`, `unitinfo.cpp:3816-3827`), so an anchor away
-    // from the builder leaves a tape nobody walks to. The oracle's AI therefore walks
-    // the builder to the site first and issues `BuildOrder()` once `grid == site`
-    // (`TaskCreateBuilding::Execute` appends a `TaskMove` to `site`,
-    // `taskcreatebuilding.cpp:735-...`, and `BeginBuilding` sends the order at
-    // `:227-236`). The tree picks the site by the map score, not by the builder's cell,
-    // so a builder that does not stand on (or inside the 2×2 anchor of) the chosen
-    // site walks there first; the build is re-issued on the next turn, when it stands
-    // on the anchor.
     let covers = heuristics::footprint_cells(site, size).contains(&builder.grid);
 
     if !covers {
-        if already_issued(blackboard, &builder, UnitOrder::Move, site) {
+        if already_issued(blackboard, builder, UnitOrder::Move, site) {
             return Status::Failure;
         }
 
@@ -438,9 +629,13 @@ pub(super) fn build_building(
 
         outbox.push(command);
         blackboard.mark_issued(builder_id, UnitOrder::Move, site);
-        blackboard.remember_construction_site(builder_id, site);
+        blackboard.remember_construction_site(builder_id, unit_type, site);
 
         return Status::Success;
+    }
+
+    if already_issued(blackboard, builder, UnitOrder::Build, site) {
+        return Status::Failure;
     }
 
     // The builder stands on the anchor: the walk is over and the site is started.

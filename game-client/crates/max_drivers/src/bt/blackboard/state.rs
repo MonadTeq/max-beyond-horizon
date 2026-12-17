@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use max_core::enums::UnitOrder;
+use max_core::enums::{UnitOrder, UnitType};
 use max_core::geo::Point;
 use max_core::observer::{AiVisibleEvent, PlayerView, ViewHistory, ViewPhaseKind};
 use max_core::team::TeamId;
@@ -80,7 +80,7 @@ pub(super) struct AiBlackboardState {
     /// intent is the same commitment. Unlike `issued`, it is **not** cleared per turn:
     /// it lives until the builder reaches the site (the build is issued there) or the
     /// site stops being usable.
-    pub(super) construction_sites: BTreeMap<u16, Point>,
+    pub(super) construction_sites: BTreeMap<u16, (UnitType, Point)>,
     /// Cycle 5: the tree already bought an attribute upgrade from **this** snapshot.
     ///
     /// An upgrade purchase is two packets (10 attributes + 09 team state) and the
