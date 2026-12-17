@@ -482,7 +482,7 @@ The `qa_golden_check` options: `--threshold N` (the per-channel threshold, defau
 
 ## CI (layer 4)
 
-`ci.sh` (Docker `rust:1.94.0-bookworm`) has the `1/5` (cargo
+`ci.sh` (Docker `rust:1.95.0-bookworm`) has the `1/5` (cargo
 check/test), `3/5` — the QA scenarios and golden, `4/5` — soak stages:
 
 ```sh

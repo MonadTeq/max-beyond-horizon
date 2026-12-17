@@ -11,7 +11,7 @@
 #   2. game-client doctests (nextest does not run them);
 #   3. the QA art-bank, remaster-encode and sdfgen test workspaces.
 #
-# Requirements: Rust 1.94+, cargo-nextest, and the licensed `origins/max-original/`
+# Requirements: Rust 1.95+, cargo-nextest, and the licensed `origins/max-original/`
 # data plus the `origins/max-cpp-port` submodule for the data gates. Without them those
 # tests skip with a visible reason (the run stays green, the depth is lower).
 # The GitHub workflow .github/workflows/nightly.yml restores the data from the

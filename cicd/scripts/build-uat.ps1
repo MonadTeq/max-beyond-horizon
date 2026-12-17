@@ -198,7 +198,7 @@ if (-not (Test-Path $sdlDll)) { Fail "missing $sdlDll" }
 $cargo = Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"
 if (-not (Test-Path $cargo)) {
     $cargoCmd = Get-Command cargo -ErrorAction SilentlyContinue
-    if (-not $cargoCmd) { Fail "cargo not found: install Rust 1.94.0 (https://win.rustup.rs)" }
+    if (-not $cargoCmd) { Fail "cargo not found: install Rust 1.95.0 (https://win.rustup.rs)" }
     $cargo = $cargoCmd.Source
 }
 $cargoBin = Split-Path -Parent $cargo

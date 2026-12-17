@@ -12,7 +12,7 @@
 #
 # Requirements: Docker with Linux containers; network for apt-get (cmake,
 # pkg-config, libasound2-dev) and crates.io. The build runs in
-# rust:1.94.0-bookworm, no host toolchain needed.
+# rust:1.95.0-bookworm, no host toolchain needed.
 #
 # Artifacts:
 #   bin/bin/release/max_app-<version>-linux-x86_64/        directory (binary + run.sh +
@@ -40,7 +40,7 @@ if command -v cygpath >/dev/null 2>&1; then
     ROOT="$(cygpath -m "$ROOT")"
 fi
 
-RUST_IMAGE="${RUST_IMAGE:-rust:1.94.0-bookworm}"
+RUST_IMAGE="${RUST_IMAGE:-rust:1.95.0-bookworm}"
 # `tls` is part of the release feature set: HTTPS (api.deepseek.com) works
 # without a separate build. A plaintext/CI build can still pass
 # --features sdl-from-source,sound explicitly.
@@ -61,7 +61,7 @@ usage() {
   --out DIR        каталог артефактов (по умолчанию <repo>/bin/release)
   -h, --help       эта справка
 
-Переменные: RUST_IMAGE (rust:1.94.0-bookworm), FEATURES, OUT.
+Переменные: RUST_IMAGE (rust:1.95.0-bookworm), FEATURES, OUT.
 EOF
 }
 

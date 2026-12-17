@@ -19,7 +19,7 @@ and `render.txt` serves as the reference for the test
 
 ```sh
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-    -w /src/game-client/tools/font_vectors rust:1.94.0-bookworm bash run.sh
+    -w /src/game-client/tools/font_vectors rust:1.95.0-bookworm bash run.sh
 ```
 
 Results are written to `build/font-vectors/` (not committed):

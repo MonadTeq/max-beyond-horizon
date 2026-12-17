@@ -61,7 +61,7 @@ else {
     $cargo = Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"
     if (-not (Test-Path $cargo)) {
         $cmd = Get-Command cargo -ErrorAction SilentlyContinue
-        if (-not $cmd) { Fail "cargo not found (install Rust 1.94.0)" }
+        if (-not $cmd) { Fail "cargo not found (install Rust 1.95.0)" }
         $cargo = $cmd.Source
     }
     $profileFlag = if ($Profile -eq "release") { "--release" } else { "" }

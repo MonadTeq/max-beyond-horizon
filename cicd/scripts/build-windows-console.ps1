@@ -10,7 +10,7 @@
   the Windows host with the native toolchain:
 
     * MSVC x64 + Windows SDK are located via vswhere and activated by vcvars64.bat;
-    * Rust 1.94.0 (rustup, %USERPROFILE%\.cargo), the default target is
+    * Rust 1.95.0 (rustup, %USERPROFILE%\.cargo), the default target is
       x86_64-pc-windows-msvc (rustup default on Windows);
     * vcpkg/SDL3 are NOT needed: the build uses --no-default-features, that is, without
       the sdl* features (SDL3 window) and without sound (rodio/cpal → WASAPI).
@@ -147,11 +147,11 @@ if (-not $vsPath) { Fail "не найдена VS с workload 'Desktop developmen
 $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
 if (-not (Test-Path $vcvars)) { Fail "нет $vcvars" }
 
-# --- cargo (rustup 1.94.0, x86_64-pc-windows-msvc target by default) --------
+# --- cargo (rustup 1.95.0, x86_64-pc-windows-msvc target by default) --------
 $cargo = Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"
 if (-not (Test-Path $cargo)) {
     $cargoCmd = Get-Command cargo -ErrorAction SilentlyContinue
-    if (-not $cargoCmd) { Fail "cargo не найден: поставь Rust 1.94.0 (https://win.rustup.rs)" }
+    if (-not $cargoCmd) { Fail "cargo не найден: поставь Rust 1.95.0 (https://win.rustup.rs)" }
     $cargo = $cargoCmd.Source
 }
 $cargoBin = Split-Path -Parent $cargo

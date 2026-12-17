@@ -91,7 +91,7 @@ Menu clicks (`ui.rs`) are voiced; unit/shot sounds are still only decoded.
   `cargo test` of the whole `game-client` (default = GUI + sound: SDL3 from source through CMake;
   installs X11/Wayland/ALSA/GL dev headers, `cargo test` — with
   `LD_LIBRARY_PATH=target/debug`), `--features sound`, `--no-default-features`
-  (headless) and the QA/golden layers in `rust:1.94.0-bookworm`; the native host
+  (headless) and the QA/golden layers in `rust:1.95.0-bookworm`; the native host
   smoke is `cicd/scripts/host-smoke.sh`. The GitHub equivalent —
   `../.github/workflows/ci.yml`.
 - Release (M6.4): `bash ../release.sh` builds the Linux build with

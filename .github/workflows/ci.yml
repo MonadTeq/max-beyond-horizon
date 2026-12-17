@@ -38,10 +38,10 @@ jobs:
           # Only the SDL3 vendored submodule is needed to build the client.
           submodules: vendor/SDL
 
-      - name: Install Rust 1.94.0
+      - name: Install Rust 1.95.0
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.94.0
+          toolchain: 1.95.0
           components: rustfmt, clippy
 
       - name: Repo gates (fmt, comments, UTF-8/BOM/mojibake, test placement, property ids, insta policy, file sizes, unsafe, saves manifest)

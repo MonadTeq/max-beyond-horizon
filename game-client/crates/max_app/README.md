@@ -429,7 +429,7 @@ run with a mock connector (`net::tests::disconnect_retry_*`,
 # the X11/Wayland/ALSA/GL dev headers are needed, see docs/development/release-checklist.md §2.3;
 # libSDL3.so.0 is placed into target/debug, the tests need LD_LIBRARY_PATH.
 docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/game-client \
-  rust:1.94.0-bookworm bash -c \
+  rust:1.95.0-bookworm bash -c \
   "apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config \
    libasound2-dev libx11-dev libxext-dev libxrender-dev libxcursor-dev libxi-dev \
    libxrandr-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev \

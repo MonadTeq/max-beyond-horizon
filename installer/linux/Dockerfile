@@ -29,12 +29,12 @@ RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
         xvfb xauth x11-utils xdotool \
     && rm -rf /var/lib/apt/lists/*
 
-# Rust 1.94.0 — the same compiler release.sh uses for the Linux binary.
+# Rust 1.95.0 — the same compiler release.sh uses for the Linux binary.
 ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo \
     PATH=/usr/local/cargo/bin:$PATH
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-        | sh -s -- -y --no-modify-path --profile minimal --default-toolchain 1.94.0 \
+        | sh -s -- -y --no-modify-path --profile minimal --default-toolchain 1.95.0 \
     && rustc --version \
     && cargo --version
 

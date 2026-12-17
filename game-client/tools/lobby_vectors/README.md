@@ -31,7 +31,7 @@ very `invalid MissionCategory value 262396` from the live smoke.
 
 ```bash
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-  -w /src/game-client/tools/lobby_vectors rust:1.94.0-bookworm \
+  -w /src/game-client/tools/lobby_vectors rust:1.95.0-bookworm \
   bash -c "g++ -O2 -std=c++17 -Wall -Wextra main.cpp -o gen && ./gen > vectors.txt"
 ```
 

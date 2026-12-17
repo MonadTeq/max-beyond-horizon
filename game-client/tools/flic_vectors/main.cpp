@@ -14,7 +14,7 @@
 // the 128×128 scratch window that `GameManager_MenuCreateFlic` hands to
 // `flicsmgr_construct(base_unit.GetFlicsAnimation(), &GameManager_Flic.sw, …)`.
 //
-// Build & run (Debian bookworm; the rust:1.94.0-bookworm image has g++):
+// Build & run (Debian bookworm; the rust:1.95.0-bookworm image has g++):
 //   g++ -O2 -std=c++17 -Wall -Wextra -Werror main.cpp -o gen
 //   ./gen ../../../origins/max-original > vectors.txt
 //

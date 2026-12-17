@@ -178,7 +178,7 @@ cargo run -p max_app -- \
 - `.github/workflows/ci.yml`: the `qa` job with the same commands and the `soak` job
   (`timeout-minutes: 45`); on a failure the logs and frames go as the
   `qa-artifacts` artifact.
-- Docker (rust:1.94.0-bookworm + gcc/cmake) — everything headless, without SDL; the PNG codec
+- Docker (rust:1.95.0-bookworm + gcc/cmake) — everything headless, without SDL; the PNG codec
   is in-house, so no new crates and no network for the images are needed.
 
 ## The run playbook (for manual QA)

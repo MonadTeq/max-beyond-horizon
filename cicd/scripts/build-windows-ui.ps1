@@ -13,7 +13,7 @@
   Required (everything installs without admin rights except Visual Studio itself):
     * Visual Studio (Build Tools or Community) with the "Desktop development
       with C++" workload: MSVC x64, Windows SDK, CMake — located via vswhere;
-    * Rust 1.94.0 (rustup, %USERPROFILE%\.cargo) — target x86_64-pc-windows-msvc;
+    * Rust 1.95.0 (rustup, %USERPROFILE%\.cargo) — target x86_64-pc-windows-msvc;
     * vcpkg with sdl3:x64-windows installed
       (git clone https://github.com/microsoft/vcpkg D:\dev\toolchain\vcpkg;
        D:\dev\toolchain\vcpkg\bootstrap-vcpkg.bat;
@@ -107,7 +107,7 @@ if (-not (Test-Path $sdlDll)) { Fail "нет $sdlDll" }
 $cargo = Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"
 if (-not (Test-Path $cargo)) {
     $cargoCmd = Get-Command cargo -ErrorAction SilentlyContinue
-    if (-not $cargoCmd) { Fail "cargo не найден: поставь Rust 1.94.0 (https://win.rustup.rs)" }
+    if (-not $cargoCmd) { Fail "cargo не найден: поставь Rust 1.95.0 (https://win.rustup.rs)" }
     $cargo = $cargoCmd.Source
 }
 $cargoBin = Split-Path -Parent $cargo

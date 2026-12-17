@@ -63,7 +63,7 @@ permissions:
 env:
   # `github.event.inputs` is empty on a tag push; the ref name is the tag there.
   RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-  RUST_TOOLCHAIN: '1.94.0'
+  RUST_TOOLCHAIN: '1.95.0'
 
 jobs:
   # ---------------------------------------------------------------------------

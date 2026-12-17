@@ -60,10 +60,10 @@ jobs:
           fi
           echo "nightly preflight OK: origins/max-original/MAX.RES + origins/max-cpp-port/assets/{PATCHES.RES,maxint.json}"
 
-      - name: Install Rust 1.94.0
+      - name: Install Rust 1.95.0
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.94.0
+          toolchain: 1.95.0
 
       - name: Install build deps (gcc/cmake for vendored SDL3/ENet, X11/Wayland/ALSA/GL, OpenSSL for the server)
         run: |

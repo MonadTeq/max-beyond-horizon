@@ -84,7 +84,7 @@ on the host (the console client build —
 `bin\release\max_app-0.1.28-alpha-windows-x86_64.zip`, the game build —
 `…-windows-x86_64-ui.zip`).
 
-The required tools and libraries are listed there as well (Rust 1.94, MSVC+vcpkg/SDL3, Docker,
+The required tools and libraries are listed there as well (Rust 1.95, MSVC+vcpkg/SDL3, Docker,
 Python 3; stack: vendored ENet 1.3.18, SDL3, rodio).
 
 ## Run (how to play)

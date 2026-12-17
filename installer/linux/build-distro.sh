@@ -2,7 +2,7 @@
 # Builds and packages the portable Linux distribution (stage 4 of
 # docs/development/distro-installers.md, §D/§F).
 #
-# Runs INSIDE installer/linux/Dockerfile (Ubuntu 22.04 + Rust 1.94.0):
+# Runs INSIDE installer/linux/Dockerfile (Ubuntu 22.04 + Rust 1.95.0):
 #
 #   docker run --rm -v <repo>:/src -v <work>:/work maxgame-linux-dist:0.1.28a \
 #       bash /src/installer/linux/build-distro.sh

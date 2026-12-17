@@ -66,7 +66,7 @@ the compendium with refinements and new norms.
 | `origins/max-original/` + `origins/max-original-dasm/` | the Interplay Oracle: the owner's licensed data (not in git, except README) + the RE bench | [C] glossary.md §7, .gitignore |
 | `tests/` (root) | shared test fixtures (`PATCHES.RES` generation); the purpose is documented in F2 (step 2.5) | [O] |
 | `bin/`, `build/`, `tools/` (root), `target/`, `.tmp/` | local artifacts/scratch: `bin/` — builds and SDL development (removable entirely), `build/` — debug runs/screenshots (only scripts in git), `tools/` — the local toolset (upscalers, models) | [C] agent-programmer.md §8, README.md; the scratch norm — [N] |
-| Root | `AGENTS.md`, `README.md`, `CHANGELOG.md`, `LICENSE`, `.gitignore` (**UTF-8 without BOM**, EN comments), `.gitmodules`, `rust-toolchain.toml` (**rust 1.94.0**, created in F1), `settings.jsonc` (the client window config template, tracked; **comments — EN**, final rule), `preferences.ini` (a client runtime artifact — remove from the tree in F1) | [C] + [O] |
+| Root | `AGENTS.md`, `README.md`, `CHANGELOG.md`, `LICENSE`, `.gitignore` (**UTF-8 without BOM**, EN comments), `.gitmodules`, `rust-toolchain.toml` (**rust 1.95.0**, created in F1), `settings.jsonc` (the client window config template, tracked; **comments — EN**, final rule), `preferences.ini` (a client runtime artifact — remove from the tree in F1) | [C] + [O] |
 
 Norms (new, summary):
 
@@ -164,7 +164,7 @@ Norms (new, summary):
   is a violation. The pre-gate state (report-only) is closed: the 6
   deny-level hits are fixed and the warning debt triaged.
 - [O] `rustfmt`/`clippy` — clean defaults, **without** `rustfmt.toml`/
-  `clippy.toml`; the toolchain is pinned by `rust-toolchain.toml` — **rust 1.94.0**.
+  `clippy.toml`; the toolchain is pinned by `rust-toolchain.toml` — **rust 1.95.0**.
   Introducing configs — only by an owner decision (decision 7).
 
 ### 2.4 Errors, logs, determinism
@@ -549,7 +549,7 @@ Norms (new, summary):
 | 4 | Retired component leftovers | removed in F1; entry in the compendium (§1) |
 | 5 | QA output directory | single `qa/out/`; `.gitignore` — UTF-8 |
 | 6 | ENet vendor | stays in `max_net/vendor/` (network stability); SDL — in `vendor/` |
-| 7 | Toolchain | rust 1.94.0 in `rust-toolchain.toml`; rustfmt/clippy — defaults without configs |
+| 7 | Toolchain | rust 1.95.0 in `rust-toolchain.toml`; rustfmt/clippy — defaults without configs |
 | 8 | Commit style | EN imperative + Conventional Commits |
 | 9 | Tests and version | `src → tests` "on touch" + a grep gate for new integration tests in `src/`; version — `[workspace.package] version` in `game-client/Cargo.toml`, all crates `version.workspace = true`; artifact consistency — F4 (a separate track) |
 | 10 | `game-dsh-plugin` | external project; only a link in the compendium |

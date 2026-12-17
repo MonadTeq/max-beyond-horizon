@@ -29,7 +29,7 @@ if command -v cygpath >/dev/null 2>&1; then
     ROOT="$(cygpath -m "$ROOT")"
 fi
 
-RUST_IMAGE="${RUST_IMAGE:-rust:1.94.0-bookworm}"
+RUST_IMAGE="${RUST_IMAGE:-rust:1.95.0-bookworm}"
 
 usage() {
     cat <<'EOF'
@@ -37,7 +37,7 @@ usage() {
 
   -h, --help      эта справка
 
-Переменные: RUST_IMAGE (rust:1.94.0-bookworm).
+Переменные: RUST_IMAGE (rust:1.95.0-bookworm).
 EOF
 }
 

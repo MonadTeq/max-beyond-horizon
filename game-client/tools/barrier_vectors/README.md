@@ -29,7 +29,7 @@ is not built and not modified.
 
 ```bash
 docker run --rm -v "D:/dev/max-port-debug:/src" \
-  -w /src/game-client/tools/barrier_vectors rust:1.94.0-bookworm \
+  -w /src/game-client/tools/barrier_vectors rust:1.95.0-bookworm \
   bash -c "g++ -O2 -std=c++17 -Wall -Wextra -Werror main.cpp -o gen && ./gen > vectors.txt"
 ```
 

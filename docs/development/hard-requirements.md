@@ -99,7 +99,7 @@ Detailed guidance stays in the canonical documents cited per item.
 ## 4. Quality gates
 
 - **HR-4.1 `cargo fmt --check` clean.** No formatting changes; rustfmt
-  defaults, no `rustfmt.toml`; the toolchain is pinned to rust 1.94.0
+  defaults, no `rustfmt.toml`; the toolchain is pinned to rust 1.95.0
   (`rust-toolchain.toml`). The gate is in `ci.yml`.
   (`conventions.md` §2.3, decision 7.)
 - **HR-4.2 Clippy — blocking.** `cargo clippy --workspace --all-targets

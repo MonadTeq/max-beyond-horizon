@@ -26,7 +26,7 @@ graph (`docs/qa/saves-fixtures-analysis.md` §3(c)).
 
 A fixture must reproduce bit for bit on any machine with the licensed data:
 
-* the toolchain is pinned — **Rust 1.94.0** (`rust-toolchain.toml`), the version the
+* the toolchain is pinned — **Rust 1.95.0** (`rust-toolchain.toml`), the version the
   digests below were produced with;
 * the match setup is part of the recipe: the world, the RNG seed and the play mode
   come from the setup screens (no wall clock, no `thread_rng`, HR-3.4);

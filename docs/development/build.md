@@ -21,7 +21,7 @@ The documentation uses a single set of terms; `headless`, `UI` and `Console` are
 ### Development (host, Windows)
 | Tool | Version | Purpose |
 |---|---|---|
-| Rust (rustup) | 1.94.0 | building game-client |
+| Rust (rustup) | 1.95.0 | building game-client |
 | MSVC (VS Build Tools 2022+/VS 2026) + Windows SDK + CMake | — | the Windows build of SDL3 (default `sdl-from-source`: `cargo run -p max_app` builds SDL3 from source via CMake) |
 | vcpkg + `sdl3:x64-windows` | SDL3 3.4.20 (vcpkg package) | optional: a window on Windows without a CMake build of SDL3 (`--features sdl-vcpkg --no-default-features`); required for `build-windows-ui.ps1` |
 | Docker (Desktop) | — | Linux builds, CI |
@@ -31,7 +31,7 @@ The documentation uses a single set of terms; `headless`, `UI` and `Console` are
 ### Docker images
 | Image | Purpose |
 |---|---|
-| `rust:1.94.0-bookworm` | build/tests of game-client |
+| `rust:1.95.0-bookworm` | build/tests of game-client |
 | `ubuntu:24.04` | radare2, auxiliary |
 | `max-port-build:latest` | build of the C++ headless (Linux) |
 | `max-ghidra`, `max-dosbox` | RE (as needed) |
@@ -44,7 +44,7 @@ The documentation uses a single set of terms; `headless`, `UI` and `Console` are
 # so install the SDL3 dev headers (X11/Wayland/ALSA/GL) and build SDL3 from
 # source via CMake; libSDL3.so.0 lands in target/debug, the tests need
 # LD_LIBRARY_PATH.
-docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/game-client rust:1.94.0-bookworm \
+docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/game-client rust:1.95.0-bookworm \
   bash -c "apt-get update -qq && apt-get install -y -qq gcc g++ cmake pkg-config \
     libasound2-dev libx11-dev libxext-dev libxrender-dev libxcursor-dev libxi-dev \
     libxrandr-dev libxinerama-dev libxss-dev libxtst-dev libxfixes-dev \
@@ -212,7 +212,7 @@ Headless builds — `--no-default-features`.
 
 | Layer | Stack |
 |---|---|
-| Language | Rust 1.94 (edition 2021) |
+| Language | Rust 1.95 (edition 2021) |
 | Simulation (max_core) | no external dependencies (its own Xoshiro128** RNG, determinism) |
 | Network (max_net) | vendored ENet 1.3.18 (UDP), sha2 |
 | Assets (max_assets) | its own parsers (RES/WRL/sprites/WAV) |

@@ -301,7 +301,7 @@ The saves, the missions, `preferences.ini` and `settings.jsonc` do not leave the
 ### The build
 
 ```powershell
-# the Docker image (Ubuntu 22.04 + Rust 1.94.0 + appimagetool 1.9.1) + the packaging + the gate:
+# the Docker image (Ubuntu 22.04 + Rust 1.95.0 + appimagetool 1.9.1) + the packaging + the gate:
 powershell -ExecutionPolicy Bypass -File installer\scripts\build-linux-distro.ps1
 
 # reuse the built Linux binary (.tmp/linux-dist/target)

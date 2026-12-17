@@ -58,7 +58,7 @@ cicd\scripts\build-windows-console.ps1` (native MSVC, headless:
 
 ```sh
 # from the repository root; gcc/g++/cmake are needed for cc/vendor enet
-docker run --rm -v "$PWD:/src" -w /src/game-client rust:1.94.0-bookworm bash -c \
+docker run --rm -v "$PWD:/src" -w /src/game-client rust:1.95.0-bookworm bash -c \
   "apt-get update -qq && apt-get install -y -qq gcc g++ cmake >/dev/null && cargo check && cargo test"
 ```
 

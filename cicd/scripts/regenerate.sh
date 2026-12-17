@@ -17,7 +17,7 @@
 #                     the repository fallbacks)
 #   --recipe FILE     regenerate one fixture only (repeatable; default: all)
 #
-# Requirements: Rust 1.94.0 (rust-toolchain.toml), the licensed data and a
+# Requirements: Rust 1.95.0 (rust-toolchain.toml), the licensed data and a
 # PATCHES.RES. A clean checkout with the data is the supported environment;
 # without the data the recipes fail and the check exits 1.
 #
@@ -82,7 +82,7 @@ if ! command -v "$CARGO" >/dev/null 2>&1 && command -v cargo.exe >/dev/null 2>&1
     CARGO=cargo.exe
 fi
 if ! command -v "$CARGO" >/dev/null 2>&1; then
-    echo "regenerate.sh: cargo not found (Rust 1.94.0 per rust-toolchain.toml)" >&2
+    echo "regenerate.sh: cargo not found (Rust 1.95.0 per rust-toolchain.toml)" >&2
     exit 1
 fi
 

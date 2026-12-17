@@ -1,7 +1,7 @@
 //! PNG codec of QA layer 3: no external dependencies (std only).
 //!
 //! Why a custom codec: golden frames must be generated and compared in
-//! `rust:1.94.0-bookworm` **without network** and without `image`/`png`/`flate2` in
+//! `rust:1.95.0-bookworm` **without network** and without `image`/`png`/`flate2` in
 //! `Cargo.lock` — otherwise `cargo test` in CI pulls new crates, and the frames
 //! themselves (640×480 × 3 bytes = 900 KB) do not fit into git.
 //!

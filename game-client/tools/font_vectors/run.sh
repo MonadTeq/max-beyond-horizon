@@ -2,7 +2,7 @@
 # Builds and runs the font reference generator.
 #
 #   docker run --rm -v "D:/dev/max-port-debug:/src" -w /src/game-client/tools/font_vectors \
-#       rust:1.94.0-bookworm bash run.sh
+#       rust:1.95.0-bookworm bash run.sh
 #
 # Outputs (in /src/build/font-vectors): vectors.txt (per-glyph metrics from
 # FreeType and from the original .FON), render.txt (shared bitmap renderings),

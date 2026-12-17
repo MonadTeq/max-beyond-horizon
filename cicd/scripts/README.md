@@ -4,21 +4,21 @@ Windows builds are **native MSVC builds** done by PowerShell scripts on a
 Windows host (no Docker, no mingw): `build-windows-console.ps1` (the console
 client build) and `build-windows-ui.ps1` (the game build: an SDL3 window +
 sound). The Linux part (`release.sh`, `ci.sh`) still goes
-through Docker (`rust:1.94.0-bookworm`); on Windows run them from **Git Bash**
+through Docker (`rust:1.95.0-bookworm`); on Windows run them from **Git Bash**
 (not `cmd`/PowerShell): `cygpath` and `MSYS_NO_PATHCONV` are needed to pass
 paths into Docker correctly.
 
 | Script | What it does | Requirements |
 |---|---|---|
-| `build-windows-console.ps1` | **native MSVC build** of `game-client` — the console client build (`--no-default-features`, no SDL3/sound) + packaging of `bin/release/max_app-<ver>-windows-x86_64.zip` + a native `--help`/`--demo` run | Windows, VS with the «Desktop development with C++» workload (MSVC + Windows SDK), Rust 1.94.0 (`x86_64-pc-windows-msvc`), the game data for `--demo` |
-| `build-windows-ui.ps1` | **native MSVC build** of `game-client` — the game build (SDL3 window + sound) + packaging of `bin/release/max_app-<ver>-windows-x86_64-ui.zip` | Windows, VS with the «Desktop development with C++» workload (MSVC, Windows SDK, CMake), Rust 1.94.0, vcpkg with `sdl3:x64-windows` |
-| `build-uat.ps1` | **UAT build**: the game build with `panic=abort` and debug info, staged into `qa-uat/<version>-<yyyymmdd-hhmmss>/` with `VERSION.txt` and `run-uat.cmd`; refreshes `qa-uat/README.md` and appends to `qa-uat/MANIFEST.json`; `-DebugBuild` also stages the dev profile | Windows, VS with the C++ workload, Rust 1.94.0, vcpkg with `sdl3:x64-windows` |
+| `build-windows-console.ps1` | **native MSVC build** of `game-client` — the console client build (`--no-default-features`, no SDL3/sound) + packaging of `bin/release/max_app-<ver>-windows-x86_64.zip` + a native `--help`/`--demo` run | Windows, VS with the «Desktop development with C++» workload (MSVC + Windows SDK), Rust 1.95.0 (`x86_64-pc-windows-msvc`), the game data for `--demo` |
+| `build-windows-ui.ps1` | **native MSVC build** of `game-client` — the game build (SDL3 window + sound) + packaging of `bin/release/max_app-<ver>-windows-x86_64-ui.zip` | Windows, VS with the «Desktop development with C++» workload (MSVC, Windows SDK, CMake), Rust 1.95.0, vcpkg with `sdl3:x64-windows` |
+| `build-uat.ps1` | **UAT build**: the game build with `panic=abort` and debug info, staged into `qa-uat/<version>-<yyyymmdd-hhmmss>/` with `VERSION.txt` and `run-uat.cmd`; refreshes `qa-uat/README.md` and appends to `qa-uat/MANIFEST.json`; `-DebugBuild` also stages the dev profile | Windows, VS with the C++ workload, Rust 1.95.0, vcpkg with `sdl3:x64-windows` |
 | `ui-test-prefs.ps1` | a live run of the Preferences/Setup dialog: `Setup` in the menu (`SETUPPIC`), `Cancel`, the `Preferences` panel button (`PREFSPIC`), `Animate Effects`/`FX Disabled` → `effects=0`/`sound=0` in the `MAX_DEBUG_INPUT` trace, `Done`; frames in `build/ui-test-prefs/` | Windows with an **interactive desktop** (screenshot via `CopyFromScreen`) and a built game build |
 | `ui-test-resolution.ps1` | a live run of the resolution switch from the `Setup` dialog: `Resolution → 1280x960` recreates the window (the HWND changes, the client is `1280x960` — a frame without the menu bar), `Antialiasing → FXAA` does not reopen the window, then `640x480` returns the window to `640x480`; the `hd-2x`/`pixel-perfect`/`fxaa` log lines, the `Setup` title and the main menu on the frames in `build/ui-test-resolution/` are checked | Windows with an **interactive desktop** (screenshot via `CopyFromScreen`) and a built game build |
 | `pe-subsystem.ps1` | reads `Subsystem` from the PE header (2=GUI, 3=Console) without `dumpbin`; used by the build scripts as a check | Windows PowerShell 5.1 |
 | `host-smoke.sh` | **native host-mode smoke** (`PLAN-host-mode.md` §5 H5): spawns N headless `game-client` on 127.0.0.1 (1 `--host` + N−1 `--connect`), `--turns`, checks `desyncs=0`, `barrier_timeouts=0`, equal `shared:` digests at all clients, absence of `desync-turn*.txt`; no Docker | Git Bash/Linux, a built `game-client` (`--no-default-features`), the game data in `origins/max-original/` |
-| `host-smoke.ps1` | the same on Windows (PowerShell 5.1, `Start-Process`); the same cases and asserts | Windows, Rust 1.94.0, game data |
-| `nightly.sh` | **the nightly depth channel**: `nextest --profile nightly --run-ignored all` (heavy AI grids), doctests, `art-bank` and `remaster-encode`; soak repros are excluded until the `QA-SOAK-CLOSE-HANG` fix | Rust 1.94.0, cargo-nextest; the `origins/max-original/` and `origins/max-cpp-port` data for the data gates (without them — a visible skip, the run stays green) |
+| `host-smoke.ps1` | the same on Windows (PowerShell 5.1, `Start-Process`); the same cases and asserts | Windows, Rust 1.95.0, game data |
+| `nightly.sh` | **the nightly depth channel**: `nextest --profile nightly --run-ignored all` (heavy AI grids), doctests, `art-bank` and `remaster-encode`; soak repros are excluded until the `QA-SOAK-CLOSE-HANG` fix | Rust 1.95.0, cargo-nextest; the `origins/max-original/` and `origins/max-cpp-port` data for the data gates (without them — a visible skip, the run stays green) |
 | `check_wiki.py` | **the wiki gate**: Canon blocks, canon-URL resolution against `git ls-files` (no network), the generated `_Sidebar.md`, encoding, drifting facts outside Snapshot blocks, Snapshot scope, `[[...]]` targets, flat page names, the 60–200 non-empty line page size (WD-1.12) and the submodule reconciliation warning; `--self-test`, `--write-sidebar`, `--json` | Python 3.10+, the `wiki` submodule |
 
 ## Wiki gate (`check_wiki.py`)
@@ -232,7 +232,7 @@ Toolchain setup (Windows, no admin — except for VS itself):
 
 ```powershell
 Invoke-WebRequest https://win.rustup.rs/x86_64 -OutFile $env:TEMP\rustup-init.exe
-& $env:TEMP\rustup-init.exe -y --default-toolchain 1.94.0 --profile minimal
+& $env:TEMP\rustup-init.exe -y --default-toolchain 1.95.0 --profile minimal
 git clone --depth 1 https://github.com/microsoft/vcpkg D:\dev\toolchain\vcpkg
 D:\dev\toolchain\vcpkg\bootstrap-vcpkg.bat -disableMetrics
 D:\dev\toolchain\vcpkg\vcpkg.exe install sdl3:x64-windows
