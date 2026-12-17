@@ -36,12 +36,13 @@
 //! playing strength.
 
 use max_core::enums::UnitOrder;
-use max_core::observer::AiVisibleEventKind;
+use max_core::observer::{AiVisibleEventKind, ViewPhaseKind};
 use max_core::team::TeamId;
 use playact::{BehaviorTree, Time};
 
 use crate::driver::{DriverConfig, DriverError, DriverPhase, PlayerDriver};
 use crate::event::{AiBlackboard, DriverEngine, EngineOutput};
+use crate::goal::{decide_task, AuditPhase, Goal, GoalProfile};
 use crate::manifest::DriverManifest;
 use crate::manifest::{DriverCaps, DriverKind, Fairness};
 
@@ -270,6 +271,12 @@ impl DriverEngine for BtDriver {
             strategy_log = self.take_strategy_log(blackboard);
         }
 
+        // Phase 5: the goal layer folds its journal events and selects `current_task`
+        // before the tree tick (`ai-goal-weight-architecture.md` §7.2). The tree reads
+        // the decision as a read-only indicator; it issues no command of its own, so the
+        // command stream, the CRC and the golden stay unchanged.
+        self.tick_goal(blackboard);
+
         // The outbox lives in the tree's typed playact blackboard and holds exactly one
         // tick of commands (`playact-adoption.md` §1.1). The virtual time comes from the
         // host's state sequence, never from a wall clock (HR-3.4).
@@ -322,6 +329,44 @@ impl BtDriver {
         // The rebuilt tree has a fresh blackboard; re-seed its event queues from the
         // retained journal window so a switch does not lose the events of the turn.
         self.event_cursor = blackboard.journal_window_start();
+    }
+
+    /// Phase 5: folds the goal layer's journal events and selects `current_task`.
+    ///
+    /// The goal comes from the observation's victory type and selects the base weight
+    /// profile (`GoalProfile::for_goal`), which is written only when it changes so a
+    /// tick never resets the fold. The arbiter runs at the audit phase of the turn
+    /// boundary the observation carries (Begin at the turn start, End at the turn end)
+    /// and writes `last_task`/`current_task`. The layer consumes no RNG.
+    fn tick_goal(&mut self, blackboard: &mut AiBlackboard) {
+        let Some(goal) = blackboard.view().map(Goal::of_view) else {
+            return;
+        };
+
+        // The training tree installs the profile's value block at its root; install it
+        // here too so the arbiter's value-function urgency reads the active block even
+        // on the tick before the tree has run its first leaf.
+        if let Some(profile) = self.profile {
+            if blackboard.value_weights() != profile.value {
+                blackboard.set_value_weights(profile.value);
+            }
+        }
+
+        let base = GoalProfile::for_goal(goal, self.strategy.opponent).base;
+
+        if blackboard.weight_state().base != base {
+            blackboard.set_goal_base(base);
+        }
+
+        blackboard.fold_goal_events();
+
+        let phase = match blackboard.phase() {
+            ViewPhaseKind::TurnEnd => AuditPhase::End,
+            _ => AuditPhase::Begin,
+        };
+        let decision = decide_task(blackboard, phase);
+
+        blackboard.apply_task(decision);
     }
 
     /// The canonical strategy log lines written since the previous tick (the HUD/report

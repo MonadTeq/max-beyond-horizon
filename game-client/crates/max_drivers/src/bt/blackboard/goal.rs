@@ -2,24 +2,30 @@
 //! (`docs/ai/ai-goal-weight-architecture.md` §7.3).
 //!
 //! Split from `blackboard.rs` under HR-2.2; behaviour-neutral. The event-mutated
-//! weight block and the current/last task decision live here as typed playact slots;
-//! only the later phases' writers mutate them. This phase provides the slots and the
-//! read accessors described by the architecture doc.
+//! weight block and the current/last task decision live here as typed playact slots.
+//! This phase adds the writers of the tick path: the goal base anchor, the journal
+//! fold (including the resync repair) and the arbiter's `current_task` decision.
 
-use crate::goal::{NeedKind, TaskDecision, WeightState};
+use max_core::observer::AiVisibleEvent;
+
+use crate::goal::{NeedKind, NeedWeights, TaskDecision, WeightState};
 
 use super::{AiBlackboard, AiBlackboardState};
 
 /// The goal layer's task state on the blackboard (the `StrategyState` analog).
 ///
 /// Owned driver data, outside the snapshot (N2): the task the trees serve and the
-/// last decision the arbiter recorded.
+/// last decision the arbiter recorded. The resync generation is the anchor of the
+/// weight repair: a resync rebuilds the fold from the aggregated history exactly
+/// once, like the census/strategy repair.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct GoalState {
     /// `current_task` — `None` before the first arbitration or with the layer off.
     pub(crate) current_task: Option<TaskDecision>,
     /// The task decision of the previous arbitration (the diagnostics record).
     pub(crate) last_task: Option<TaskDecision>,
+    /// The resync generation whose history repair is already folded into the weights.
+    pub(crate) resync_generation: u64,
 }
 
 impl AiBlackboard {
@@ -42,6 +48,91 @@ impl AiBlackboard {
     /// The record of the last task decision, if any.
     pub fn last_task(&self) -> Option<&TaskDecision> {
         self.state(&AiBlackboardState::GOAL).last_task.as_ref()
+    }
+
+    /// Writes the goal-selected base weights and resets the fold to that base
+    /// (`ai-goal-weight-architecture.md` §2.3, §3).
+    ///
+    /// A goal switch is a fresh start: `current` returns to the clamped base and the
+    /// fold serial restarts, so the retained journal window is folded onto the new
+    /// base deterministically (§10 item: "a fresh `set_goal` resets `current = base`").
+    pub(crate) fn set_goal_base(&mut self, base: NeedWeights) {
+        let state = crate::goal::fold_events(base, &[]);
+
+        self.board.set(&AiBlackboardState::WEIGHT_STATE, state);
+    }
+
+    /// Folds one journal event into `WeightState.current` (§4).
+    pub(crate) fn apply_weight_event(&mut self, event: &AiVisibleEvent) {
+        let mut state = self.weight_state().clone();
+
+        crate::goal::apply_event(&mut state, event);
+        self.board.set(&AiBlackboardState::WEIGHT_STATE, state);
+    }
+
+    /// Folds the journal events observed since the last folded serial into the weight
+    /// state (§4).
+    ///
+    /// A resync generation not yet repaired rebuilds the state from the aggregated
+    /// history and the retained journal tail; otherwise the events after the serial
+    /// anchor are folded in journal order. The serial is re-stamped to the journal
+    /// serial, so the anchor names the last consumed event even after a dropped window.
+    pub(crate) fn fold_goal_events(&mut self) {
+        let generation = self.resync_generation();
+        let repaired = self.state(&AiBlackboardState::GOAL).resync_generation;
+
+        if generation != repaired {
+            self.rebuild_goal_weights();
+            self.state_mut(&AiBlackboardState::GOAL).resync_generation = generation;
+
+            return;
+        }
+
+        let serial = self.weight_state().serial;
+        let events = self.events_since(serial);
+
+        for event in &events {
+            self.apply_weight_event(event);
+        }
+
+        let journal_serial = self.journal_serial();
+        let mut state = self.weight_state().clone();
+
+        state.serial = journal_serial;
+        self.board.set(&AiBlackboardState::WEIGHT_STATE, state);
+    }
+
+    /// Rebuilds the weight state after a resync from the aggregated history and the
+    /// retained journal tail (§4, "Resync repair").
+    fn rebuild_goal_weights(&mut self) {
+        let base = self.weight_state().base;
+        let last_audit_turn = self.weight_state().last_audit_turn;
+        let turn = self
+            .view()
+            .map_or(last_audit_turn, |view| view.phase.turn_counter);
+        let tail: Vec<AiVisibleEvent> = self.journal().iter().cloned().collect();
+        let state = crate::goal::rebuild_from_history(
+            base,
+            self.history(),
+            &tail,
+            self.journal_serial(),
+            turn,
+        );
+
+        self.board.set(&AiBlackboardState::WEIGHT_STATE, state);
+    }
+
+    /// Writes the arbiter's decision: `last_task` keeps the previous decision and
+    /// `current_task` becomes the task the trees read (§5, §7.2). The audit turn is
+    /// stamped on the weight block for observability (§6.3).
+    pub(crate) fn apply_task(&mut self, decision: TaskDecision) {
+        let turn = decision.turn;
+        let goal = self.state_mut(&AiBlackboardState::GOAL);
+
+        goal.last_task = goal.current_task;
+        goal.current_task = Some(decision);
+        self.state_mut(&AiBlackboardState::WEIGHT_STATE)
+            .last_audit_turn = turn;
     }
 }
 

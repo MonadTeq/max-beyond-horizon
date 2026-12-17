@@ -13,9 +13,12 @@
 //! repair [`rebuild_from_history`]). Phase 4 adds the pure task arbiter
 //! ([`score_tasks`], [`select_task`], [`decide_task`], the optional [`roll_task`]) and
 //! the three base-strategy urgencies: material utilization, geography-aware scouting
-//! and the every-turn integrity audit. The strategy bias reaches the scorer only
-//! through the explicit profile path of the strategic layer
-//! (`score_strategies_for_goal`), so the tick path and the CRC stay unchanged for now.
+//! and the every-turn integrity audit. Phase 5 wires the fold and the arbiter into the
+//! driver tick: the blackboard folds the journal events into `WeightState.current` and
+//! writes `current_task`, which the trees read as a read-only indicator. The strategy
+//! bias reaches the scorer only through the explicit profile path of the strategic
+//! layer (`score_strategies_for_goal`), so the posture scoring and the CRC stay
+//! unchanged for now.
 //!
 //! All weights are integers and the state is owned driver data (the blackboard never
 //! serializes), so the layer adds no wall-clock or RNG dependency of its own.

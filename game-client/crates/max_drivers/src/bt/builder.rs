@@ -76,7 +76,7 @@ pub fn reference_tree() -> BehaviorTree<AiBlackboard> {
         end_turn_leaf(),
     ]);
 
-    BehaviorTree::new(Box::new(root))
+    BehaviorTree::new(with_goal_task_readonly(Box::new(root)))
         .with_name("ReferenceStrategy")
         .with_step_budget(BT_MAX_OPERATIONS as usize)
 }
@@ -124,6 +124,25 @@ pub fn reference_tree() -> BehaviorTree<AiBlackboard> {
 /// profile carried by the leaf, and the driver's own seeded die.
 pub fn training_tree() -> BehaviorTree<AiBlackboard> {
     training_tree_for(StrategyProfile::default())
+}
+
+/// Reads the goal layer's `current_task` before the root runs (phase 5).
+///
+/// Read-only indicator: it spends no operation budget, changes no status and issues
+/// no command, so the existing branches and their command assembly are unchanged. The
+/// arbiter's output becomes a tree input here; a later phase turns this leaf into the
+/// data-driven branch switch.
+fn with_goal_task_readonly(root: BoxedNode<AiBlackboard>) -> BoxedNode<AiBlackboard> {
+    let indicator = Box::new(playact::Action::new(
+        "GoalTaskReadOnly",
+        |context: &mut playact::Context<'_, AiBlackboard>| {
+            let _observed = context.world_ref().current_task();
+
+            playact::Status::Success
+        },
+    ));
+
+    Box::new(playact::ReactiveSequence::new(vec![indicator, root]))
 }
 
 /// Installs the profile's value weights into the world slot before every root tick.
@@ -459,10 +478,10 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
     // 13. Nothing left this turn.
     branches.push(end_turn_leaf());
 
-    BehaviorTree::new(with_value_weights(
+    BehaviorTree::new(with_goal_task_readonly(with_value_weights(
         Box::new(ReactiveSelector::new(branches)),
         profile.value,
-    ))
+    )))
     .with_name("TrainingStrategy")
     .with_step_budget(BT_MAX_OPERATIONS as usize)
 }
