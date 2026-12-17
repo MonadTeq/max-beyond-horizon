@@ -91,7 +91,7 @@ pub(super) fn pick_engagement(
         let in_range: Vec<ViewUnit> = attackers
             .iter()
             .filter(|unit| within_weapon_reach(unit, enemy.grid, max_range, euclidean))
-            .filter(|unit| heuristics::reaches_surface(unit.unit_type, enemy.unit_type))
+            .filter(|unit| heuristics::can_attack_target(unit.unit_type, enemy.unit_type))
             .cloned()
             .collect();
 
@@ -283,7 +283,7 @@ pub(super) fn pick_advance(
     for enemy in enemies {
         let Some(distance) = candidates
             .iter()
-            .filter(|unit| heuristics::reaches_surface(unit.unit_type, enemy.unit_type))
+            .filter(|unit| heuristics::can_attack_target(unit.unit_type, enemy.unit_type))
             .map(|unit| blackboard::chebyshev(unit.grid, enemy.grid))
             .min()
         else {
@@ -303,7 +303,7 @@ pub(super) fn pick_advance(
     // One of the candidates already has the target in weapon reach: the group saw it and
     // refused it, so it holds.
     let in_reach = candidates.iter().any(|unit| {
-        heuristics::reaches_surface(unit.unit_type, target.unit_type)
+        heuristics::can_attack_target(unit.unit_type, target.unit_type)
             && within_weapon_reach(unit, target.grid, max_range, release)
     });
 

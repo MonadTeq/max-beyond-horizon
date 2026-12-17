@@ -143,6 +143,15 @@ fn push_finish_candidate(
     visible: bool,
     hits: i32,
 ) {
+    // No attacker may target this type at all: the endgame must not march the army at a
+    // target none of its weapons can hit (`Access_IsValidAttackTarget`).
+    if !attackers
+        .iter()
+        .any(|unit| heuristics::can_attack_target(unit.unit_type, unit_type))
+    {
+        return;
+    }
+
     let Some(anchor) = attackers
         .iter()
         .min_by_key(|unit| (blackboard::chebyshev(unit.grid, cell), unit.id))
@@ -152,7 +161,7 @@ fn push_finish_candidate(
     let projected: i32 = attackers
         .iter()
         .filter(|unit| {
-            heuristics::reaches_surface(unit.unit_type, unit_type)
+            heuristics::can_attack_target(unit.unit_type, unit_type)
                 && blackboard::chebyshev(unit.grid, cell)
                     <= heuristics::reach(unit.unit_type).max(1)
         })
@@ -215,6 +224,12 @@ pub(super) fn finish_off(
         }
 
         if threat.is_lethal_for(&unit) {
+            continue;
+        }
+
+        // A unit whose weapon cannot hit the target type is not part of this strike group
+        // (an anti-air unit does not march on a ground complex).
+        if !heuristics::can_attack_target(unit.unit_type, target.unit_type) {
             continue;
         }
 

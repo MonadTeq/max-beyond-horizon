@@ -252,7 +252,10 @@ fn attack(blackboard: &mut AiBlackboard, outbox: &mut Outbox, max_range: i16) ->
     }
 }
 
-/// The nearest visible enemy within `max_range` (ties: lower id — the view's order).
+/// The nearest visible enemy within `max_range` that the weapon can hit (ties: lower id
+/// — the view's order). [`heuristics::can_attack_target`] keeps an anti-air unit from
+/// trying to shoot a ground unit it can never damage (`MobileAntiAir` vs a `Scout`,
+/// `Access_IsValidAttackTarget`, `access.cpp:1841-1993`).
 fn nearest_enemy<'a>(
     unit: &ViewUnit,
     enemies: &'a [ViewEnemyUnit],
@@ -260,6 +263,7 @@ fn nearest_enemy<'a>(
 ) -> Option<&'a ViewEnemyUnit> {
     enemies
         .iter()
+        .filter(|enemy| heuristics::can_attack_target(unit.unit_type, enemy.unit_type))
         .filter(|enemy| super::blackboard::chebyshev(unit.grid, enemy.grid) <= max_range)
         .min_by_key(|enemy| {
             (

@@ -47,6 +47,7 @@ mod scoring;
 
 // Re-exports of the moved items keep the crate paths unchanged.
 pub use self::geometry::blocks_factory_exit;
+pub use self::geometry::can_attack_target;
 pub use self::geometry::can_be_ordered;
 pub use self::geometry::damage;
 pub use self::geometry::disk;

@@ -187,6 +187,39 @@ fn the_reference_tree_does_not_attack_a_visible_rubble() {
     );
 }
 
+/// A ground unit is not a target for the anti-air battery: the reference tree filters the
+/// nearest enemy by `Access_IsValidAttackTarget` (`can_attack_target`), so a visible
+/// ground tank inside the battery's range draws no `ORDER_MOVE_TO_ATTACK`.
+#[test]
+fn the_reference_tree_does_not_attack_a_ground_tank_with_an_anti_air_battery() {
+    let mut universe = world();
+
+    universe
+        .spawn_unit(UnitType::MobileAntiAir, TeamId::RED, Point::new(20, 20), 0)
+        .expect("red flak");
+
+    let enemy = universe
+        .spawn_unit(UnitType::Tank, TeamId::GREEN, Point::new(26, 20), 0)
+        .expect("green tank");
+
+    {
+        let unit = universe.unit_mut(enemy).expect("green tank");
+        unit.visible_to_team[TeamId::RED.0 as usize] = true;
+        unit.spotted_by_team[TeamId::RED.0 as usize] = true;
+    }
+
+    let mut blackboard = blackboard_of(&universe);
+    let output = BtDriver::new().tick(&mut blackboard);
+    let issued = orders(&output.orders);
+
+    assert!(
+        issued
+            .iter()
+            .all(|(order, _)| *order != UnitOrder::MoveToAttack),
+        "a ground tank is not a target for the anti-air battery: {issued:?}"
+    );
+}
+
 /// The scout walks to the nearest **visible** resource (§4.6.8): an unsurveyed resource
 /// cell is not in the view at all, so it cannot be chosen.
 #[test]

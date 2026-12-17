@@ -325,6 +325,30 @@ pub fn reaches_surface(attacker: UnitType, target: UnitType) -> bool {
     }
 }
 
+/// Whether the weapon of `attacker` can hit a target of type `target`
+/// (`Access_IsValidAttackTarget` / `Access_GetValidAttackTargetTypes`,
+/// `access.cpp:1841-1993`).
+///
+/// The oracle's target-type mask supersedes the movement-surface rule of
+/// [`reaches_surface`]: the anti-air family (`SP_FLAK`, `ANTIAIR`, `FASTBOAT`,
+/// `FIGHTER`) carries an air-only target set while its own hull is land, sea or a
+/// stationary turret, so the surface rule would wrongly exclude the aircraft it
+/// exists to shoot. The mask is still combined with the surface rule for the other
+/// weapons, so a land group does not march into the sea after a hull it cannot reach.
+/// For `MobileAntiAir` (`SP_FLAK`) this rejects a ground `Scout`: the type mask is
+/// `MOBILE_AIR_UNIT` only.
+pub fn can_attack_target(attacker: UnitType, target: UnitType) -> bool {
+    if !max_core::access::is_valid_attack_target_type(attacker, target) {
+        return false;
+    }
+
+    if max_core::access::valid_attack_target_types(attacker) == unit_flags::MOBILE_AIR_UNIT {
+        return true;
+    }
+
+    reaches_surface(attacker, target)
+}
+
 /// The `y * width + x` index of a cell in the view's surface.
 pub fn map_index(view: &PlayerView, cell: Point) -> Option<usize> {
     if !in_bounds(cell) {

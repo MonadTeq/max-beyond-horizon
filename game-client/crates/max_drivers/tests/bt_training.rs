@@ -1285,6 +1285,99 @@ fn a_group_engages_a_target_it_can_kill() {
 }
 
 // ---------------------------------------------------------------------------
+// Target type: the anti-air battery shoots only aircraft
+// ---------------------------------------------------------------------------
+
+/// The four-cell line of the anti-air battery used by the target-type tests.
+const ANTI_AIR_CELLS: [Point; 4] = [
+    Point::new(20, 20),
+    Point::new(20, 22),
+    Point::new(22, 20),
+    Point::new(22, 22),
+];
+
+/// Q-AI-05: `MobileAntiAir` (`SP_FLAK`) ordered `MoveToAttack` at a ground `Scout` every
+/// turn, though `Access_GetValidAttackTargetTypes` (`access.cpp:1841-1888`) gives the
+/// flak the air-only mask `MOBILE_AIR_UNIT`. A ground Scout is not a target — neither for
+/// the engagement nor for the approach.
+#[test]
+fn a_mobile_anti_air_does_not_target_a_ground_scout() {
+    let mut universe = land_world();
+
+    for cell in ANTI_AIR_CELLS {
+        spawn(&mut universe, UnitType::MobileAntiAir, TeamId::RED, cell);
+    }
+
+    let scout_cell = Point::new(25, 20);
+    spawn(&mut universe, UnitType::Scout, TeamId::GREEN, scout_cell);
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+
+    assert!(
+        decoded
+            .iter()
+            .all(|entry| entry.order != Some(UnitOrder::MoveToAttack)),
+        "a ground Scout is not a target for the anti-air battery: {decoded:?}"
+    );
+    assert!(
+        decoded
+            .iter()
+            .all(|entry| entry.order != Some(UnitOrder::Move)),
+        "the anti-air battery does not march on a ground Scout: {decoded:?}"
+    );
+    assert!(
+        decoded.iter().all(|entry| entry.target != scout_cell),
+        "the ground Scout is not a target cell: {decoded:?}"
+    );
+}
+
+/// The other half of the oracle mask: the flak's air-only target set still accepts an
+/// aircraft, even though its own hull is a land unit.
+#[test]
+fn a_mobile_anti_air_targets_an_aircraft() {
+    let mut universe = land_world();
+    let mut batteries = Vec::new();
+
+    for cell in ANTI_AIR_CELLS {
+        batteries.push(spawn(
+            &mut universe,
+            UnitType::MobileAntiAir,
+            TeamId::RED,
+            cell,
+        ));
+    }
+
+    let fighter_cell = Point::new(25, 20);
+    spawn(
+        &mut universe,
+        UnitType::Fighter,
+        TeamId::GREEN,
+        fighter_cell,
+    );
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+    let attacks: Vec<&Decoded> = decoded
+        .iter()
+        .filter(|entry| {
+            entry.order == Some(UnitOrder::MoveToAttack) && entry.target == fighter_cell
+        })
+        .collect();
+
+    assert!(
+        !attacks.is_empty(),
+        "the anti-air battery must attack an aircraft: {decoded:?}"
+    );
+    assert!(
+        attacks
+            .iter()
+            .all(|entry| { batteries.iter().any(|battery| battery.0 == entry.unit) }),
+        "every attack comes from a battery: {attacks:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
 // The map-hack harness: the baseline against the built-in AI (`§4.2`, `§4.3`)
 // ---------------------------------------------------------------------------
 
