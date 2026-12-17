@@ -270,13 +270,11 @@ fn the_operation_budget_stops_the_tick() {
     let universe = world();
     let mut blackboard = blackboard_of(&universe);
 
-    // A tree deeper than the budget: every node visit costs one operation, so a budget of
-    // three cannot walk ten levels.
-    let mut tree = max_drivers::Node::Action(max_drivers::Action::HoldPosition);
-
-    for _ in 0..10 {
-        tree = max_drivers::Node::AlwaysSucceed(Box::new(tree));
-    }
+    // A reactive sequence longer than the budget: every action leaf spends one step, so
+    // a budget of three cannot run ten leaves.
+    let leaves: Vec<playact::BoxedNode<AiBlackboard>> =
+        (0..10).map(|_| max_drivers::bt::end_turn_leaf()).collect();
+    let tree = playact::BehaviorTree::new(Box::new(playact::ReactiveSequence::new(leaves)));
 
     let mut driver = BtDriver::with_tree(tree, 3);
 
@@ -335,7 +333,7 @@ fn the_strategy_is_data() {
         ),
     );
 
-    let hold_only = max_drivers::Node::Action(max_drivers::Action::EndTurn);
+    let hold_only = playact::BehaviorTree::new(max_drivers::bt::end_turn_leaf());
     let mut blackboard = blackboard_of(&universe);
     let mut driver = BtDriver::with_tree(hold_only, 64);
 

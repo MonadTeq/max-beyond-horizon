@@ -61,8 +61,26 @@ fn exit_cell(
     candidates.first().map(|(_, _, _, cell)| *cell)
 }
 
-/// [`Action::ReleaseFinishedWork`]: `ORDER_ACTIVATE` for every finished construction.
-pub(super) fn release_finished_work(blackboard: &mut AiBlackboard, surface_exit: bool) -> BtStatus {
+/// Releases every finished construction (`ORDER_ACTIVATE`).
+pub fn release_finished_work_leaf(surface_exit: bool) -> BoxedNode<AiBlackboard> {
+    action_leaf("ReleaseFinishedWork", move |blackboard, outbox| {
+        release_finished_work(blackboard, outbox, surface_exit)
+    })
+}
+
+/// Places a building of `unit_type` on the best Chebyshev site.
+pub fn build_building_leaf(unit_type: UnitType) -> BoxedNode<AiBlackboard> {
+    action_leaf("BuildBuilding", move |blackboard, outbox| {
+        build_building(blackboard, outbox, unit_type)
+    })
+}
+
+/// [`release_finished_work_leaf`]: `ORDER_ACTIVATE` for every finished construction.
+pub(super) fn release_finished_work(
+    blackboard: &mut AiBlackboard,
+    outbox: &mut Outbox,
+    surface_exit: bool,
+) -> Status {
     let work = finished_work(blackboard);
     let mut produced = 0;
 
@@ -120,24 +138,28 @@ pub(super) fn release_finished_work(blackboard: &mut AiBlackboard, surface_exit:
             continue;
         };
 
-        blackboard.push_command(command);
+        outbox.push(command);
         blackboard.mark_issued(UnitId(unit.id), UnitOrder::Activate, destination);
         produced += 1;
     }
 
     if produced > 0 {
-        BtStatus::Success
+        Status::Success
     } else {
-        BtStatus::Failure
+        Status::Failure
     }
 }
 
-/// [`Action::BuildBuilding`]: `ORDER_BUILD` (`08/P4`) on an idle builder.
+/// [`build_building_leaf`]: `ORDER_BUILD` (`08/P4`) on an idle builder.
 ///
 /// The site is the best Chebyshev corner: [`heuristics::best_mine_site_for`] for a
 /// mining station (the `E_mine` score) and [`heuristics::best_build_site`] for the other
 /// buildings (the `E_build` score).
-pub(super) fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType) -> BtStatus {
+pub(super) fn build_building(
+    blackboard: &mut AiBlackboard,
+    outbox: &mut Outbox,
+    unit_type: UnitType,
+) -> Status {
     // A builder places only the types its own build menu offers (`BUILDABLE`): a
     // constructor cannot raise a power generator, an engineer cannot raise a mine. The
     // filter runs before the pick, so a slot whose only constructor is a lower id still
@@ -151,7 +173,7 @@ pub(super) fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType)
         .cloned();
 
     let Some(builder) = builder else {
-        return BtStatus::Failure;
+        return Status::Failure;
     };
 
     let builder_id = UnitId(builder.id);
@@ -164,13 +186,13 @@ pub(super) fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType)
     // amount to the builder. The source's stationary complex pool is read when the
     // receiver has no complex of its own (`TransferMenu_GetUnitCargoInfo`).
     if builder.flags & (unit_flags::MOBILE_LAND_UNIT | unit_flags::MOBILE_SEA_UNIT) != 0
-        && supply_builder(blackboard, &builder, unit_type)
+        && supply_builder(blackboard, outbox, &builder, unit_type)
     {
-        return BtStatus::Success;
+        return Status::Success;
     }
 
     let Some(view) = blackboard.view() else {
-        return BtStatus::Failure;
+        return Status::Failure;
     };
     let threat = blackboard.threat_map();
     let mines: Vec<ViewUnit> = blackboard.own_mines().into_iter().cloned().collect();
@@ -230,11 +252,11 @@ pub(super) fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType)
     }
 
     let Some(site) = site else {
-        return BtStatus::Failure;
+        return Status::Failure;
     };
 
     if already_issued(blackboard, &builder, UnitOrder::Build, site) {
-        return BtStatus::Failure;
+        return Status::Failure;
     }
 
     let mut source = OrderSource::from_view(&builder);
@@ -260,18 +282,18 @@ pub(super) fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType)
 
     if !covers {
         if already_issued(blackboard, &builder, UnitOrder::Move, site) {
-            return BtStatus::Failure;
+            return Status::Failure;
         }
 
         let Some(command) = move_order_from_source(&source, builder_id, site) else {
-            return BtStatus::Failure;
+            return Status::Failure;
         };
 
-        blackboard.push_command(command);
+        outbox.push(command);
         blackboard.mark_issued(builder_id, UnitOrder::Move, site);
         blackboard.remember_construction_site(builder_id, site);
 
-        return BtStatus::Success;
+        return Status::Success;
     }
 
     // The builder stands on the anchor: the walk is over and the site is started.
@@ -284,13 +306,13 @@ pub(super) fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType)
         UnitOrderState::Init,
         source.disabled_reaction_fire,
     ) else {
-        return BtStatus::Failure;
+        return Status::Failure;
     };
 
-    blackboard.push_command(command);
+    outbox.push(command);
     blackboard.mark_issued(builder_id, UnitOrder::Build, site);
 
-    BtStatus::Success
+    Status::Success
 }
 
 /// Bring the mobile builder's `storage` up to the planned construction cost.
@@ -303,7 +325,12 @@ pub(super) fn build_building(blackboard: &mut AiBlackboard, unit_type: UnitType)
 /// complex pool, `TransferMenu_GetUnitCargoInfo`) sends the missing amount to the
 /// builder with `ORDER_TRANSFER`/P3. Returns `true` when the build must wait for
 /// that transfer.
-fn supply_builder(blackboard: &mut AiBlackboard, builder: &ViewUnit, unit_type: UnitType) -> bool {
+fn supply_builder(
+    blackboard: &mut AiBlackboard,
+    outbox: &mut Outbox,
+    builder: &ViewUnit,
+    unit_type: UnitType,
+) -> bool {
     let demand = heuristics::turns(unit_type)
         * max_core::victory::cargo_raw_consumption_rate(builder.unit_type, 1);
     let missing = demand - i32::from(builder.storage);
@@ -372,7 +399,7 @@ fn supply_builder(blackboard: &mut AiBlackboard, builder: &ViewUnit, unit_type: 
         return false;
     };
 
-    blackboard.push_command(command);
+    outbox.push(command);
     blackboard.mark_issued(UnitId(source.id), UnitOrder::Transfer, builder.grid);
 
     true

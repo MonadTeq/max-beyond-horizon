@@ -3,11 +3,15 @@
 //! `BtDriver` is the **default strategy** the design recommends as the reference
 //! algorithmic driver: `W` = [`AiBlackboard`] (the last `PlayerView` + the
 //! event journal + the aggregated history + the driver's own threat map),
-//! `C` = `Command`, one tick per host poll, no hidden runtime.
+//! `C` = `Command`, one tick per host poll, no hidden runtime. The tree engine is
+//! **playact 0.5** (`playact-adoption.md`): the tree is a [`BehaviorTree`] value
+//! built by [`crate::bt::reference_tree`] / [`crate::bt::training_tree_for`], the
+//! commands land in the typed `Key<CommandBuffer<Command>>` outbox and are drained
+//! after the tick.
 //!
 //! # What the demo strategy does
 //!
-//! The tree ([`reference_tree`]) is a `Selector`, highest priority first:
+//! The tree ([`reference_tree`]) is a reactive selector, highest priority first:
 //!
 //! 1. **retreat** — an own mobile unit with a visible enemy within
 //!    [`DEFAULT_THREAT_RADIUS`] cells steps away from it (three cells, dominant axis,
@@ -26,62 +30,33 @@
 //!
 //! `AiStrategy` of the original (Random/Defensive/Missiles/…) is **configuration** of
 //! the selector and its subtrees (§4.6.8), not code: [`reference_tree`] is one such
-//! configuration, and a different strategy is another value of [`Node`] with the same
-//! mechanism. The numbers of a real port (weight tables, horde sizes) come from the
+//! configuration, and a different strategy is another [`BehaviorTree`] built from the
+//! same leaves. The numbers of a real port (weight tables, horde sizes) come from the
 //! oracle and are not invented here — the demo is a contract reference, not a claim of
 //! playing strength.
 
-use max_core::enums::{UnitOrder, UnitType};
-use max_core::observer::{AiVisibleEventKind, ViewPhaseKind};
+use max_core::enums::UnitOrder;
+use max_core::observer::AiVisibleEventKind;
 use max_core::team::TeamId;
+use playact::{BehaviorTree, Time};
 
 use crate::driver::{DriverConfig, DriverError, DriverPhase, PlayerDriver};
 use crate::event::{AiBlackboard, DriverEngine, EngineOutput};
 use crate::manifest::DriverManifest;
 use crate::manifest::{DriverCaps, DriverKind, Fairness};
 
+use super::blackboard::COMMAND_OUTBOX;
+use super::builder::training_tree_for;
 use super::profile::StrategyProfile;
-use super::tree::{profile_factory_branches, Action, Condition, Node, UnitRole};
 
 /// Id of the reference behavior-tree driver (`LocalSetup::team_drivers` selector).
 pub const BT_DRIVER_ID: &str = "plugin.bt-tree";
 
 /// Version of the reference driver.
-pub const BT_DRIVER_VERSION: &str = "0.1.0";
+pub const BT_DRIVER_VERSION: &str = "0.2.0";
 
 /// Default operation budget of one tree tick (§4.6.7).
 pub const BT_MAX_OPERATIONS: u32 = 512;
-
-/// The demo strategy: threat response, engagement, scouting, hold (§4.6.8).
-pub fn reference_tree() -> Node {
-    Node::Selector(vec![
-        // 1. Threat: pull the units out of a close enemy's reach.
-        Node::Sequence(vec![
-            Node::Condition(Condition::ThreatNearOwnUnit {
-                radius: DEFAULT_THREAT_RADIUS,
-            }),
-            Node::Action(Action::RetreatFromThreat {
-                radius: DEFAULT_THREAT_RADIUS,
-                steps: DEFAULT_RETREAT_STEPS,
-            }),
-        ]),
-        // 2. Reaction to a spotted/visible enemy: engage the nearest one.
-        Node::Sequence(vec![
-            Node::Condition(Condition::EnemyVisible),
-            Node::Condition(Condition::OwnArmyAtLeastOne),
-            Node::Action(Action::AttackNearestEnemy {
-                max_range: DEFAULT_ENGAGEMENT_RANGE,
-            }),
-        ]),
-        // 3. Scouting: on the slot's turn, walk an idle unit to the nearest resource.
-        Node::Sequence(vec![
-            Node::Condition(Condition::PhaseIs(ViewPhaseKind::TurnStart)),
-            Node::Action(Action::ScoutNearestResource),
-        ]),
-        // 4. Nothing to do: close the turn.
-        Node::Action(Action::EndTurn),
-    ])
-}
 
 /// Chebyshev radius of the retreat branch (`ai-plugin-design.md` §4.6.8 demo).
 pub const DEFAULT_THREAT_RADIUS: i16 = 3;
@@ -89,316 +64,6 @@ pub const DEFAULT_THREAT_RADIUS: i16 = 3;
 pub const DEFAULT_RETREAT_STEPS: i16 = 3;
 /// Chebyshev range of the engagement branch.
 pub const DEFAULT_ENGAGEMENT_RANGE: i16 = 8;
-
-/// The **training baseline** tree (cycles 1–2 of `scripted-ai-training.md`): the basic
-/// practices of the game as subtrees ordered by priority, parameterised by the
-/// [strategy profile](StrategyProfile) of the slot.
-///
-/// [`training_tree_for`] builds the same value for one of the ten strategies;
-/// [`training_tree`] is the default (CombinedArms, the owner-decided default).
-///
-/// ```text
-/// Selector
-/// ├─ combat      Sequence[ ThreatenedOwnUnit, RetreatByRings(profile) ]
-/// ├─ combat      Sequence[ CanEngage(profile.range, profile.demand), EngagePriorityTarget(profile) ]
-/// ├─ combat      Sequence[ FinishOff(profile.ratio), FinishOff(profile.ratio) ]  (cycle 4)
-/// ├─ combat      Sequence[ CanAdvance(profile.range, profile.fog_memory), AdvanceOnEnemy(…) ]
-/// ├─ build_order Sequence[ FinishedWorkReady, ReleaseFinishedWork(profile.surface_exit) ]
-/// ├─ eco         Sequence[ MineNeedsAllocation(profile.fog_survey), AllocateMining(…) ]
-/// ├─ expand      Sequence[ MinesBelow(profile.mines), BuildBuilding(MiningStation) ]
-/// ├─ build_order Sequence[ FactoryNeedsUnit, ArmedUnitsBelow(profile.army),
-/// │                        ProduceUnit(Combat, profile) ]
-/// ├─ build_order Sequence[ FactoryNeedsUnit, ProduceUnit(Economy, profile) ]
-/// ├─ eco         Sequence[ BuildingCountBelow(LIGHTPLT/LANDPLT, 1), BuildBuilding ]  (bootstrap)
-/// ├─ expansion   Sequence[ PlantExpansionBelow(plant, divisor), BuildBuilding(plant) ]  × profile.plants
-/// ├─ eco         Sequence[ PowerShortage, BuildBuilding(PowerGenerator) ]
-/// ├─ eco         Sequence[ PowerShortage, BuildBuilding(PowerStation) ]
-/// ├─ defence     Sequence[ BuildingCountBelow(structure, 1), BuildBuilding(structure) ]
-/// │                                                                × profile.defense
-/// ├─ scout       Sequence[ SurveyorIdle(profile.fog_survey), SurveyResource(…) ]
-/// ├─ scout       Sequence[ ScoutsIdle, ScoutResources ]           (profile.scout_screen)
-/// └─ Action(EndTurn)
-/// ```
-///
-/// The priority is the analyst's §1.1–§1.5 cut: survival first (a unit on a lethal cell
-/// withdraws, a group engages only when the oracle's `hits × 5/4` demand is met), then the
-/// approach to an enemy that stays out of range (cycle-3 fix 1, the oracle's `ADVANCE`
-/// phase), then the construction that blocks the base (a finished site/factory is
-/// released), then the income (mining allocation before new mines), then expansion,
-/// production, the first factory, the strategy's own plant, power, defence, and finally
-/// reconnaissance. Every branch is a pure function of the blackboard, the strategy
-/// profile carried by the node, and the driver's own seeded die.
-pub fn training_tree() -> Node {
-    training_tree_for(StrategyProfile::default())
-}
-
-/// The training tree of one strategy profile (strategies as data, §2.1/§4.6.8).
-pub fn training_tree_for(profile: StrategyProfile) -> Node {
-    let aggression = profile.aggression;
-
-    let mut branches = vec![
-        // 1. Combat, safety: a unit standing on a lethal cell withdraws to the best
-        //    Chebyshev ring cell (analyst §3.3).
-        Node::Sequence(vec![
-            Node::Condition(Condition::ThreatenedOwnUnit),
-            Node::Action(Action::RetreatByRings {
-                radius: aggression.threat_radius,
-                steps: aggression.retreat_steps,
-            }),
-        ]),
-        // 2. Combat, offence: the group engages only a target its projected damage can
-        //    kill within the oracle's demand margin (§3.5).
-        Node::Sequence(vec![
-            Node::Condition(Condition::CanEngage {
-                max_range: aggression.engagement_range,
-                demand_quarters: aggression.demand_quarters,
-                euclidean: profile.release_stale_targets,
-            }),
-            Node::Action(Action::EngagePriorityTarget {
-                max_range: aggression.engagement_range,
-                demand_quarters: aggression.demand_quarters,
-                euclidean: profile.release_stale_targets,
-            }),
-        ]),
-    ];
-
-    // 1b. Cycle 6: a dead `MoveToAttack` (target gone, or out of reach with no route)
-    //     parks the unit for the rest of the match — the long soak's army stood still for
-    //     ninety rounds with this order. Clear it with `ORDER_SENTRY` before the combat
-    //     branches, so this tick's or the next tick's engagement/advance can order the
-    //     unit again. The branch is data: the cycle-6 before-cut turns it off.
-    if profile.release_stale_targets {
-        branches.insert(
-            1,
-            Node::Sequence(vec![
-                Node::Condition(Condition::StaleAttackOrder),
-                Node::Action(Action::ReleaseStaleAttacks),
-            ]),
-        );
-    }
-
-    // 2b. Combat, the endgame (cycle 4): with the army clearly stronger, stop trading and
-    //     concentrate on the enemy complex — buildings and key units by `P(t)` (§3.5).
-    if aggression.finish_off {
-        branches.push(Node::Sequence(vec![
-            Node::Condition(Condition::FinishOff {
-                ratio: aggression.finish_off_ratio,
-                euclidean: profile.release_stale_targets,
-            }),
-            Node::Action(Action::FinishOff {
-                ratio: aggression.finish_off_ratio,
-                euclidean: profile.release_stale_targets,
-            }),
-        ]));
-    }
-
-    // 3. Combat, approach: with nothing inside the engagement bound the group marches to
-    //    the nearest visible enemy (cycle-3 fix 1; the oracle's `TaskAttack` `ADVANCE`
-    //    phase, `combat.rs:1490-1654`). The branch is data: the cycle-3 before-cut turns
-    //    it off. Cycle 4: when the enemy leaves the fog the group keeps marching to its
-    //    last sighting (`fog_memory`); when nothing was ever seen it sweeps the map, but
-    //    only once the group has gathered (`army_target`, clamped to 3..=4: a group of
-    //    three is a formation, and the ten-round CLOSE must still be able to form it).
-    if aggression.advance {
-        let gather = aggression.army_target.clamp(3, 4);
-
-        branches.push(Node::Sequence(vec![
-            Node::Condition(Condition::CanAdvance {
-                max_range: aggression.engagement_range,
-                demand_quarters: aggression.demand_quarters,
-                remember: aggression.fog_memory,
-                search: aggression.fog_search,
-                gather,
-                release: profile.release_stale_targets,
-            }),
-            Node::Action(Action::AdvanceOnEnemy {
-                max_range: aggression.engagement_range,
-                remember: aggression.fog_memory,
-                search: aggression.fog_search,
-                gather,
-                release: profile.release_stale_targets,
-            }),
-        ]));
-    }
-
-    // 2c. Cycle 5: spend earned gold on the strategy's attribute upgrades (the upgrade
-    //     screen's packet 10 + 09). The oracle buys at `BeginTurn`, before the base
-    //     manager plans production; the branch sits after combat (a fight is never
-    //     postponed for a purchase) and before the construction/economy branches so the
-    //     gold is not silently absorbed by a long turn of production.
-    if profile.upgrades_enabled {
-        branches.push(Node::Sequence(vec![
-            Node::Condition(Condition::UpgradeAvailable),
-            Node::Action(Action::BuyUpgrade { profile }),
-        ]));
-    }
-
-    branches.extend([
-        // 4. Build order: free what the base is waiting on (a factory holding a unit, a
-        //    constructor standing on a completed site).
-        Node::Sequence(vec![
-            Node::Condition(Condition::FinishedWorkReady),
-            Node::Action(Action::ReleaseFinishedWork {
-                surface_exit: profile.surface_exit,
-            }),
-        ]),
-        // 5. Eco: keep the extraction split right on the mines that already stand.
-        Node::Sequence(vec![
-            Node::Condition(Condition::MineNeedsAllocation {
-                fallback: aggression.fog_survey,
-            }),
-            Node::Action(Action::AllocateMining {
-                fallback: aggression.fog_survey,
-            }),
-        ]),
-        // 6. Expand: a new mine next to an unmined resource (the primary practice),
-        //    down to the strategy's own expansion depth.
-        Node::Sequence(vec![
-            Node::Condition(Condition::MinesBelow {
-                target: profile.mines,
-            }),
-            Node::Action(Action::BuildBuilding {
-                unit_type: UnitType::MiningStation,
-            }),
-        ]),
-        // 6b. Cycle 5: with gold ore in reach, raise the **GoldRefinery** that turns it
-        //     into the team's credit balance (the `COMMTWR` of §1.1, +5 credits per turn).
-        //     The mine allocation then keeps the refinery's gold share (fix 2 of cycle 5);
-        //     without the tower the earned-gold upgrade branch has nothing to spend.
-        Node::Sequence(vec![
-            Node::Condition(Condition::Feature {
-                enabled: profile.upgrades_enabled,
-            }),
-            Node::Condition(Condition::GoldOreKnown),
-            Node::Condition(Condition::BuildingCountBelow {
-                unit_type: UnitType::GoldRefinery,
-                count: 1,
-            }),
-            Node::Action(Action::BuildBuilding {
-                unit_type: UnitType::GoldRefinery,
-            }),
-        ]),
-        // 7. Build order: the factory fills the army, then the economy. The type it
-        //    queues is the strategy's preference among the factory's own menu.
-        //    Cycle 5: a defensive profile first produces the Engineer that can raise its
-        //    turrets — the starting Constructor builds the economy but not the
-        //    `GunTurret`/`MissileLauncher`/`AntiAir` line (`production::BUILDABLE`), so
-        //    without this the declared defence was never built. `Feature` keeps the
-        //    branch inert for every other profile.
-        Node::Sequence(vec![
-            Node::Condition(Condition::Feature {
-                enabled: profile.defense_builder,
-            }),
-            Node::Condition(Condition::BuildingCountBelow {
-                unit_type: UnitType::Engineer,
-                count: 1,
-            }),
-            Node::Condition(Condition::FactoryNeedsUnit),
-            Node::Action(Action::ProduceUnit {
-                role: UnitRole::Economy,
-                profile,
-            }),
-        ]),
-        Node::Sequence(vec![
-            Node::Condition(Condition::FactoryNeedsUnit),
-            Node::Condition(Condition::ArmedUnitsBelow {
-                count: aggression.army_target,
-            }),
-            Node::Action(Action::ProduceUnit {
-                role: UnitRole::Combat,
-                profile,
-            }),
-        ]),
-        // 7b. Defense reserve (B5 of `build-strategy-oracle.md` §1): once the army is
-        //     formed, the factory of a strategy with a reserve composition queues its
-        //     reserve type while the home defense is thinner than `GoalPercent` of the
-        //     threat visible around the hub (`Condition::ReserveBelowQuota`, the
-        //     driver's fair-play form of `TaskDefenseReserve::EndTurn`,
-        //     `taskdefensereserve.cpp:350-415`). A quiet base has no visible threat, so
-        //     the branch is inert until an enemy approaches.
-        Node::Sequence(vec![
-            Node::Condition(Condition::Feature {
-                enabled: !profile.reserve().is_empty(),
-            }),
-            Node::Condition(Condition::FactoryNeedsUnit),
-            Node::Invert(Box::new(Node::Condition(Condition::ArmedUnitsBelow {
-                count: aggression.army_target,
-            }))),
-            Node::Condition(Condition::ReserveBelowQuota {
-                radius: aggression.threat_radius + 2,
-                goal_percent: profile.reserve_goal_percent(),
-            }),
-            Node::Action(Action::ProduceUnit {
-                role: UnitRole::DefenseReserve,
-                profile,
-            }),
-        ]),
-        Node::Sequence(vec![
-            Node::Condition(Condition::FactoryNeedsUnit),
-            Node::Action(Action::ProduceUnit {
-                role: UnitRole::Economy,
-                profile,
-            }),
-        ]),
-    ]);
-
-    // 8. Eco, the shared factory bootstrap and the strategy's plant expansion
-    //    (`taskmanagebuildings.cpp:1015-1021,1071-1142`, G1/G2 of
-    //    `docs/ai/build-strategy-oracle.md` §4).
-    branches.extend(profile_factory_branches(&profile));
-
-    // 10. Eco, power: the generators first (2 fuel → 1 power), a station when the
-    //    builder cannot raise generators.
-    branches.push(Node::Sequence(vec![
-        Node::Condition(Condition::PowerShortage),
-        Node::Action(Action::BuildBuilding {
-            unit_type: UnitType::PowerGenerator,
-        }),
-    ]));
-    branches.push(Node::Sequence(vec![
-        Node::Condition(Condition::PowerShortage),
-        Node::Action(Action::BuildBuilding {
-            unit_type: UnitType::PowerStation,
-        }),
-    ]));
-
-    // 11. Defence: the defensive strategy raises its turrets (§2.1 Defensive orders).
-    for structure in profile.defense {
-        branches.push(Node::Sequence(vec![
-            Node::Condition(Condition::BuildingCountBelow {
-                unit_type: *structure,
-                count: 1,
-            }),
-            Node::Action(Action::BuildBuilding {
-                unit_type: *structure,
-            }),
-        ]));
-    }
-
-    // 12. Reconnaissance: the surveyor marks the resources no mine covers yet.
-    branches.push(Node::Sequence(vec![
-        Node::Condition(Condition::SurveyorIdle {
-            explore: aggression.fog_survey,
-        }),
-        Node::Action(Action::SurveyResource {
-            explore: aggression.fog_survey,
-        }),
-    ]));
-
-    // 13b. Reconnaissance of a scout strategy: the idle scouts walk out to the resources
-    //      no mine covers yet (§1.3; cycle-2 fix 1 turned this on for the horde).
-    if profile.scout_screen {
-        branches.push(Node::Sequence(vec![
-            Node::Condition(Condition::ScoutsIdle),
-            Node::Action(Action::ScoutResources),
-        ]));
-    }
-
-    // 13. Nothing left this turn.
-    branches.push(Node::Action(Action::EndTurn));
-
-    Node::Selector(branches)
-}
 
 /// The manifest of the training baseline: the same `plugin.bt-tree` script, configured
 /// for the **dev** full-observation training run (`scripted-ai-training.md` §4.1).
@@ -453,10 +118,9 @@ pub fn bt_manifest() -> DriverManifest {
 }
 
 /// The reference engine: the demo tree over the blackboard (`W` → `C`).
-#[derive(Debug, Clone)]
 pub struct BtDriver {
     manifest: DriverManifest,
-    tree: Node,
+    tree: BehaviorTree<AiBlackboard>,
     max_operations: u32,
     /// The strategy profile of the training tree (`None` — the demo reference tree,
     /// which is not parameterised by a strategy and ignores the driver settings).
@@ -477,11 +141,11 @@ impl Default for BtDriver {
 impl BtDriver {
     /// The reference driver with the demo strategy and the default budget.
     pub fn new() -> Self {
-        Self::with_tree(reference_tree(), BT_MAX_OPERATIONS)
+        Self::with_tree(super::builder::reference_tree(), BT_MAX_OPERATIONS)
     }
 
     /// The **training baseline** strategy: the basic practices cut as subtrees in
-    /// [`training_tree`], with the default profile (CombinedArms).
+    /// [`crate::bt::training_tree`], with the default profile (CombinedArms).
     ///
     /// The same engine, the same manifest id, the same determinism contract as
     /// [`Self::new`] — only the tree value differs ("strategies as data", §4.6.8).
@@ -501,20 +165,23 @@ impl BtDriver {
         driver
     }
 
-    /// A driver with an explicit tree and operation budget (strategies as data).
-    pub fn with_tree(tree: Node, max_operations: u32) -> Self {
+    /// A driver with an explicit playact tree and operation budget (strategies as data).
+    pub fn with_tree(mut tree: BehaviorTree<AiBlackboard>, max_operations: u32) -> Self {
+        let max_operations = max_operations.max(1);
+        tree.set_step_budget(usize::try_from(max_operations).unwrap_or(usize::MAX));
+
         Self {
             manifest: bt_manifest(),
             tree,
-            max_operations: max_operations.max(1),
+            max_operations,
             profile: None,
             strategy: crate::strategy::StrategySettings::disabled(),
             strategy_log_seen: 0,
         }
     }
 
-    /// The tree this driver ticks.
-    pub const fn tree(&self) -> &Node {
+    /// The playact tree this driver ticks.
+    pub const fn tree(&self) -> &BehaviorTree<AiBlackboard> {
         &self.tree
     }
 
@@ -561,16 +228,26 @@ impl DriverEngine for BtDriver {
             strategy_log = self.take_strategy_log(blackboard);
         }
 
-        let mut budget = crate::bt::tree::OperationBudget::new(self.max_operations);
-        self.tree.tick(blackboard, &mut budget);
+        // The outbox lives in the tree's typed playact blackboard and holds exactly one
+        // tick of commands (`playact-adoption.md` §1.1). The virtual time comes from the
+        // host's state sequence, never from a wall clock (HR-3.4).
+        self.tree.blackboard_mut().clear_key(&COMMAND_OUTBOX);
 
-        let orders = blackboard.outbox().to_vec();
+        let time = Time::from_millis(blackboard.seq(), 1);
+        self.tree.tick(blackboard, time);
+
+        let orders = self
+            .tree
+            .blackboard()
+            .get(&COMMAND_OUTBOX)
+            .map(|outbox| outbox.as_slice().to_vec())
+            .unwrap_or_default();
         let signal = blackboard.signal();
 
         EngineOutput {
             orders,
             signal,
-            operations: budget.spent(),
+            operations: blackboard.operations(),
             strategy_log,
         }
     }
@@ -578,8 +255,8 @@ impl DriverEngine for BtDriver {
 
 impl BtDriver {
     /// Rebuilds the tree when the layer wrote a different profile — the switch semantics
-    /// of `strategy-triggers.md` §2: `StrategyProfile` → `training_tree_for`, the existing
-    /// `configure` path, with the blackboard's owned memory preserved.
+    /// of `strategy-triggers.md` §2: `StrategyProfile` → `training_tree_for`, with the
+    /// blackboard's owned memory preserved.
     fn adopt_directive(&mut self, blackboard: &AiBlackboard) {
         let Some(directive) = blackboard.current_strategy().copied() else {
             return;
@@ -591,6 +268,8 @@ impl BtDriver {
 
         self.profile = Some(directive.profile);
         self.tree = training_tree_for(directive.profile);
+        self.tree
+            .set_step_budget(usize::try_from(self.max_operations).unwrap_or(usize::MAX));
     }
 
     /// The canonical strategy log lines written since the previous tick (the HUD/report
@@ -620,7 +299,6 @@ impl BtDriver {
 /// `ai-plugin-design.md` §4.6.4 item 5: the thread is an acceleration, never a
 /// dependency — the WASM tier (F4) and a host without threads use this form, and the
 /// engine behaves identically (the tests pin that).
-#[derive(Debug, Clone)]
 pub struct SyncBtDriver {
     inner: BtDriver,
     manifest: DriverManifest,

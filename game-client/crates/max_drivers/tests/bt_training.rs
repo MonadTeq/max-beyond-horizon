@@ -2941,10 +2941,13 @@ fn the_driver_keeps_its_constructed_strategy_until_the_layer_ticks() {
     let mut driver = BtDriver::training();
 
     assert_eq!(driver.profile(), Some(default));
-    assert_eq!(driver.tree(), &training_tree_for(default));
     assert_eq!(
-        training_tree(),
-        training_tree_for(default),
+        driver.tree().describe(),
+        training_tree_for(default).describe()
+    );
+    assert_eq!(
+        training_tree().describe(),
+        training_tree_for(default).describe(),
         "the cycle-1 entry point is the default profile"
     );
 
@@ -2958,7 +2961,10 @@ fn the_driver_keeps_its_constructed_strategy_until_the_layer_ticks() {
         Some(default),
         "a strategy token from the settings no longer selects the profile"
     );
-    assert_eq!(driver.tree(), &training_tree_for(default));
+    assert_eq!(
+        driver.tree().describe(),
+        training_tree_for(default).describe()
+    );
 
     // The host's new text enables the layer and carries the difficulty; the profile is
     // still the constructed cut until the first tick writes the directive.
@@ -6207,7 +6213,7 @@ fn render_cycle4_report(fow: &[FowCell], seeds: &[SeedRow], fixes: &[Cycle4Fix])
          24–88 over the ten seeds) — a horde of cheap scouts swept the map as soon as two \
          units existed, met the built-in AI piecemeal, and *which* seed decided how many \
          arrival. The fix is data: the sweep waits until a formed group exists \
-         (`Condition::CanAdvance::gather`, `army_target` clamped to 3..=4), so the horde \
+         (`can_advance_leaf`, `army_target` clamped to 3..=4), so the horde \
          gathers before it searches; its LONG damage dealt rises above the 12–24 of the \
          two-unit sweep. The residual spread is the cheap units' own fight (a scout dies to a \
          single shot, so the seed decides how many reach the enemy), not a defect of the \

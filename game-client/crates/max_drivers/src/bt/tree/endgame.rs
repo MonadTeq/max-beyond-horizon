@@ -178,17 +178,29 @@ fn consider_finish(
     }
 }
 
-/// [`Action::FinishOff`]: concentrate the army on the enemy complex, attack it.
+/// Concentrates the army on the enemy complex and attacks it.
+pub fn finish_off_leaf(ratio: i32, euclidean: bool) -> BoxedNode<AiBlackboard> {
+    action_leaf("FinishOff", move |blackboard, outbox| {
+        finish_off(blackboard, outbox, ratio, euclidean)
+    })
+}
+
+/// [`finish_off_leaf`]: concentrate the army on the enemy complex, attack it.
 ///
 /// A target in weapon reach is fired at (`ORDER_MOVE_TO_ATTACK`); every other armed unit
 /// marches to the standoff ring around the target, so the group arrives together. A
 /// remembered (not currently visible) complex is approached with a plain `ORDER_MOVE` —
 /// the same two-step shape as the approach branch, because the order machine cancels an
 /// attack at an enemy the slot cannot see. Units on a lethal cell are left to
-/// [`Action::RetreatByRings`].
-pub(super) fn finish_off(blackboard: &mut AiBlackboard, ratio: i32, euclidean: bool) -> BtStatus {
+/// [`retreat_by_rings_leaf`].
+pub(super) fn finish_off(
+    blackboard: &mut AiBlackboard,
+    outbox: &mut Outbox,
+    ratio: i32,
+    euclidean: bool,
+) -> Status {
     let Some(target) = finish_target(blackboard, ratio) else {
-        return BtStatus::Failure;
+        return Status::Failure;
     };
 
     let threat = blackboard.threat_map();
@@ -236,7 +248,7 @@ pub(super) fn finish_off(blackboard: &mut AiBlackboard, ratio: i32, euclidean: b
                 continue;
             };
 
-            blackboard.push_command(command);
+            outbox.push(command);
             blackboard.mark_issued(UnitId(unit.id), UnitOrder::MoveToAttack, target.cell);
             produced += 1;
 
@@ -265,14 +277,14 @@ pub(super) fn finish_off(blackboard: &mut AiBlackboard, ratio: i32, euclidean: b
             continue;
         };
 
-        blackboard.push_command(command);
+        outbox.push(command);
         blackboard.mark_issued(UnitId(unit.id), UnitOrder::Move, destination);
         produced += 1;
     }
 
     if produced > 0 {
-        BtStatus::Success
+        Status::Success
     } else {
-        BtStatus::Failure
+        Status::Failure
     }
 }

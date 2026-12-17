@@ -47,7 +47,7 @@ pub(super) fn can_be_redirected(unit: &ViewUnit) -> bool {
         && !matches!(unit.orders, UnitOrder::MoveToAttack | UnitOrder::MoveToUnit)
 }
 
-/// [`Action::EngagePriorityTarget`] and [`Condition::CanEngage`]: the engagement the
+/// [`engage_priority_target_leaf`] and [`can_engage_leaf`]: the engagement the
 /// group accepts, or `None`.
 ///
 /// "Can reach the target" is the **weapon** reach of the attacker
@@ -154,7 +154,7 @@ pub(super) struct Advance {
     search: bool,
 }
 
-/// [`Condition::CanAdvance`]/[`Action::AdvanceOnEnemy`]: the cell the group marches to,
+/// [`can_advance_leaf`]/[`advance_on_enemy_leaf`]: the cell the group marches to,
 /// or `None` when there is nothing to approach.
 ///
 /// The approach is the oracle's `ADVANCE` phase of `TaskAttack` (`combat.rs:1490-1654`):
@@ -490,16 +490,28 @@ fn search_point(blackboard: &AiBlackboard, candidates: &[ViewUnit], reach: i16) 
     })
 }
 
-/// [`Action::EngagePriorityTarget`]: approach and attack the best-scored enemy.
-pub(super) fn engage_priority_target(
-    blackboard: &mut AiBlackboard,
+/// Approaches and attacks the best-scored enemy with every armed unit that can reach.
+pub fn engage_priority_target_leaf(
     max_range: i16,
     demand_quarters: i32,
     euclidean: bool,
-) -> BtStatus {
+) -> BoxedNode<AiBlackboard> {
+    action_leaf("EngagePriorityTarget", move |blackboard, outbox| {
+        engage_priority_target(blackboard, outbox, max_range, demand_quarters, euclidean)
+    })
+}
+
+/// Approaches and attacks the best-scored enemy.
+pub(super) fn engage_priority_target(
+    blackboard: &mut AiBlackboard,
+    outbox: &mut Outbox,
+    max_range: i16,
+    demand_quarters: i32,
+    euclidean: bool,
+) -> Status {
     let Some(engagement) = pick_engagement(blackboard, max_range, demand_quarters, euclidean)
     else {
-        return BtStatus::Failure;
+        return Status::Failure;
     };
 
     let threat = blackboard.threat_map();
@@ -546,7 +558,7 @@ pub(super) fn engage_priority_target(
             continue;
         };
 
-        blackboard.push_command(command);
+        outbox.push(command);
         blackboard.mark_issued(
             UnitId(unit.id),
             UnitOrder::MoveToAttack,
@@ -556,14 +568,28 @@ pub(super) fn engage_priority_target(
     }
 
     if produced > 0 {
-        BtStatus::Success
+        Status::Success
     } else {
-        BtStatus::Failure
+        Status::Failure
     }
 }
 
-/// [`Action::AdvanceOnEnemy`]: the armed group marches to the nearest enemy it cannot
-/// shoot yet ([`pick_advance`]).
+/// Marches the armed group to the nearest enemy it cannot shoot yet.
+pub fn advance_on_enemy_leaf(
+    max_range: i16,
+    remember: bool,
+    search: bool,
+    gather: u32,
+    release: bool,
+) -> BoxedNode<AiBlackboard> {
+    action_leaf("AdvanceOnEnemy", move |blackboard, outbox| {
+        advance_on_enemy(
+            blackboard, outbox, max_range, remember, search, gather, release,
+        )
+    })
+}
+
+/// The armed group marches to the nearest enemy it cannot shoot yet ([`pick_advance`]).
 ///
 /// The order is `ORDER_MOVE` to a **firing position** on the standoff ring of the enemy:
 /// one cell inside the unit's own weapon reach, so the next turn's engagement can fire
@@ -572,21 +598,22 @@ pub(super) fn engage_priority_target(
 /// the defect a "march to the enemy" branch would hit; the two-step approach (move to
 /// the ring, then attack from it) is the shape the oracle's `ADVANCE → ATTACK` phases
 /// have (`combat.rs:1490-1654`). A unit on a lethal cell is left to
-/// [`Action::RetreatByRings`] — the group never charges through fire it cannot survive.
+/// [`retreat_by_rings_leaf`] — the group never charges through fire it cannot survive.
 pub(super) fn advance_on_enemy(
     blackboard: &mut AiBlackboard,
+    outbox: &mut Outbox,
     max_range: i16,
     remember: bool,
     search: bool,
     gather: u32,
     release: bool,
-) -> BtStatus {
+) -> Status {
     // The demand only feeds the "hold instead of charge" check of `pick_advance`; the
     // branch is entered only when the engage branch refused, so the oracle's demand is
     // the right filter here.
     let Some(advance) = pick_advance(blackboard, max_range, 5, remember, search, gather, release)
     else {
-        return BtStatus::Failure;
+        return Status::Failure;
     };
 
     let mut produced = 0;
@@ -636,14 +663,14 @@ pub(super) fn advance_on_enemy(
             continue;
         };
 
-        blackboard.push_command(command);
+        outbox.push(command);
         blackboard.mark_issued(UnitId(unit.id), UnitOrder::Move, destination);
         produced += 1;
     }
 
     if produced > 0 {
-        BtStatus::Success
+        Status::Success
     } else {
-        BtStatus::Failure
+        Status::Failure
     }
 }

@@ -1,16 +1,16 @@
 //! The reference **behavior tree** driver (`ai-plugin-design.md` §4.6.8).
 //!
-//! `playact` is the engine the design names, but the contract does not fix it (N3), and
-//! the port takes no new runtime dependency for a reference driver: the small engine
-//! here has the same playact shape (`W` = [`AiBlackboard`], `C` = `Command`, a tick per
-//! event/phase, no hidden runtime) in ~200 lines that a reviewer can read in one sitting.
-//! The parts of the design that are **architecture** — "tick driven by the events and the
-//! phases", "no background executor", "a synchronous tick for the WASM tier" — are exactly
-//! what this module implements and what `tests/bt_driver.rs` pins.
+//! The engine is **playact 0.5** (`playact-adoption.md`): `W` = [`AiBlackboard`] (the
+//! last `PlayerView` + the event journal + the aggregated history + the driver's own
+//! threat map), `C` = `Command`, one tick per event/phase, no hidden runtime. The parts
+//! of the design that are **architecture** — "tick driven by the events and the phases",
+//! "no background executor", "a synchronous tick for the WASM tier" — are exactly what
+//! this module implements and what `tests/bt_driver.rs` pins.
 //!
 //! * [`AiBlackboard`] — the world (`W`): the last `PlayerView`, the event journal, the
 //!   aggregated history of the resync and the driver's own [`ThreatMap`];
-//! * [`tree`] — the node engine ([`tree::Node`], conditions, actions, operation budget);
+//! * [`tree`] — the action/condition functions and their named playact leaves;
+//! * [`builder`] — the reference and training trees as playact [`playact::BehaviorTree`];
 //! * [`heuristics`] — the Chebyshev metric of the training baseline
 //!   (`scripted-ai-training.md` §3): rings, threat rings, site and target scores;
 //! * [`profile`] — the ten strategies of the original as **data** (§2.1): clan, unit
@@ -21,26 +21,24 @@
 //!   for tests that need the engine alone).
 
 pub mod blackboard;
+pub mod builder;
 pub mod driver;
 pub mod heuristics;
 pub mod profile;
 pub mod tree;
 
 pub use blackboard::{
-    chebyshev, AiBlackboard, EnemyCensusEntry, SeenEnemy, ThreatEntry, ThreatMap,
+    chebyshev, AiBlackboard, EnemyCensusEntry, SeenEnemy, ThreatEntry, ThreatMap, COMMAND_OUTBOX,
     DEFAULT_THREAT_RADIUS, JOURNAL_CAPACITY, STRATEGY_LOG_CAPACITY,
 };
+pub use builder::{reference_tree, training_tree, training_tree_for};
 pub use driver::{
-    bt_manifest, fair_training_manifest, reference_tree, training_manifest, training_tree,
-    training_tree_for, BtDriver, SyncBtDriver, BT_DRIVER_ID, BT_DRIVER_VERSION, BT_MAX_OPERATIONS,
-    DEMO_ORDERS, REACTIVE_EVENTS,
+    bt_manifest, fair_training_manifest, training_manifest, BtDriver, SyncBtDriver, BT_DRIVER_ID,
+    BT_DRIVER_VERSION, BT_MAX_OPERATIONS, DEMO_ORDERS, REACTIVE_EVENTS,
 };
 pub use heuristics::{march_cost_half, ring, TargetScore, SITE_SEARCH_RADIUS};
 pub use profile::{Aggression, StrategyProfile, UnitWeight, UpgradeOrder, UPGRADE_TARGET_BONUS};
-pub use tree::{
-    evaluate, execute, Action, BtStatus, Condition, MiningSplit, Node, OperationBudget, UnitRole,
-    FACTORY_MATERIAL_FLOOR, MINE_CAPACITY,
-};
+pub use tree::*;
 
 /// The reference driver as the host sees it: the threaded adapter over [`BtDriver`].
 pub type ReferenceDriver = crate::event::EventDriverHost<BtDriver>;

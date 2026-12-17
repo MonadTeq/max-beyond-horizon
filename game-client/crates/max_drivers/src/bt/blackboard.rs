@@ -23,12 +23,19 @@ use max_core::observer::{
 };
 use max_core::team::TeamId;
 use max_core::unit::UnitId;
+use playact::{CommandBuffer, Key};
 
 use crate::rng::DriverRng;
 
 /// How many events the journal keeps (older ones fall out; the aggregates in the view's
 /// history cover the long window, §4.6.4 item 3).
 pub const JOURNAL_CAPACITY: usize = 256;
+
+/// The typed playact blackboard slot the action leaves write commands into
+/// (`playact-adoption.md` §1.1/§1.3): the decision/execution separation of the driver.
+/// The driver drains it after the tree tick; driver state never enters the simulation.
+pub static COMMAND_OUTBOX: Key<CommandBuffer<max_core::input::Command>> =
+    playact::key!("command_outbox");
 
 // CG-2 (the visible enemy census) and the strategic layer's state are split into child
 // modules under HR-2.2; their items are re-exported below, so the
@@ -227,8 +234,9 @@ pub struct AiBlackboard {
     resynced: bool,
     /// Events lost before the last resync (diagnostics, §4.6.4 item 3).
     lost_events: u64,
-    /// Commands the tree produced in the current tick, in production order (§4.6.5).
-    outbox: Vec<max_core::input::Command>,
+    /// Linked action-leaf visits of the current tick (diagnostics, §4.6.7). Commands
+    /// live in the playact typed blackboard slot [`COMMAND_OUTBOX`].
+    operations: u32,
     /// The end-of-turn request of the current tick.
     signal: Option<crate::DriverSignal>,
     /// The tree's operation budget of the current tick was exhausted (§4.6.7).
@@ -341,7 +349,7 @@ impl AiBlackboard {
             history: ViewHistory::new(history_window_ticks),
             resynced: false,
             lost_events: 0,
-            outbox: Vec::new(),
+            operations: 0,
             signal: None,
             budget_exhausted: false,
             seq: 0,
@@ -420,9 +428,9 @@ impl AiBlackboard {
         &self.rng
     }
 
-    /// The commands produced by the current tick, in production order.
-    pub fn outbox(&self) -> &[max_core::input::Command] {
-        &self.outbox
+    /// Action leaves visited in the current tick (diagnostics, §4.6.7).
+    pub const fn operations(&self) -> u32 {
+        self.operations
     }
 
     /// The end-of-turn request of the current tick.
@@ -547,17 +555,17 @@ impl AiBlackboard {
             .count()
     }
 
-    /// Clears the per-tick output (the tree writes into the outbox).
+    /// Clears the per-tick output (the tree writes into [`COMMAND_OUTBOX`]).
     pub fn begin_tick(&mut self) {
-        self.outbox.clear();
+        self.operations = 0;
         self.signal = None;
         self.budget_exhausted = false;
         self.upgrade_issued = false;
     }
 
-    /// Records one command of the current tick (§4.6.5: production order).
-    pub fn push_command(&mut self, command: max_core::input::Command) {
-        self.outbox.push(command);
+    /// Records one action-leaf visit of the current tick (diagnostics).
+    pub fn count_operation(&mut self) {
+        self.operations = self.operations.saturating_add(1);
     }
 
     /// What the tree last ordered this unit to do this turn, if anything.

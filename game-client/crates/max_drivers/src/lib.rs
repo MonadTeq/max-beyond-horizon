@@ -85,10 +85,9 @@ pub mod strategy;
 pub use bt::{
     bt_manifest, fair_training_driver, fair_training_driver_for, fair_training_driver_with_mode,
     fair_training_manifest, reference_driver, reference_tree, training_driver, training_driver_for,
-    training_manifest, training_tree, training_tree_for, Action, AiBlackboard as BtBlackboard,
-    BtDriver, BtStatus, Condition, EnemyCensusEntry, Node, OperationBudget, ReferenceDriver,
-    StrategyProfile, SyncBtDriver, ThreatMap as DriverThreatMap, BT_DRIVER_ID, BT_DRIVER_VERSION,
-    BT_MAX_OPERATIONS, STRATEGY_LOG_CAPACITY,
+    training_manifest, training_tree, training_tree_for, AiBlackboard as BtBlackboard, BtDriver,
+    EnemyCensusEntry, ReferenceDriver, StrategyProfile, SyncBtDriver, ThreatMap as DriverThreatMap,
+    BT_DRIVER_ID, BT_DRIVER_VERSION, BT_MAX_OPERATIONS, COMMAND_OUTBOX, STRATEGY_LOG_CAPACITY,
 };
 pub use driver::{
     DriverConfig, DriverError, DriverId, DriverPhase, DriverReport, DriverSignal, DriverStatus,

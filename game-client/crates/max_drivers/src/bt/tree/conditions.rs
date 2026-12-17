@@ -1,176 +1,251 @@
-//! Condition catalogue of the tree and its evaluation against the blackboard.
+//! Condition catalogue of the tree: the predicates and their playact leaves.
 //!
-//! Split from `tree` under HR-2.2; behaviour-neutral.
+//! Split from `tree` under HR-2.2; behaviour-neutral. Each predicate is the domain
+//! function and each `*_leaf` constructor wraps it in a named [`playact::Condition`]
+//! leaf (or a predicate for [`super::guard_leaf`]). The compile-time `Feature` switch
+//! is folded at tree-construction time and is not a node (`playact-adoption.md` §1.2).
 
 use super::*;
 
-/// A leaf that inspects the blackboard without writing orders.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Condition {
-    /// Always succeeds (a structural `Succeed` marker).
-    Always,
-    /// A compile-time-as-data switch: succeeds only when `enabled`.
-    ///
-    /// The tree is built per strategy profile, so a branch that belongs to one profile
-    /// can be kept in the shared branch list and disabled here instead of splitting the
-    /// builder into several arrays (the cycle-5 defensive-Engineer branch).
-    Feature {
-        /// Whether the branch is part of this profile.
-        enabled: bool,
-    },
-    /// The announced phase is `phase`.
-    PhaseIs(ViewPhaseKind),
-    /// At least one enemy unit is visible.
-    EnemyVisible,
-    /// No enemy unit is visible.
-    NoEnemyVisible,
-    /// A visible enemy stands within `radius` (Chebyshev) of an own mobile unit.
-    ThreatNearOwnUnit {
-        /// Chebyshev radius in cells.
-        radius: i16,
-    },
-    /// The journal holds an event of `kind`.
-    EventInJournal(AiVisibleEventKind),
-    /// An own unit is damaged and can still move.
-    DamagedOwnUnit,
-    /// The slot owns at least one military unit (an armed mobile unit, `ammo > 0`).
-    OwnArmyAtLeastOne,
-    /// The slot owns **fewer** than `count` armed mobile units.
-    ArmedUnitsBelow {
-        /// Threshold of the practice (`3` tanks before the economy rolls a builder).
-        count: u32,
-    },
-    /// The home defense is thinner than the threat quota of the reserve:
-    /// `GoalPercent` of the build value of the armed enemies visible within `radius`
-    /// (Chebyshev) of the hub exceeds the value of the own armed units standing there.
-    ///
-    /// This is the driver's fair-play form of `TaskDefenseReserve::EndTurn`
-    /// (`taskdefensereserve.cpp:350-415`): the oracle sizes the reserve from the
-    /// spotted enemies within `2 * reach` of its buildings and aims for `GoalPercent`
-    /// of their value. The driver reads only the `PlayerView` (visible enemies + own
-    /// units), never `AiState`, so a `FogOfWar` slot sizes its reserve from what it
-    /// actually sees.
-    ReserveBelowQuota {
-        /// Chebyshev radius around the hub the threat and the home defense are read in.
-        radius: i16,
-        /// Share of the threat value the home defense must reach
-        /// (`StrategyProfile::reserve_goal_percent`, the oracle's `GoalPercent`).
-        goal_percent: i32,
-    },
-    /// Some own mobile unit stands on a cell the threat rings mark lethal
-    /// (`T(c) ≥ hits`, analyst's §3.3).
-    ThreatenedOwnUnit,
-    /// Cycle 6: an armed unit carries a `MoveToAttack` whose target is gone or out of
-    /// reach with no route — a dead order that would park it for the rest of the match.
-    StaleAttackOrder,
-    /// A visible enemy can be engaged by the group with the oracle's demand rule
-    /// (`projected ≥ hits × demand/4`, `combat.rs:305-356`).
-    CanEngage {
-        /// Chebyshev range of the engagement (the approach bound).
-        max_range: i16,
-        /// Required damage in quarters of the target's hits (`5` — the oracle's 5/4).
-        demand_quarters: i32,
-        /// Cycle 6: the weapon-reach test is Euclidean (`Access_IsWithinAttackRange`).
-        euclidean: bool,
-    },
-    /// No visible enemy can be shot yet and the group can march to one: the approach
-    /// phase of the oracle's `TaskAttack` (`GATHER_FORCES → ADVANCE`,
-    /// `combat.rs:1490-1654`).
-    CanAdvance {
-        /// Chebyshev range of the engagement (the bound that caps the march's reach).
-        max_range: i16,
-        /// Required damage in quarters of the target's hits (the same demand as
-        /// [Self::CanEngage]).
-        demand_quarters: i32,
-        /// Cycle 4: with no visible enemy, march to the cell the group **last saw** one
-        /// (the blackboard's fog memory). Without it the group stops at the edge of the
-        /// fog; with it the approach continues where the sighting ended.
-        remember: bool,
-        /// Cycle 4: with nothing seen at all, **sweep** the map waypoints so the units
-        /// scan. A defensive profile turns this off and holds its base.
-        search: bool,
-        /// Cycle 4: armed units the group must have before the sweep starts — the
-        /// strategy's `army_target`, so a cheap horde gathers instead of arriving
-        /// piecemeal.
-        gather: u32,
-        /// Cycle 6: spend a reached sighting — once the whole group stands within the
-        /// engagement reach of the last-seen cell and still sees no enemy, the sweep may
-        /// take over instead of holding at the memory.
-        release: bool,
-    },
-    /// Cycle 4: the finish-off condition — the own army's military value is at least
-    /// `ratio` times the visible enemy's (or the enemy shows no armed unit at all) and a
-    /// target is known: a visible complex, a remembered complex, or a visible unit. The
-    /// tree then stops trading and concentrates on the enemy's base (§3.5 `P(t)`).
-    FinishOff {
-        /// How many times the enemy's visible military value the own army must be worth.
-        ratio: i32,
-        /// Cycle 6: the weapon-reach test is Euclidean.
-        euclidean: bool,
-    },
-    /// Cycle 5: an attribute upgrade is affordable with the team's **earned** gold and
-    /// one was not bought from this snapshot yet. The branch is only built for profiles
-    /// with a non-empty [`StrategyProfile::upgrades`] list; the action picks the actual
-    /// type/attribute (the cheapest order of the list, `ChooseUpgrade`).
-    UpgradeAvailable,
-    /// A visible gold deposit exists — the slot can earn credits with a `GoldRefinery`
-    /// (`COMMTWR`: gold ore in, credits out, `game.rs:3301-3307`).
-    GoldOreKnown,
-    /// A finished construction waits for its exit order: a factory holding a produced
-    /// unit, or a mobile builder waiting on a completed site.
-    FinishedWorkReady,
-    /// A factory has an empty queue and its complex can pay for a unit
-    /// (`raw > 10 && fuel > 10`, `build.rs:1101-1108`).
-    FactoryNeedsUnit,
-    /// An own mine's extraction split differs from the tree's allocation policy.
-    MineNeedsAllocation {
-        /// Cycle 4: allocate a mine whose window carries no visible deposit (a fog
-        /// slot may not know the ore under its own mine yet — the mine still mines).
-        fallback: bool,
-    },
-    /// A team complex runs a power deficit (`Complex::power ≤ 0`).
-    PowerShortage,
-    /// The slot owns no factory at all.
-    FactoryMissing,
-    /// A visible resource cell is outside every own mine's 4×4 window and the slot has
-    /// fewer than `target` mines (the strategy's expansion depth, [`StrategyProfile`]).
-    MinesBelow {
-        /// Mines the strategy wants (`StrategyProfile::mines`).
-        target: usize,
-    },
-    /// The slot owns fewer than `count` units of `unit_type` — the strategy's build
-    /// order for a plant or a defensive structure.
-    BuildingCountBelow {
-        /// Structure type the strategy wants.
-        unit_type: UnitType,
-        /// How many of them the slot should own at least.
-        count: usize,
-    },
-    /// The slot's expansion demand for a plant: `floor(factory_count / divisor)`
-    /// (`PlanNextBuildJob`, `taskmanagebuildings.cpp:1071` — `total_unit_count / 3`,
-    /// halved for FastAttack). A factory count below the divisor creates no demand;
-    /// the shared `LIGHTPLT`/`LANDPLT` bootstrap and the first-plant branch cover
-    /// the opening factories.
-    PlantExpansionBelow {
-        /// Factory type the strategy expands.
-        unit_type: UnitType,
-        /// The oracle's divisor (`3`, or `6` for the halved FastAttack demand).
-        divisor: usize,
-    },
-    /// An own surveyor can still be ordered and there is either a resource cell not
-    /// mined yet or, with `explore`, an unscouted frontier to walk.
-    SurveyorIdle {
-        /// Explore the unscouted frontier when no known deposit needs survey work.
-        explore: bool,
-    },
-    /// An own **scout** can still be ordered — the reconnaissance of a scout strategy
-    /// (`TaskExplore`, §1.3); the action explores when no deposit is known.
-    ScoutsIdle,
+/// Always holds (a structural marker; the tree uses a `Succeed` leaf instead of a
+/// condition where the branch is unconditional).
+pub(crate) fn always(_blackboard: &AiBlackboard) -> bool {
+    true
 }
 
-/// [`Condition::ReserveBelowQuota`]: the value of the armed enemies visible within
-/// `radius` of the hub, against `goal_percent` of it that the home defense is worth.
-pub(super) fn reserve_below_quota(
+/// The announced phase is `phase`.
+pub(crate) fn phase_is(blackboard: &AiBlackboard, phase: ViewPhaseKind) -> bool {
+    blackboard.phase() == phase
+}
+
+/// At least one enemy unit is visible.
+pub(crate) fn enemy_visible(blackboard: &AiBlackboard) -> bool {
+    !blackboard.visible_enemies().is_empty()
+}
+
+/// No enemy unit is visible.
+pub(crate) fn no_enemy_visible(blackboard: &AiBlackboard) -> bool {
+    blackboard.visible_enemies().is_empty()
+}
+
+/// A visible enemy stands within `radius` (Chebyshev) of an own mobile unit.
+pub(crate) fn threat_near_own_unit(blackboard: &AiBlackboard, radius: i16) -> bool {
+    let threat = blackboard.threat_map();
+
+    blackboard
+        .own_mobile_units()
+        .iter()
+        .any(|unit| threat.threat_at(unit.grid, radius).is_some())
+}
+
+/// The journal holds an event of `kind`.
+pub(crate) fn event_in_journal(blackboard: &AiBlackboard, kind: AiVisibleEventKind) -> bool {
+    blackboard.has_event(kind)
+}
+
+/// An own unit is damaged and can still move.
+pub(crate) fn damaged_own_unit(blackboard: &AiBlackboard) -> bool {
+    blackboard
+        .view()
+        .map(|view| view.own_units.iter().any(|unit| unit.damaged_this_turn))
+        .unwrap_or(false)
+}
+
+/// The slot owns at least one military unit (an armed mobile unit, `ammo > 0`).
+pub(crate) fn own_army_at_least_one(blackboard: &AiBlackboard) -> bool {
+    blackboard
+        .own_mobile_units()
+        .iter()
+        .any(|unit| unit.ammo > 0)
+}
+
+/// The slot owns **fewer** than `count` armed mobile units.
+pub(crate) fn armed_units_below(blackboard: &AiBlackboard, count: u32) -> bool {
+    (armed_units(blackboard).len() as u32) < count
+}
+
+/// Some own mobile unit stands on a cell the threat rings mark lethal
+/// (`T(c) ≥ hits`, analyst's §3.3).
+pub(crate) fn threatened_own_unit(blackboard: &AiBlackboard) -> bool {
+    let threat = blackboard.threat_map();
+
+    blackboard
+        .own_mobile_units()
+        .iter()
+        .any(|unit| threat.is_lethal_for(unit))
+}
+
+/// Cycle 6: an armed unit carries a `MoveToAttack` whose target is gone or out of
+/// reach with no route — a dead order that would park it for the rest of the match.
+pub(crate) fn stale_attack_order(blackboard: &AiBlackboard) -> bool {
+    blackboard
+        .own_mobile_units()
+        .iter()
+        .any(|unit| attack_order_is_stale(blackboard, unit))
+}
+
+/// A visible enemy can be engaged by the group with the oracle's demand rule
+/// (`projected ≥ hits × demand/4`, `combat.rs:305-356`).
+pub(crate) fn can_engage(
+    blackboard: &AiBlackboard,
+    max_range: i16,
+    demand_quarters: i32,
+    euclidean: bool,
+) -> bool {
+    pick_engagement(blackboard, max_range, demand_quarters, euclidean).is_some()
+}
+
+/// No visible enemy can be shot yet and the group can march to one: the approach
+/// phase of the oracle's `TaskAttack` (`GATHER_FORCES → ADVANCE`,
+/// `combat.rs:1490-1654`).
+pub(crate) fn can_advance(
+    blackboard: &AiBlackboard,
+    max_range: i16,
+    demand_quarters: i32,
+    remember: bool,
+    search: bool,
+    gather: u32,
+    release: bool,
+) -> bool {
+    pick_advance(
+        blackboard,
+        max_range,
+        demand_quarters,
+        remember,
+        search,
+        gather,
+        release,
+    )
+    .is_some()
+}
+
+/// The finish-off condition: the own army's military value is at least `ratio` times
+/// the visible enemy's and a target is known.
+pub(crate) fn finish_off(blackboard: &AiBlackboard, ratio: i32) -> bool {
+    finish_target(blackboard, ratio).is_some()
+}
+
+/// An attribute upgrade is affordable with the team's **earned** gold and one was
+/// not bought from this snapshot yet.
+pub(crate) fn upgrade_available(blackboard: &AiBlackboard) -> bool {
+    !blackboard.upgrade_issued() && blackboard.view().is_some_and(|view| view.economy.gold > 0)
+}
+
+/// A visible gold deposit exists.
+pub(crate) fn gold_ore_known(blackboard: &AiBlackboard) -> bool {
+    blackboard.view().is_some_and(|view| {
+        view.map.resources.iter().any(|resource| {
+            resource.kind == max_core::map::ResourceKind::Gold && resource.amount > 0
+        })
+    })
+}
+
+/// A finished construction waits for its exit order.
+pub(crate) fn finished_work_ready(blackboard: &AiBlackboard) -> bool {
+    !finished_work(blackboard).is_empty()
+}
+
+/// A factory has an empty queue and its complex can pay for a unit.
+pub(crate) fn factory_needs_unit(blackboard: &AiBlackboard) -> bool {
+    !factories_needing_units(blackboard).is_empty()
+}
+
+/// An own mine's extraction split differs from the tree's allocation policy.
+pub(crate) fn mine_needs_allocation(blackboard: &AiBlackboard, fallback: bool) -> bool {
+    mine_allocations(blackboard, fallback)
+        .iter()
+        .any(|(mine, split)| allocation_differs(mine, split))
+}
+
+/// A team complex runs a power deficit (`Complex::power ≤ 0`).
+pub(crate) fn power_shortage(blackboard: &AiBlackboard) -> bool {
+    let has_producer = blackboard.own_units().iter().any(|unit| {
+        matches!(
+            unit.unit_type,
+            UnitType::PowerGenerator | UnitType::PowerStation
+        )
+    });
+
+    !has_producer
+        && blackboard
+            .view()
+            .map(|view| {
+                view.economy
+                    .complexes
+                    .iter()
+                    .any(|complex| complex.power <= 0)
+            })
+            .unwrap_or(false)
+}
+
+/// The slot owns no factory at all.
+pub(crate) fn factory_missing(blackboard: &AiBlackboard) -> bool {
+    blackboard.own_producers().is_empty()
+}
+
+/// A visible resource cell is outside every own mine's window and the slot has fewer
+/// than `target` mines.
+pub(crate) fn mines_below(blackboard: &AiBlackboard, target: usize) -> bool {
+    blackboard.own_mines().len() < target && !unmined_resources(blackboard).is_empty()
+}
+
+/// The slot owns fewer than `count` units of `unit_type`.
+pub(crate) fn building_count_below(
+    blackboard: &AiBlackboard,
+    unit_type: UnitType,
+    count: usize,
+) -> bool {
+    blackboard
+        .own_units()
+        .iter()
+        .filter(|unit| unit.unit_type == unit_type)
+        .count()
+        < count
+}
+
+/// The slot's expansion demand for a plant: `floor(factory_count / divisor)`.
+pub(crate) fn plant_expansion_below(
+    blackboard: &AiBlackboard,
+    unit_type: UnitType,
+    divisor: usize,
+) -> bool {
+    let factory_count = blackboard.own_producers().len();
+
+    if divisor == 0 {
+        return false;
+    }
+
+    let demand = factory_count / divisor;
+    let owned = blackboard
+        .own_units()
+        .iter()
+        .filter(|unit| unit.unit_type == unit_type)
+        .count();
+
+    owned < demand
+}
+
+/// An own surveyor can still be ordered and there is either a resource cell not
+/// mined yet or, with `explore`, an unscouted frontier to walk.
+pub(crate) fn surveyor_idle(blackboard: &AiBlackboard, explore: bool) -> bool {
+    blackboard
+        .own_surveyors()
+        .into_iter()
+        .any(heuristics::can_be_ordered)
+        && (!unmined_resources(blackboard).is_empty() || explore)
+}
+
+/// An own **scout** can still be ordered.
+pub(crate) fn scouts_idle(blackboard: &AiBlackboard) -> bool {
+    blackboard
+        .own_units()
+        .iter()
+        .any(|unit| unit.unit_type == UnitType::Scout && heuristics::can_be_ordered(unit))
+}
+
+/// [`reserve_below_quota`]: the value of the armed enemies visible within `radius`
+/// of the hub, against `goal_percent` of it that the home defense is worth.
+pub(crate) fn reserve_below_quota(
     blackboard: &AiBlackboard,
     radius: i16,
     goal_percent: i32,
@@ -209,61 +284,100 @@ pub(super) fn reserve_below_quota(
     home < quota
 }
 
-/// Evaluates a condition against the blackboard.
-pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
-    match condition {
-        Condition::Always => true,
-        Condition::Feature { enabled } => enabled,
-        Condition::PhaseIs(phase) => blackboard.phase() == phase,
-        Condition::EnemyVisible => !blackboard.visible_enemies().is_empty(),
-        Condition::NoEnemyVisible => blackboard.visible_enemies().is_empty(),
-        Condition::ThreatNearOwnUnit { radius } => {
-            let threat = blackboard.threat_map();
+// ---------------------------------------------------------------------------
+// Named playact condition leaves
+// ---------------------------------------------------------------------------
 
-            blackboard
-                .own_mobile_units()
-                .iter()
-                .any(|unit| threat.threat_at(unit.grid, radius).is_some())
-        }
-        Condition::EventInJournal(kind) => blackboard.has_event(kind),
-        Condition::DamagedOwnUnit => blackboard
-            .view()
-            .map(|view| view.own_units.iter().any(|unit| unit.damaged_this_turn))
-            .unwrap_or(false),
-        Condition::OwnArmyAtLeastOne => blackboard
-            .own_mobile_units()
-            .iter()
-            .any(|unit| unit.ammo > 0),
-        Condition::ArmedUnitsBelow { count } => (armed_units(blackboard).len() as u32) < count,
-        Condition::ReserveBelowQuota {
-            radius,
-            goal_percent,
-        } => reserve_below_quota(blackboard, radius, goal_percent),
-        Condition::ThreatenedOwnUnit => {
-            let threat = blackboard.threat_map();
+/// A never-failing condition leaf.
+pub fn always_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("Always", always)
+}
 
-            blackboard
-                .own_mobile_units()
-                .iter()
-                .any(|unit| threat.is_lethal_for(unit))
-        }
-        Condition::StaleAttackOrder => blackboard
-            .own_mobile_units()
-            .iter()
-            .any(|unit| attack_order_is_stale(blackboard, unit)),
-        Condition::CanEngage {
-            max_range,
-            demand_quarters,
-            euclidean,
-        } => pick_engagement(blackboard, max_range, demand_quarters, euclidean).is_some(),
-        Condition::CanAdvance {
-            max_range,
-            demand_quarters,
-            remember,
-            search,
-            gather,
-            release,
-        } => pick_advance(
+/// The announced phase is `phase`.
+pub fn phase_is_leaf(phase: ViewPhaseKind) -> BoxedNode<AiBlackboard> {
+    condition_leaf("PhaseIs", move |blackboard| phase_is(blackboard, phase))
+}
+
+/// At least one enemy unit is visible.
+pub fn enemy_visible_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("EnemyVisible", enemy_visible)
+}
+
+/// No enemy unit is visible.
+pub fn no_enemy_visible_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("NoEnemyVisible", no_enemy_visible)
+}
+
+/// A visible enemy stands within `radius` (Chebyshev) of an own mobile unit.
+pub fn threat_near_own_unit_leaf(radius: i16) -> BoxedNode<AiBlackboard> {
+    condition_leaf("ThreatNearOwnUnit", move |blackboard| {
+        threat_near_own_unit(blackboard, radius)
+    })
+}
+
+/// The journal holds an event of `kind`.
+pub fn event_in_journal_leaf(kind: AiVisibleEventKind) -> BoxedNode<AiBlackboard> {
+    condition_leaf("EventInJournal", move |blackboard| {
+        event_in_journal(blackboard, kind)
+    })
+}
+
+/// An own unit is damaged and can still move.
+pub fn damaged_own_unit_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("DamagedOwnUnit", damaged_own_unit)
+}
+
+/// The slot owns at least one military unit.
+pub fn own_army_at_least_one_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("OwnArmyAtLeastOne", own_army_at_least_one)
+}
+
+/// The slot owns fewer than `count` armed mobile units.
+pub fn armed_units_below_leaf(count: u32) -> BoxedNode<AiBlackboard> {
+    condition_leaf("ArmedUnitsBelow", move |blackboard| {
+        armed_units_below(blackboard, count)
+    })
+}
+
+/// The home defense is thinner than the threat quota of the reserve.
+pub fn reserve_below_quota_leaf(radius: i16, goal_percent: i32) -> BoxedNode<AiBlackboard> {
+    condition_leaf("ReserveBelowQuota", move |blackboard| {
+        reserve_below_quota(blackboard, radius, goal_percent)
+    })
+}
+
+/// Some own mobile unit stands on a lethal cell.
+pub fn threatened_own_unit_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("ThreatenedOwnUnit", threatened_own_unit)
+}
+
+/// An armed unit carries a dead `MoveToAttack` order.
+pub fn stale_attack_order_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("StaleAttackOrder", stale_attack_order)
+}
+
+/// A visible enemy can be engaged with the oracle's demand rule.
+pub fn can_engage_leaf(
+    max_range: i16,
+    demand_quarters: i32,
+    euclidean: bool,
+) -> BoxedNode<AiBlackboard> {
+    condition_leaf("CanEngage", move |blackboard| {
+        can_engage(blackboard, max_range, demand_quarters, euclidean)
+    })
+}
+
+/// No visible enemy can be shot yet and the group can march to one.
+pub fn can_advance_leaf(
+    max_range: i16,
+    demand_quarters: i32,
+    remember: bool,
+    search: bool,
+    gather: u32,
+    release: bool,
+) -> BoxedNode<AiBlackboard> {
+    condition_leaf("CanAdvance", move |blackboard| {
+        can_advance(
             blackboard,
             max_range,
             demand_quarters,
@@ -272,79 +386,81 @@ pub fn evaluate(condition: Condition, blackboard: &AiBlackboard) -> bool {
             gather,
             release,
         )
-        .is_some(),
-        Condition::FinishOff { ratio, .. } => finish_target(blackboard, ratio).is_some(),
-        Condition::UpgradeAvailable => {
-            !blackboard.upgrade_issued()
-                && blackboard.view().is_some_and(|view| view.economy.gold > 0)
-        }
-        Condition::GoldOreKnown => blackboard.view().is_some_and(|view| {
-            view.map.resources.iter().any(|resource| {
-                resource.kind == max_core::map::ResourceKind::Gold && resource.amount > 0
-            })
-        }),
-        Condition::FinishedWorkReady => !finished_work(blackboard).is_empty(),
-        Condition::FactoryNeedsUnit => !factories_needing_units(blackboard).is_empty(),
-        Condition::MineNeedsAllocation { fallback } => mine_allocations(blackboard, fallback)
-            .iter()
-            .any(|(mine, split)| allocation_differs(mine, split)),
-        Condition::PowerShortage => {
-            let has_producer = blackboard.own_units().iter().any(|unit| {
-                matches!(
-                    unit.unit_type,
-                    UnitType::PowerGenerator | UnitType::PowerStation
-                )
-            });
+    })
+}
 
-            !has_producer
-                && blackboard
-                    .view()
-                    .map(|view| {
-                        view.economy
-                            .complexes
-                            .iter()
-                            .any(|complex| complex.power <= 0)
-                    })
-                    .unwrap_or(false)
-        }
-        Condition::FactoryMissing => blackboard.own_producers().is_empty(),
-        Condition::MinesBelow { target } => {
-            blackboard.own_mines().len() < target && !unmined_resources(blackboard).is_empty()
-        }
-        Condition::BuildingCountBelow { unit_type, count } => {
-            blackboard
-                .own_units()
-                .iter()
-                .filter(|unit| unit.unit_type == unit_type)
-                .count()
-                < count
-        }
-        Condition::PlantExpansionBelow { unit_type, divisor } => {
-            let factory_count = blackboard.own_producers().len();
+/// The finish-off condition.
+pub fn finish_off_condition_leaf(ratio: i32) -> BoxedNode<AiBlackboard> {
+    condition_leaf("FinishOff", move |blackboard| finish_off(blackboard, ratio))
+}
 
-            if divisor == 0 {
-                return false;
-            }
+/// An attribute upgrade is affordable and not bought from this snapshot yet.
+pub fn upgrade_available_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("UpgradeAvailable", upgrade_available)
+}
 
-            let demand = factory_count / divisor;
-            let owned = blackboard
-                .own_units()
-                .iter()
-                .filter(|unit| unit.unit_type == unit_type)
-                .count();
+/// A visible gold deposit exists.
+pub fn gold_ore_known_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("GoldOreKnown", gold_ore_known)
+}
 
-            owned < demand
-        }
-        Condition::SurveyorIdle { explore } => {
-            blackboard
-                .own_surveyors()
-                .into_iter()
-                .any(heuristics::can_be_ordered)
-                && (!unmined_resources(blackboard).is_empty() || explore)
-        }
-        Condition::ScoutsIdle => blackboard
-            .own_units()
-            .iter()
-            .any(|unit| unit.unit_type == UnitType::Scout && heuristics::can_be_ordered(unit)),
-    }
+/// A finished construction waits for its exit order.
+pub fn finished_work_ready_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("FinishedWorkReady", finished_work_ready)
+}
+
+/// A factory has an empty queue and its complex can pay for a unit.
+pub fn factory_needs_unit_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("FactoryNeedsUnit", factory_needs_unit)
+}
+
+/// An own mine's extraction split differs from the tree's allocation policy.
+pub fn mine_needs_allocation_leaf(fallback: bool) -> BoxedNode<AiBlackboard> {
+    condition_leaf("MineNeedsAllocation", move |blackboard| {
+        mine_needs_allocation(blackboard, fallback)
+    })
+}
+
+/// A team complex runs a power deficit.
+pub fn power_shortage_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("PowerShortage", power_shortage)
+}
+
+/// The slot owns no factory at all.
+pub fn factory_missing_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("FactoryMissing", factory_missing)
+}
+
+/// A visible resource cell is outside every own mine's window and the slot has fewer
+/// than `target` mines.
+pub fn mines_below_leaf(target: usize) -> BoxedNode<AiBlackboard> {
+    condition_leaf("MinesBelow", move |blackboard| {
+        mines_below(blackboard, target)
+    })
+}
+
+/// The slot owns fewer than `count` units of `unit_type`.
+pub fn building_count_below_leaf(unit_type: UnitType, count: usize) -> BoxedNode<AiBlackboard> {
+    condition_leaf("BuildingCountBelow", move |blackboard| {
+        building_count_below(blackboard, unit_type, count)
+    })
+}
+
+/// The slot's expansion demand for a plant.
+pub fn plant_expansion_below_leaf(unit_type: UnitType, divisor: usize) -> BoxedNode<AiBlackboard> {
+    condition_leaf("PlantExpansionBelow", move |blackboard| {
+        plant_expansion_below(blackboard, unit_type, divisor)
+    })
+}
+
+/// An own surveyor can still be ordered and there is work for it.
+pub fn surveyor_idle_leaf(explore: bool) -> BoxedNode<AiBlackboard> {
+    condition_leaf("SurveyorIdle", move |blackboard| {
+        surveyor_idle(blackboard, explore)
+    })
+}
+
+/// An own scout can still be ordered.
+pub fn scouts_idle_leaf() -> BoxedNode<AiBlackboard> {
+    condition_leaf("ScoutsIdle", scouts_idle)
 }

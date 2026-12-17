@@ -1,22 +1,19 @@
-//! A small behavior-tree engine — the reference driver's decision machine
-//! (`ai-plugin-design.md` §4.6.8).
+//! The reference driver's behavior-tree leaves and helpers on the playact 0.5 engine
+//! (`ai-plugin-design.md` §4.6.8, `playact-adoption.md`).
 //!
-//! The design fixes the **contract** (`PlayerDriver`: synchronous poll, observation in,
-//! commands out) and leaves the engine to the adapter (`N3`). The reference driver uses
-//! a minimal hand-written tree instead of `bonsai-bt`/`bevy_behavior`/`ai_behavior`
-//! (§4.6.8: those bring dependencies and hidden runtimes):
+//! The generic engine is playact: composites (`ReactiveSelector`/`ReactiveSequence`),
+//! decorators (`Inverter`/`AlwaysSucceed`/`Guard`), the typed blackboard and the
+//! per-tick step budget. This module keeps the **business logic** of the tree:
 //!
-//! * no background executor, no scheduler, no clock — a tick is a pure function of the
-//!   blackboard;
-//! * every node swallows one operation from [`OperationBudget`]; a tree that exceeds
-//!   `max_operations` aborts the tick instead of spinning (§4.6.7 self-protection);
-//! * the tree is **data**: the demo strategy is a value built by
-//!   [`crate::bt::reference_tree`], and a different strategy is a different value, not
-//!   different code.
+//! * the shared helper predicates of the leaves (`is_moving`, `can_be_ordered`,
+//!   `already_issued`, `armed_units`, …);
+//! * the factory branches of a strategy profile;
+//! * the thin constructors that wrap an action or condition function in a named
+//!   playact leaf, staged against the typed outbox slot.
 //!
-//! `W` = [`AiBlackboard`], `C` = [`max_core::input::Command`], exactly the playact
-//! shape the design recommends: a tick reacts to the events/phases of the blackboard and
-//! writes commands into its outbox.
+//! `W` = [`AiBlackboard`], `C` = `max_core::input::Command`, exactly the playact shape
+//! the design recommends: a tick reacts to the events/phases of the blackboard and
+//! writes commands into the `Key<CommandBuffer<Command>>` outbox.
 
 use std::collections::BTreeSet;
 
@@ -28,133 +25,70 @@ use max_core::order_build::{move_order_from_source, order_from_source, OrderSour
 use max_core::unit::UnitId;
 use max_core::{UnitValues, MAP_HEIGHT, MAP_WIDTH};
 
+use playact::{BoxedNode, CommandBuffer, Status};
+
 use super::blackboard::{self, AiBlackboard};
 use super::heuristics;
 use super::profile::StrategyProfile;
 
-/// Result of ticking one node.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BtStatus {
-    /// The node accomplished its goal.
-    Success,
-    /// The node cannot act on the current blackboard.
-    Failure,
-    /// The node is still working (used by composite nodes to stop a selector).
-    Running,
+/// The command staging area of one leaf evaluation.
+pub(crate) type Outbox = CommandBuffer<Command>;
+
+/// Wraps a condition function in a named playact [`playact::Condition`] leaf.
+pub(crate) fn condition_leaf<F>(name: &'static str, test: F) -> BoxedNode<AiBlackboard>
+where
+    F: Fn(&AiBlackboard) -> bool + Send + 'static,
+{
+    Box::new(playact::Condition::new(name, move |context| {
+        test(context.world_ref())
+    }))
 }
 
-/// The per-tick operation budget (§4.6.7: the tree's own limit, not the API's).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OperationBudget {
-    remaining: u32,
-    peak: u32,
+/// Wraps a condition function in a named playact [`playact::Guard`] around `child`.
+pub(crate) fn guard_leaf<P>(
+    name: &'static str,
+    test: P,
+    child: BoxedNode<AiBlackboard>,
+) -> BoxedNode<AiBlackboard>
+where
+    P: Fn(&AiBlackboard) -> bool + Send + 'static,
+{
+    Box::new(playact::Guard::new(move |context| test(context.world_ref()), child).with_name(name))
 }
 
-impl OperationBudget {
-    /// A budget of `operations` node visits.
-    pub fn new(operations: u32) -> Self {
-        let operations = operations.max(1);
+/// Wraps an action function in a named playact [`playact::Action`] leaf.
+///
+/// The leaf spends one unit of the playact step budget. When the budget is exhausted it
+/// marks the world and fails instead of spinning (§4.6.7 self-protection). Commands the
+/// function writes to the staged buffer are appended to the typed blackboard outbox.
+pub(crate) fn action_leaf<F>(name: &'static str, run: F) -> BoxedNode<AiBlackboard>
+where
+    F: Fn(&mut AiBlackboard, &mut Outbox) -> Status + Send + 'static,
+{
+    Box::new(playact::Action::new(
+        name,
+        move |context: &mut playact::Context<'_, AiBlackboard>| {
+            if !context.consume_step() {
+                context.world().mark_budget_exhausted();
 
-        Self {
-            remaining: operations,
-            peak: operations,
-        }
-    }
-
-    /// Spends one operation; `false` when the budget is exhausted.
-    pub fn spend(&mut self) -> bool {
-        if self.remaining == 0 {
-            return false;
-        }
-
-        self.remaining -= 1;
-
-        true
-    }
-
-    /// Operations left.
-    pub const fn remaining(&self) -> u32 {
-        self.remaining
-    }
-
-    /// Operations the budget started with.
-    pub const fn peak(&self) -> u32 {
-        self.peak
-    }
-
-    /// How many operations the tick actually spent.
-    pub const fn spent(&self) -> u32 {
-        self.peak - self.remaining
-    }
-}
-
-/// One node of the tree.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Node {
-    /// Ticks the children in order; the first `Success`/`Running` wins.
-    Selector(Vec<Node>),
-    /// Ticks the children in order; the first `Failure`/`Running` wins.
-    Sequence(Vec<Node>),
-    /// Succeeds when the child fails and vice versa.
-    Invert(Box<Node>),
-    /// Ticks the child and succeeds regardless of its result.
-    AlwaysSucceed(Box<Node>),
-    /// A blackboard condition.
-    Condition(Condition),
-    /// A blackboard action.
-    Action(Action),
-}
-
-impl Node {
-    /// Ticks the node: writes at most one command batch into the blackboard.
-    pub fn tick(&self, blackboard: &mut AiBlackboard, budget: &mut OperationBudget) -> BtStatus {
-        if !budget.spend() {
-            blackboard.mark_budget_exhausted();
-
-            return BtStatus::Failure;
-        }
-
-        match self {
-            Self::Selector(children) => {
-                for child in children {
-                    match child.tick(blackboard, budget) {
-                        BtStatus::Failure => {}
-                        status => return status,
-                    }
-                }
-
-                BtStatus::Failure
+                return Status::Failure;
             }
-            Self::Sequence(children) => {
-                for child in children {
-                    match child.tick(blackboard, budget) {
-                        BtStatus::Success => {}
-                        status => return status,
-                    }
-                }
 
-                BtStatus::Success
-            }
-            Self::Invert(child) => match child.tick(blackboard, budget) {
-                BtStatus::Success => BtStatus::Failure,
-                BtStatus::Failure => BtStatus::Success,
-                BtStatus::Running => BtStatus::Running,
-            },
-            Self::AlwaysSucceed(child) => {
-                let _ = child.tick(blackboard, budget);
+            context.world().count_operation();
 
-                BtStatus::Success
+            let mut staged = Outbox::new();
+            let status = run(context.world(), &mut staged);
+
+            if !staged.is_empty() {
+                context
+                    .blackboard()
+                    .get_or_insert_with(&blackboard::COMMAND_OUTBOX, Outbox::new)
+                    .extend(staged.into_vec());
             }
-            Self::Condition(condition) => {
-                if evaluate(*condition, blackboard) {
-                    BtStatus::Success
-                } else {
-                    BtStatus::Failure
-                }
-            }
-            Self::Action(action) => execute(*action, blackboard),
-        }
-    }
+
+            status
+        },
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -322,17 +256,15 @@ fn unmined_resources(blackboard: &AiBlackboard) -> Vec<Point> {
 /// demand is `floor(factory_count / 3)`, halved for `FastAttack` (divisor `6`),
 /// and `Missiles` has no strategy plant arm. See
 /// `docs/ai/build-strategy-oracle.md` §4 G1/G2.
-pub(crate) fn factory_branches(profile: &StrategyProfile) -> Vec<Node> {
-    let mut branches = Vec::new();
+pub(crate) fn factory_branches(profile: &StrategyProfile) -> Vec<BoxedNode<AiBlackboard>> {
+    let mut branches: Vec<BoxedNode<AiBlackboard>> = Vec::new();
 
     for plant in [UnitType::LightVehiclePlant, UnitType::HeavyVehiclePlant] {
-        branches.push(Node::Sequence(vec![
-            Node::Condition(Condition::BuildingCountBelow {
-                unit_type: plant,
-                count: 1,
-            }),
-            Node::Action(Action::BuildBuilding { unit_type: plant }),
-        ]));
+        branches.push(guard_leaf(
+            "BuildingCountBelow",
+            move |blackboard| conditions::building_count_below(blackboard, plant, 1),
+            build_building_leaf(plant),
+        ));
     }
 
     for plant in profile.plants {
@@ -340,13 +272,11 @@ pub(crate) fn factory_branches(profile: &StrategyProfile) -> Vec<Node> {
             plant,
             UnitType::AirUnitsPlant | UnitType::Shipyard | UnitType::TrainingHall
         ) {
-            branches.push(Node::Sequence(vec![
-                Node::Condition(Condition::BuildingCountBelow {
-                    unit_type: *plant,
-                    count: 1,
-                }),
-                Node::Action(Action::BuildBuilding { unit_type: *plant }),
-            ]));
+            branches.push(guard_leaf(
+                "BuildingCountBelow",
+                move |blackboard| conditions::building_count_below(blackboard, *plant, 1),
+                build_building_leaf(*plant),
+            ));
         }
     }
 
@@ -358,50 +288,61 @@ pub(crate) fn factory_branches(profile: &StrategyProfile) -> Vec<Node> {
 
     if expansion_divisor > 0 {
         for plant in profile.plants {
-            branches.push(Node::Sequence(vec![
-                Node::Condition(Condition::PlantExpansionBelow {
-                    unit_type: *plant,
-                    divisor: expansion_divisor,
-                }),
-                Node::Action(Action::BuildBuilding { unit_type: *plant }),
-            ]));
+            branches.push(guard_leaf(
+                "PlantExpansionBelow",
+                move |blackboard| {
+                    conditions::plant_expansion_below(blackboard, *plant, expansion_divisor)
+                },
+                build_building_leaf(*plant),
+            ));
         }
     }
 
     branches
 }
 
-// The `tree` body is split by concern into private child
-// modules (HR-2.2); their items are re-exported below, so the
-// `crate::bt::tree::*` paths are unchanged.
+// The `tree` body is split by concern into child modules (HR-2.2); the leaves
+// are re-exported below so a strategy can be composed from the catalogue.
 mod actions;
 mod combat;
-mod conditions;
+pub(crate) mod conditions;
 mod construction;
 mod economy;
 mod endgame;
 
-// Re-exports of the moved items keep the crate paths unchanged.
-pub use self::actions::execute;
-pub use self::actions::Action;
-use self::combat::advance_on_enemy;
+// Action leaves.
+pub use self::actions::{
+    attack_nearest_enemy_leaf, end_turn_leaf, hold_position_leaf, release_stale_attacks_leaf,
+    retreat_by_rings_leaf, retreat_from_threat_leaf, scout_nearest_resource_leaf,
+};
+pub use self::combat::{advance_on_enemy_leaf, engage_priority_target_leaf};
+pub use self::construction::{build_building_leaf, release_finished_work_leaf};
+pub use self::economy::{
+    allocate_mining_leaf, buy_upgrade_leaf, produce_unit_leaf, scout_resources_leaf,
+    survey_resource_leaf,
+};
+pub use self::endgame::finish_off_leaf;
+
+// Condition leaves.
+pub use self::conditions::{
+    always_leaf, armed_units_below_leaf, building_count_below_leaf, can_advance_leaf,
+    can_engage_leaf, damaged_own_unit_leaf, enemy_visible_leaf, event_in_journal_leaf,
+    factory_missing_leaf, factory_needs_unit_leaf, finish_off_condition_leaf,
+    finished_work_ready_leaf, gold_ore_known_leaf, mine_needs_allocation_leaf, mines_below_leaf,
+    no_enemy_visible_leaf, own_army_at_least_one_leaf, phase_is_leaf, plant_expansion_below_leaf,
+    power_shortage_leaf, reserve_below_quota_leaf, scouts_idle_leaf, stale_attack_order_leaf,
+    surveyor_idle_leaf, threat_near_own_unit_leaf, threatened_own_unit_leaf,
+    upgrade_available_leaf,
+};
+
+// Shared helper predicates imported into the tree root for the leaf modules.
 use self::combat::can_be_redirected;
-use self::combat::engage_priority_target;
 use self::combat::pick_advance;
 use self::combat::pick_engagement;
 use self::combat::standoff_cell;
 use self::combat::within_weapon_reach;
-pub use self::conditions::evaluate;
-pub use self::conditions::Condition;
-use self::construction::build_building;
-use self::construction::release_finished_work;
-use self::economy::allocate_mining;
 use self::economy::allocation_differs;
-use self::economy::buy_upgrade;
 use self::economy::mine_allocations;
-use self::economy::produce_unit;
-use self::economy::scout_resources;
-use self::economy::survey_resource;
 pub use self::economy::MiningSplit;
 pub use self::economy::UnitRole;
 pub use self::economy::FACTORY_MATERIAL_FLOOR;
@@ -411,6 +352,5 @@ pub use self::economy::MINE_FUEL_HEADROOM;
 pub use self::economy::MINE_FUEL_PER_GENERATOR;
 pub use self::economy::MINE_GOLD_REFINERY_SHARE;
 pub use self::economy::MINE_GOLD_SHARE;
-use self::endgame::finish_off;
 use self::endgame::finish_target;
 pub(crate) use self::factory_branches as profile_factory_branches;

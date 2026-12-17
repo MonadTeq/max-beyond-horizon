@@ -221,28 +221,29 @@ pub(super) fn explore_destination(blackboard: &AiBlackboard, unit: &ViewUnit) ->
 /// Sends one unit toward an exploration cell (the `TaskMove` of `TaskExplore`).
 pub(super) fn issue_explore_move(
     blackboard: &mut AiBlackboard,
+    outbox: &mut Outbox,
     unit: &ViewUnit,
     destination: Point,
-) -> BtStatus {
+) -> Status {
     if destination == unit.grid {
-        return BtStatus::Failure;
+        return Status::Failure;
     }
 
     if already_issued(blackboard, unit, UnitOrder::Move, destination)
         || move_issued_this_turn(blackboard, unit)
     {
-        return BtStatus::Failure;
+        return Status::Failure;
     }
 
     let source = OrderSource::from_view(unit);
 
     match move_order_from_source(&source, UnitId(unit.id), destination) {
         Some(command) => {
-            blackboard.push_command(command);
+            outbox.push(command);
             blackboard.mark_issued(UnitId(unit.id), UnitOrder::Move, destination);
 
-            BtStatus::Success
+            Status::Success
         }
-        None => BtStatus::Failure,
+        None => Status::Failure,
     }
 }

@@ -61,7 +61,7 @@ pub enum UnitRole {
     /// A unit of the strategy's **defense-reserve composition** — the type the profile
     /// weights highest among the `TaskDefenseReserve` rules the factory can build
     /// (`taskdefensereserve.cpp:184-264`, `build-strategy-oracle.md` §1 B5). The
-    /// branch is gated by [`Condition::ReserveBelowQuota`]: the reserve is only
+    /// branch is gated by [`reserve_below_quota_leaf`]: the reserve is only
     /// produced while the home defense is thinner than `GoalPercent` of the threat
     /// the slot can see approaching its hub.
     DefenseReserve,
@@ -269,16 +269,24 @@ pub(super) fn allocation_differs(mine: &ViewUnit, split: &MiningSplit) -> bool {
         || (split.gold > 0 && mine.gold_mining == 0)
 }
 
-/// [`Action::ProduceUnit`]: `ORDER_BUILD` (`08/P4`) on every factory that can pay.
+/// [`produce_unit_leaf`]: `ORDER_BUILD` (`08/P4`) on every factory that can pay.
 ///
 /// The queued type is the one the strategy's weights prefer among the factory's
 /// `BUILDABLE` list (`UnitRole::unit_for`, §2.1) — the strategy as **data** reaches
 /// production here, not as a code path.
+pub fn produce_unit_leaf(role: UnitRole, profile: StrategyProfile) -> BoxedNode<AiBlackboard> {
+    action_leaf("ProduceUnit", move |blackboard, outbox| {
+        produce_unit(blackboard, outbox, role, &profile)
+    })
+}
+
+/// `ORDER_BUILD` (`08/P4`) on every factory that can pay.
 pub(super) fn produce_unit(
     blackboard: &mut AiBlackboard,
+    outbox: &mut Outbox,
     role: UnitRole,
     profile: &StrategyProfile,
-) -> BtStatus {
+) -> Status {
     let factories = factories_needing_units(blackboard);
     let mut produced = 0;
 
@@ -315,15 +323,15 @@ pub(super) fn produce_unit(
             continue;
         };
 
-        blackboard.push_command(command);
+        outbox.push(command);
         blackboard.mark_issued(UnitId(factory.id), UnitOrder::Build, factory.grid);
         produced += 1;
     }
 
     if produced > 0 {
-        BtStatus::Success
+        Status::Success
     } else {
-        BtStatus::Failure
+        Status::Failure
     }
 }
 
@@ -430,7 +438,14 @@ fn pick_upgrade(blackboard: &AiBlackboard, profile: &StrategyProfile) -> Option<
     best.map(|(_, purchase)| purchase)
 }
 
-/// [`Action::BuyUpgrade`]: commit one attribute upgrade — packet 10 (the type's 13 new
+/// Buys the cheapest affordable attribute upgrade of the strategy's list.
+pub fn buy_upgrade_leaf(profile: StrategyProfile) -> BoxedNode<AiBlackboard> {
+    action_leaf("BuyUpgrade", move |blackboard, outbox| {
+        buy_upgrade(blackboard, outbox, &profile)
+    })
+}
+
+/// [`buy_upgrade_leaf`]: commit one attribute upgrade — packet 10 (the type's 13 new
 /// attribute values) and packet 09 (the new gold and upgrade spending).
 ///
 /// The two packets are exactly the upgrade screen's commit (`UpgradeMenu::Commit` +
@@ -441,12 +456,16 @@ fn pick_upgrade(blackboard: &AiBlackboard, profile: &StrategyProfile) -> Option<
 /// The team **name** is a UI preference the view does not carry; the packet sends an
 /// empty name and `max_core` ignores it (the application owns the team name), so the
 /// upgrade never overwrites another slot's name.
-pub(super) fn buy_upgrade(blackboard: &mut AiBlackboard, profile: &StrategyProfile) -> BtStatus {
+pub(super) fn buy_upgrade(
+    blackboard: &mut AiBlackboard,
+    outbox: &mut Outbox,
+    profile: &StrategyProfile,
+) -> Status {
     let Some(purchase) = pick_upgrade(blackboard, profile) else {
-        return BtStatus::Failure;
+        return Status::Failure;
     };
     let Some(view) = blackboard.view() else {
-        return BtStatus::Failure;
+        return Status::Failure;
     };
 
     let Ok(research) =
@@ -454,17 +473,17 @@ pub(super) fn buy_upgrade(blackboard: &mut AiBlackboard, profile: &StrategyProfi
             view.economy.research.clone(),
         )
     else {
-        return BtStatus::Failure;
+        return Status::Failure;
     };
 
     let team = blackboard.slot();
 
-    blackboard.push_command(Command::UpgradeUnitType(Packet10UpgradeUnitType {
+    outbox.push(Command::UpgradeUnitType(Packet10UpgradeUnitType {
         team,
         unit_type: purchase.unit_type,
         values: max_core::upgrade_packet_values(&purchase.values),
     }));
-    blackboard.push_command(Command::TeamState(Packet09TeamState {
+    outbox.push(Command::TeamState(Packet09TeamState {
         team,
         gold: purchase.gold_after,
         gold_spent_on_upgrades: purchase.spent_after,
@@ -473,11 +492,22 @@ pub(super) fn buy_upgrade(blackboard: &mut AiBlackboard, profile: &StrategyProfi
     }));
     blackboard.mark_upgrade_issued();
 
-    BtStatus::Success
+    Status::Success
 }
 
-/// [`Action::AllocateMining`]: `ORDER_NEW_ALLOCATE` (`08/P5`) for every own mine.
-pub(super) fn allocate_mining(blackboard: &mut AiBlackboard, fallback: bool) -> BtStatus {
+/// Sets the extraction split of every own mine.
+pub fn allocate_mining_leaf(fallback: bool) -> BoxedNode<AiBlackboard> {
+    action_leaf("AllocateMining", move |blackboard, outbox| {
+        allocate_mining(blackboard, outbox, fallback)
+    })
+}
+
+/// `ORDER_NEW_ALLOCATE` (`08/P5`) for every own mine.
+pub(super) fn allocate_mining(
+    blackboard: &mut AiBlackboard,
+    outbox: &mut Outbox,
+    fallback: bool,
+) -> Status {
     let allocations = mine_allocations(blackboard, fallback);
     let mut produced = 0;
 
@@ -507,20 +537,27 @@ pub(super) fn allocate_mining(blackboard: &mut AiBlackboard, fallback: bool) -> 
             continue;
         };
 
-        blackboard.push_command(command);
+        outbox.push(command);
         blackboard.mark_issued(UnitId(mine.id), UnitOrder::NewAllocate, mine.grid);
         produced += 1;
     }
 
     if produced > 0 {
-        BtStatus::Success
+        Status::Success
     } else {
-        BtStatus::Failure
+        Status::Failure
     }
 }
 
-/// [`Action::SurveyResource`]: the lowest-id idle surveyor finishes the
-/// unsurveyed edge of a known deposit, or explores the unscouted frontier.
+/// Sends the lowest-id idle surveyor to a deposit edge or the frontier.
+pub fn survey_resource_leaf(explore: bool) -> BoxedNode<AiBlackboard> {
+    action_leaf("SurveyResource", move |blackboard, outbox| {
+        survey_resource(blackboard, outbox, explore)
+    })
+}
+
+/// The lowest-id idle surveyor finishes the unsurveyed edge of a known deposit, or
+/// explores the unscouted frontier.
 ///
 /// The tie among equally near cells is the driver's own die (the reason the seeded
 /// generator of the driver exists, §4.6.6) — the same rule the reference demo scout
@@ -533,7 +570,11 @@ pub(super) fn allocate_mining(blackboard: &mut AiBlackboard, fallback: bool) -> 
 /// The driver keeps the survey edge and scan memories in [`AiBlackboard`]. Under
 /// `FogOfWar` a base that has not surveyed yet sees an empty resource list; the
 /// frontier walk is the honest replacement for the fixed map-centre march.
-pub(super) fn survey_resource(blackboard: &mut AiBlackboard, explore: bool) -> BtStatus {
+pub(super) fn survey_resource(
+    blackboard: &mut AiBlackboard,
+    outbox: &mut Outbox,
+    explore: bool,
+) -> Status {
     let known = unmined_resources(blackboard);
 
     let unit = blackboard
@@ -544,7 +585,7 @@ pub(super) fn survey_resource(blackboard: &mut AiBlackboard, explore: bool) -> B
         .cloned();
 
     let Some(unit) = unit else {
-        return BtStatus::Failure;
+        return Status::Failure;
     };
 
     let edge: Vec<Point> = if let Some(view) = blackboard.view() {
@@ -564,11 +605,11 @@ pub(super) fn survey_resource(blackboard: &mut AiBlackboard, explore: bool) -> B
         // known deposit has an unsurveyed neighbour: the surveyor spirals out
         // (`tasksurvey.cpp:106-113`).
         if let Some(destination) = explore_destination(blackboard, &unit) {
-            return issue_explore_move(blackboard, &unit, destination);
+            return issue_explore_move(blackboard, outbox, &unit, destination);
         }
 
         if known.is_empty() {
-            return BtStatus::Failure;
+            return Status::Failure;
         }
 
         known
@@ -584,7 +625,7 @@ pub(super) fn survey_resource(blackboard: &mut AiBlackboard, explore: bool) -> B
     best.sort_by_key(|(distance, cell)| (*distance, cell.x, cell.y));
 
     let Some(first) = best.first().copied() else {
-        return BtStatus::Failure;
+        return Status::Failure;
     };
 
     let ring: Vec<Point> = best
@@ -597,30 +638,35 @@ pub(super) fn survey_resource(blackboard: &mut AiBlackboard, explore: bool) -> B
     let destination = ring[index];
 
     if destination == unit.grid {
-        return BtStatus::Failure;
+        return Status::Failure;
     }
 
     if already_issued(blackboard, &unit, UnitOrder::Move, destination)
         || move_issued_this_turn(blackboard, &unit)
     {
-        return BtStatus::Failure;
+        return Status::Failure;
     }
 
     let source = OrderSource::from_view(&unit);
 
     match move_order_from_source(&source, UnitId(unit.id), destination) {
         Some(command) => {
-            blackboard.push_command(command);
+            outbox.push(command);
             blackboard.mark_issued(UnitId(unit.id), UnitOrder::Move, destination);
 
-            BtStatus::Success
+            Status::Success
         }
-        None => BtStatus::Failure,
+        None => Status::Failure,
     }
 }
 
-/// [`Action::ScoutResources`]: idle scouts walk to the resources no mine covers yet,
-/// or explore the unscouted frontier when the resource list is empty.
+/// Sends every idle scout to the resources no mine covers yet.
+pub fn scout_resources_leaf() -> BoxedNode<AiBlackboard> {
+    action_leaf("ScoutResources", scout_resources)
+}
+
+/// Idle scouts walk to the resources no mine covers yet, or explore the unscouted
+/// frontier when the resource list is empty.
 ///
 /// The horde's reconnaissance (`TaskExplore`/`TaskSurvey`, §1.3). Each scout takes the
 /// nearest resource cell no mine covers, and the cells are handed out one per scout in
@@ -630,7 +676,7 @@ pub(super) fn survey_resource(blackboard: &mut AiBlackboard, explore: bool) -> B
 /// engagement ordered earlier in the same turn has already taken the unit, and
 /// `can_be_ordered` keeps the tree from resetting a route. No RNG is used: the walk is
 /// reproducible, and two scouts at equal distance resolve by their id order.
-pub(super) fn scout_resources(blackboard: &mut AiBlackboard) -> BtStatus {
+pub(super) fn scout_resources(blackboard: &mut AiBlackboard, outbox: &mut Outbox) -> Status {
     let resources = unmined_resources(blackboard);
 
     let scouts: Vec<ViewUnit> = blackboard
@@ -647,16 +693,16 @@ pub(super) fn scout_resources(blackboard: &mut AiBlackboard) -> BtStatus {
 
         for scout in scouts {
             if let Some(destination) = explore_destination(blackboard, &scout) {
-                if issue_explore_move(blackboard, &scout, destination) == BtStatus::Success {
+                if issue_explore_move(blackboard, outbox, &scout, destination) == Status::Success {
                     produced += 1;
                 }
             }
         }
 
         return if produced > 0 {
-            BtStatus::Success
+            Status::Success
         } else {
-            BtStatus::Failure
+            Status::Failure
         };
     }
 
@@ -698,7 +744,7 @@ pub(super) fn scout_resources(blackboard: &mut AiBlackboard) -> BtStatus {
         let source = OrderSource::from_view(&scout);
 
         if let Some(command) = move_order_from_source(&source, UnitId(scout.id), destination) {
-            blackboard.push_command(command);
+            outbox.push(command);
             blackboard.mark_issued(UnitId(scout.id), UnitOrder::Move, destination);
             taken.push(destination);
             produced += 1;
@@ -706,8 +752,8 @@ pub(super) fn scout_resources(blackboard: &mut AiBlackboard) -> BtStatus {
     }
 
     if produced > 0 {
-        BtStatus::Success
+        Status::Success
     } else {
-        BtStatus::Failure
+        Status::Failure
     }
 }
