@@ -4,12 +4,9 @@
 
 use super::*;
 
-// The `turn` body is split by concern into private child
-// modules (HR-2.2); their items are re-exported below, so the
-// `crate::turn::*` paths are unchanged.
+// The `turn` body is split by concern into private child modules (HR-2.2); their
+// items are re-exported below, so the `crate::turn::*` paths are unchanged.
 mod driver;
-
-// Re-exports of the moved items keep the crate paths unchanged.
 
 impl App {
     /// Starts a local match (`menu_custom_game_menu` → `GameManager_InitGame`).
