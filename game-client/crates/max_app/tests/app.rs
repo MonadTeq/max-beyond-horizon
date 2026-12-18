@@ -1232,14 +1232,16 @@ fn chrome_build_markers_are_drawn_around_the_finished_site() {
         .universe_mut()
         .spawn_unit(UnitType::Constructor, team, site, 0)
         .expect("constructor");
+
+    // The site is laid first; the completed building is then placed on it (the
+    // deploy tail refuses a site over an existing building).
+    app.universe_mut()
+        .deploy_construction_site(builder, UnitType::TrainingHall, site)
+        .expect("site deployed");
     let building = app
         .universe_mut()
         .spawn_unit(UnitType::TrainingHall, team, site, 0)
         .expect("training hall");
-
-    app.universe_mut()
-        .deploy_construction_site(builder, UnitType::TrainingHall, site)
-        .expect("site deployed");
 
     let mut builder_unit = app.state_ref().unit(builder).expect("builder").clone();
     builder_unit.grid = site;
@@ -1706,13 +1708,15 @@ fn build_marker_cells_are_the_cpp_ring_around_a_two_by_two_site() {
         .universe_mut()
         .spawn_unit(UnitType::Constructor, team, site, 0)
         .expect("constructor");
+    // The site is laid first; the completed building is then placed on it (the
+    // deploy tail refuses a site over an existing building).
+    app.universe_mut()
+        .deploy_construction_site(builder, UnitType::TrainingHall, site)
+        .expect("site");
     let building = app
         .universe_mut()
         .spawn_unit(UnitType::TrainingHall, team, site, 0)
         .expect("training hall");
-    app.universe_mut()
-        .deploy_construction_site(builder, UnitType::TrainingHall, site)
-        .expect("site");
 
     let mut builder_unit = app.state_ref().unit(builder).expect("builder").clone();
     builder_unit.grid = site;

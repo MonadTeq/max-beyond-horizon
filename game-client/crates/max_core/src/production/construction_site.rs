@@ -460,6 +460,16 @@ pub(crate) fn deploy_construction_site(
         return None;
     }
 
+    // The deploy-tail footprint gate (`docs/analysis/site-placement-classification.md`
+    // §4.2.1): the call sites above reach this function with `unit.target_grid`, a
+    // movement goal that can drift onto a cell already carrying another site or a
+    // building. The anchor checks above cannot see an offset footprint, so the whole
+    // footprint must hold only mobile units plus the builder — otherwise refuse to
+    // lay the site instead of moving or spawning it over an existing one.
+    if !super::site_footprint_has_only_mobile_units(state, team, unit_type, site, builder) {
+        return None;
+    }
+
     // `PrepareConstructionSite` (`unitinfo.cpp:4122-4132`): before the tape and the
     // slab are laid, the hidden units on the footprint are moved off it. The site
     // itself does not move — only the unit standing on it.

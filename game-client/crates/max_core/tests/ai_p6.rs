@@ -297,14 +297,16 @@ fn ai_builder_leaves_the_finished_site_and_the_building_appears() {
     let builder = state
         .spawn_unit(UnitType::Constructor, TeamId::RED, site, 0)
         .expect("constructor");
-    let building = state
-        .spawn_unit(UnitType::TrainingHall, TeamId::RED, site, 0)
-        .expect("training hall");
 
-    // The site: tape/cones/slab — as after `StartBuilding`.
+    // The site first — tape/cones/slab, as after `StartBuilding`; the completed
+    // building is then placed on it (`deploy_construction_site` refuses a site over
+    // an existing building, so the valid order is site then building).
     state
         .deploy_construction_site(builder, UnitType::TrainingHall, site)
         .expect("construction site");
+    let building = state
+        .spawn_unit(UnitType::TrainingHall, TeamId::RED, site, 0)
+        .expect("training hall");
 
     // `UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3520-3592`): mutual parents,
     // the building `ORDER_IDLE`/`BUILDING_READY`, the builder `ORDER_BUILD`/`UNIT_READY`.

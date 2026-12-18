@@ -289,6 +289,68 @@ fn a_unit_in_the_hold_does_not_draw_the_spacing_cross() {
     );
 }
 
+/// Every construction-site decal (`LRGTAPE`/`SMLTAPE`/`LRGCONES`/`SMLCONES`/
+/// `LRGSLAB`/`SMLSLAB`) is an obstacle on the construction map's occupancy half.
+///
+/// The oracle's `ClearBuildingAreas` walks only stationary units (the decals are
+/// ground cover); it reserves a plan's footprint through `ClearPlannedBuildings`
+/// instead (`taskmanagebuildings.cpp:352-374`). The port's plan record evaporates
+/// on load or completion, so the live decals must reserve the footprint themselves
+/// (owner behavioural fix 2026-12-19, `docs/analysis/site-placement-classification.md`
+/// §4.2.2). Only the footprint is marked — the spacing half (`area_units`) still
+/// does not see the decals.
+#[test]
+fn every_construction_site_decal_marks_the_occupancy_map() {
+    for decal in [
+        UnitType::LargeTape,
+        UnitType::SmallTape,
+        UnitType::LargeCones,
+        UnitType::SmallCones,
+        UnitType::LargeSlab,
+        UnitType::SmallSlab,
+    ] {
+        let mut state = red_state();
+        let site = Point::new(20, 20);
+        state
+            .spawn_unit(decal, TeamId::RED, site, 0)
+            .expect("decal");
+
+        let area = build_area_map(&state, TeamId::RED, UnitType::GoldRefinery, &[], &[]);
+        let size = crate::production::footprint(decal);
+
+        for dy in 0..size {
+            for dx in 0..size {
+                let cell = Point::new(site.x + dx, site.y + dy);
+                assert!(
+                    area.marker(cell) > AREA_FREE,
+                    "{decal:?} must occupy {cell:?} on the occupancy map"
+                );
+            }
+        }
+
+        assert!(
+            !crate::ai::tasks::create::create_building_site::is_safe_site(
+                &state,
+                &area,
+                UnitType::GoldRefinery,
+                Point::new(site.x - 1, site.y),
+                crate::team::Cargo::init(),
+            ),
+            "a candidate overlapping {decal:?} must be rejected"
+        );
+        assert!(
+            crate::ai::tasks::create::create_building_site::is_safe_site(
+                &state,
+                &area,
+                UnitType::GoldRefinery,
+                Point::new(site.x + 8, site.y + 8),
+                crate::team::Cargo::init(),
+            ),
+            "a candidate away from {decal:?} stays valid"
+        );
+    }
+}
+
 /// `ClearPathways` (`taskmanagebuildings.cpp:320-350`): when only one perimeter cell
 /// of a plant is usable, that cell becomes `AREA_PATHWAY`; the last exit cannot be
 /// built over. With two collinear open cells of a 2×2 plant both are reserved.

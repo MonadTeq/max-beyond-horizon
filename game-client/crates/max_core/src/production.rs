@@ -182,6 +182,7 @@ pub(crate) use self::site_geometry::is_site_accessible_ignoring;
 pub use self::site_geometry::site_anchor_for_cursor;
 pub use self::site_geometry::site_covers;
 pub use self::site_geometry::site_covers_builder;
+pub(crate) use self::site_geometry::site_footprint_has_only_mobile_units;
 pub(crate) use self::site_geometry::site_is_free_except;
 pub(crate) use self::site_geometry::site_surface_allowed;
 

@@ -389,6 +389,51 @@ pub(crate) fn site_is_free_except(
     true
 }
 
+/// Whether the deploy tail may lay a construction site on `site`: the footprint
+/// carries only mobile units plus the builder.
+///
+/// This is the deploy-time footprint gate required by the owner's behavioural fix
+/// (`docs/analysis/site-placement-classification.md` §4.2.1). `deploy_construction_site`
+/// is reached from `ORDER_BUILD`/`Init` with `unit.target_grid` (`build.rs:54`),
+/// which can drift; before this gate it checked only the anchor decal and the
+/// builder's own live site, so a second tape could be laid over an existing site
+/// or a building.
+///
+/// Mobile units do not block: C++ `StartBuilding` lays the utilities at `move_to`
+/// without an occupancy check and `Access_IsAccessible` treats a mobile unit as
+/// non-obstructing for a stationary type; the hidden types standing on the
+/// footprint are displaced by `PrepareConstructionSite` (`unitinfo.cpp:4085-4132`).
+/// Everything stationary — an existing site's tape/cones/slab, a building, a
+/// connector, rubble — is an obstacle, as it is for the site search.
+pub(crate) fn site_footprint_has_only_mobile_units(
+    state: &GameState,
+    team: TeamId,
+    unit_type: UnitType,
+    site: Point,
+    builder: UnitId,
+) -> bool {
+    let size = footprint(unit_type);
+    let mut allowed = vec![builder];
+
+    for dy in 0..size {
+        for dx in 0..size {
+            let cell = Point::new(site.x + dx, site.y + dy);
+
+            for id in state.units_at(cell) {
+                if allowed.contains(id) {
+                    continue;
+                }
+
+                if state.unit(*id).is_some_and(|unit| unit.is_mobile()) {
+                    allowed.push(*id);
+                }
+            }
+        }
+    }
+
+    site_is_free_except(state, team, unit_type, site, &allowed)
+}
+
 /// The construction utilities (`LRGTAPE`/`LRGCONES`/`LRGSLAB` or the small
 /// variants) of `builder` on the cells of `site`'s footprint — they belong to the
 /// building this builder is placing there and must not block it.

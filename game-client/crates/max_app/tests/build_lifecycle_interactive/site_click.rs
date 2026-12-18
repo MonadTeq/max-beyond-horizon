@@ -23,15 +23,16 @@ fn clicking_the_site_decal_returns_the_builder() {
         .universe_mut()
         .spawn_unit(UnitType::Constructor, team, Point::new(41, 41), 0)
         .expect("constructor");
-    let building = app
-        .universe_mut()
-        .spawn_unit(UnitType::TrainingHall, team, site, 0)
-        .expect("training hall");
-
+    // The site is laid first; the completed building is then placed on it (the
+    // deploy tail refuses a site over an existing building).
     let site_units = app
         .universe_mut()
         .deploy_construction_site(builder, UnitType::TrainingHall, site)
         .expect("стройплощадка");
+    let building = app
+        .universe_mut()
+        .spawn_unit(UnitType::TrainingHall, team, site, 0)
+        .expect("training hall");
 
     {
         let mut unit = app.state_ref().unit(builder).expect("builder").clone();
