@@ -598,6 +598,7 @@ mod orders;
 // Re-exports of the moved items keep the crate paths unchanged.
 pub use self::assets::UnitMenuAssets;
 pub use self::init::accepts_command_keys;
+pub use self::init::builder_leaving_site;
 pub use self::init::can_open;
 pub use self::init::direct_screen;
 pub use self::init::is_upgrade_available;

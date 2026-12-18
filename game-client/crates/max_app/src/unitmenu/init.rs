@@ -138,7 +138,27 @@ pub fn direct_screen(unit: &UnitInfo) -> Option<DirectScreen> {
                 && unit.state != UnitOrderState::BuildCancel
                 && unit.state != UnitOrderState::BuildAbort;
 
-            (!building).then_some(DirectScreen::Build)
+            // After completion the builder is still leaving the site: the exit
+            // order changes `orders` to `Activate`/`AwaitTapePositioning` (the
+            // Constructor) or to `Move` (the Engineer, via `ActivateEngineer`).
+            // The oracle popup then registers `Build` again, but the builder is
+            // not free to start another construction — a direct `BuildMenu` here
+            // was the owner's "double click on a finished builder reopens the
+            // build selection" defect. `builder_leaving_site` covers the Move
+            // tail through the still-waiting building.
+            let leaving = matches!(
+                unit.orders,
+                UnitOrder::Activate | UnitOrder::AwaitTapePositioning
+            ) || matches!(
+                unit.state,
+                UnitOrderState::InTransition
+                    | UnitOrderState::TapePositioningInit
+                    | UnitOrderState::TapePositioningEnter
+                    | UnitOrderState::TapePositioningDeinit
+                    | UnitOrderState::TapePositioningLeave
+            );
+
+            (!building && !leaving).then_some(DirectScreen::Build)
         }
         InitKind::Factories => {
             (unit.state != UnitOrderState::UnitReady).then_some(DirectScreen::Build)
@@ -151,6 +171,53 @@ pub fn direct_screen(unit: &UnitInfo) -> Option<DirectScreen> {
         }
         _ => None,
     }
+}
+
+/// Whether a mobile builder is still **releasing a completed construction site**.
+///
+/// After `SpawnNewUnit` the building waits in `Idle`/`BuildingReady` while its
+/// parent is the builder; the builder's own exit runs through `Activate` →
+/// `AwaitTapePositioning` → `Move` (`UnitsManager_ProcessOrderActivate`,
+/// `units_manager.cpp:2916-2926`/`:3407-3418`) and the building unfolds only once
+/// the builder is outside its footprint (`UnitsManager_BuildingReady`, `:4183-4252`).
+/// During that tail the oracle popup registers `Build` again, but starting a new
+/// construction there would abandon the site the building is still waiting on —
+/// the owner's finished-builder click must not reopen the build selection.
+///
+/// The check is state-aware because after `ActivateEngineer` the builder's own
+/// `parent_unit` is already cleared while the finished building still points to it.
+pub fn builder_leaving_site(state: StateRef<'_>, builder: UnitId, unit: &UnitInfo) -> bool {
+    if !max_core::production::is_mobile_builder(unit.unit_type) {
+        return false;
+    }
+
+    if matches!(
+        unit.orders,
+        UnitOrder::Activate | UnitOrder::AwaitTapePositioning
+    ) {
+        return true;
+    }
+
+    if matches!(
+        unit.state,
+        UnitOrderState::InTransition
+            | UnitOrderState::TapePositioningInit
+            | UnitOrderState::TapePositioningEnter
+            | UnitOrderState::TapePositioningDeinit
+            | UnitOrderState::TapePositioningLeave
+    ) {
+        return true;
+    }
+
+    // The finished building still waits for this builder's exit.
+    state.unit_ids_in_order().into_iter().any(|id| {
+        state.unit(id).is_some_and(|building| {
+            building.team == unit.team
+                && building.parent_unit == Some(builder)
+                && building.orders == UnitOrder::Idle
+                && building.state == UnitOrderState::BuildingReady
+        })
+    })
 }
 
 /// `UnitInfo::HasUpgradeableAttributes` (`unitinfo.cpp:1403`).

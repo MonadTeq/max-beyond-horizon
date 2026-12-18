@@ -109,11 +109,35 @@ pub(crate) fn process_order_activate(ctx: &mut OrderContext<'_>) {
 
     match ctx.unit.state {
         UnitOrderState::ExecutingOrder => {
-            // `UnitsManager_ActivateUnit(unit)` (`units_manager.cpp:3826`):
-            // `unit` — the container (factory/transport), `unit->GetParent()` —
-            // the ready unit the player brings out by clicking (packet 08/P3) or the AI
-            // (`issue_factory_exit`).
-            activate_unit(ctx);
+            // A **mobile builder is never a container**. The completed building on
+            // its site and the builder are mutual parents while the builder waits
+            // for the exit (`UnitInfo::SpawnNewUnit`, `unitinfo.cpp:3536-3586`).
+            // Treating the builder as a container would make `ActivateUnit` cast
+            // its parent building as the released "client" and **move the
+            // building** to the clicked cell (owner defect: `вывод` shifted the
+            // building, not the builder). The builder's own exit is
+            // `Activate`/`InTransition` (`hud::build_builder_exit_order`); if a
+            // launch/activate order still arrives in `ExecutingOrder`, route an
+            // awaiting builder to that exit and restore any other builder order.
+            if production::is_mobile_builder(ctx.unit.unit_type) {
+                let awaiting_exit = ctx
+                    .unit
+                    .parent_unit
+                    .and_then(|parent| ctx.other(parent))
+                    .is_some_and(|parent| production::is_awaiting_builder_exit(&parent));
+
+                if awaiting_exit {
+                    ctx.unit.state = UnitOrderState::InTransition;
+                } else {
+                    ctx.restore_orders();
+                }
+            } else {
+                // `UnitsManager_ActivateUnit(unit)` (`units_manager.cpp:3826`):
+                // `unit` — the container (factory/transport), `unit->GetParent()` —
+                // the ready unit the player brings out by clicking (packet 08/P3) or the AI
+                // (`issue_factory_exit`).
+                activate_unit(ctx);
+            }
         }
         UnitOrderState::InTransition => {
             if ctx.unit.unit_type == UnitType::Constructor {
@@ -168,6 +192,14 @@ pub(crate) fn process_order_activate(ctx: &mut OrderContext<'_>) {
 /// cell is occupied/impassable — the order returns to the deferred one (the factory stays
 /// in `ORDER_BUILD`/`UNIT_READY`), exactly as in C++.
 pub(crate) fn activate_unit(ctx: &mut OrderContext<'_>) {
+    // A mobile builder is never a container: the parent link on a builder points
+    // at a construction site (or a transfer target), not at a stored ready unit.
+    // Releasing that parent would move the **building** instead of the builder.
+    if production::is_mobile_builder(ctx.unit.unit_type) {
+        ctx.restore_orders();
+        return;
+    }
+
     let Some(client_id) = ctx.unit.parent_unit else {
         ctx.restore_orders();
         return;

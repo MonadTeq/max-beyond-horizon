@@ -1201,6 +1201,24 @@ fn direct_double_click_screen_respects_the_oracle_item_gates() {
         "a cancelled build offers Build again"
     );
 
+    // The builder has finished and is leaving the completed site: the exit order
+    // runs as `Activate`/`InTransition` or `AwaitTapePositioning` — the popup
+    // registers Build again, but the second click must not reopen BuildMenu.
+    unit.orders = UnitOrder::Activate;
+    unit.state = UnitOrderState::InTransition;
+    assert_eq!(
+        direct_screen(&unit),
+        None,
+        "the builder leaving its completed site must not reopen Build"
+    );
+    unit.orders = UnitOrder::AwaitTapePositioning;
+    unit.state = UnitOrderState::TapePositioningDeinit;
+    assert_eq!(
+        direct_screen(&unit),
+        None,
+        "the constructor driving off the site must not reopen Build"
+    );
+
     unit.orders = UnitOrder::Disable;
     unit.state = UnitOrderState::ExecutingOrder;
     assert_eq!(

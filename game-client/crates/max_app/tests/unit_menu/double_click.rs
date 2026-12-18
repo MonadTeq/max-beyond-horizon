@@ -330,3 +330,57 @@ fn a_double_click_on_an_already_selected_unit_opens_the_direct_screen() {
         "the double click opens BuildMenu"
     );
 }
+
+/// A builder that has completed a construction and is still releasing the site
+/// must not reopen the build selection. The exit runs as `Activate`/`InTransition`
+/// (Constructor/Engineer) and then as `Move` after `ActivateEngineer`; the finished
+/// building still points at the builder until it unfolds.
+#[cfg_attr(
+    not(has_original_data),
+    ignore = "original game data is not present: place it into origins/max-original/; test skipped"
+)]
+#[test]
+fn double_click_on_a_builder_leaving_its_site_keeps_the_build_menu_closed() {
+    if original_data::original_data_missing() {
+        return;
+    }
+
+    let mut app = game_app().expect(concat!("test fixture is missing: ", stringify!(game_app())));
+    let builder = spawn(&mut app, UnitType::Engineer);
+    let building = spawn(&mut app, UnitType::PowerGenerator);
+
+    for (orders, state, parent) in [
+        (
+            UnitOrder::Activate,
+            UnitOrderState::InTransition,
+            Some(building),
+        ),
+        (UnitOrder::Move, UnitOrderState::Init, None),
+    ] {
+        {
+            let unit = app.universe_mut().unit_mut(builder).expect("builder");
+            unit.orders = orders;
+            unit.state = state;
+            unit.parent_unit = parent;
+            unit.build_list.clear();
+            unit.build_time = 0;
+        }
+        {
+            let unit = app.universe_mut().unit_mut(building).expect("building");
+            unit.orders = UnitOrder::Idle;
+            unit.state = UnitOrderState::BuildingReady;
+            unit.parent_unit = Some(builder);
+        }
+
+        double_click(&mut app, builder);
+
+        assert!(
+            app.build_menu().is_none(),
+            "{orders:?}/{state:?}: the finished builder must not open BuildMenu"
+        );
+        assert!(
+            app.unit_menu().is_none(),
+            "{orders:?}/{state:?}: the finished builder offers no command menu"
+        );
+    }
+}

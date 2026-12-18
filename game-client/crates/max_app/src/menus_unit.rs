@@ -41,6 +41,13 @@ impl<D: Dispatcher> App<D> {
             return false;
         }
 
+        // A finished builder still releasing its site offers no command menu
+        // either: the oracle popup would register `Build` again and the click
+        // would reopen the build selection while the completed building waits.
+        if unitmenu::builder_leaving_site(self.state_ref(), id, &unit) {
+            return false;
+        }
+
         // `UnitsManager_Popup_InitFactories` (`units_manager.cpp:869-872`): for
         // a factory in `ORDER_STATE_UNIT_READY` the menu does not open —
         // `UnitsManager_Popup_PlaceNewUnit` (`:833`) immediately selects the **ready

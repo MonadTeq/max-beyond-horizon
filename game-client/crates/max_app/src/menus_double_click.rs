@@ -47,6 +47,12 @@ impl<D: Dispatcher> App<D> {
             return false;
         }
 
+        // The finished builder is still leaving its site: the second click must
+        // not reopen the build selection (`builder_leaving_site`).
+        if unitmenu::builder_leaving_site(self.state_ref(), id, unit) {
+            return false;
+        }
+
         let Some(screen) = unitmenu::direct_screen(unit) else {
             return false;
         };
