@@ -124,6 +124,12 @@ fn factory_exit_blockers(blackboard: &AiBlackboard) -> Vec<ViewUnit> {
         .filter(|unit| unit.state != UnitOrderState::Store)
         .filter(|unit| matches!(unit.orders, UnitOrder::Await | UnitOrder::Sentry))
         .filter(|unit| can_be_ordered(unit))
+        // A builder that has committed to a construction site is not parked: the
+        // connector chain to a detached factory runs along that factory's exit ring,
+        // and clearing him off the ring each turn would oscillate the chain forever
+        // instead of letting the next `ORDER_BUILD` fire (`TaskClearZone` moves only
+        // idle units, `taskactivate.cpp:168-185`).
+        .filter(|unit| blackboard.construction_type(UnitId(unit.id)).is_none())
         .filter(|unit| rings.contains(&unit.grid))
         .cloned()
         .collect()
@@ -353,19 +359,6 @@ pub(super) fn build_building(
 
     let builder_id = UnitId(builder.id);
 
-    // `TaskCreateBuilding::CheckMaterials` (`taskcreatebuilding.cpp:1013-1055`): a
-    // mobile builder pays from its own cargo, so a freshly produced Engineer starts
-    // empty and the order would pause. The oracle appends `TaskGetMaterials`; this
-    // driver has no task layer, so it issues the same `TaskGetMaterials::DoTransfer`
-    // (`taskgetmaterials.cpp:158`) itself: a raw source transfers the missing
-    // amount to the builder. The source's stationary complex pool is read when the
-    // receiver has no complex of its own (`TransferMenu_GetUnitCargoInfo`).
-    if builder.flags & (unit_flags::MOBILE_LAND_UNIT | unit_flags::MOBILE_SEA_UNIT) != 0
-        && supply_builder(blackboard, outbox, &builder, unit_type)
-    {
-        return Status::Success;
-    }
-
     let mines: Vec<ViewUnit> = blackboard.own_mines().into_iter().cloned().collect();
     let keep_cell = |cell: &Point| {
         !mines
@@ -465,6 +458,30 @@ fn walk_or_build(
     let builder_id = UnitId(builder.id);
     let size = heuristics::unit_footprint(unit_type);
 
+    // `TaskCreateBuilding::CheckMaterials` (`taskcreatebuilding.cpp:1013-1055`) runs
+    // for **every** construction, the connector chain included: a mobile builder pays
+    // from its own cargo, so a freshly produced Engineer starts empty and the order
+    // would pause forever. The oracle appends `TaskGetMaterials`; this driver has no
+    // task layer, so it issues the same `TaskGetMaterials::DoTransfer`
+    // (`taskgetmaterials.cpp:158`) itself: a raw source transfers the missing amount
+    // to the builder. The source's stationary complex pool is read when the receiver
+    // has no complex of its own (`TransferMenu_GetUnitCargoInfo`). The check sits in
+    // this shared tail so both `build_building` and `reconnect_building` (`CNCT_4W`)
+    // carry it, exactly like the oracle's single `CheckMaterials` step.
+    if builder.flags & (unit_flags::MOBILE_LAND_UNIT | unit_flags::MOBILE_SEA_UNIT) != 0 {
+        match supply_builder(blackboard, outbox, builder, unit_type) {
+            // The builder carries enough raw: order the construction.
+            SupplyCheck::Ready => {}
+            // A transfer is in flight: hold the branch and let the engine deliver it
+            // within this turn (the oracle's `TaskGetMaterials` wait).
+            SupplyCheck::Waiting => return Status::Success,
+            // Short and nothing left to transfer: do not order a build the builder
+            // cannot pay for (`CheckMaterials` appends `TaskGetMaterials`, not
+            // `BeginBuilding`). The next turn retries after the economy produces raw.
+            SupplyCheck::Unavailable => return Status::Failure,
+        }
+    }
+
     let mut source = OrderSource::from_view(builder);
     source.build_list = vec![unit_type];
     source.build_time = heuristics::turns(unit_type).clamp(1, 255) as u8;
@@ -521,65 +538,74 @@ fn walk_or_build(
 /// it issues the `TaskGetMaterials::DoTransfer` (`taskgetmaterials.cpp:158`) order
 /// itself: a raw source (stationary buildings first — their transfer reads the
 /// complex pool, `TransferMenu_GetUnitCargoInfo`) sends the missing amount to the
-/// builder with `ORDER_TRANSFER`/P3. Returns `true` when the build must wait for
-/// that transfer.
+/// builder with `ORDER_TRANSFER`/P3.
 fn supply_builder(
     blackboard: &mut AiBlackboard,
     outbox: &mut Outbox,
     builder: &ViewUnit,
     unit_type: UnitType,
-) -> bool {
+) -> SupplyCheck {
     let demand = heuristics::turns(unit_type)
         * max_core::victory::cargo_raw_consumption_rate(builder.unit_type, 1);
     let missing = demand - i32::from(builder.storage);
 
     if missing <= 0 {
-        return false;
+        return SupplyCheck::Ready;
     }
 
-    let (source, available) = {
-        let Some(view) = blackboard.view() else {
-            return false;
-        };
-        let raw = max_core::victory::CargoType::Raw;
-        let source = blackboard
-            .own_units()
-            .iter()
-            .filter(|unit| unit.id != builder.id)
-            .filter(|unit| unit.orders != UnitOrder::Transfer)
-            .filter(|unit| max_core::victory::cargo_type_of(unit.unit_type) == raw)
-            .filter(|unit| match unit.complex {
+    let (source, available) =
+        {
+            let Some(view) = blackboard.view() else {
+                return SupplyCheck::Unavailable;
+            };
+
+            // A transfer to this builder is already in flight: wait for the engine to
+            // deliver it instead of ordering the build or a second transfer. The check
+            // reads the unit state, not the per-turn `issued` memory: the same source may
+            // have to serve several constructions within one turn (a connector first, a
+            // building right after), and an already-completed transfer must not block
+            // the next one.
+            if blackboard.own_units().iter().any(|unit| {
+                unit.orders == UnitOrder::Transfer && unit.parent_unit == Some(builder.id)
+            }) {
+                return SupplyCheck::Waiting;
+            }
+
+            let raw = max_core::victory::CargoType::Raw;
+            let source = blackboard
+                .own_units()
+                .iter()
+                .filter(|unit| unit.id != builder.id)
+                .filter(|unit| unit.orders != UnitOrder::Transfer)
+                .filter(|unit| max_core::victory::cargo_type_of(unit.unit_type) == raw)
+                .filter(|unit| match unit.complex {
+                    Some(complex_id) => view
+                        .economy
+                        .complexes
+                        .iter()
+                        .any(|complex| complex.id == complex_id && complex.raw > 0),
+                    None => unit.storage > 0,
+                })
+                .min_by_key(|unit| (unit.flags & unit_flags::STATIONARY == 0, unit.id))
+                .cloned();
+            let Some(source) = source else {
+                return SupplyCheck::Unavailable;
+            };
+            let available = match source.complex {
                 Some(complex_id) => view
                     .economy
                     .complexes
                     .iter()
-                    .any(|complex| complex.id == complex_id && complex.raw > 0),
-                None => unit.storage > 0,
-            })
-            .min_by_key(|unit| (unit.flags & unit_flags::STATIONARY == 0, unit.id))
-            .cloned();
-        let Some(source) = source else {
-            return false;
+                    .find(|complex| complex.id == complex_id)
+                    .map_or(0, |complex| i32::from(complex.raw)),
+                None => i32::from(source.storage.max(0)),
+            };
+            (source, available)
         };
-        let available = match source.complex {
-            Some(complex_id) => view
-                .economy
-                .complexes
-                .iter()
-                .find(|complex| complex.id == complex_id)
-                .map_or(0, |complex| i32::from(complex.raw)),
-            None => i32::from(source.storage.max(0)),
-        };
-        (source, available)
-    };
     let amount = missing.min(available);
 
     if amount <= 0 {
-        return false;
-    }
-
-    if already_issued(blackboard, &source, UnitOrder::Transfer, builder.grid) {
-        return true;
+        return SupplyCheck::Unavailable;
     }
 
     let mut order_source = OrderSource::from_view(&source);
@@ -594,11 +620,22 @@ fn supply_builder(
         UnitOrderState::Init,
         order_source.disabled_reaction_fire,
     ) else {
-        return false;
+        return SupplyCheck::Unavailable;
     };
 
     outbox.push(command);
     blackboard.mark_issued(UnitId(source.id), UnitOrder::Transfer, builder.grid);
 
-    true
+    SupplyCheck::Waiting
+}
+
+/// Result of [`supply_builder`] for the shared construction tail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SupplyCheck {
+    /// The builder carries enough raw for the construction turn.
+    Ready,
+    /// A transfer is in flight; the branch holds and lets the engine deliver it.
+    Waiting,
+    /// The builder is short and no source can supply the rest now: do not order.
+    Unavailable,
 }

@@ -9706,6 +9706,195 @@ fn an_engineer_connects_a_structure_that_is_still_building() {
     );
 }
 
+/// A builder committed to a connector site on a factory's exit ring is not "parked":
+/// `ClearFactoryExits` (branch 4b) must not move it off the ring before the connector
+/// branch (4c) can raise the `CNCT_4W` there, otherwise the chain oscillates and the
+/// detached factory never joins the base.
+#[test]
+fn a_committed_connector_builder_is_not_cleared_off_the_factory_exit_ring() {
+    let mut universe = land_world();
+
+    let _factory = spawn(
+        &mut universe,
+        UnitType::LightVehiclePlant,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let engineer = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    universe.unit_mut(engineer).expect("engineer").storage = 2;
+
+    // The connection branch needs a detached target.
+    spawn(
+        &mut universe,
+        UnitType::PowerGenerator,
+        TeamId::RED,
+        Point::new(30, 20),
+    );
+
+    let mut blackboard = blackboard_of(&universe, TeamId::RED);
+    blackboard.remember_construction_site(engineer, UnitType::Connector, Point::new(22, 20));
+
+    let mut driver = BtDriver::training();
+    let output = driver.tick(&mut blackboard);
+    let decoded = decode(&output.orders);
+
+    assert!(
+        decoded.iter().any(|entry| {
+            entry.unit == engineer.0
+                && entry.order == Some(UnitOrder::Build)
+                && entry.build_list == vec![UnitType::Connector]
+                && entry.target == Point::new(22, 20)
+        }),
+        "the committed builder must raise the connector on the ring, not be cleared off it: {decoded:?}"
+    );
+}
+
+/// `CheckMaterials` (`taskcreatebuilding.cpp:1013-1055`) applies to the connector
+/// chain too: an empty Engineer is supplied *before* the `CNCT_4W` order, then the
+/// connector completes instead of staying `build_paused` with site decals forever
+/// (root analysis `terrain-placement-root.md` §2.2/§5.2).
+#[test]
+fn an_empty_engineer_is_supplied_and_the_connector_completes() {
+    let mut universe = land_world();
+    // The focused test drives RED itself; the built-in AI must not issue its own
+    // orders during the engine ticks that settle the transfer.
+    universe.set_slot_driver(TeamId::RED, SlotDriver::External);
+
+    // A connected base complex: power station + material dump with the raw stock.
+    let dump = spawn(
+        &mut universe,
+        UnitType::MaterialStorage,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    universe.unit_mut(dump).expect("material dump").storage = 60;
+    let complex = universe
+        .snapshot()
+        .unit(dump)
+        .and_then(|unit| unit.complex)
+        .expect("the dump joins the base complex");
+    universe.update_resources_total(TeamId::RED, complex);
+    spawn(
+        &mut universe,
+        UnitType::PowerStation,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+
+    // A detached building the connector chain has to reach, and an empty Engineer.
+    spawn(
+        &mut universe,
+        UnitType::PowerGenerator,
+        TeamId::RED,
+        Point::new(30, 20),
+    );
+    let engineer = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(24, 22),
+    );
+    universe.unit_mut(engineer).expect("engineer").storage = 0;
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+    assert!(
+        decoded
+            .iter()
+            .all(|entry| entry.unit != engineer.0 || entry.build_list != vec![UnitType::Connector]),
+        "the connector must not be ordered before the Engineer can pay: {decoded:?}"
+    );
+    assert!(
+        decoded
+            .iter()
+            .any(|entry| entry.unit == dump.0 && entry.order == Some(UnitOrder::Transfer)),
+        "the base must supply the empty Engineer: {decoded:?}"
+    );
+
+    // Apply the tree's orders and let the engine perform the transfer.
+    for command in &orders {
+        universe.apply_now(command.clone());
+    }
+    for _ in 0..16 {
+        universe.tick();
+    }
+    let paid = universe
+        .snapshot()
+        .unit(engineer)
+        .expect("engineer")
+        .storage;
+    assert!(
+        paid > 0,
+        "the base transfer must credit the Engineer (storage={paid})"
+    );
+
+    // The next decisions walk onto the connector cell; teleport like the focused
+    // walk helper, since this harness has no path machine.
+    let mut build_command = None;
+    let mut build_site = None;
+    for _ in 0..8 {
+        let (orders, _) = tick_training(&universe);
+        let decoded = decode(&orders);
+
+        if let Some(index) = decoded.iter().position(|entry| {
+            entry.unit == engineer.0
+                && entry.order == Some(UnitOrder::Build)
+                && entry.build_list == vec![UnitType::Connector]
+        }) {
+            build_command = Some(orders[index].clone());
+            build_site = Some(decoded[index].target);
+            break;
+        }
+
+        if let Some(entry) = decoded
+            .iter()
+            .find(|entry| entry.unit == engineer.0 && entry.order == Some(UnitOrder::Move))
+        {
+            universe.unit_mut(engineer).expect("engineer").grid = entry.target;
+            continue;
+        }
+
+        panic!("the tree must walk the Engineer or start the connector: {decoded:?}");
+    }
+
+    let command = build_command.unwrap_or_else(|| panic!("the connector build was not ordered"));
+    let site = build_site.expect("the build names its site");
+
+    universe.apply_now(command);
+
+    // One production turn charges the one-turn `CNCT_4W` and spawns it.
+    for _ in 0..4 {
+        let _ = universe.progress_build_state(TeamId::RED);
+    }
+
+    let snapshot = universe.snapshot();
+    let connector = snapshot
+        .unit_ids_in_order()
+        .into_iter()
+        .filter_map(|id| snapshot.unit(id))
+        .find(|unit| {
+            unit.team == TeamId::RED && unit.unit_type == UnitType::Connector && unit.grid == site
+        });
+    assert!(
+        connector.is_some(),
+        "the supplied Engineer must complete the connector at {site:?}"
+    );
+    assert!(
+        snapshot.construction_utility(TeamId::RED, site).is_none(),
+        "the completed connector must clear its SmallTape/SmallCones"
+    );
+    let builder = snapshot.unit(engineer).expect("engineer");
+    assert!(
+        !builder.build_paused,
+        "the connector build must not stay paused for materials"
+    );
+}
+
 /// The storage building and cargo kind of a deposit.
 fn storage_for(kind: ResourceKind) -> (UnitType, max_core::CargoType) {
     match kind {
