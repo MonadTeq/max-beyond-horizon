@@ -16,6 +16,7 @@ verification against the C++ port.
 | [landing-proximity-ring-animation.md](landing-proximity-ring-animation.md) | The landing-site ring animation: `GameManager_DrawProximityZones` expands the red RANGE ring 1→3 and the yellow SCAN ring 1→14 one cell per ≈ 42 ms tick; the port draws only the settled rings and needs the expansion clock (plus a correction that the rings do render, contrary to `landing.rs:32-36`) |
 | [units-catalog-preview-corner-flic.md](units-catalog-preview-corner-flic.md) | The units catalog `Preview` column: the in-game top-left preview is the `WINDOW_CORNER_FLIC` 128×128 window drawing the `F_*` FLC (not the `P_*` portrait, not `A_*`), frame 0 through the window palette `FRAMEPIC`; where to generate it |
 | [ai-production-threat-oracle.md](ai-production-threat-oracle.md) | Two owner defects: production by `AiStrategy` (the six channels P1–P6, oracle vs port) and the return-fire/retaliation evaluation (threat maps, `AiAttack_EvaluateAssault`, `TaskFrontalAttack::IssueOrders`, `AiPlayer_CalculateProjectedDamage`); the port gaps — a missing assault gate, a stubbed frontal-attack loop, and the `rounds × damage` projected-damage simplification |
+| [economy-placement-rules.md](economy-placement-rules.md) | Five economy building placement rules (mines flush, factory clearance, advance connectors, storage load threshold, builder pool): for each — the oracle rule with `file:line`, the Rust port status, and what to change |
 
 ## Where the RE materials live
 

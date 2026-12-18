@@ -595,3 +595,76 @@ visible enemy tank's 8, the 2× endgame threshold), not a lone advance: both
 units move to the standoff ring of the enemy complex together.
 
 The rebuilt artifacts are in `qa/out/ai-vs-ai-observation-2026-12-17/`.
+
+## 9. Follow-up — economy placement rules (owner task 2026-12-18)
+
+- **Role:** Developer (DeepSeek v4 Flash).
+- **Task:** implement rules 1-5 of
+  [`docs/analysis/economy-placement-rules.md`](../analysis/economy-placement-rules.md)
+  in the reference tree and the built-in AI, then repeat the same 100-turn
+  observation with the same seed and harness.
+- **Run:** `cargo test -p max_drivers --test ai_vs_ai_observation -- --ignored
+  --nocapture` from `game-client/`, seed `20261217`, 100 rounds.
+
+### 9.1 Changes
+
+| Rule | Reference tree (`max_drivers`) | Built-in AI (`max_core`) |
+|---|---|---|
+| 1. Flush mines | Mine value is the own 2×2 footprint (`kept_footprint_ore`), floor 10, `mine_covers` is the footprint; no adjacency/clearance penalty | already oracle parity |
+| 2. Factory clearance | Factory ring reserved (`blocks_factory_clearance`); other structures may stand flush | already oracle parity |
+| 3. Advance connectors | `advance_connection_branch` targets a planned/under-construction site | already oracle parity |
+| 4. Storage threshold | `storage_branches` at **80%** (owner decision) | `(capacity * 4) / 5` (owner decision, oracle 75%) |
+| 5. Builder floor | `builder_pool_branches`: 2 constructors + 3 engineers, preempting a busy compatible factory at the floor | `plan_builder_pool`: the same floor before the weight-table roll |
+
+The owner's 80% storage threshold and 2+3 builder floor are deliberate deviations
+from the oracle; they are recorded in the analysis document and the phase-5
+re-pin comment. Oracles untouched. CRC: only `phase5_ai_determinism`'s `factory`
+row was re-pinned (`0x47C1/0x5C3E` → `0x1919/0x6CD2`); the other five rows, `p7`
+and the goldens are unchanged.
+
+### 9.2 Re-run result
+
+| Item | Result |
+|---|---|
+| Rounds played | **100 / 100**, turn counter 101, game over early: no |
+| Driver stats RED / GREEN | 100 / 100 turns, accepted **259 / 142**, rejected 0 / 0, timeouts 0 / 0, fallbacks 0 / 0, failures 0 / 0 |
+| Final units RED / GREEN | **18 / 17** |
+| Structures at turns 1 / 10 / 20 / 40 / 60 / 80 / 100 (RED) | 8 / 8 / 12 / 12 / 13 / 13 / 13 |
+| Structures at turns 1 / 10 / 20 / 40 / 60 / 80 / 100 (GREEN) | 8 / 8 / 13 / 13 / 13 / 13 / 13 |
+| Second mine | RED `MiningStation` #58 at **(30,26)**, GREEN #8253 at **(70,66)**, both spawned turn 18 on the expansion deposit |
+| Advance connectors at turn 100 | RED 3 (`(23,21)`, `(23,22)`, `(24,20)`), GREEN 4 (`(63,61)`, `(63,62)`, `(64,60)`, `(64,61)`) |
+| Storage added | none in this run |
+| Builders at turn 100 (RED / GREEN) | constructors 2 / 1, engineers 1 / 1 |
+
+### 9.3 What the run shows
+
+- **Mines are no longer placed inside the base.** The second mine moved from the
+  base block at (20,20)/(60,60) to the expansion fields (30,26)/(70,66). The
+  base's own 2×2 footprint is what pays; the old 4×4 planning-window rule that
+  allowed a mine over the light plant's ring no longer applies.
+- **Engineers start connectors before the building finishes.** Connector spawns
+  begin at turn 13 while the expansion mines were started on round 4 and finished
+  on turn 18; the chain walks out from the connected complex. Both expansion
+  mines are still in their own complex at turn 100: the chain has not reached
+  them (the site is far from the base and the factories spend many turns paused).
+- **The builder floor is ordered but not yet held at turn 100.** The driver
+  queues `Constructor` on round 0 (turn 1), and on round 6 it preempts the light
+  plant to queue a second `Engineer`; at turn 100 both sides' light plants are
+  `Build/ExecutingOrder paused=true` with `queue=[Engineer]`. The Engineer lane
+  is owned by the driver, but the paused factory cannot advance it, so the final
+  counts stay at RED 2+1 and GREEN 1+1. The focused tests pin both the driver and
+  built-in pool reproduction; the observed shortfall is the factory pause, not a
+  missing pool request.
+- **Storage did not trigger in this match.** No base complex reached 80% of its
+  cargo capacity while that cargo kind was being mined: raw mining started in the
+  detached expansion mine, and the initial fuel's fill was already below 80% when
+  the first engineer existed. The 80% trigger is pinned by the focused
+  `storage_is_ordered_at_eighty_percent_load_per_cargo_kind` and
+  `the_storage_threshold_is_eighty_percent` tests.
+- **Side observation (outside these five rules):** factory queues still receive
+  production from the built-in task layer in this external-driver harness; a
+  temporary trace showed `TaskCreateUnit` orders for `Scout` and `AssaultGun`
+  alongside the driver's orders. The driver's builder-pool branch now preempts a
+  busy factory at the floor, which is why the second Engineer is queued at all.
+  This interaction should be resolved with the harness owner (the External slot
+  is documented as running no built-in AI, yet its task layer still plans).

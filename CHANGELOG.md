@@ -98,6 +98,20 @@
 
 ### Changed
 
+- **The AI follows the five economy placement rules.** The reference tree
+  implements the mine-placement value (own 2×2 footprint, favorable floor 10),
+  the factory one-cell clearance ring (other structures stay flush-capable), the
+  advance connector pass for construction sites, storage at 80% load, and the
+  2-constructor + 3-engineer builder floor with reproduction. The built-in AI
+  moves its storage threshold to 80% and raises the same builder floor before its
+  weight-table roll (`ai/tasks/build/lifecycle.rs`, `demand.rs`). The owner's 80%
+  and 2+3 are deliberate deviations from the oracle; the rules are recorded in
+  `docs/analysis/economy-placement-rules.md`. Tests: the focused `bt_training`
+  rule cases and the three `max_core` build tests. CRC: only the phase-5
+  `factory` row is re-pinned (`0x47C1/0x5C3E` → `0x1919/0x6CD2`); the other five
+  rows, `p7` and the goldens are unchanged. Observation: the repeated 100-turn
+  run is in `docs/qa/ai-vs-ai-observation-2026-12-17.md` §9.
+
 - **The reference AI driver runs on playact 0.5.** The hand-rolled behavior-tree
   engine in `max_drivers/src/bt/` is replaced by the type-safe playact engine
   (`docs/architecture/client/playact-adoption.md`, phases 0–6): reactive
