@@ -190,7 +190,13 @@ const PRODUCTION_CRCS: (u16, u16, u16) = (0xE04B, 0x4E66, 0xEBA4);
 /// leaves the task list; the remaining plans stay at (14,15)/(16,15)/(14,17) and
 /// the constructor's route changes. No unit completes, so the packet 45 checksum
 /// stays `0x0A68`; `0x008D/0xDFC0` → `0x47C1/0x5C3E`.
-const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0x47C1, 0x5C3E);
+/// Repinned (2026-12-18, owner builder floor — rule 5 of
+/// `docs/analysis/economy-placement-rules.md`): the TankHorde base now queues the
+/// owner's minimum builder pool first — one Constructor task (the base owns one)
+/// and one Engineer task (the base owns none). The AI task lists and the factory's
+/// production timeline move; the packet 45 checksum stays `0x0A68`:
+/// `0x47C1/0x5C3E` → `0x1919/0x6CD2`.
+const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0x1919, 0x6CD2);
 /// Pinned digests of the combat scenario (A.4: spotted facility attacked, 6
 /// rounds).
 ///

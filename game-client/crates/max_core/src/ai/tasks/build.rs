@@ -384,3 +384,7 @@ pub const ASSISTANT_PRIORITIES: [(u16, &str); 12] = [
 #[cfg(test)]
 #[path = "build_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "build/economy_rule_tests.rs"]
+mod economy_rule_tests;

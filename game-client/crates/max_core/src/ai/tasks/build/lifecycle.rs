@@ -165,8 +165,12 @@ pub(crate) fn manage_buildings_end_turn(
         }
     }
 
+    // Owner task 2026-12-18 (rule 4 of `economy-placement-rules.md`): the storage
+    // threshold is 80% of the cargo capacity. The oracle's `EndTurn` uses 75%
+    // (`taskmanagebuildings.cpp:2332-2343`); the owner's explicit 80% is a deliberate
+    // deviation.
     if raw_mining_max > 0
-        && (cargo.raw >= (capacity.raw * 3) / 4 || capacity.raw < 2 * adump_capacity)
+        && (cargo.raw >= (capacity.raw * 4) / 5 || capacity.raw < 2 * adump_capacity)
         && capacity.raw < 500
     {
         manage_create_building(
@@ -178,7 +182,7 @@ pub(crate) fn manage_buildings_end_turn(
         );
     }
 
-    if fuel_mining_max > 0 && cargo.fuel >= (capacity.fuel * 3) / 4 && capacity.fuel < 500 {
+    if fuel_mining_max > 0 && cargo.fuel >= (capacity.fuel * 4) / 5 && capacity.fuel < 500 {
         manage_create_building(
             kind,
             ctx,
@@ -189,7 +193,7 @@ pub(crate) fn manage_buildings_end_turn(
     }
 
     if gold_mining_max > 0
-        && cargo.gold >= (capacity.gold * 3) / 4
+        && cargo.gold >= (capacity.gold * 4) / 5
         && capacity.gold < 500
         && is_buildable(UnitType::GoldVault)
     {

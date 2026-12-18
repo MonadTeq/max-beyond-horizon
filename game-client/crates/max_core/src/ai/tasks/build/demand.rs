@@ -225,6 +225,98 @@ pub(crate) fn check_needs(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: Ta
 // Unit production on factories
 // ---------------------------------------------------------------------------
 
+/// Owner task 2026-12-18 (rule 5 of `economy-placement-rules.md`): the builder pool
+/// floor. The oracle has no hard-coded minimum — its builders are reproduced reactively
+/// by `TaskCreateBuilding::RequestBuilder` — so these two constants are a deliberate
+/// deviation requested by the owner.
+pub(crate) const MIN_CONSTRUCTORS: usize = 2;
+/// Minimum live engineers (owner task).
+pub(crate) const MIN_ENGINEERS: usize = 3;
+
+/// Live units of `unit_type` plus the production tasks that will create one.
+fn builder_pool_count(ctx: &TaskCtx<'_>, team: TeamId, unit_type: UnitType) -> usize {
+    let mut count = 0;
+
+    for unit_id in ctx.world.unit_list(UnitListKind::MobileLandSea) {
+        if ctx
+            .world
+            .unit(*unit_id)
+            .map(|unit| unit.team == team && unit.unit_type == unit_type && unit.hits > 0)
+            .unwrap_or(false)
+        {
+            count += 1;
+        }
+    }
+
+    for task in ctx.tm.tasks() {
+        if task.team == team && task.kind.create_unit_type() == Some(unit_type) {
+            count += 1;
+        }
+    }
+
+    count
+}
+
+/// A free factory that can build the missing builder and has the complex materials.
+fn builder_factory(ctx: &TaskCtx<'_>, team: TeamId, unit_type: UnitType) -> Option<UnitId> {
+    ctx.list(UnitListKind::Stationary)
+        .into_iter()
+        .find(|unit_id| {
+            let Some(unit) = ctx.unit(*unit_id) else {
+                return false;
+            };
+
+            if unit.team != team
+                || !is_factory(unit.unit_type)
+                || unit.orders == UnitOrder::Idle
+                || ctx.tm.unit_task(*unit_id).is_some()
+                || !crate::production::can_build(unit.unit_type, unit_type)
+            {
+                return false;
+            }
+
+            let Some(complex_id) = unit.complex else {
+                return false;
+            };
+
+            ctx.world.team_units[team.0 as usize]
+                .get_complex(complex_id)
+                .map(|complex| complex.raw > 10 && complex.fuel > 10)
+                .unwrap_or(false)
+        })
+}
+
+/// Raises the owner's builder floor before the weight-table production: one missing
+/// constructor or engineer is put into a free factory each turn. The task is a direct
+/// `TaskCreateUnit` (not the reactive `TaskObtainUnits` path) so the floor is not
+/// throttled by the oracle's "a builder does not build itself" reserve rule.
+fn plan_builder_pool(ctx: &mut TaskCtx<'_>, header: TaskHeader, site: Point) -> bool {
+    for (unit_type, minimum) in [
+        (UnitType::Constructor, MIN_CONSTRUCTORS),
+        (UnitType::Engineer, MIN_ENGINEERS),
+    ] {
+        if builder_pool_count(ctx, header.team, unit_type) >= minimum {
+            continue;
+        }
+
+        if builder_factory(ctx, header.team, unit_type).is_none() {
+            continue;
+        }
+
+        let priority = ctx.priority_of(header.id);
+        ctx.append_task(
+            header.team,
+            Some(header.id),
+            priority,
+            TaskKind::create_unit(unit_type, site),
+        );
+
+        return true;
+    }
+
+    false
+}
+
 /// The `TaskAttackReserve::AddUnit` factory branch
 /// (`taskattackreserve.cpp:136-164`).
 ///
@@ -240,6 +332,12 @@ pub(crate) fn plan_unit_production(kind: &TaskKind, ctx: &mut TaskCtx<'_>, heade
     let Some(site) = manager_site(kind) else {
         return;
     };
+
+    // The owner's builder floor comes before the weight-table roll: a missing
+    // constructor or engineer is put into a free factory first.
+    if plan_builder_pool(ctx, header, site) {
+        return;
+    }
 
     let factories: Vec<UnitId> = ctx
         .list(UnitListKind::Stationary)

@@ -111,6 +111,29 @@ fn plan_unit_production_rolls_a_factory_type_from_the_weight_table() {
     let mut state = computer_state();
     let site = Point::new(10, 10);
 
+    // Keep the owner's builder floor satisfied: this test isolates the weight-table
+    // roll of the factory production branch.
+    for offset in 0..2 {
+        state
+            .spawn_unit(
+                UnitType::Constructor,
+                TeamId::RED,
+                Point::new(40 + offset, 40),
+                0,
+            )
+            .expect("constructor");
+    }
+    for offset in 0..3 {
+        state
+            .spawn_unit(
+                UnitType::Engineer,
+                TeamId::RED,
+                Point::new(40 + offset, 41),
+                0,
+            )
+            .expect("engineer");
+    }
+
     let factory = state
         .spawn_unit(
             UnitType::LightVehiclePlant,
