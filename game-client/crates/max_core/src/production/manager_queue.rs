@@ -260,6 +260,7 @@ impl<'a> ProductionManager<'a> {
         // The site is placed immediately so it is visible on the order frame, and
         // the order machine (`start_building`) does not duplicate it.
         if is_mobile_builder(builder_type) {
+            crate::production::clear_abandoned_sites(self.state, self.team, unit_id, site);
             let _ = deploy_construction_site(self.state, unit_id, unit_type, site);
         }
 

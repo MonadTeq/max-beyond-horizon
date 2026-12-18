@@ -376,6 +376,39 @@ fn builder_has_live_site(
     })
 }
 
+/// Drop the live site of an earlier order when the builder is given a **new**
+/// construction order at `site`.
+///
+/// A builder carries one live site. A stale tape parented to the builder used to
+/// block the new site (`builder_has_live_site`) and then stand in for it — the
+/// save5 Engineer stayed on its old tape's cell while the new order named
+/// `(65,15)`. The cleanup belongs to the new-order paths only: a duplicate
+/// `deploy_construction_site` call for the *same* order must still be refused
+/// (`gold_refinery_repro_from_save4_stays_on_its_site`).
+pub(crate) fn clear_abandoned_sites(
+    state: &mut GameState,
+    team: TeamId,
+    builder: UnitId,
+    site: Point,
+) {
+    let stale: Vec<Point> = state
+        .unit_ids_in_order()
+        .into_iter()
+        .filter_map(|id| state.unit(id))
+        .filter(|candidate| {
+            candidate.team == team
+                && candidate.parent_unit == Some(builder)
+                && is_live_site_decal(candidate.unit_type)
+                && candidate.grid != site
+        })
+        .map(|candidate| candidate.grid)
+        .collect();
+
+    for grid in stale {
+        crate::access::destroy_utilities(state, grid, true, false, false, false);
+    }
+}
+
 /// Place a construction site — a port of `DeployConstructionSiteUtilities` +
 /// `PrepareConstructionSite` at `site`.
 ///

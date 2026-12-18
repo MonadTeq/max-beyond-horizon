@@ -382,9 +382,10 @@ pub use self::actions::{
     retreat_by_rings_leaf, retreat_from_threat_leaf, scout_nearest_resource_leaf,
 };
 pub use self::combat::{advance_on_enemy_leaf, engage_priority_target_leaf};
+pub(crate) use self::construction::active_builder_needs_materials;
 pub use self::construction::{
     build_building_leaf, clear_factory_exits_leaf, reconnect_building_leaf,
-    release_finished_work_leaf,
+    release_finished_work_leaf, supply_active_builders_leaf,
 };
 pub(crate) use self::defense::conjuncture_defense_branch;
 pub use self::economy::{

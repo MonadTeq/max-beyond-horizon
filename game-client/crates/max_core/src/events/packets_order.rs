@@ -143,17 +143,26 @@ pub(crate) fn apply_packet_08(state: &mut GameState, packet: &Packet08Order) -> 
     // the slab (`LRGSLAB`/`SMLSLAB`) must appear on the confirmation frame
     // of the site — without a tick delay. `deploy_construction_site` is idempotent,
     // so `start_building` on the next tick does not place a second site.
-    if let Some(unit) = state.unit(packet.unit) {
-        if unit.orders == UnitOrder::Build
-            && unit.state == UnitOrderState::Init
-            && unit.build_time > 0
-            && crate::production::is_mobile_builder(unit.unit_type)
-        {
-            if let Some(head) = unit.build_list.first().copied() {
-                let site = unit.target_grid;
-                let _ = crate::production::deploy_construction_site(state, packet.unit, head, site);
-            }
-        }
+    let deploy = state
+        .unit(packet.unit)
+        .filter(|unit| {
+            unit.orders == UnitOrder::Build
+                && unit.state == UnitOrderState::Init
+                && unit.build_time > 0
+                && crate::production::is_mobile_builder(unit.unit_type)
+        })
+        .and_then(|unit| {
+            unit.build_list
+                .first()
+                .copied()
+                .map(|head| (unit.team, head, unit.target_grid))
+        });
+
+    if let Some((team, head, site)) = deploy {
+        // A fresh order replaces the builder's earlier live site (save5: the old
+        // tape at (65,12) blocked the new one at (65,15)).
+        crate::production::clear_abandoned_sites(state, team, packet.unit, site);
+        let _ = crate::production::deploy_construction_site(state, packet.unit, head, site);
     }
 
     result

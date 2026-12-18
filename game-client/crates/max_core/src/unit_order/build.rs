@@ -44,20 +44,16 @@ pub(crate) fn start_building(state: &mut GameState, unit: &mut UnitInfo) {
         unit.state = UnitOrderState::ExecutingOrder;
     } else {
         // `DeployConstructionSiteUtilities(unit_to_build)` +
-        // `PrepareConstructionSite`: deploy against the tape (the site identity) or
-        // the builder's own cell on a fresh order — never against the movement
-        // goal, which a re-task can rewrite while the tape is already on the map.
-        let site = production::construction_tape_for_builder(
-            state,
-            unit.team,
-            unit.id,
-            unit.grid,
-            unit_to_build,
-        )
-        .and_then(|tape| state.unit(tape))
-        .map(|tape| tape.grid)
-        .unwrap_or(unit.grid);
+        // `PrepareConstructionSite`: a **fresh** `ORDER_BUILD` carries the chosen
+        // site in `target_grid` (`ProductionManager::commit`,
+        // `GameManager_PathBuild`), so the site is deployed there. A parented
+        // tape elsewhere is an abandoned site of an earlier order — reusing it
+        // here sent the builder to build at the old site while it stood on the
+        // new one (`save5`: Engineer at (65,15) with its tape at (65,12)).
+        // Resume paths (`active_build_site`) still resolve the tape, not the goal.
+        let site = unit.target_grid;
 
+        production::clear_abandoned_sites(state, unit.team, unit.id, site);
         let _ = production::deploy_construction_site(state, unit.id, unit_to_build, site);
 
         unit.moved = 0;

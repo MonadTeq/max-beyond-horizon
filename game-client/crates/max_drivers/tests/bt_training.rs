@@ -9700,6 +9700,9 @@ fn an_engineer_connects_a_structure_that_is_still_building() {
         TeamId::RED,
         Point::new(30, 30),
     );
+    // A real construction carries the raw for its remaining turns; the fixture
+    // must not leave it paused while the test is about the connector chain.
+    universe.unit_mut(constructor).expect("constructor").storage = 60;
     {
         let unit = universe.unit_mut(constructor).expect("constructor");
         unit.build_list = vec![UnitType::Habitat];
@@ -10438,4 +10441,115 @@ fn the_factory_reproduces_a_missing_engineer() {
 
     assert_eq!(build.unit, plant.0);
     assert_eq!(build.build_list, vec![UnitType::Engineer]);
+}
+
+/// A builder already raising a site whose warehouse is short is topped up by the
+/// driver. The port pauses a mobile construction at a raw shortage (`build_paused`);
+/// the generic build branches skip a builder with a queue (`is_building`), so
+/// without this branch an Engineer saved with zero raw stayed `ORDER_BUILD`/
+/// `BuildInProgress` forever (the save5 engineer loop).
+#[test]
+fn an_active_builder_is_supplied_and_its_construction_completes() {
+    let mut universe = land_world();
+    universe.set_slot_driver(TeamId::RED, SlotDriver::External);
+
+    // A parked raw carrier that can feed the builder.
+    let source = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    universe.unit_mut(source).expect("raw source").storage = 30;
+
+    let engineer = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(24, 22),
+    );
+    universe.unit_mut(engineer).expect("engineer").storage = 40;
+
+    let mut manager = universe.production_manager(TeamId::RED);
+    manager
+        .enqueue(engineer, UnitType::AntiAir)
+        .expect("engineer builds anti-air");
+    let report = manager.commit(engineer).expect("site");
+    drop(manager);
+
+    // The saved state: the builder is already on the site, mid-construction, and
+    // its warehouse is empty (production has paused).
+    {
+        let mut builder = universe
+            .snapshot()
+            .unit(engineer)
+            .expect("engineer")
+            .clone();
+        builder.grid = report.site;
+        builder.target_grid = report.site;
+        builder.orders = UnitOrder::Build;
+        builder.state = UnitOrderState::BuildInProgress;
+        builder.build_time = 2;
+        builder.build_rate = 1;
+        builder.storage = 0;
+        universe.write_unit(engineer, builder);
+    }
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+    assert!(
+        decoded
+            .iter()
+            .any(|entry| entry.unit == source.0 && entry.order == Some(UnitOrder::Transfer)),
+        "the driver must top up the building Engineer: {decoded:?}"
+    );
+    assert!(
+        decoded
+            .iter()
+            .all(|entry| entry.unit != engineer.0 || entry.order != Some(UnitOrder::Build)),
+        "a supplied builder must not receive a second Build order: {decoded:?}"
+    );
+
+    for command in &orders {
+        universe.apply_now(command.clone());
+    }
+    for _ in 0..16 {
+        universe.tick();
+    }
+
+    let paid = universe
+        .snapshot()
+        .unit(engineer)
+        .expect("engineer")
+        .storage;
+    assert!(
+        paid > 0,
+        "the transfer must credit the active builder (storage={paid})"
+    );
+
+    for _ in 0..6 {
+        universe.manage_economy(TeamId::RED);
+        universe.progress_build_state(TeamId::RED);
+    }
+
+    let snapshot = universe.snapshot();
+    let building = snapshot
+        .unit_ids_in_order()
+        .into_iter()
+        .filter_map(|id| snapshot.unit(id))
+        .find(|unit| {
+            unit.team == TeamId::RED
+                && unit.unit_type == UnitType::AntiAir
+                && unit.grid == report.site
+        });
+    assert!(
+        building.is_some(),
+        "the supplied Engineer must complete the anti-air at {:?}",
+        report.site
+    );
+    let builder = snapshot.unit(engineer).expect("engineer");
+    assert!(
+        !builder.build_paused,
+        "the active construction must not stay paused for materials"
+    );
 }

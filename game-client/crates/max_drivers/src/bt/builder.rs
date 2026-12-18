@@ -24,14 +24,15 @@ use super::events::{
 };
 use super::profile::StrategyProfile;
 use super::tree::{
-    advance_connection_branch, advance_on_enemy_leaf, allocate_mining_leaf,
-    attack_nearest_enemy_leaf, base_connection_branch, build_building_leaf, builder_pool_branches,
-    buy_upgrade_leaf, clear_factory_exits_leaf, conditions, conjuncture_defense_branch,
-    conjuncture_recon_branches, end_turn_leaf, engage_priority_target_leaf, event_reaction_leaf,
-    finish_off_leaf, guard_leaf, produce_unit_leaf, profile_factory_branches,
-    release_finished_work_leaf, release_stale_attacks_leaf, retreat_by_rings_leaf,
-    retreat_from_threat_leaf, scout_nearest_resource_leaf, scout_resources_leaf, storage_branches,
-    survey_resource_leaf, UnitRole,
+    active_builder_needs_materials, advance_connection_branch, advance_on_enemy_leaf,
+    allocate_mining_leaf, attack_nearest_enemy_leaf, base_connection_branch, build_building_leaf,
+    builder_pool_branches, buy_upgrade_leaf, clear_factory_exits_leaf, conditions,
+    conjuncture_defense_branch, conjuncture_recon_branches, end_turn_leaf,
+    engage_priority_target_leaf, event_reaction_leaf, finish_off_leaf, guard_leaf,
+    produce_unit_leaf, profile_factory_branches, release_finished_work_leaf,
+    release_stale_attacks_leaf, retreat_by_rings_leaf, retreat_from_threat_leaf,
+    scout_nearest_resource_leaf, scout_resources_leaf, storage_branches,
+    supply_active_builders_leaf, survey_resource_leaf, UnitRole,
 };
 
 /// The demo strategy: threat response, engagement, scouting, hold (§4.6.8).
@@ -346,6 +347,17 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
         "FactoryExitBlocked",
         conditions::factory_exit_blocked,
         clear_factory_exits_leaf(),
+    ));
+
+    // 4b2. A builder already raising a site must be kept supplied: the port pauses
+    //     a mobile construction whose warehouse is short (`build_paused`), and the
+    //     generic construction branches skip a builder with a queue (`is_building`).
+    //     Without this top-up an Engineer saved with zero raw stayed in
+    //     `Build`/`BuildInProgress` forever (the save5 engineer loop).
+    branches.push(guard_leaf(
+        "ActiveBuilderNeedsMaterials",
+        active_builder_needs_materials,
+        supply_active_builders_leaf(),
     ));
 
     // 4c. Owner task 2026-12-17: a building that sits outside every own complex is

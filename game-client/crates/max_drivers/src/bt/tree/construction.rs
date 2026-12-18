@@ -547,6 +547,73 @@ fn supply_builder(
 ) -> SupplyCheck {
     let demand = heuristics::turns(unit_type)
         * max_core::victory::cargo_raw_consumption_rate(builder.unit_type, 1);
+
+    supply_builder_to(blackboard, outbox, builder, demand)
+}
+
+/// The amount an active construction still has to pay: the remaining
+/// `build_time` turns at the builder's 1× raw rate. C++ pays in debt and still
+/// completes; the port pauses (`build_paused`) instead, so the driver has to
+/// top the builder up for the **whole remaining** work — `TaskGetMaterials` on
+/// the running task, not only at `BeginBuilding`.
+fn active_build_demand(builder: &ViewUnit) -> i32 {
+    i32::from(builder.build_time)
+        * max_core::victory::cargo_raw_consumption_rate(builder.unit_type, 1)
+}
+
+/// Whether an own builder is in the middle of a construction whose warehouse no
+/// longer covers the remaining cost (the port's `build_paused` state).
+pub(crate) fn active_builder_needs_materials(blackboard: &AiBlackboard) -> bool {
+    blackboard.own_builders().into_iter().any(|builder| {
+        heuristics::is_building(builder)
+            && builder.state != UnitOrderState::UnitReady
+            && !builder.build_list.is_empty()
+            && i32::from(builder.storage) < active_build_demand(builder)
+    })
+}
+
+/// Tops up an **already building** mobile builder. The port's non-negative
+/// storage rule pauses the construction at a shortage; without this step an
+/// Engineer saved (or drained) with no raw stayed `Build`/`BuildInProgress`
+/// forever — the save5 engineer loop.
+pub fn supply_active_builders_leaf() -> BoxedNode<AiBlackboard> {
+    action_leaf("SupplyActiveBuilders", |blackboard, outbox| {
+        supply_active_builders(blackboard, outbox)
+    })
+}
+
+fn supply_active_builders(blackboard: &mut AiBlackboard, outbox: &mut Outbox) -> Status {
+    let builders: Vec<ViewUnit> = blackboard
+        .own_builders()
+        .into_iter()
+        .filter(|builder| {
+            heuristics::is_building(builder)
+                && builder.state != UnitOrderState::UnitReady
+                && !builder.build_list.is_empty()
+                && i32::from(builder.storage) < active_build_demand(builder)
+        })
+        .cloned()
+        .collect();
+
+    for builder in builders {
+        let demand = active_build_demand(&builder);
+
+        match supply_builder_to(blackboard, outbox, &builder, demand) {
+            SupplyCheck::Waiting => return Status::Success,
+            SupplyCheck::Ready | SupplyCheck::Unavailable => {}
+        }
+    }
+
+    Status::Failure
+}
+
+/// Transfers `demand - storage` raw to `builder` (a raw source supplies it).
+fn supply_builder_to(
+    blackboard: &mut AiBlackboard,
+    outbox: &mut Outbox,
+    builder: &ViewUnit,
+    demand: i32,
+) -> SupplyCheck {
     let missing = demand - i32::from(builder.storage);
 
     if missing <= 0 {
