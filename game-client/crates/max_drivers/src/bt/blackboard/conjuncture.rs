@@ -11,7 +11,7 @@
 
 use max_core::observer::{AiVisibleEvent, ViewEnemyUnit};
 
-use crate::conjuncture::{AlarmSignal, ThreatConjuncture, ThreatType};
+use crate::conjuncture::{defense_weights, dominant, AlarmSignal, ThreatConjuncture, ThreatType};
 
 use super::{AiBlackboard, AiBlackboardState};
 
@@ -40,6 +40,31 @@ impl AiBlackboard {
         self.view().map_or([0i32; ThreatType::COUNT], |view| {
             crate::conjuncture::per_type_pressure(view, self.hub())
         })
+    }
+
+    /// The per-type defense weights of the current conjuncture (§5, §8.1).
+    ///
+    /// `defense_weight(T) = threat(T) + pressure(T) + counter-absence`; the goal
+    /// arbiter and the tree's defense branch read this same projection, so the
+    /// chosen task and the dispatched countermeasure cannot disagree.
+    pub fn defense_weights(&self) -> [i32; ThreatType::COUNT] {
+        defense_weights(
+            self.threat_conjuncture(),
+            &self.per_type_pressure(),
+            &self.countermeasure_absent(),
+        )
+    }
+
+    /// The dominant threat type when at least one type carries a positive defense
+    /// weight; `None` while the conjuncture is quiet. Ties keep the declaration
+    /// order of [`ThreatType`] through [`dominant`].
+    pub fn dominant_threat(&self) -> Option<ThreatType> {
+        let weights = self.defense_weights();
+
+        weights
+            .iter()
+            .any(|weight| *weight > 0)
+            .then(|| dominant(&weights))
     }
 
     /// The slow per-type anchor weight, projected from the visible anchors (§5).

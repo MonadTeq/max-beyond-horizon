@@ -370,9 +370,11 @@ mod actions;
 mod combat;
 pub(crate) mod conditions;
 mod construction;
+mod defense;
 mod economy;
 mod endgame;
 mod events;
+mod recon;
 
 // Action leaves.
 pub use self::actions::{
@@ -384,12 +386,14 @@ pub use self::construction::{
     build_building_leaf, clear_factory_exits_leaf, reconnect_building_leaf,
     release_finished_work_leaf,
 };
+pub(crate) use self::defense::conjuncture_defense_branch;
 pub use self::economy::{
     allocate_mining_leaf, buy_upgrade_leaf, produce_unit_leaf, scout_resources_leaf,
     survey_resource_leaf,
 };
 pub(crate) use self::economy::{builder_pool_branches, storage_branches};
 pub use self::endgame::finish_off_leaf;
+pub(crate) use self::recon::conjuncture_recon_branches;
 
 // Event-driven leaves (playact `EventKey` queues, `OnEvent`/`WaitForEvent`/`OnBroadcastEvent`).
 pub use self::events::{

@@ -169,7 +169,7 @@ pub(crate) fn pick<T>(weights: ValueWeights, candidates: Vec<Scored<T>>) -> Opti
 /// shift. Equal values map to the same point, so ties are preserved; the shift is
 /// strictly monotone, so the ranking is preserved (this is what keeps the behavior
 /// bit-identical to the raw integer scan). A constant field maps to `1.0`.
-fn unit_interval(score: i32, minimum: i32, maximum: i32) -> f32 {
+pub(crate) fn unit_interval(score: i32, minimum: i32, maximum: i32) -> f32 {
     if maximum <= minimum {
         return 1.0;
     }

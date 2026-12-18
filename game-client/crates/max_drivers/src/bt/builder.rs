@@ -26,12 +26,12 @@ use super::profile::StrategyProfile;
 use super::tree::{
     advance_connection_branch, advance_on_enemy_leaf, allocate_mining_leaf,
     attack_nearest_enemy_leaf, base_connection_branch, build_building_leaf, builder_pool_branches,
-    buy_upgrade_leaf, clear_factory_exits_leaf, conditions, end_turn_leaf,
-    engage_priority_target_leaf, event_reaction_leaf, finish_off_leaf, guard_leaf,
-    produce_unit_leaf, profile_factory_branches, release_finished_work_leaf,
-    release_stale_attacks_leaf, retreat_by_rings_leaf, retreat_from_threat_leaf,
-    scout_nearest_resource_leaf, scout_resources_leaf, storage_branches, survey_resource_leaf,
-    UnitRole,
+    buy_upgrade_leaf, clear_factory_exits_leaf, conditions, conjuncture_defense_branch,
+    conjuncture_recon_branches, end_turn_leaf, engage_priority_target_leaf, event_reaction_leaf,
+    finish_off_leaf, guard_leaf, produce_unit_leaf, profile_factory_branches,
+    release_finished_work_leaf, release_stale_attacks_leaf, retreat_by_rings_leaf,
+    retreat_from_threat_leaf, scout_nearest_resource_leaf, scout_resources_leaf, storage_branches,
+    survey_resource_leaf, UnitRole,
 };
 
 /// The demo strategy: threat response, engagement, scouting, hold (§4.6.8).
@@ -96,6 +96,7 @@ pub fn reference_tree() -> BehaviorTree<AiBlackboard> {
 /// ├─ guard(CanEngage(profile))     → EngagePriorityTarget(profile)
 /// ├─ guard(StaleAttackOrder)       → ReleaseStaleAttacks            (cycle 6)
 /// ├─ guard(FinishOff(profile.ratio)) → FinishOff(profile)           (cycle 4)
+/// ├─ guard(ConjunctureThreat) → UtilitySelector(Defend<Type> × 4)  (conjuncture)
 /// ├─ guard(CanAdvance(profile))    → AdvanceOnEnemy(profile)
 /// ├─ guard(UpgradeAvailable)       → BuyUpgrade(profile)
 /// ├─ guard(FinishedWorkReady)      → ReleaseFinishedWork(profile.surface_exit)
@@ -113,6 +114,7 @@ pub fn reference_tree() -> BehaviorTree<AiBlackboard> {
 /// ├─ guard(BuildingCountBelow)     → BuildBuilding(structure) × profile.defense
 /// ├─ guard(SurveyorIdle)           → SurveyResource
 /// ├─ guard(ScoutsIdle)             → ScoutResources              (if scout_screen)
+/// ├─ guard(Recon<T>Ready) × 4      → ConjunctureReconProbe          (conjuncture)
 /// └─ EndTurn
 /// ```
 ///
@@ -122,8 +124,11 @@ pub fn reference_tree() -> BehaviorTree<AiBlackboard> {
 /// phase), then the construction that blocks the base (a finished site/factory is
 /// released), then the income (mining allocation before new mines), then expansion,
 /// production, the first factory, the strategy's own plant, power, defence, and finally
-/// reconnaissance. Every branch is a pure function of the blackboard, the strategy
-/// profile carried by the leaf, and the driver's own seeded die.
+/// reconnaissance. The conjuncture defense branch sits ahead of the attack approach and
+/// the economy (the per-type countermeasure is a posture, not an afterthought); the
+/// per-type proactive probes sit with reconnaissance. Every branch is a pure function of
+/// the blackboard, the strategy profile carried by the leaf, and the driver's own seeded
+/// die.
 pub fn training_tree() -> BehaviorTree<AiBlackboard> {
     training_tree_for(StrategyProfile::default())
 }
@@ -260,6 +265,15 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
             finish_off_leaf(aggression.finish_off_ratio, profile.release_stale_targets),
         ));
     }
+
+    // 2c. Conjuncture defense: the per-type countermeasure branch dispatches by the
+    //     `defense_weight(T)` UtilitySelector (Air → AntiAir/MobileAntiAir/Fighter,
+    //     Naval → coastal GunTurret/Shipyard + sea reserve, Ground → turrets + ground
+    //     reserve, Infiltration → TrainingHall/Infiltrator/Infantry + perimeter guard).
+    //     It precedes the attack approach and the economy so a threatened type gets its
+    //     countermeasure while the threat is still a posture, not an afterthought; a
+    //     quiet conjuncture makes the branch inert.
+    branches.push(conjuncture_defense_branch(&profile));
 
     // 3. Combat, approach: with nothing inside the engagement bound the group marches to
     //    the nearest visible enemy (cycle-3 fix 1; the oracle's `TaskAttack` `ADVANCE`
@@ -493,6 +507,12 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
             scout_resources_leaf(),
         ));
     }
+
+    // 13c. Proactive per-type reconnaissance: the searcher of each threat type
+    //      (THREAT_PROFILES) takes its Move/patrol into the sea, sky, land frontier
+    //      or the own base perimeter. The probes run even with zero knowledge
+    //      (RECON_BASE) and never substitute radar for the infiltration perimeter.
+    branches.extend(conjuncture_recon_branches());
 
     // 13. Nothing left this turn.
     branches.push(end_turn_leaf());

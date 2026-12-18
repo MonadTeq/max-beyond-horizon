@@ -30,7 +30,7 @@ use max_core::{base_unit_values, cargo_type_of, CargoType, ATTRIB_STORAGE};
 use crate::bt::blackboard::chebyshev;
 use crate::bt::tree::conditions;
 use crate::bt::{heuristics, AiBlackboard, ThreatEntry};
-use crate::conjuncture::{classify, defense_weights, dominant, ThreatType};
+use crate::conjuncture::{classify, dominant, ThreatType};
 use crate::rng::DriverRng;
 use crate::strategy::Geography;
 
@@ -469,11 +469,7 @@ fn view_features(
     // The Defense need is the sum of the four per-type countermeasure weights
     // (threat + pressure + counter-absence), plus the damaged own units
     // (`defense-conjuncture-strategy.md` §8.1). The 7-NeedKind table is unchanged.
-    let weights = defense_weights(
-        blackboard.threat_conjuncture(),
-        &blackboard.per_type_pressure(),
-        &blackboard.countermeasure_absent(),
-    );
+    let weights = blackboard.defense_weights();
     let defense_pressure = weights
         .iter()
         .fold(0i32, |sum, weight| sum.saturating_add(*weight));

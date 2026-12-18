@@ -176,7 +176,7 @@ pub(super) fn deposit_has_unsurveyed_edge(
 /// oracle's `TaskSurvey` tests the AI's damage-potential map before choosing a site
 /// (`tasksurvey.cpp:73-83`) and never sends its recon unit into a fight; a recon target
 /// near visible enemy assets is not a valid destination for the training tree either.
-pub(super) const RECON_ENEMY_MARGIN: i16 = 4;
+pub(crate) const RECON_ENEMY_MARGIN: i16 = 4;
 
 /// The cells of `cells` that are safe for reconnaissance: no visible enemy object stands
 /// within [`RECON_ENEMY_MARGIN`] and no visible weapon reaches them. The oracle's survey
@@ -224,7 +224,7 @@ pub(super) fn local_recon_cells(
 /// the target is on the surface the unit travels (`IsVisited`), and the ring
 /// is measured from `hub` (the `GetTeamClusterCoordinates` task point). Ties
 /// keep the cell nearest to the unit, then the canonical row-major order.
-pub(super) fn explore_destination(blackboard: &AiBlackboard, unit: &ViewUnit) -> Option<Point> {
+pub(crate) fn explore_destination(blackboard: &AiBlackboard, unit: &ViewUnit) -> Option<Point> {
     let view = blackboard.view()?;
     let hub = heuristics::hub(view);
     let surface = heuristics::surface_of(unit.unit_type);
@@ -273,7 +273,7 @@ pub(super) fn explore_destination(blackboard: &AiBlackboard, unit: &ViewUnit) ->
 }
 
 /// Sends one unit toward an exploration cell (the `TaskMove` of `TaskExplore`).
-pub(super) fn issue_explore_move(
+pub(crate) fn issue_explore_move(
     blackboard: &mut AiBlackboard,
     outbox: &mut Outbox,
     unit: &ViewUnit,
