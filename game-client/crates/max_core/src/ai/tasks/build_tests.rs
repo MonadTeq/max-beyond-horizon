@@ -17,7 +17,7 @@ fn land_map() -> Map {
     map
 }
 
-fn computer_state() -> GameState {
+pub(super) fn computer_state() -> GameState {
     let mut state = GameState::with_setup(
         land_map(),
         [
@@ -38,7 +38,7 @@ fn computer_state() -> GameState {
     state
 }
 
-fn manager_task(state: &mut GameState, site: Point) -> u32 {
+pub(super) fn manager_task(state: &mut GameState, site: Point) -> u32 {
     state.ai_append_task(
         TeamId::RED,
         None,
@@ -47,7 +47,7 @@ fn manager_task(state: &mut GameState, site: Point) -> u32 {
     )
 }
 
-fn with_manager<R>(
+pub(super) fn with_manager<R>(
     state: &mut GameState,
     task_id: u32,
     f: impl FnOnce(&mut TaskKind, &mut TaskCtx<'_>, TaskHeader) -> R,

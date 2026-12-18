@@ -388,3 +388,7 @@ mod tests;
 #[cfg(test)]
 #[path = "build/economy_rule_tests.rs"]
 mod economy_rule_tests;
+
+#[cfg(test)]
+#[path = "build_overlap_tests.rs"]
+mod build_overlap_tests;

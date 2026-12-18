@@ -45,8 +45,9 @@
 //! open ring cells stay buildable — the unit-clearing branch keeps the ring free of
 //! parked units — and the oracle's last-open rule stays for the other structures.
 
+use super::site_units::{area_units, occupancy_units};
 use crate::access;
-use crate::enums::{UnitOrder, UnitOrderState, UnitType};
+use crate::enums::UnitType;
 use crate::game::GameState;
 use crate::geo::Point;
 use crate::team::TeamId;
@@ -168,6 +169,7 @@ pub(crate) fn build_area_map(
 ) -> AreaMap {
     let mut map = AreaMap::new();
     let units = area_units(world, team);
+    let occupancy = occupancy_units(world, team);
     let unit_size = crate::production::footprint(unit_type);
     let active_sites: Vec<(Point, i16)> = active_plans
         .iter()
@@ -200,7 +202,12 @@ pub(crate) fn build_area_map(
         );
     }
 
-    clear_building_areas(&mut map, world, &units);
+    // `ClearBuildingAreas` walks the whole `UnitsManager_StationaryUnits` list,
+    // with no order/state filter (`taskmanagebuildings.cpp:308-317`): a building
+    // that just completed but still waits for its builder's exit
+    // (`ORDER_IDLE`/`ORDER_STATE_BUILDING_READY`) is an obstacle here even though
+    // the manager's `units` list (the spacing half above) has not received it yet.
+    clear_building_areas(&mut map, world, &occupancy);
 
     for (site, size) in planned {
         map.fill(
@@ -221,45 +228,6 @@ pub(crate) fn build_area_map(
     limit_block_size(&mut map, i32::from(unit_size));
 
     map
-}
-
-/// The manager units the oracle's marking loops walk: the team's completed
-/// stationary buildings plus its water platforms and bridges (the manager receives
-/// `AddBuilding` for those). Units still in a factory hold or waiting for their
-/// builder to leave the site are not handed over yet and are skipped.
-fn area_units(world: &GameState, team: TeamId) -> Vec<crate::unit::UnitId> {
-    let mut units = Vec::new();
-
-    for list in [UnitListKind::Stationary, UnitListKind::GroundCover] {
-        for id in world.unit_list(list) {
-            let Some(unit) = world.unit(*id) else {
-                continue;
-            };
-
-            if unit.team != team || unit.hits == 0 || !unit.is_complex_member() {
-                continue;
-            }
-
-            if list == UnitListKind::GroundCover
-                && !matches!(unit.unit_type, UnitType::WaterPlatform | UnitType::Bridge)
-            {
-                continue;
-            }
-
-            if unit.orders == UnitOrder::Idle
-                && matches!(
-                    unit.state,
-                    UnitOrderState::Store | UnitOrderState::BuildingReady
-                )
-            {
-                continue;
-            }
-
-            units.push(*id);
-        }
-    }
-
-    units
 }
 
 /// `TaskManageBuildings::MarkMiningAreas` (`taskmanagebuildings.cpp:162-197`).

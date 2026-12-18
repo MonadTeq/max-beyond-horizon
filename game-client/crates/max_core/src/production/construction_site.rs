@@ -100,6 +100,27 @@ fn live_site_decal_at(state: &GameState, team: TeamId, site: Point) -> Option<Un
     })
 }
 
+/// The team's construction-site decals anchored at `site` — the tape, cones and
+/// slab it owns. A decal anchored at another cell is not part of this site even
+/// when its footprint covers a cell of it: an overlapping foreign `LRGSLAB` must
+/// stay an obstacle at the placement gate.
+pub(crate) fn construction_site_decals_at(
+    state: &GameState,
+    team: TeamId,
+    site: Point,
+) -> Vec<UnitId> {
+    state
+        .units_at(site)
+        .iter()
+        .copied()
+        .filter(|id| {
+            state.unit(*id).is_some_and(|unit| {
+                unit.team == team && unit.grid == site && is_construction_site_decal(unit.unit_type)
+            })
+        })
+        .collect()
+}
+
 /// `Access_GetConstructionUtility` (`access.cpp:1773`): the first team site
 /// decal — tape, slab or cones — at the builder's cell.
 ///

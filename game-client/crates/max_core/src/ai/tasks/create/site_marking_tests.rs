@@ -200,11 +200,70 @@ fn an_active_plan_blocks_its_cross_but_a_planned_one_does_not() {
     );
 }
 
-/// A building whose order became `ORDER_IDLE` while still unfolded in a factory
-/// (`ORDER_STATE_STORE`) or waiting for its builder's exit (`ORDER_STATE_BUILDING_READY`)
-/// is not part of the manager's structures yet and must not mark the map.
+/// A building that just completed and still waits for its builder's exit
+/// (`ORDER_IDLE`/`ORDER_STATE_BUILDING_READY`) is not in the manager's `units`
+/// list yet (the spacing half skips it), but the oracle's `ClearBuildingAreas`
+/// walks the whole stationary list with no order/state filter
+/// (`taskmanagebuildings.cpp:308-317`), so its footprint is an obstacle — this is
+/// the window in which an overlapping plan used to be admitted.
 #[test]
-fn a_unit_in_the_hold_does_not_mark_the_map() {
+fn a_building_waiting_for_its_builder_exit_marks_the_occupancy_map() {
+    let mut state = red_state();
+    let waiting = state
+        .spawn_unit(
+            UnitType::LightVehiclePlant,
+            TeamId::RED,
+            Point::new(20, 20),
+            0,
+        )
+        .expect("light vehicle plant");
+    let mut info = state.unit(waiting).expect("plant").clone();
+    info.orders = UnitOrder::Idle;
+    info.state = UnitOrderState::BuildingReady;
+    state.write_unit(waiting, info);
+
+    let area = build_area_map(&state, TeamId::RED, UnitType::GoldRefinery, &[], &[]);
+
+    for cell in [
+        Point::new(20, 20),
+        Point::new(21, 20),
+        Point::new(20, 21),
+        Point::new(21, 21),
+    ] {
+        assert!(
+            area.marker(cell) > AREA_FREE,
+            "the completed-but-not-exited building must occupy {cell:?} \
+             (ClearBuildingAreas has no ORDER_STATE filter)"
+        );
+    }
+
+    // The spacing half still skips it: its reserved band east of the footprint
+    // (24,20) stays free instead of `AREA_RESERVED`.
+    assert_eq!(
+        area.marker(Point::new(24, 20)),
+        AREA_FREE,
+        "a building not yet handed to the manager does not draw its spacing band"
+    );
+
+    // A candidate whose footprint covers the waiting building is unsafe.
+    assert!(
+        !crate::ai::tasks::create::create_building_site::is_safe_site(
+            &state,
+            &area,
+            UnitType::GoldRefinery,
+            Point::new(19, 20),
+            crate::team::Cargo::init(),
+        ),
+        "a site overlapping a completed-but-not-exited building must be rejected"
+    );
+}
+
+/// A unit in a factory hold (`ORDER_STATE_STORE`) is not a placed structure; the
+/// spacing half must not draw its cross (a placement in the hold cell still sees
+/// the cell itself as occupied by the occupancy half, like the oracle's
+/// stationary list).
+#[test]
+fn a_unit_in_the_hold_does_not_draw_the_spacing_cross() {
     let mut state = red_state();
     let held = state
         .spawn_unit(UnitType::GunTurret, TeamId::RED, Point::new(20, 20), 0)
@@ -216,10 +275,17 @@ fn a_unit_in_the_hold_does_not_mark_the_map() {
 
     let area = build_area_map(&state, TeamId::RED, UnitType::Radar, &[], &[]);
 
+    // A placed unit would mark the blocked cross at (19,20) and the reserved
+    // band at (24,20); a held unit leaves them untouched.
     assert_eq!(
-        area.marker(Point::new(20, 20)),
+        area.marker(Point::new(19, 20)),
         AREA_FREE,
-        "a unit in a factory hold is not a placed structure"
+        "a unit in a factory hold must not block the cells next to it"
+    );
+    assert_eq!(
+        area.marker(Point::new(24, 20)),
+        AREA_FREE,
+        "a unit in a factory hold must not reserve the band around it"
     );
 }
 

@@ -340,6 +340,42 @@ fn resume_builder_construction(
         None => info.grid,
     };
 
+    // A saved site that overlaps an existing building must not be resumed: the
+    // first construction gate (`IsSafeSite`, `taskmanagebuildings.cpp:753-759`)
+    // refuses a footprint that is not wholly free, and the placement gate would
+    // refuse it later anyway. A finished site (`ORDER_STATE_UNIT_READY`) only
+    // needs its builder's exit task — the building is already placed — so the
+    // check covers the construction in progress.
+    if info.state != UnitOrderState::UnitReady {
+        let mut allowed = vec![builder];
+        allowed.extend(crate::production::construction_site_decals_at(
+            ctx.world,
+            header.team,
+            site,
+        ));
+
+        if !crate::production::site_is_free_except(
+            ctx.world,
+            header.team,
+            unit_type,
+            site,
+            &allowed,
+        ) {
+            // Abort the overlapped construction: the builder is freed, the stale
+            // site decals are removed, and the manager re-plans.
+            crate::access::destroy_utilities(ctx.world, site, true, false, false, false);
+            let mut updated = info.clone();
+            updated.build_list.clear();
+            updated.build_time = 0;
+            updated.build_rate = 1;
+            updated.orders = UnitOrder::Await;
+            updated.state = UnitOrderState::ExecutingOrder;
+            updated.target_grid = updated.grid;
+            ctx.write_unit(builder, updated);
+            return;
+        }
+    }
+
     let kind = TaskKind::CreateBuilding {
         unit_type,
         site,

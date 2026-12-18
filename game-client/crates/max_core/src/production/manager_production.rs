@@ -419,6 +419,46 @@ impl<'a> ProductionManager<'a> {
             tape
         };
 
+        // The placement gate is the last word on the overlap invariant: every cell
+        // of the constructed footprint must be free of any other unit (only the
+        // builder and the decals of this site stand there). The oracle keeps this
+        // invariant through `IsSafeSite` over a construction map that marks every
+        // stationary building (`ClearBuildingAreas`, `taskmanagebuildings.cpp:308-317`)
+        // and re-runs the search until the builder commits; the port's selection
+        // and commit gates can still be bypassed by a stale, re-pinned or
+        // concurrently-overlapped plan, so placement refuses instead of laying a
+        // building over an existing one. The factory branch places its mobile unit
+        // on its own cell and is not a building footprint.
+        if !factory {
+            let mut allowed = vec![id];
+            allowed.extend(crate::production::construction_site_decals_at(
+                self.state, team, cell,
+            ));
+
+            if !crate::production::site_is_free_except(self.state, team, unit_type, cell, &allowed)
+            {
+                // Do not place on top of the existing building: drop the stale
+                // order, as in the no-tape path, and remove this site's decals so
+                // the AI plan can lay its site elsewhere on its next turn.
+                crate::access::destroy_utilities(self.state, cell, true, false, false, false);
+                let mut builder = builder;
+                builder.build_list.clear();
+                builder.build_time = 0;
+                builder.build_rate = 1;
+                builder.orders = UnitOrder::Await;
+                builder.state = UnitOrderState::ExecutingOrder;
+                builder.target_grid = builder.grid;
+                self.state.write_unit(id, builder);
+
+                return ProductionEvent {
+                    builder: id,
+                    unit_type,
+                    spawned: None,
+                    kind: ProductionEventKind::NoSpawnCell,
+                };
+            }
+        }
+
         let Some(spawned) = self.state.spawn_unit(unit_type, team, cell, 0) else {
             return ProductionEvent {
                 builder: id,

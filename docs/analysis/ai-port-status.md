@@ -2559,3 +2559,67 @@ difference of the notification bar, not introduced by this change.
 **Gates.** `RUST_MIN_STACK=16777216 cargo nextest run --profile ci` — 3957
 passed, 29 skipped; `cargo fmt --check`, the workspace `cargo clippy` gate and
 the repository locks (verified in a clean worktree with the changed files) green.
+
+## 2026-12-18 — the placement gate enforces the free-footprint invariant (save3 overlap)
+
+**Symptom.** `qa-uat/saves/save3.dta` (turn 115): GREEN `EcoSphere` 8445 at
+(65,13) overlaps GREEN `GoldRefinery` 8444 at (66,13) on cells
+(66,13)/(66,14); their `LRGSLAB` foundations overlap too. The EcoSphere site was
+committed after the GoldRefinery had completed.
+
+**Oracle.** `TaskManageBuildings::IsSafeSite` (`taskmanagebuildings.cpp:753-759`)
+refuses a site unless every footprint cell is `<= AREA_FREE`; `ClearBuildingAreas`
+(`:308-317`) marks every team stationary building with no order/state filter.
+`UnitInfo::SpawnNewUnit` (`unitinfo.cpp:3529-3534`) places the building on the
+site decal without a footprint check, so the invariant lives in the
+selection/commit chain.
+
+**Root.** The port split the oracle's occupancy gate: `is_safe_site` read a
+construction map built from `area_units`, which skipped `ORDER_IDLE`/
+`ORDER_STATE_BUILDING_READY` (and `Store`) buildings, and the placement gate
+`ProductionManager::spawn_new_unit` performed no footprint check. A stale,
+re-pinned or concurrently overlapped plan was therefore laid over an existing
+building.
+
+**Fix.**
+
+* `production/manager_production.rs` — `spawn_new_unit` refuses a non-factory
+  placement whose footprint is not free (`site_is_free_except` over the builder
+  and the site's own decals at the anchor), drops the stale order and removes the
+  site decals, mirroring the no-tape path. `construction_site_decals_at`
+  (`production/construction_site.rs`) allows only decals anchored at the site, so
+  a foreign decal is still an obstacle.
+* `ai/tasks/create/site_units.rs` (split from `site_marking.rs` under HR-2.2) —
+  the spacing half keeps the handed-over list; `occupancy_units` for
+  `ClearBuildingAreas` includes the whole stationary list, so a building waiting
+  for its builder's exit occupies the map and `is_safe_site` rejects an
+  overlapping candidate.
+* `ai/tasks/build/lifecycle.rs` — `resume_builder_construction` re-validates the
+  saved site's footprint; an overlapped in-progress construction is aborted
+  (builder freed, decals removed) instead of resumed.
+* Tests — `tests/building_overlap.rs` (placement over a settled building and over
+  an `Idle`/`BuildingReady` building is refused; the builder is freed),
+  `site_marking::tests` (`a_building_waiting_for_its_builder_exit_marks_the_occupancy_map`,
+  `a_unit_in_the_hold_does_not_draw_the_spacing_cross`), and
+  `build_overlap_tests::a_resumed_site_over_an_existing_building_is_aborted`.
+
+**CRC.** The six `phase5_ai_determinism` rows do not change; the test is green
+without a re-pin. The pinned scenarios never complete a building while another
+site search runs in the same `ORDER_IDLE`/`ORDER_STATE_BUILDING_READY` window, so
+the occupancy marking and the placement gate leave their plans unchanged.
+
+**Golden.** 19 of the 20 CI golden checks report **0 drift** (`ai-turn`,
+`sp-tb`, `combat-tb`, `visual-screens`, `network-menu`, `pipeline`,
+`load-scenarios`, `upgrade`, `research`, `cargo`, `move-input`, `unit-menu`,
+`allocate`, `preferences`, `xfer`, `missile-line`, `build-cancel`, `panels`,
+`research-help`). `production` has a pre-existing local drift
+(`build-done.png` 24 553 pixels / 7.993 %; `build-done-leaving.png` and
+`build-done-waiting.png` 3 414 pixels / 1.111 %): the same counts reproduce on
+clean HEAD, and every production frame is **byte-identical** between this change
+and the clean-HEAD control, so the drift is the existing Windows environment
+difference, not this change.
+
+**Gates.** `RUST_MIN_STACK=16777216 cargo nextest run --profile ci` — 4041
+passed, 29 skipped (3 timing-sensitive retries); `cargo fmt --check`, the
+workspace `cargo clippy` gate and the repository locks green for the changed
+files.
