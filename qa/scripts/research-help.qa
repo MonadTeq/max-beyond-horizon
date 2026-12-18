@@ -160,7 +160,11 @@ spawn at 26 20 Fuel Storage
 # Re-baseline 2026-12-16 (economy: construction-map spacing): the AI's scout now
 # stands at (27,21) when the script spawns the Habitat, so the old 2x2 anchor
 # (26,21) is occupied. The Habitat moves one row north, still orthogonally
-# adjacent to the Research Centre at (28,20)..(29,21).
+# adjacent to the Research Centre at (28,20)..(29,21). Its footprint includes the
+# coast cell (29,18): a finished own WaterPlatform there makes that cell land for
+# the building (`Access_GetModifiedSurfaceType`), so the placement surface gate
+# accepts the footprint (see `terrain_placement.rs`).
+spawn at 29 18 WaterPlatform
 spawn at 28 18 Habitat
 
 # --- Включаем питание ----------------------------------------------------

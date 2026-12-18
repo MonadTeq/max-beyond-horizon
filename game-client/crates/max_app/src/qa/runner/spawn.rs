@@ -4,6 +4,8 @@
 
 use super::*;
 
+use max_core::classification::UnitTypeClassify;
+
 impl QaRunner {
     pub(crate) fn execute(&mut self, command: &Command) -> Result<Flow, String> {
         // `main.rs` passes `settings["disable_fx"]`/volume to the audio layer every
@@ -147,13 +149,15 @@ impl QaRunner {
                 cells
             })
             .find(|cell| {
-                (0..size).all(|dy| {
-                    (0..size).all(|dx| {
-                        let point = max_core::geo::Point::new(cell.x + dx, cell.y + dy);
-                        self.app.state_ref().map().index(point.x, point.y).is_some()
-                            && self.app.state_ref().units_at(point).is_empty()
+                (!requires_placement_surface(unit_type)
+                    || self.app.state_ref().site_surface_allowed(unit_type, *cell))
+                    && (0..size).all(|dy| {
+                        (0..size).all(|dx| {
+                            let point = max_core::geo::Point::new(cell.x + dx, cell.y + dy);
+                            self.app.state_ref().map().index(point.x, point.y).is_some()
+                                && self.app.state_ref().units_at(point).is_empty()
+                        })
                     })
-                })
             })
             .ok_or_else(|| format!("spawn {name}: нет свободной клетки рядом с {anchor:?}"))?;
 
@@ -228,6 +232,8 @@ impl QaRunner {
         };
         let cell = Point::new(x, y);
         let size = max_core::production::footprint(unit_type);
+        let surface_gated = requires_placement_surface(unit_type);
+        let land_type = max_core::access::unit_type_land_type(unit_type);
 
         for dy in 0..size {
             for dx in 0..size {
@@ -239,7 +245,30 @@ impl QaRunner {
                         point.x, point.y
                     ));
                 }
-                if !self.app.state_ref().units_at(point).is_empty() {
+                if surface_gated && !self.app.state_ref().site_surface_allowed(unit_type, cell) {
+                    return Err(format!(
+                        "spawn at: клетка ({}, {}) не подходит по поверхности для {}",
+                        point.x,
+                        point.y,
+                        crate::buildmenu::unit_name(unit_type)
+                    ));
+                }
+                // An own WaterPlatform cell is a build surface for a non-water-only
+                // placement (`Access_GetModifiedSurfaceType` +
+                // `TaskManageBuildings::ClearPlannedBuildings`): the QA spawn mirrors
+                // the engine's `site_is_free_except` and lets the building stand over
+                // the platform.
+                let occupied = self.app.state_ref().units_at(point).iter().any(|id| {
+                    let Some(other) = self.app.state_ref().unit(*id) else {
+                        return false;
+                    };
+
+                    !(surface_gated
+                        && other.unit_type == max_core::UnitType::WaterPlatform
+                        && other.team == team
+                        && land_type != max_core::access::SURFACE_TYPE_WATER)
+                });
+                if occupied {
                     return Err(format!(
                         "spawn at: клетка ({}, {}) занята",
                         point.x, point.y
@@ -568,4 +597,13 @@ impl QaRunner {
             .audio
             .set_volume(self.app.preferences().sound_volume());
     }
+}
+
+/// Whether the QA placement commands validate the footprint surface for `unit_type`.
+///
+/// The terrain invariant is about placement of stationary objects (buildings, turrets,
+/// connectors): a ground building may not stand on water or coast. Mobile units are not
+/// placed structures; the QA fixtures may still spawn them on any cell.
+fn requires_placement_surface(unit_type: max_core::enums::UnitType) -> bool {
+    unit_type.is_building() || unit_type.is_stationary()
 }

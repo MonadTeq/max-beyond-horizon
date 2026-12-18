@@ -318,6 +318,38 @@ pub(crate) fn find_build_site_excluding(
     None
 }
 
+/// Whether every cell of `unit_type`'s footprint at `site` lies on a surface the
+/// type can stand on — the surface half of the placement invariant.
+///
+/// Mirrors the final surface gate of `Access_IsAccessible`
+/// (`access.cpp:107-249`, `props.land_type & surface == 0` → impassable) over
+/// `Access_GetModifiedSurfaceType` (`access.cpp:950-984`): a finished own
+/// `WTRPLTFM`/`BRIDGE` turns its water cell into land, so a land building may stand
+/// on it. The oracle's `TaskCreateBuilding::DetermineMapSurfaceRequirements`
+/// (`taskcreatebuilding.cpp:1554-1615`) makes the same check for a building site;
+/// `spawn`-style placement paths that skip the site search have to enforce it at
+/// the placement boundary (root analysis `terrain-placement-root.md` §5.1).
+pub(crate) fn site_surface_allowed(state: &GameState, unit_type: UnitType, site: Point) -> bool {
+    let size = footprint(unit_type);
+    let land_type = crate::access::unit_type_land_type(unit_type);
+
+    for dy in 0..size {
+        for dx in 0..size {
+            let cell = Point::new(site.x + dx, site.y + dy);
+
+            if state.map.index(cell.x, cell.y).is_none() {
+                return false;
+            }
+
+            if crate::access::modified_surface_type(state, cell, false) & land_type == 0 {
+                return false;
+            }
+        }
+    }
+
+    true
+}
+
 /// Whether any cell of the type's footprint at `site` carries a unit other than
 /// the ones in `allowed` — the guard of the construction start.
 ///

@@ -56,7 +56,10 @@ nofow on
 # base, so the observation reaches the requested 100 turns. The plants are created
 # before the observation baseline (the first snapshot) and are therefore not part
 # of the built/produced/loss lists; `spawn at ... enemy ...` places GREEN's plant.
-spawn at 36 38 LightVehiclePlant
+# Both anchors are `Surface::LAND` on The Cooler: the placement command validates
+# the footprint surface against the unit type's `land_type`, so the former RED
+# anchor (36,38) — a coast cell — is refused.
+spawn at 43 43 LightVehiclePlant
 spawn at 73 68 enemy LightVehiclePlant
 center team RED
 snapshot t001

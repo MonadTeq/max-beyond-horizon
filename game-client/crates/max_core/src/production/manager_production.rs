@@ -436,6 +436,7 @@ impl<'a> ProductionManager<'a> {
             ));
 
             if !crate::production::site_is_free_except(self.state, team, unit_type, cell, &allowed)
+                || !crate::production::site_surface_allowed(self.state, unit_type, cell)
             {
                 // Do not place on top of the existing building: drop the stale
                 // order, as in the no-tape path, and remove this site's decals so

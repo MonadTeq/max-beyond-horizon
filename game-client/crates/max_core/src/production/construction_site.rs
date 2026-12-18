@@ -409,6 +409,16 @@ pub(crate) fn deploy_construction_site(
     let team = builder_unit.team;
     let builder_grid = builder_unit.grid;
 
+    // The last surface gate of the placement tail (`TaskCreateBuilding::
+    // DetermineMapSurfaceRequirements` + `Access_IsAccessible`,
+    // `taskcreatebuilding.cpp:1554-1615`, `access.cpp:107-249`): an order path
+    // that skipped the site search must not lay a ground building's tape on raw
+    // water. A finished own platform or bridge still makes its cell land
+    // (`Access_GetModifiedSurfaceType`).
+    if !super::site_surface_allowed(state, unit_type, site) {
+        return None;
+    }
+
     if live_site_decal_at(state, team, site).is_some() {
         return None;
     }

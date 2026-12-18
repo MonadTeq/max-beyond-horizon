@@ -1380,8 +1380,9 @@ fn engineer_order_deploys_the_small_construction_site_without_a_slab() {
     );
 }
 
-/// Water/coast: C++ `DeployConstructionSiteUtilities` does not place cones, and
-/// the tape gets angle 1; the slab (`REQUIRES_SLAB` for a building) is still placed.
+/// Water/coast: C++ `DeployConstructionSiteUtilities` does not place cones, and the
+/// tape gets angle 1. The site is a water-only `Dock`; a ground building on raw
+/// water is refused by the placement surface gate (`terrain_placement.rs`).
 #[test]
 fn construction_site_on_water_has_no_cones_and_tape_angle_one() {
     let mut state = state_with_gold(100);
@@ -1389,22 +1390,23 @@ fn construction_site_on_water_has_no_cones_and_tape_angle_one() {
         .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
         .expect("constructor");
     let site = Point::new(30, 30);
-    assert!(state
-        .map_mut()
-        .surface
-        .set(site.x, site.y, max_core::enums::Surface::WATER));
+
+    for dy in 0..2 {
+        for dx in 0..2 {
+            state
+                .map_mut()
+                .surface
+                .set(site.x + dx, site.y + dy, max_core::enums::Surface::WATER);
+        }
+    }
 
     let deployed = state
-        .deploy_construction_site(constructor, UnitType::LightVehiclePlant, site)
+        .deploy_construction_site(constructor, UnitType::Dock, site)
         .expect("площадка на воде");
 
     assert_eq!(deployed.cones, None, "на воде конусы не ставятся");
     let tape = state.snapshot().unit(deployed.tape).expect("лента");
     assert_eq!(tape.angle, 1, "C++: на воде/побережье unit_angle = 1");
-    assert!(
-        find_at(&state, site, UnitType::LargeSlab).is_some(),
-        "плита здания ставится и на воде"
-    );
 }
 
 /// Prepares a game with a completed building: constructor order + `turns` production

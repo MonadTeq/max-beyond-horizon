@@ -243,6 +243,11 @@ impl<'a> StateRef<'a> {
     ) -> crate::power::EnergyTotals {
         crate::power::complex_totals(self.state, team, complex)
     }
+    /// [`crate::production::site_surface_allowed`] — whether every footprint cell of
+    /// the type at `site` carries a surface its `land_type` accepts.
+    pub fn site_surface_allowed(&self, unit_type: UnitType, site: Point) -> bool {
+        crate::production::site_surface_allowed(self.state, unit_type, site)
+    }
     /// `access::modified_surface_type` (`access.rs:331`).
     pub fn modified_surface_type(&self, grid: Point, mode: bool) -> u8 {
         crate::access::modified_surface_type(self.state, grid, mode)
