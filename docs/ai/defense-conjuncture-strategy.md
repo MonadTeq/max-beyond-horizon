@@ -1,6 +1,7 @@
 # Defense by conjuncture — threat types, proactive recon, per-type defense and the alarm trigger
 
-> Status: **DRAFT design** (role: Architect, DeepSeek v4 Pro; 2026-12-18).
+> Status: **Implemented — phases 1–6 done** (2026-12-18; design: Architect,
+> DeepSeek v4 Pro; implementation: Developer).
 > Owner decision (the task): the driver defends **by conjuncture (the moment)** —
 > it does not wait for a threat to be visible. Four threat **types** — Naval,
 > Air, Ground, Infiltration — each get a **proactive reconnaissance** task
@@ -416,7 +417,15 @@ pub fn alarm_signal(state: &ThreatConjuncture, turn: i32) -> Option<AlarmSignal>
 |---|---|---|---|
 | **Evaluate** (level 1) | `MultiType` | `≥ ALARM_MIN_TYPES` types each with `threat(T) ≥ ALARM_TYPE_WEIGHT` in the same window (fleet + air + saboteurs) | one forced evaluation at the next `TurnStart`, **inside the cooldown**, with `Defensive` biased `+CONJUNCTURE_DEFENSE_BIAS` |
 | **Evaluate** (level 1) | `TurnDelta` | `Σ_T turn_delta(T) ≥ ALARM_TURN_DELTA` | the same forced, biased evaluation |
+| **Evaluate** (level 1) | `Accumulated` | `Σ_T threat(T) ≥ ALARM_TOTAL` | the same forced, biased evaluation |
 | **Force** (level 2) | `Accumulated` | `Σ_T threat(T) ≥ ALARM_FORCE` (a sustained siege) | **hard override**: `apply_directive(Defensive)` directly, logged as `Alarm: forced Defensive (total <n>)` |
+
+**Precedence and type list.** The predicate checks `Force` first, then `MultiType`,
+`TurnDelta` and the level-1 `Accumulated`; a non-positive threshold disables its trigger
+(the settings parser keeps the §2.4 default for a negative value and accepts zero). The
+`AlarmSignal.types` list is packed in declaration order: the types at or above
+`ALARM_TYPE_WEIGHT` for `MultiType`, the positive deltas for `TurnDelta`, and the positive
+threats for `Accumulated`.
 
 **Bypass mechanics (the `R3`-override precedent).** The alarm reuses the exact
 `overridden` path of `strategy/triggers.rs` (`evaluation_request` → `tick_with_gate` →
@@ -435,6 +444,12 @@ pub fn alarm_signal(state: &ThreatConjuncture, turn: i32) -> Option<AlarmSignal>
    but the incumbent no longer rides the +2 stickiness.
 3. Level 2 skips the comparison: it writes `Defensive` directly and is logged as a hard
    override (the `OVERRIDE_LINE` pattern, `triggers.rs:364`).
+
+**Separate rate limit.** The alarm is consumed by the pass that returns the `Alarm`
+trigger: `ThreatConjuncture.alarm` records the `AlarmSignal` (including its `turn`), and
+that record is the `ALARM_COOLDOWN_TURNS` rate limit. The pass carries
+`overridden: true` to share the cooldown-bypass path, but it never writes the R3 override
+anchor and never logs the R3 line; the two rate limits never share a counter.
 
 **Separation from the hysteresis.** The hysteresis (X/Y/cooldown) guards *posture*
 switches and stays untouched (`strategy-triggers.md` §2). The alarm is a *conjuncture*
@@ -527,9 +542,18 @@ selector's ranking carrier (`utility.rs:11-18`).
 - `evaluation_request` consults `alarm_signal` (§7) and returns the `overridden` pass.
 - `score_strategies_for_goal` adds `CONJUNCTURE_DEFENSE_BIAS` to `Defensive` when an
   alarm is pending; `choose_with_gate` treats the alarm pass as `overridden` (cooldown
-  bypass + X dropped to 0), and level 2 writes `Defensive` directly.
+  bypass + X dropped to 0), and level 2 writes `Defensive` directly. An alarm pass
+  selects deterministically even when `allow_roll` is set, because the bias is defined
+  on the argmax.
 - The goal-less `score_strategies` / `select_strategy` / `roll_strategy` stay untouched;
   the alarm only enters the goal-aware tick path (`triggers.rs:179`).
+- `BtDriver::tick` folds the conjuncture journal through
+  `AiBlackboard::fold_conjuncture_events` before the strategic pass, so the alarm reads
+  the current posture (the goal fold runs later, unchanged).
+- The slot's settings text tunes the thresholds by the `ConjunctureSettings` field names
+  (`alarm_min_types`, `alarm_type_weight`, `alarm_turn_delta`, `alarm_total`,
+  `alarm_force`, `alarm_cooldown_turns`, `defense_bias`), parsed by
+  `StrategySettings::from_settings`; absent keys keep the §2.4 defaults.
 
 ## 9. Determinism
 
@@ -552,7 +576,10 @@ selector's ranking carrier (`utility.rs:11-18`).
    records) plus the retained journal tail, in `(seq, kind)` order — the
    `rebuild_from_history` pattern of `goal/fold.rs:275`.
 5. **G1.** `phase5_ai_determinism` and `p7` are not re-pinned: the conjuncture never
-   runs for `Builtin` slots, and it changes only the driver's own command stream.
+   runs for `Builtin` slots, and it changes only the driver's own command stream. At
+   phase 6 both pins stay 16/16, and the QA `production.qa` golden frames decode
+   pixel-identical to the pre-phase-6 run (the frames' pre-existing Windows-vs-Linux
+   drift is unchanged, so no golden re-pin).
 
 ## 10. Implementation plan
 
@@ -562,14 +589,14 @@ All phases are additive (N10), land in `max_drivers/src/conjuncture/` +
 the `PlayerView`/event vocabulary (no version bump), or the `Command`/`DriverSignal`
 contract moves.
 
-| Phase | Work | Gates | Must not break |
-|---|---|---|---|
-| **1. Structures** | `conjuncture/` module + `bt/blackboard/conjuncture.rs` child module: `ThreatType`, `ThreatConjuncture`, `ReconProbe`/`ReconDomain`, `DefenseCountermeasure`, `AlarmSignal`/`AlarmTrigger`/`AlarmLevel`, `ConjunctureSettings`; the `AiBlackboard` accessors (`threat_conjuncture`, `per_type_pressure`) | unit tests per module (`#[cfg(test)]`); `AiBlackboard` still `Clone`/`Debug`/`PartialEq` | the goal layer, `evaluate_strategy`, `DRIVER_API_VERSION`, `AiBlackboardState` |
-| **2. Classification + fold** | `classify`; `apply_event` (the §6 delta table), `Phase` decay, `turn_delta` reset; `rebuild_conjuncture` on resync | classification roster tests; `fold == rebuild` equivalence; resync-repair test | the journal ring (`JOURNAL_CAPACITY`), `journal_serial`, the census fold order |
-| **3. Per-type projection** | `per_type_pressure` over `view.visible_units` (the ThreatMemory target + fallback); `defense_weights`/`recon_weights`/`dominant` | projection tests; the `fold == from_view` equivalence pin | `ThreatMap`/`SeenEnemy`, the `threat_map()` accessor |
-| **4. Goal integration** | `Defense` urgency = `Σ defense_weight(T)`; `TaskReason::Threat { cell, threat_type }`; `Scouting` urgency += `recon_weight(dominant)` | arbiter tests (the decomposed defense, the dominant-type reason); two-run determinism | `select_task`/`select_kind`, the 7-`NeedKind` fold, `strategy::tick` cadence + hysteresis |
-| **5. BT/UtilitySelector** | the defense branch dispatches on `dominant` (a `UtilitySelector` over the four countermeasures); the scout branch runs the recon probe (searcher + the three candidate classes) | `bt_driver`/`bt_scouting`/`bt_training`/`strategy_layer` suites stay green | the branches' `Command` assembly, `issued`/`construction_sites` idempotence |
-| **6. Alarm** | `alarm_signal`, the `Alarm` trigger variant, the `evaluation_request` bypass + the `Defensive` bias + the level-2 force; wire `ConjunctureSettings` into the settings text | alarm threshold tests; the two-run pin; G1 (no CRC re-pin); `cargo fmt`/`clippy` green | `evaluate_strategy`, `choose` (hysteresis), `select_strategy`/`roll_strategy`, the R3 override |
+| Phase | Status | Work | Gates | Must not break |
+|---|---|---|---|---|
+| **1. Structures** | Done | `conjuncture/` module + `bt/blackboard/conjuncture.rs` child module: `ThreatType`, `ThreatConjuncture`, `ReconProbe`/`ReconDomain`, `DefenseCountermeasure`, `AlarmSignal`/`AlarmTrigger`/`AlarmLevel`, `ConjunctureSettings`; the `AiBlackboard` accessors (`threat_conjuncture`, `per_type_pressure`) | unit tests per module (`#[cfg(test)]`); `AiBlackboard` still `Clone`/`Debug`/`PartialEq` | the goal layer, `evaluate_strategy`, `DRIVER_API_VERSION`, `AiBlackboardState` |
+| **2. Classification + fold** | Done | `classify`; `apply_event` (the §6 delta table), `Phase` decay, `turn_delta` reset; `rebuild_conjuncture` on resync | classification roster tests; `fold == rebuild` equivalence; resync-repair test | the journal ring (`JOURNAL_CAPACITY`), `journal_serial`, the census fold order |
+| **3. Per-type projection** | Done | `per_type_pressure` over `view.visible_units` (the ThreatMemory target + fallback); `defense_weights`/`recon_weights`/`dominant` | projection tests; the `fold == from_view` equivalence pin | `ThreatMap`/`SeenEnemy`, the `threat_map()` accessor |
+| **4. Goal integration** | Done | `Defense` urgency = `Σ defense_weight(T)`; `TaskReason::Threat { cell, threat_type }`; `Scouting` urgency += `recon_weight(dominant)` | arbiter tests (the decomposed defense, the dominant-type reason); two-run determinism | `select_task`/`select_kind`, the 7-`NeedKind` fold, `strategy::tick` cadence + hysteresis |
+| **5. BT/UtilitySelector** | Done | the defense branch dispatches on `dominant` (a `UtilitySelector` over the four countermeasures); the scout branch runs the recon probe (searcher + the three candidate classes) | `bt_driver`/`bt_scouting`/`bt_training`/`strategy_layer` suites stay green | the branches' `Command` assembly, `issued`/`construction_sites` idempotence |
+| **6. Alarm** | Done | `alarm_signal`, the `Alarm` trigger variant, the `evaluation_request` bypass + the `Defensive` bias + the level-2 force; wire `ConjunctureSettings` into the settings text and the fold writer into `BtDriver::tick`; the two-run pin | alarm threshold tests; the two-run pin; G1 (no CRC re-pin); `cargo fmt`/`clippy` green | `evaluate_strategy`, `choose` (hysteresis), `select_strategy`/`roll_strategy`, the R3 override |
 
 **What is explicitly not broken:** the built-in `AiPlayer` (N1), the `PlayerView`/
 `AiVisibleEvent` vocabulary (N10), the `Command`/`DriverSignal` contract and the
@@ -577,6 +604,10 @@ ownership/rate filters, the `DriverRng`/`driver_seed` scheme, the strategic laye
 cadence and hysteresis, and the `ThreatMap`/`ThreatMemory`/`BasePlan`/`ValueField`
 public surfaces. Phases 1–5 are independently mergeable; phase 6 is the only one that
 changes the strategic tick path and therefore carries the strongest two-run pin.
+
+All six phases are implemented (2026-12-18). Phase 6 wires the event-fold writer and the
+alarm into the tick path; the built-in `AiPlayer` is untouched, and the
+`phase5_ai_determinism` + `p7` CRC pins stay 16/16 (no re-pin).
 
 ## 11. Risks and open questions
 

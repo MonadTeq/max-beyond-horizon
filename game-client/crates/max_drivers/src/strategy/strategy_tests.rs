@@ -161,6 +161,44 @@ fn the_strategic_block_overrides_the_numbers() {
     assert!(settings.allow_roll);
 }
 
+/// The conjuncture alarm keys are additive; absent keys keep the §7 defaults, a
+/// negative threshold keeps the default and a zero threshold stays zero.
+#[test]
+fn the_conjuncture_alarm_settings_override_parses_additively() {
+    let settings = StrategySettings::from_settings(
+        "{\"strategy\":\"auto\",\"alarm_min_types\":3,\"alarm_type_weight\":6,\
+         \"alarm_turn_delta\":9,\"alarm_total\":18,\"alarm_force\":30,\
+         \"alarm_cooldown_turns\":4,\"defense_bias\":5}",
+    );
+
+    assert_eq!(settings.conjuncture.alarm_min_types, 3);
+    assert_eq!(settings.conjuncture.alarm_type_weight, 6);
+    assert_eq!(settings.conjuncture.alarm_turn_delta, 9);
+    assert_eq!(settings.conjuncture.alarm_total, 18);
+    assert_eq!(settings.conjuncture.alarm_force, 30);
+    assert_eq!(settings.conjuncture.alarm_cooldown_turns, 4);
+    assert_eq!(settings.conjuncture.defense_bias, 5);
+
+    let partial = StrategySettings::from_settings(
+        "{\"alarm_force\":-1,\"alarm_cooldown_turns\":0,\"defense_bias\":-3}",
+    );
+    let defaults = crate::conjuncture::ConjunctureSettings::default();
+
+    assert_eq!(
+        partial.conjuncture.alarm_force, defaults.alarm_force,
+        "a negative threshold keeps the default"
+    );
+    assert_eq!(
+        partial.conjuncture.alarm_cooldown_turns, 0,
+        "a zero cooldown is a valid tunable"
+    );
+    assert_eq!(
+        partial.conjuncture.defense_bias, defaults.defense_bias,
+        "a negative bias keeps the default"
+    );
+    assert_eq!(partial.conjuncture.alarm_total, defaults.alarm_total);
+}
+
 /// Malformed or empty settings are the disabled default.
 #[test]
 fn malformed_settings_are_the_disabled_default() {

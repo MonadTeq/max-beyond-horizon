@@ -20,12 +20,15 @@
 //! the per-turn window, and the resync repair rebuilds from the aggregated
 //! history. Phase 5 adds the **goal integration** (§8.1): the goal arbiter's
 //! `Defense` urgency sums the four per-type defense weights and the task reason
-//! records the dominant type. The event-fold writer and the alarm stay off the
-//! driver tick path until the phase-6 wiring.
+//! records the dominant type. Phase 6 adds the **alarm** (§7) and wires the
+//! event fold and the alarm into the driver tick: a sharp jump in the folded threat
+//! arms the strategic evaluation inside the switch cooldown, or forces `Defensive`
+//! at the level-2 total.
 //!
 //! All weights are integers, the ties are resolved by the declaration order of
 //! [`ThreatType`], and the layer consumes no RNG (§9).
 
+mod alarm;
 mod classify;
 mod defense;
 mod fold;
@@ -34,6 +37,7 @@ mod recon;
 mod settings;
 mod types;
 
+pub use alarm::{alarm_signal, alarm_signal_with};
 pub use classify::classify;
 pub use defense::{
     countermeasure_absent, countermeasure_absent_of, defense_weight, defense_weight_of,
@@ -67,6 +71,10 @@ pub use types::{
 #[cfg(test)]
 #[path = "conjuncture_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "alarm_tests.rs"]
+mod alarm_tests;
 
 #[cfg(test)]
 #[path = "recon_tests.rs"]

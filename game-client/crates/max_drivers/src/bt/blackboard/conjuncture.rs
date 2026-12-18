@@ -4,24 +4,32 @@
 //! Split from `blackboard.rs` under HR-2.2; behavior-neutral. The momentary threat
 //! posture lives as a typed playact slot (`Key<ThreatConjuncture>`). This module
 //! holds the read accessor, the pure per-type view projections — the anchor
-//! threat, the ring pressure and the countermeasure absence — and the event-fold
-//! writer that accumulates the posture from the journal (§6). The goal arbiter
-//! reads the defense projection through these accessors (§8.1); the alarm wiring
-//! lands in a later phase, and the writer is not called on the driver tick path yet.
+//! threat, the ring pressure and the countermeasure absence — the event-fold
+//! writer that accumulates the posture from the journal (§6), and the alarm record
+//! the strategic pass stamps when it consumes a signal (§7). The goal arbiter
+//! reads the defense projection through these accessors (§8.1).
 
 use max_core::observer::{AiVisibleEvent, ViewEnemyUnit};
 
-use crate::conjuncture::{ThreatConjuncture, ThreatType};
+use crate::conjuncture::{AlarmSignal, ThreatConjuncture, ThreatType};
 
 use super::{AiBlackboard, AiBlackboardState};
 
 impl AiBlackboard {
     /// The momentary threat posture of the conjuncture layer (§2.2).
     ///
-    /// Owned driver data, outside the snapshot (N2). With the layer off (this
-    /// phase) the slot is the zeroed default.
+    /// Owned driver data, outside the snapshot (N2). A slot whose fold has not
+    /// run yet holds the zeroed default.
     pub fn threat_conjuncture(&self) -> &ThreatConjuncture {
         self.state(&AiBlackboardState::CONJUNCTURE)
+    }
+
+    /// Records the alarm the strategic pass consumed (§7, the log/report anchor).
+    ///
+    /// The signal also carries the turn that rate-limits the next alarm
+    /// (`ALARM_COOLDOWN_TURNS`); the fold preserves it across the event decay.
+    pub fn record_alarm(&mut self, signal: AlarmSignal) {
+        self.state_mut(&AiBlackboardState::CONJUNCTURE).alarm = Some(signal);
     }
 
     /// The fast per-type ring pressure at the hub, projected from the view (§8.2).
@@ -65,9 +73,9 @@ impl AiBlackboard {
     /// fold does. An own attack or loss is attributed to the nearest visible
     /// combat anchor of the current snapshot, or to the blind hit when none is
     /// visible (§6). The serial is re-stamped to the journal serial, so the anchor
-    /// names the last consumed event even after a dropped window. The writer
-    /// stays off the driver tick path until the phase-6 wiring; the goal arbiter
-    /// reads the conjuncture state read-only (§8.1).
+    /// names the last consumed event even after a dropped window. The driver tick
+    /// calls this writer before the strategic pass, so the alarm reads the current
+    /// posture; the goal arbiter reads the conjuncture state read-only (§8.1).
     pub fn fold_conjuncture_events(&mut self) {
         let generation = self.resync_generation();
         let repaired = *self.state(&AiBlackboardState::CONJUNCTURE_REPAIR);
@@ -133,7 +141,9 @@ mod tests {
     use max_core::team::TeamId;
     use max_core::unit::UnitId;
 
-    use crate::conjuncture::{ThreatConjuncture, ThreatType};
+    use crate::conjuncture::{
+        AlarmLevel, AlarmSignal, AlarmTrigger, ThreatConjuncture, ThreatType,
+    };
     use crate::rng::DriverRng;
 
     use super::super::{AiBlackboard, AiBlackboardState};
@@ -259,6 +269,33 @@ mod tests {
             blackboard.threat_conjuncture(),
             &state,
             "a second pass over the same journal folds no event twice"
+        );
+    }
+
+    /// The strategic pass records the consumed alarm on the posture; the event
+    /// fold preserves the record (the cooldown anchor and the log/report field).
+    #[test]
+    fn the_recorded_alarm_is_the_cooldown_anchor() {
+        let mut blackboard = board();
+        let signal = AlarmSignal {
+            level: AlarmLevel::Evaluate,
+            trigger: AlarmTrigger::MultiType,
+            types: [Some(ThreatType::Naval), Some(ThreatType::Air), None, None],
+            types_len: 2,
+            turn: 12,
+        };
+
+        blackboard.record_alarm(signal);
+
+        assert_eq!(blackboard.threat_conjuncture().alarm, Some(signal));
+
+        blackboard.push_event(enemy_spotted(UnitType::Tank));
+        blackboard.fold_conjuncture_events();
+
+        assert_eq!(
+            blackboard.threat_conjuncture().alarm,
+            Some(signal),
+            "the event fold preserves the alarm record"
         );
     }
 }

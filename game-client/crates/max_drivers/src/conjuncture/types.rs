@@ -4,8 +4,8 @@
 //! The four threat types, the event-folded threat state, the recon probe and the
 //! defense countermeasure records, and the alarm signal. Everything is owned
 //! driver data: integers only, no `serde`, no RNG, outside the snapshot and the
-//! CRC (§9). The event fold lives in [`super::fold`]; the per-type projection is
-//! in [`super::defense`], and the alarm wiring lands in a later phase.
+//! CRC (§9). The event fold lives in [`super::fold`], the per-type projection is
+//! in [`super::defense`], and the alarm predicate in [`super::alarm`].
 
 use max_core::enums::UnitType;
 use max_core::geo::Point;
@@ -132,7 +132,8 @@ pub enum AlarmTrigger {
         /// The accumulated per-turn delta.
         delta: i32,
     },
-    /// The accumulated threat total crossed `ALARM_TOTAL` (level 2 — force defense).
+    /// The accumulated threat total crossed the level-1 `ALARM_TOTAL` (Evaluate) or
+    /// the level-2 `ALARM_FORCE` (Force) threshold.
     Accumulated {
         /// The accumulated threat total.
         total: i32,

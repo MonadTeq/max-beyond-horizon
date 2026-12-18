@@ -252,6 +252,11 @@ impl DriverEngine for BtDriver {
     fn tick(&mut self, blackboard: &mut AiBlackboard) -> EngineOutput {
         blackboard.begin_tick();
 
+        // Phase 6: the conjuncture fold accumulates the per-type threat from the journal
+        // before the strategic layer reads the alarm (`defense-conjuncture-strategy.md`
+        // §7, §10); the goal fold below follows the same writer pattern.
+        blackboard.fold_conjuncture_events();
+
         // The strategic layer runs before the tree tick, only for the strategy-parameterised
         // training tree (`strategic-layer-design.md` §4.1): the demo reference tree has no
         // profile to rebuild and ignores the layer.

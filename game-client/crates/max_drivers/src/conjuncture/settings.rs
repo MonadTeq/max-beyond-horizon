@@ -2,9 +2,10 @@
 //! (`docs/ai/defense-conjuncture-strategy.md` §2.4, §7).
 //!
 //! The alarm thresholds are tunable data, not canon: the initial values live here
-//! as constants and [`ConjunctureSettings::default`] carries them as a value. The
-//! settings-text parser (`StrategySettings::from_settings` analog) lands in phase
-//! 6; this phase ships the structure and the defaults only.
+//! as constants and [`ConjunctureSettings::default`] carries them as a value.
+//! [`crate::strategy::StrategySettings::from_settings`] parses the same fields
+//! from the slot's settings text (the keys are the field names), so a mission can
+//! tune the alarm without a rebuild.
 
 /// MultiType: at least this many types must fire at once.
 pub const ALARM_MIN_TYPES: usize = 2;

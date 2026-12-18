@@ -10,6 +10,7 @@ use max_core::observer::AiVisibleEventKind;
 
 use crate::bt::blackboard::ValueWeights;
 use crate::bt::profile::StrategyProfile;
+use crate::conjuncture::{AlarmLevel, ConjunctureSettings, ThreatType};
 
 use super::rules::{
     AIR_MANY_CONTINENTS, AIR_MEAN_SMALL_CELLS, HUGE_LAND_CELLS, SEA_WATER_BONUS_CAP,
@@ -231,6 +232,13 @@ pub enum StrategyTrigger {
         /// The latest significant event kind of the window.
         kind: AiVisibleEventKind,
     },
+    /// A sharp jump in the conjuncture threat fold (§7 of
+    /// `docs/ai/defense-conjuncture-strategy.md`): a forced pass inside the switch
+    /// cooldown, with the level deciding bias or hard override.
+    Alarm {
+        /// The alarm severity that fired.
+        level: AlarmLevel,
+    },
 }
 
 /// Diagnostics + the determinism anchor: what the last evaluation saw
@@ -249,8 +257,10 @@ pub struct StrategyDecision {
     pub seq: u64,
     /// The journal serial consumed by the evaluation (the event-queue anchor, §4.3).
     pub journal_seq: u64,
-    /// `true` when the R3 override (S1 divergence) forced this evaluation
-    /// (`docs/ai/strategy-triggers.md` §2).
+    /// `true` when an override forced this evaluation: the R3 override (S1
+    /// divergence, `docs/ai/strategy-triggers.md` §2) or the conjuncture alarm
+    /// (`StrategyTrigger::Alarm`); the trigger tells them apart. The alarm has its
+    /// own rate limit and never consumes the R3 counter.
     pub overridden: bool,
 }
 
@@ -303,6 +313,10 @@ pub struct StrategySettings {
     pub air_many_continents: u32,
     /// Rule 8: one continent at least this large reinforces the land postures.
     pub huge_land_cells: u32,
+    // — The conjuncture layer's tunables (`defense-conjuncture-strategy.md` §7) —
+    /// The alarm thresholds and the alarm's `Defensive` bias. The defaults are the
+    /// §2.4 constants; the settings text tunes them by field name.
+    pub conjuncture: ConjunctureSettings,
     // — The value-function weights (`playact-adoption.md` §5) —
     /// The slot's value-function weight block (defaults: the former `scoring.rs`
     /// constants). A mission tunes `V(c)` and `P(t)` without a rebuild.
@@ -329,6 +343,7 @@ impl Default for StrategySettings {
             air_mean_small_cells: AIR_MEAN_SMALL_CELLS,
             air_many_continents: AIR_MANY_CONTINENTS,
             huge_land_cells: HUGE_LAND_CELLS,
+            conjuncture: ConjunctureSettings::default(),
             value: ValueWeights::DEFAULT,
             value_overridden: false,
         }
@@ -390,6 +405,12 @@ impl StrategySettings {
     /// compatibility but does not select a profile: the difficulty owns the start.
     /// Malformed text is the disabled default — the host's text is opaque to the layer
     /// (N11).
+    ///
+    /// The conjuncture tunables are optional too, keyed by the
+    /// [`ConjunctureSettings`] field names: `alarm_min_types`, `alarm_type_weight`,
+    /// `alarm_turn_delta`, `alarm_total`, `alarm_force`, `alarm_cooldown_turns` and
+    /// `defense_bias`. A negative value is not a threshold and keeps the default; zero
+    /// is a valid tunable (it disables the trigger or the bias).
     pub fn from_settings(settings: &str) -> Self {
         let mut parsed = Self {
             raw: settings.to_string(),
@@ -451,6 +472,44 @@ impl StrategySettings {
         }
         if let Some(value) = number_setting(settings, "huge_land_cells") {
             parsed.huge_land_cells = u32::try_from(value).unwrap_or(HUGE_LAND_CELLS);
+        }
+
+        // The conjuncture tunables (`defense-conjuncture-strategy.md` §7): each key is
+        // optional; a negative value keeps the default, zero stays a valid tunable.
+        if let Some(value) = number_setting(settings, "alarm_min_types") {
+            parsed.conjuncture.alarm_min_types = usize::try_from(value)
+                .unwrap_or(parsed.conjuncture.alarm_min_types)
+                .min(ThreatType::COUNT);
+        }
+        if let Some(value) = number_setting(settings, "alarm_type_weight") {
+            if value >= 0 {
+                parsed.conjuncture.alarm_type_weight = value;
+            }
+        }
+        if let Some(value) = number_setting(settings, "alarm_turn_delta") {
+            if value >= 0 {
+                parsed.conjuncture.alarm_turn_delta = value;
+            }
+        }
+        if let Some(value) = number_setting(settings, "alarm_total") {
+            if value >= 0 {
+                parsed.conjuncture.alarm_total = value;
+            }
+        }
+        if let Some(value) = number_setting(settings, "alarm_force") {
+            if value >= 0 {
+                parsed.conjuncture.alarm_force = value;
+            }
+        }
+        if let Some(value) = number_setting(settings, "alarm_cooldown_turns") {
+            if value >= 0 {
+                parsed.conjuncture.alarm_cooldown_turns = value;
+            }
+        }
+        if let Some(value) = number_setting(settings, "defense_bias") {
+            if value >= 0 {
+                parsed.conjuncture.defense_bias = value;
+            }
         }
 
         // The value-function weights (`playact-adoption.md` §5): each key is optional

@@ -18,6 +18,32 @@
 
 ### Added
 
+- **The driver AI defends by conjuncture and raises a threat alarm.** The
+  defense-conjuncture layer (`docs/ai/defense-conjuncture-strategy.md`, phases 1–6
+  complete) folds the visible-event journal into four per-type threat/suspicion
+  channels (Naval, Air, Ground, Infiltration), projects the per-type ring pressure
+  and the counter-absence weights, and feeds the summed weight into the goal
+  arbiter's `Defense` urgency with the dominant type in the task reason; the
+  proactive recon probes (searcher and the anchor → suspicion → frontier target
+  selection) are pure data. Phase 6 wires the event-fold writer into `BtDriver::tick`
+  before the strategic pass and adds the alarm: a sharp jump (two types at the
+  per-type weight, an accumulated per-turn delta, or a sustained total) arms an
+  evaluation inside the switch cooldown with the incumbent hysteresis `X` dropped to
+  0 and `Defensive` biased by `CONJUNCTURE_DEFENSE_BIAS`; the level-2 total
+  hard-forces `Defensive` and logs `Alarm: forced Defensive (total <n>)`. The alarm
+  has its own rate limit (`ThreatConjuncture.alarm`) and never consumes the R3
+  counter; the trigger is `StrategyTrigger::Alarm`, and the thresholds are parsed
+  from the driver settings (`alarm_min_types`, `alarm_type_weight`,
+  `alarm_turn_delta`, `alarm_total`, `alarm_force`, `alarm_cooldown_turns`,
+  `defense_bias`). Tests: `conjuncture::alarm_tests`, the
+  `conjuncture_tick` integration suite (fold writer, incremental `fold == rebuild`,
+  resync repair, two-run tick) and `tests/ai/conjuncture_strategy.rs` (Force,
+  Evaluate with cooldown bypass and bias, the alarm's own cooldown and the
+  `driver_seed`/`DriverRng` two-run pin). No CRC or golden re-pin:
+  `phase5_ai_determinism` and `p7` stay 16/16, and the QA `production.qa` frames
+  decode pixel-identical to the pre-change run (the frames' pre-existing platform
+  drift is unchanged); the built-in `AiPlayer` and the oracles are untouched.
+
 - **The strategic layer scores with the match goal.** The goal-weight layer
   (`docs/ai/ai-goal-weight-architecture.md`, phases 1–6 complete) now feeds its
   `GoalProfile.strategy_bias` into the driver tick: the cadence scores call

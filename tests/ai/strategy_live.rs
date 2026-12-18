@@ -5,9 +5,10 @@
 //! `PR-A-017`: the layer ships inside the reference driver, so the live proof is a real
 //! match, not a unit call: a driver-led slot plays a 45-round match on a two-island map
 //! with `{"strategy":"auto"}`, and the HUD log of the run carries the canonical strategy
-//! lines — a switch when the analysis changes, or the R3 override line when the
-//! incumbent's signature production never appears
-//! (`docs/ai/strategic-layer-risks.md` §4: "every switch is visible").
+//! lines — a switch when the analysis changes, the R3 override line when the
+//! incumbent's signature production never appears, or the conjuncture alarm's forced
+//! `Defensive` line on a sustained threat (`docs/ai/strategic-layer-risks.md` §4:
+//! "every switch is visible").
 //!
 //! The run is the same turn machine the training harness uses (`begin_round` →
 //! `next_team` → the driver's polls → `enter_end_turn`); the built-in AI plays the
@@ -133,7 +134,8 @@ fn pr_a_017_a_live_bt_tree_match_logs_its_strategy_switches() {
 
         assert!(
             line.starts_with("Strategy changed: ")
-                || line == "Strategy override: S1 divergence, forcing re-evaluation",
+                || line == "Strategy override: S1 divergence, forcing re-evaluation"
+                || line.starts_with("Alarm: forced Defensive (total "),
             "the HUD line is not canonical: {line}"
         );
     }
@@ -151,8 +153,11 @@ fn pr_a_017_a_live_bt_tree_match_logs_its_strategy_switches() {
         switches >= 1
             || log
                 .iter()
-                .any(|line| line == "Strategy override: S1 divergence, forcing re-evaluation"),
-        "the layer must report a switch or an override over {ROUNDS} rounds: {log:?}"
+                .any(|line| line == "Strategy override: S1 divergence, forcing re-evaluation")
+            || log
+                .iter()
+                .any(|line| line.starts_with("Alarm: forced Defensive (total ")),
+        "the layer must report a switch, an override or an alarm over {ROUNDS} rounds: {log:?}"
     );
     assert!(
         log.iter()

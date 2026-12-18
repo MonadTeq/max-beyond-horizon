@@ -41,10 +41,21 @@
 //! `Defensive`, and the override resets the cooldown (the new strategy's age starts at
 //! zero). It is logged as the canonical `Strategy override: S1 divergence, forcing
 //! re-evaluation` line.
+//!
+//! # The conjuncture alarm (§7 of `defense-conjuncture-strategy.md`)
+//!
+//! A sharp jump in the folded threat arms an evaluation inside the cooldown at the
+//! slot's own `TurnStart` within the window: the pass bypasses and restarts the switch
+//! cooldown, drops the incumbent hysteresis bonus `X` to 0 and biases `Defensive` by
+//! [`super::StrategySettings::conjuncture`]'s `defense_bias`. The level-2 alarm
+//! (`Force`) writes `Defensive` directly and logs `Alarm: forced Defensive (total
+//! <n>)`. The alarm's rate limit is its own (`ALARM_COOLDOWN_TURNS`, recorded on the
+//! posture) and never consumes the R3 counter.
 
 use max_core::observer::{AiVisibleEventKind, ViewPhaseKind};
 
 use crate::bt::AiBlackboard;
+use crate::conjuncture::{AlarmLevel, AlarmTrigger};
 
 use super::cooldown::SwitchCooldown;
 use super::rules::{
@@ -112,6 +123,23 @@ pub fn evaluation_request(
         return None;
     }
 
+    // The conjuncture alarm (§7 of `defense-conjuncture-strategy.md`): a sharp jump in
+    // the folded threat arms a forced pass at the slot's own `TurnStart` inside the
+    // window. Its rate limit lives on the posture (`ThreatConjuncture.alarm`), separate
+    // from the R3 counter; the pass bypasses the switch cooldown.
+    if let Some(signal) = crate::conjuncture::alarm_signal_with(
+        blackboard.threat_conjuncture(),
+        turn,
+        &settings.conjuncture,
+    ) {
+        return Some(EvaluationRequest {
+            trigger: StrategyTrigger::Alarm {
+                level: signal.level,
+            },
+            overridden: true,
+        });
+    }
+
     // R3: the strong "the strategy failed" signal fires inside the cooldown. The
     // override is itself rate-limited to one window: a divergent incumbent that cannot
     // be replaced must not force an evaluation every turn.
@@ -169,6 +197,20 @@ pub fn tick_with_gate(
 ) -> Option<StrategyDecision> {
     let request = evaluation_request(blackboard, settings)?;
     let first = blackboard.last_evaluation().is_none();
+    let turn = blackboard.view().map_or(0, |view| view.phase.turn_counter);
+
+    // The signal of an alarm pass: the trigger records the level, the signal carries
+    // the total and the firing types for the record and the canonical log line. The
+    // predicate is pure and the posture has not been stamped yet, so it returns the
+    // same signal the request was built from.
+    let alarm = match request.trigger {
+        StrategyTrigger::Alarm { .. } => crate::conjuncture::alarm_signal_with(
+            blackboard.threat_conjuncture(),
+            turn,
+            &settings.conjuncture,
+        ),
+        _ => None,
+    };
 
     let scores = if first {
         // At MatchStart no scoring is consulted (§4.2): the configured baseline wins.
@@ -181,6 +223,34 @@ pub fn tick_with_gate(
 
     let chosen = if first {
         resolve_random(starting_strategy_for_goal(blackboard, settings))
+    } else if let Some(signal) = alarm.filter(|signal| signal.level == AlarmLevel::Force) {
+        // The conjuncture alarm, level 2: the sustained siege hard-overrides the score
+        // comparison. A real switch restarts the cooldown gate and is logged as the
+        // canonical alarm line (`defense-conjuncture-strategy.md` §7).
+        if blackboard
+            .current_strategy()
+            .is_some_and(|current| current.strategy != Strategy::Defensive)
+        {
+            cooldown.restart(turn);
+        }
+
+        let total = match signal.trigger {
+            AlarmTrigger::Accumulated { total } => total,
+            _ => 0,
+        };
+        let line = format!("Alarm: forced Defensive (total {total})");
+
+        blackboard.push_strategy_log(line.clone());
+        tracing::info!("{line}");
+
+        Strategy::Defensive
+    } else if alarm.is_some() {
+        // The conjuncture alarm, level 1: the biased deterministic selection still
+        // decides. The pass bypasses the cooldown and drops the incumbent hysteresis X
+        // to 0, so a challenger needs one point of lead instead of `X + 1` (§7).
+        let challenger = evaluate_strategy_for_goal(blackboard, settings);
+
+        choose_with_gate(blackboard, &scores, challenger, true, 0, cooldown)
     } else if settings.allow_roll {
         let rolled = resolve_random(super::rules::roll_strategy(blackboard.rng_mut(), &scores));
 
@@ -192,8 +262,6 @@ pub fn tick_with_gate(
             .map(|directive| directive.strategy);
 
         if incumbent.is_some_and(|previous| previous != rolled) {
-            let turn = blackboard.view().map_or(0, |view| view.phase.turn_counter);
-
             cooldown.restart(turn);
         }
 
@@ -208,11 +276,17 @@ pub fn tick_with_gate(
             blackboard,
             &scores,
             challenger,
-            settings,
             request.overridden,
+            settings.min_score_margin,
             cooldown,
         )
     };
+
+    // The pass consumes the alarm: the record is the posture's alarm field (the
+    // log/report anchor and the alarm's own rate limit, separate from R3).
+    if let Some(signal) = alarm {
+        blackboard.record_alarm(signal);
+    }
 
     apply_directive_scored(
         blackboard,
@@ -245,19 +319,23 @@ pub fn choose(
         blackboard,
         scores,
         challenger,
-        settings,
         overridden,
+        settings.min_score_margin,
         &mut cooldown,
     )
 }
 
 /// The score-margin and cooldown decision over an explicit playact gate.
+///
+/// `margin` is the incumbent hysteresis bonus `X`: the regular pass and the R3
+/// override use `settings.min_score_margin`; the conjuncture alarm drops it to `0`
+/// (`defense-conjuncture-strategy.md` §7).
 fn choose_with_gate(
     blackboard: &AiBlackboard,
     scores: &StrategyScores,
     challenger: Strategy,
-    settings: &StrategySettings,
     overridden: bool,
+    margin: i32,
     cooldown: &mut SwitchCooldown,
 ) -> Strategy {
     let Some(current) = blackboard.current_strategy() else {
@@ -274,7 +352,7 @@ fn choose_with_gate(
     let incumbent_score = i32::from(scores.score(incumbent));
     let challenger_score = i32::from(scores.score(challenger));
     let needed = incumbent_score
-        .saturating_add(settings.min_score_margin.max(0))
+        .saturating_add(margin.max(0))
         .saturating_add(1);
 
     if challenger_score < needed {

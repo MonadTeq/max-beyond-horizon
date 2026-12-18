@@ -7,7 +7,7 @@
 
 use std::collections::VecDeque;
 
-use crate::strategy::{Directive, StrategyDecision};
+use crate::strategy::{Directive, StrategyDecision, StrategyTrigger};
 
 use super::{AiBlackboard, AiBlackboardState};
 
@@ -119,7 +119,9 @@ impl AiBlackboard {
             strategy.last_switch_turn = Some(decision.turn);
         }
 
-        if decision.overridden {
+        // The R3 override and the conjuncture alarm never share a counter: the alarm
+        // records its own rate limit on the posture (`ThreatConjuncture.alarm`).
+        if decision.overridden && !matches!(decision.trigger, StrategyTrigger::Alarm { .. }) {
             strategy.override_turn = Some(decision.turn);
         }
     }

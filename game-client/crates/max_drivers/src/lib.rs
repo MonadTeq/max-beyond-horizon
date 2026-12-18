@@ -93,9 +93,10 @@ pub use bt::{
     STRATEGY_LOG_CAPACITY,
 };
 pub use conjuncture::{
-    apply_event as apply_conjuncture_event, apply_event_attributed, choose_recon_domain, classify,
-    countermeasure_absent, countermeasure_absent_of, defense_weight, defense_weight_of,
-    defense_weights, defense_weights_from_view, defense_weights_of, dominant,
+    alarm_signal, alarm_signal_with, apply_event as apply_conjuncture_event,
+    apply_event_attributed, choose_recon_domain, classify, countermeasure_absent,
+    countermeasure_absent_of, defense_weight, defense_weight_of, defense_weights,
+    defense_weights_from_view, defense_weights_of, dominant,
     event_delta as conjuncture_event_delta, event_delta_attributed,
     fold_events as fold_conjuncture_events, fold_journal as fold_conjuncture_journal,
     infer_attacker, per_type_pressure, per_type_pressure_from_units, per_type_threat,

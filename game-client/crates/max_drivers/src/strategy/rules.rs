@@ -72,7 +72,10 @@ use crate::rng::DriverRng;
 
 use super::geography::{Geography, DEFAULT_PROXIMITY_RANGE};
 use super::triggers::{override_line, pending_trigger, switch_line};
-use super::types::{Directive, Strategy, StrategyDecision, StrategyScores, StrategySettings};
+use super::types::{
+    Directive, Strategy, StrategyDecision, StrategyScores, StrategySettings, StrategyTrigger,
+};
+use super::units::{is_air, is_armor, is_hull};
 
 /// Turns an enemy census record stays "fresh" for the composition nudge — one
 /// evaluation window (`strategy-triggers.md` §3, the N = 10 cadence).
@@ -311,12 +314,13 @@ pub fn score_strategies_with_profile(
 ///
 /// A slot without an observation falls back to [`score_strategies_with`], so a missing
 /// view never invents a goal. This is the driver tick's goal-aware scoring entry point
-/// (`ai-goal-weight-architecture.md` §7.1, phase 6).
+/// (`ai-goal-weight-architecture.md` §7.1, phase 6). A pending conjuncture alarm adds
+/// its `Defensive` bias on top, the `defense-conjuncture-strategy.md` §7 pass bias.
 pub fn score_strategies_for_goal(
     blackboard: &AiBlackboard,
     settings: &StrategySettings,
 ) -> StrategyScores {
-    match blackboard.view() {
+    let mut scores = match blackboard.view() {
         Some(view) => {
             let goal = crate::goal::Goal::of_view(view);
             let profile = GoalProfile::for_goal(goal, settings.opponent);
@@ -324,7 +328,25 @@ pub fn score_strategies_for_goal(
             score_strategies_with_profile(blackboard, settings, &profile)
         }
         None => score_strategies_with(blackboard, settings),
+    };
+    let turn = blackboard.view().map_or(0, |view| view.phase.turn_counter);
+
+    // The conjuncture alarm adds its `Defensive` bias before the selection while a
+    // signal is pending (`defense-conjuncture-strategy.md` §7, §8.4).
+    if crate::conjuncture::alarm_signal_with(
+        blackboard.threat_conjuncture(),
+        turn,
+        &settings.conjuncture,
+    )
+    .is_some()
+    {
+        let bonus = u16::try_from(settings.conjuncture.defense_bias.max(0)).unwrap_or(u16::MAX);
+        let defensive = scores.score(Strategy::Defensive).saturating_add(bonus);
+
+        scores.set(Strategy::Defensive, defensive);
     }
+
+    scores
 }
 
 /// The strategy table from a bare geography — the pre-observation form used by
@@ -599,7 +621,9 @@ pub(crate) fn apply_directive_scored(
         switched,
     );
 
-    if overridden {
+    // The R3 override logs the S1 line; the conjuncture alarm has its own canonical
+    // line and never masquerades as R3.
+    if overridden && !matches!(trigger, StrategyTrigger::Alarm { .. }) {
         let line = override_line();
 
         blackboard.push_strategy_log(line.clone());
@@ -766,34 +790,4 @@ fn event_pressure(blackboard: &AiBlackboard) -> [i32; Strategy::COUNT] {
 /// A pressure component clamped to ±[`PRESSURE_CAP`] (A3 §3).
 fn clamp_pressure(value: i32) -> i32 {
     value.clamp(-PRESSURE_CAP, PRESSURE_CAP)
-}
-
-/// Whether the type is an air-frame type (the A1 §3.4 Air identity).
-pub(crate) fn is_air(unit_type: UnitType) -> bool {
-    matches!(
-        unit_type,
-        UnitType::Fighter | UnitType::Bomber | UnitType::Awac
-    )
-}
-
-/// Whether the type is an armored ground type (the A1 §3.4 TankHorde identity).
-pub(crate) fn is_armor(unit_type: UnitType) -> bool {
-    matches!(
-        unit_type,
-        UnitType::Tank | UnitType::AssaultGun | UnitType::RocketLauncher | UnitType::MissileCrawler
-    )
-}
-
-/// Whether the type is a hull (the A1 §3.4 Sea identity).
-pub(crate) fn is_hull(unit_type: UnitType) -> bool {
-    matches!(
-        unit_type,
-        UnitType::Escort
-            | UnitType::Corvette
-            | UnitType::Gunboat
-            | UnitType::Submarine
-            | UnitType::MissileCruiser
-            | UnitType::SeaTransport
-            | UnitType::CargoShip
-    )
 }

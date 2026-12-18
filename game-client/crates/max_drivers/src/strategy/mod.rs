@@ -48,6 +48,7 @@ mod geography;
 mod rules;
 mod triggers;
 mod types;
+mod units;
 
 pub use cooldown::SwitchCooldown;
 pub use geography::{ContinentShape, Geography, DEFAULT_PROXIMITY_RANGE, VIABLE_SITE_SIDE};

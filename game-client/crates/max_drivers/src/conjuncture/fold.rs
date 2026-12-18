@@ -25,9 +25,9 @@
 //! live posture uses the visible attacker while the reference fold over an event
 //! sequence stays a pure function of that sequence.
 //!
-//! The fold is not called on the driver tick path yet (§10: the goal and
-//! strategy integration lands later). It consumes no RNG and touches no snapshot
-//! or CRC state.
+//! The driver tick folds the journal through the blackboard writer before the
+//! strategic pass, so the alarm sees the current posture. The fold consumes no RNG
+//! and touches no snapshot or CRC state.
 
 use std::collections::VecDeque;
 
