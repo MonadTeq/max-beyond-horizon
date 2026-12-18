@@ -578,6 +578,20 @@ fn supply_builder(
                 .filter(|unit| unit.id != builder.id)
                 .filter(|unit| unit.orders != UnitOrder::Transfer)
                 .filter(|unit| max_core::victory::cargo_type_of(unit.unit_type) == raw)
+                // `TaskGetMaterials::FindTruck`: only a parked mobile truck may supply a
+                // builder. A builder that is walking to or raising its own site is not a
+                // truck — turning it into a transfer source overwrites its `ORDER_BUILD`
+                // and leaves the site (e.g. a connector) half-built forever.
+                .filter(|unit| {
+                    if unit.flags & unit_flags::STATIONARY != 0 {
+                        return true;
+                    }
+
+                    !heuristics::is_building(unit)
+                        && blackboard.construction_type(UnitId(unit.id)).is_none()
+                        && (unit.orders == UnitOrder::Await
+                            || (unit.orders == UnitOrder::Move && unit.speed == 0))
+                })
                 .filter(|unit| match unit.complex {
                     Some(complex_id) => view
                         .economy

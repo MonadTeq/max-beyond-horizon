@@ -9724,21 +9724,13 @@ fn an_engineer_connects_a_structure_that_is_still_building() {
     );
     universe.unit_mut(engineer).expect("engineer").storage = 60;
 
-    let (orders, _) = tick_training(&universe);
-    let decoded = decode(&orders);
-    let connector = decoded
-        .iter()
-        .find(|entry| {
-            entry.unit == engineer.0
-                && entry.order == Some(UnitOrder::Build)
-                && entry.build_list == vec![UnitType::Connector]
-        })
-        .unwrap_or_else(|| panic!("the engineer must start a connector: {decoded:?}"));
+    // The connector cell shares an edge with the connected complex, so the engineer
+    // walks onto it and raises the `CNCT_4W` there (the shared construction tail).
+    let site = walk_to_the_site_and_build(&mut universe, engineer, UnitType::Connector);
 
     assert!(
-        chebyshev(connector.target, Point::new(20, 20)) <= 2,
-        "the connector cell touches the connected complex: {:?}",
-        connector.target
+        chebyshev(site, Point::new(20, 20)) <= 2,
+        "the connector cell touches the connected complex: {site:?}"
     );
 }
 
@@ -9928,6 +9920,325 @@ fn an_empty_engineer_is_supplied_and_the_connector_completes() {
     assert!(
         !builder.build_paused,
         "the connector build must not stay paused for materials"
+    );
+}
+
+/// The connector chain joins a factory first: a factory is the priority target even when
+/// another detached structure stands nearer to the base (root analysis §1.3, invariant
+/// §5.1(a)). The old Chebyshev ranking walked south toward the closer generator.
+#[test]
+fn the_connector_chain_prefers_a_detached_factory() {
+    let mut universe = land_world();
+
+    spawn(
+        &mut universe,
+        UnitType::PowerStation,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    spawn(
+        &mut universe,
+        UnitType::LightVehiclePlant,
+        TeamId::RED,
+        Point::new(30, 20),
+    );
+    spawn(
+        &mut universe,
+        UnitType::PowerGenerator,
+        TeamId::RED,
+        Point::new(20, 30),
+    );
+    let engineer = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(34, 34),
+    );
+    universe.unit_mut(engineer).expect("engineer").storage = 100;
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+    let order = decoded
+        .iter()
+        .find(|entry| {
+            entry.unit == engineer.0
+                && matches!(entry.order, Some(UnitOrder::Move | UnitOrder::Build))
+        })
+        .unwrap_or_else(|| panic!("the engineer must start the connector chain: {decoded:?}"));
+
+    assert_eq!(
+        order.target,
+        Point::new(22, 20),
+        "the chain must head east toward the factory, not south toward the nearer generator"
+    );
+}
+
+/// The connector chain actually **merges** a detached factory: every chosen cell shares an
+/// edge with the connected complex (a 1×1 `CNCT_4W` never merges diagonally), and the
+/// factory ends in the primary complex (root analysis §1.3/§5.1(a,b)).
+#[test]
+fn the_connector_chain_joins_a_detached_factory() {
+    let mut universe = land_world();
+
+    let base = spawn(
+        &mut universe,
+        UnitType::PowerStation,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let factory = spawn(
+        &mut universe,
+        UnitType::LightVehiclePlant,
+        TeamId::RED,
+        Point::new(26, 26),
+    );
+    let engineer = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(34, 34),
+    );
+    universe.unit_mut(engineer).expect("engineer").storage = 100;
+
+    let primary = universe
+        .snapshot()
+        .unit(base)
+        .and_then(|unit| unit.complex)
+        .expect("the base stands in its own complex");
+
+    for step in 0..32 {
+        let (orders, _) = tick_training(&universe);
+        let decoded = decode(&orders);
+        let order = decoded
+            .iter()
+            .find(|entry| {
+                entry.unit == engineer.0
+                    && matches!(entry.order, Some(UnitOrder::Move | UnitOrder::Build))
+            })
+            .unwrap_or_else(|| panic!("the connector chain stopped at step {step}: {decoded:?}"));
+
+        let connector = spawn(
+            &mut universe,
+            UnitType::Connector,
+            TeamId::RED,
+            order.target,
+        );
+        let merged = universe
+            .snapshot()
+            .unit(connector)
+            .and_then(|unit| unit.complex)
+            == Some(primary);
+        assert!(
+            merged,
+            "the connector at {:?} must merge into the primary complex, not stand diagonal: step {step}",
+            order.target
+        );
+
+        if universe
+            .snapshot()
+            .unit(factory)
+            .and_then(|unit| unit.complex)
+            == Some(primary)
+        {
+            return;
+        }
+    }
+
+    panic!("the connector chain did not join the detached factory within 32 cells");
+}
+
+/// Only one connector is in flight: a busy builder (walking to or raising a connector)
+/// keeps the chain's other builders free for storage and production. Without the guard a
+/// second builder starts the same chain and the whole builder pool is consumed.
+#[test]
+fn a_busy_connector_builder_blocks_a_second_connector() {
+    let mut universe = land_world();
+
+    spawn(
+        &mut universe,
+        UnitType::PowerStation,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    spawn(
+        &mut universe,
+        UnitType::PowerGenerator,
+        TeamId::RED,
+        Point::new(30, 20),
+    );
+    let busy = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    let spare = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(24, 20),
+    );
+    {
+        let unit = universe.unit_mut(busy).expect("engineer");
+        unit.orders = UnitOrder::Move;
+        unit.state = UnitOrderState::ExecutingOrder;
+    }
+
+    let mut blackboard = blackboard_of(&universe, TeamId::RED);
+    blackboard.remember_construction_site(busy, UnitType::Connector, Point::new(22, 20));
+    let mut driver = BtDriver::training();
+    let output = driver.tick(&mut blackboard);
+    let decoded = decode(&output.orders);
+
+    assert!(
+        decoded.iter().all(|entry| entry.unit != spare.0),
+        "the spare builder must not start a second connector while one is in flight: {decoded:?}"
+    );
+}
+
+/// A committed connector site that another branch occupied is re-planned instead of
+/// holding the chain forever without a free builder for the next cell.
+#[test]
+fn a_stale_connector_site_is_replanned() {
+    let mut universe = land_world();
+
+    spawn(
+        &mut universe,
+        UnitType::PowerStation,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    spawn(
+        &mut universe,
+        UnitType::LightVehiclePlant,
+        TeamId::RED,
+        Point::new(30, 20),
+    );
+    let walking = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(22, 21),
+    );
+    let spare = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(24, 21),
+    );
+    universe.unit_mut(spare).expect("engineer").storage = 100;
+    // Another own structure now stands on the committed connector cell.
+    spawn(
+        &mut universe,
+        UnitType::PowerGenerator,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    {
+        let unit = universe.unit_mut(walking).expect("engineer");
+        unit.orders = UnitOrder::Move;
+        unit.state = UnitOrderState::ExecutingOrder;
+    }
+
+    let mut blackboard = blackboard_of(&universe, TeamId::RED);
+    blackboard.remember_construction_site(walking, UnitType::Connector, Point::new(22, 20));
+    let mut driver = BtDriver::training();
+    let output = driver.tick(&mut blackboard);
+    let decoded = decode(&output.orders);
+    let order = decoded
+        .iter()
+        .find(|entry| {
+            entry.unit == spare.0 && matches!(entry.order, Some(UnitOrder::Move | UnitOrder::Build))
+        })
+        .unwrap_or_else(|| {
+            panic!("the stale connector site must be re-planned with the free builder: {decoded:?}")
+        });
+
+    assert_ne!(
+        order.target,
+        Point::new(22, 20),
+        "the occupied committed cell must not be reused"
+    );
+}
+
+/// The fuel-floor reachability: a mine that draws fuel and a complex without a fuel
+/// storage orders the `FDUMP`, so the complex can accumulate `fuel > 10` and the factory
+/// floor becomes attainable (root analysis §2.2/§5.2).
+#[test]
+fn a_mine_on_fuel_orders_a_fuel_storage() {
+    let mut universe = land_world();
+
+    put_resource(&mut universe, Point::new(20, 21), 20, ResourceKind::Fuel);
+    spawn(
+        &mut universe,
+        UnitType::MiningStation,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let engineer = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(24, 24),
+    );
+
+    let site = walk_to_the_site_and_build(&mut universe, engineer, UnitType::FuelStorage);
+    assert!(
+        heuristics::in_bounds(site),
+        "the fuel storage must be ordered on a real site: {site:?}"
+    );
+}
+
+/// A builder that is already raising its own site must not be used as a supply truck for
+/// another builder: the transfer would overwrite its `ORDER_BUILD` and leave the site
+/// half-built forever (`TaskGetMaterials::FindTruck` takes only a parked truck).
+#[test]
+fn a_building_builder_is_not_a_supply_source() {
+    let mut universe = land_world();
+
+    put_resource(&mut universe, Point::new(26, 26), 20, ResourceKind::Raw);
+    spawn(
+        &mut universe,
+        UnitType::PowerStation,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let building = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(24, 24),
+    );
+    {
+        let unit = universe.unit_mut(building).expect("constructor");
+        unit.build_list = vec![UnitType::PowerStation];
+        unit.build_time = 3;
+        unit.orders = UnitOrder::Build;
+        unit.state = UnitOrderState::BuildInProgress;
+        unit.storage = 10;
+    }
+    // A free builder that needs raw for the next construction.
+    let waiting = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(22, 22),
+    );
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+
+    assert!(
+        decoded
+            .iter()
+            .all(|entry| !(entry.unit == building.0 && entry.order == Some(UnitOrder::Transfer))),
+        "the builder raising PowerStation must not become the supply source: {decoded:?}"
+    );
+    assert!(
+        decoded
+            .iter()
+            .all(|entry| entry.unit != waiting.0 || entry.order != Some(UnitOrder::Build)),
+        "the waiting builder must not start a build from the stolen cargo: {decoded:?}"
     );
 }
 

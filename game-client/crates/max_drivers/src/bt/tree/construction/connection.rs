@@ -1,4 +1,4 @@
-//! Base connection: the oracle's `TaskConnectionAssistant` в†’
+//! Base connection: the oracle's `TaskConnectionAssistant` →
 //! `TaskManageBuildings::ReconnectBuildings` (`taskmanagebuildings.cpp:2441-2519`).
 //!
 //! The oracle reconnects the built component first and then the construction squares of
@@ -18,8 +18,50 @@ struct PlannedStructure {
     site: Point,
 }
 
+/// A footprint cell of a detached structure the connector chain must join, with the
+/// priority of its type (a factory is joined before the other structures).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ConnectionTarget {
+    cell: Point,
+    priority: u8,
+}
+
+/// Whether two cells share an edge (the merge adjacency of a 1×1 `CNCT_4W`).
+///
+/// `UpdateConnectors` links a non-quad structure to its four orthogonal neighbours
+/// only (`complex.rs:603-672`), so a diagonal neighbour never joins the complex.
+fn orthogonally_adjacent(left: Point, right: Point) -> bool {
+    (left.x - right.x).abs() + (left.y - right.y).abs() == 1
+}
+
+/// The four orthogonal neighbours of a cell, in a stable order.
+fn orthogonal_neighbours(cell: Point) -> [Point; 4] {
+    [
+        Point::new(cell.x, cell.y.saturating_sub(1)),
+        Point::new(cell.x, cell.y.saturating_add(1)),
+        Point::new(cell.x.saturating_sub(1), cell.y),
+        Point::new(cell.x.saturating_add(1), cell.y),
+    ]
+}
+
+/// The rectilinear (orthogonal-steps) distance of the connector graph.
+fn manhattan(left: Point, right: Point) -> i16 {
+    (left.x - right.x).abs() + (left.y - right.y).abs()
+}
+
+/// The ranking priority of a connection target: a factory joins the primary complex
+/// first, then every other stationary structure (`factory-connect-production-root.md`
+/// §1.3).
+fn connection_priority(unit_type: UnitType) -> u8 {
+    if max_core::is_factory(unit_type) {
+        0
+    } else {
+        1
+    }
+}
+
 /// Whether a planned structure joins the primary complex on its own (a footprint cell
-/// touches a connected member, the connector graph's 8-neighbour adjacency).
+/// shares an edge with a connected member, the merge adjacency of a 1×1 `CNCT_4W`).
 fn touches_primary(blackboard: &AiBlackboard, plan: PlannedStructure) -> bool {
     let Some(primary) = super::super::conditions::primary_complex(blackboard) else {
         return false;
@@ -43,7 +85,7 @@ fn touches_primary(blackboard: &AiBlackboard, plan: PlannedStructure) -> bool {
         target.iter().any(|cell| {
             cells
                 .iter()
-                .any(|other| blackboard::chebyshev(*cell, *other) <= 1)
+                .any(|other| orthogonally_adjacent(*cell, *other))
         })
     })
 }
@@ -123,13 +165,106 @@ fn unconnected_plans(blackboard: &AiBlackboard) -> Vec<PlannedStructure> {
         .collect()
 }
 
+/// Whether a committed connector site is still a usable chain cell: free land that shares
+/// an edge with the primary complex. A stale commitment (another branch raised a building
+/// on the cell while the builder walked) must not hold the chain forever.
+fn connector_site_valid(blackboard: &AiBlackboard, builder_id: UnitId, site: Point) -> bool {
+    let Some(view) = blackboard.view() else {
+        return false;
+    };
+    let Some(primary) = super::super::conditions::primary_complex(blackboard) else {
+        return false;
+    };
+
+    if !heuristics::in_bounds(site) || !heuristics::is_land(view, site) {
+        return false;
+    }
+
+    let occupied = view.own_units.iter().any(|unit| {
+        unit.id != builder_id.0
+            && heuristics::footprint_cells(
+                unit.grid,
+                if unit.flags & unit_flags::STATIONARY != 0 {
+                    heuristics::unit_footprint(unit.unit_type).max(1)
+                } else {
+                    1
+                },
+            )
+            .contains(&site)
+    }) || view.visible_units.iter().any(|unit| {
+        heuristics::footprint_cells(
+            unit.grid,
+            if heuristics::unit_flags_for(unit.unit_type) & unit_flags::STATIONARY != 0 {
+                heuristics::unit_footprint(unit.unit_type).max(1)
+            } else {
+                1
+            },
+        )
+        .contains(&site)
+    });
+
+    if occupied {
+        return false;
+    }
+
+    blackboard.own_units().iter().any(|unit| {
+        if unit.hits == 0
+            || unit.flags & unit_flags::STATIONARY == 0
+            || unit.complex != Some(primary)
+        {
+            return false;
+        }
+
+        heuristics::footprint_cells(unit.grid, heuristics::unit_footprint(unit.unit_type).max(1))
+            .iter()
+            .any(|cell| orthogonally_adjacent(*cell, site))
+    })
+}
+
+/// The builder that may place the next connector now, if any.
+///
+/// Only one connector may be in flight: a builder walking to or raising a connector is
+/// the chain's active builder, and while it is busy no second builder is taken for the
+/// same chain. Otherwise the connector branch would consume every free builder and
+/// starve the storage, production and expansion branches (the oracle plans the whole
+/// chain in one pass and lets the other tasks continue).
+fn connector_builder(blackboard: &AiBlackboard) -> Option<ViewUnit> {
+    let active = blackboard.own_builders().into_iter().find(|unit| {
+        let id = UnitId(unit.id);
+
+        if blackboard.construction_type(id) == Some(UnitType::Connector) {
+            return blackboard
+                .construction_site(id)
+                .is_some_and(|site| connector_site_valid(blackboard, id, site));
+        }
+
+        heuristics::is_building(unit) && unit.build_list.contains(&UnitType::Connector)
+    });
+
+    if let Some(active) = active {
+        // A committed walk continues once its builder can be ordered again; a builder
+        // already raising the connector holds the branch (it completes on its own).
+        let committed =
+            blackboard.construction_type(UnitId(active.id)) == Some(UnitType::Connector);
+
+        return (committed
+            && heuristics::can_be_ordered(active)
+            && !heuristics::is_building(active))
+        .then(|| active.clone());
+    }
+
+    blackboard
+        .own_builders()
+        .into_iter()
+        .filter(|unit| heuristics::can_be_ordered(unit) && !heuristics::is_building(unit))
+        .filter(|unit| max_core::can_build(unit.unit_type, UnitType::Connector))
+        .min_by_key(|unit| unit.id)
+        .cloned()
+}
+
 /// Whether an engineer can place the next connector now.
 fn connector_builder_available(blackboard: &AiBlackboard) -> bool {
-    blackboard.own_builders().into_iter().any(|unit| {
-        heuristics::can_be_ordered(unit)
-            && !heuristics::is_building(unit)
-            && max_core::can_build(unit.unit_type, UnitType::Connector)
-    })
+    connector_builder(blackboard).is_some()
 }
 
 /// Whether the built pass has a detached own building to reconnect
@@ -155,26 +290,26 @@ pub fn reconnect_building_leaf() -> BoxedNode<AiBlackboard> {
 }
 
 /// [`reconnect_building_leaf`]: build the first connector cell of the shortest free
-/// route from the connected base to the nearest detached target.
+/// route from the connected base to the priority detached target.
 fn reconnect_building(blackboard: &mut AiBlackboard, outbox: &mut Outbox) -> Status {
-    let builder = blackboard
-        .own_builders()
-        .into_iter()
-        .filter(|unit| heuristics::can_be_ordered(unit) && !heuristics::is_building(unit))
-        .filter(|unit| max_core::can_build(unit.unit_type, UnitType::Connector))
-        .min_by_key(|unit| unit.id)
-        .cloned();
-
-    let Some(builder) = builder else {
+    let Some(builder) = connector_builder(blackboard) else {
         return Status::Failure;
     };
 
     let builder_id = UnitId(builder.id);
 
-    // A committed walk keeps its target until the engineer reaches the cell.
+    // A committed walk keeps its target until the engineer reaches the cell. A stale
+    // target (another branch raised a building on it, or the complex moved away) is
+    // forgotten: the chain re-plans from the current complex.
     let committed = blackboard
         .construction_site(builder_id)
-        .filter(|_| blackboard.construction_type(builder_id) == Some(UnitType::Connector));
+        .filter(|_| blackboard.construction_type(builder_id) == Some(UnitType::Connector))
+        .filter(|site| connector_site_valid(blackboard, builder_id, *site));
+
+    if committed.is_none() && blackboard.construction_type(builder_id) == Some(UnitType::Connector)
+    {
+        blackboard.forget_construction_site(builder_id);
+    }
 
     let Some(site) = committed.or_else(|| connector_site(blackboard, builder_id)) else {
         return Status::Failure;
@@ -193,17 +328,19 @@ fn contains_cell(cells: &[Point], cell: Point) -> bool {
 /// The connector cell next to the connected complex on the way to a detached own
 /// building or an unconnected construction site.
 ///
-/// Every free cell touching a connected own building (8-neighbour cells, the connector
-/// graph's adjacency) is ranked by its Chebyshev distance to the target footprint; the
-/// closest one wins, ties by cell order (deterministic, no RNG). Each turn's engineer
+/// The candidate cell must share an edge with the connected complex: a 1×1 `CNCT_4W`
+/// merges only orthogonally (`complex.rs:603-672`), so a diagonal neighbour would be a
+/// stranded connector. The candidates are ranked by `(target priority, orthogonal
+/// distance)`: a factory is joined before any other structure, then the nearest target
+/// footprint wins, ties by cell order (deterministic, no RNG). Each turn's engineer
 /// raises one `CNCT_4W` and the next turn ranks from the extended complex, so the chain
-/// walks from the base to the target one cell at a time — the oracle's
-/// `TaskConnectionAssistant` direction, without its full `AccessMap`.
+/// walks from the base to the target one cell at a time and always merges at the end —
+/// the oracle's `TaskConnectionAssistant` direction, without its full `AccessMap`.
 fn connector_site(blackboard: &AiBlackboard, ignore: UnitId) -> Option<Point> {
     let view = blackboard.view()?;
     let primary = super::super::conditions::primary_complex(blackboard)?;
 
-    let mut target_cells: Vec<Point> = Vec::new();
+    let mut targets: Vec<ConnectionTarget> = Vec::new();
     let mut connected_cells: Vec<Point> = Vec::new();
 
     for unit in blackboard.own_units() {
@@ -217,7 +354,13 @@ fn connector_site(blackboard: &AiBlackboard, ignore: UnitId) -> Option<Point> {
         if unit.complex == Some(primary) {
             connected_cells.extend(cells);
         } else if unit.unit_type != UnitType::Connector {
-            target_cells.extend(cells);
+            let priority = connection_priority(unit.unit_type);
+
+            targets.extend(
+                cells
+                    .into_iter()
+                    .map(|cell| ConnectionTarget { cell, priority }),
+            );
         }
     }
 
@@ -225,10 +368,16 @@ fn connector_site(blackboard: &AiBlackboard, ignore: UnitId) -> Option<Point> {
     // still forming, in parallel with the construction (`taskmanagebuildings.cpp:2454-2473`).
     for plan in unconnected_plans(blackboard) {
         let size = heuristics::unit_footprint(plan.unit_type).max(1);
-        target_cells.extend(heuristics::footprint_cells(plan.site, size));
+        let priority = connection_priority(plan.unit_type);
+
+        targets.extend(
+            heuristics::footprint_cells(plan.site, size)
+                .into_iter()
+                .map(|cell| ConnectionTarget { cell, priority }),
+        );
     }
 
-    if target_cells.is_empty() || connected_cells.is_empty() {
+    if targets.is_empty() || connected_cells.is_empty() {
         return None;
     }
 
@@ -282,28 +431,30 @@ fn connector_site(blackboard: &AiBlackboard, ignore: UnitId) -> Option<Point> {
             && !contains_cell(&exits, cell)
     };
 
-    let mut best: Option<(i16, i16, i16, Point)> = None;
+    let mut best: Option<(u8, i16, i16, i16, Point)> = None;
 
     for cell in &connected_cells {
-        for neighbour in heuristics::ring(*cell, 1) {
+        for neighbour in orthogonal_neighbours(*cell) {
             if !free(neighbour) {
                 continue;
             }
 
-            let distance = target_cells
+            let Some((priority, distance)) = targets
                 .iter()
-                .map(|target| blackboard::chebyshev(*target, neighbour))
+                .map(|target| (target.priority, manhattan(target.cell, neighbour)))
                 .min()
-                .unwrap_or(i16::MAX);
-            let key = (distance, neighbour.x, neighbour.y);
+            else {
+                continue;
+            };
+            let key = (priority, distance, neighbour.x, neighbour.y);
 
-            if best.is_none_or(|(best_distance, best_x, best_y, _)| {
-                key < (best_distance, best_x, best_y)
+            if best.is_none_or(|(best_priority, best_distance, best_x, best_y, _)| {
+                key < (best_priority, best_distance, best_x, best_y)
             }) {
-                best = Some((distance, neighbour.x, neighbour.y, neighbour));
+                best = Some((priority, distance, neighbour.x, neighbour.y, neighbour));
             }
         }
     }
 
-    best.map(|(_, _, _, cell)| cell)
+    best.map(|(_, _, _, _, cell)| cell)
 }
