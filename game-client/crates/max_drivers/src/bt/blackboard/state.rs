@@ -15,6 +15,7 @@ use max_core::geo::Point;
 use max_core::observer::{AiVisibleEvent, PlayerView, ViewHistory, ViewPhaseKind};
 use max_core::team::TeamId;
 
+use crate::conjuncture::ThreatConjuncture;
 use crate::goal::WeightState;
 use crate::rng::DriverRng;
 use crate::DriverSignal;
@@ -131,6 +132,9 @@ pub(super) struct AiBlackboardState {
     pub(super) weight_state: WeightState,
     /// The goal layer's current/last task decision (the `StrategyState` analog).
     pub(super) goal: GoalState,
+    /// The conjuncture layer's momentary threat posture
+    /// (`docs/ai/defense-conjuncture-strategy.md` §2.2).
+    pub(super) conjuncture: ThreatConjuncture,
 }
 
 impl PartialEq for AiBlackboard {

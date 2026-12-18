@@ -73,6 +73,7 @@
 #![forbid(unsafe_code)]
 
 pub mod bt;
+pub mod conjuncture;
 pub mod driver;
 pub mod event;
 pub mod goal;
@@ -90,6 +91,12 @@ pub use bt::{
     EnemyCensusEntry, ReferenceDriver, StrategyProfile, SyncBtDriver, ThreatMap as DriverThreatMap,
     ValueField, ValueWeights, BT_DRIVER_ID, BT_DRIVER_VERSION, BT_MAX_OPERATIONS, COMMAND_OUTBOX,
     STRATEGY_LOG_CAPACITY,
+};
+pub use conjuncture::{
+    classify, AlarmLevel, AlarmSignal, AlarmTrigger, ConjunctureSettings, DefenseCountermeasure,
+    ReconDomain, ReconProbe, SearchDomain, ThreatConjuncture, ThreatProfile, ThreatType,
+    ALARM_COOLDOWN_TURNS, ALARM_FORCE, ALARM_MIN_TYPES, ALARM_TOTAL, ALARM_TURN_DELTA,
+    ALARM_TYPE_WEIGHT, CONJUNCTURE_DEFENSE_BIAS, THREAT_PROFILES,
 };
 pub use driver::{
     DriverConfig, DriverError, DriverId, DriverPhase, DriverReport, DriverSignal, DriverStatus,

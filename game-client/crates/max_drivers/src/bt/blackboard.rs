@@ -43,6 +43,7 @@ pub static COMMAND_OUTBOX: Key<CommandBuffer<max_core::input::Command>> =
 // modules under HR-2.2; their items are re-exported below, so the
 // `crate::bt::blackboard::*` paths are unchanged.
 mod census;
+mod conjuncture;
 mod goal;
 mod state;
 mod strategy_state;
@@ -349,6 +350,7 @@ impl AiBlackboard {
             value_field: ValueField::default(),
             weight_state: WeightState::default(),
             goal: GoalState::default(),
+            conjuncture: Default::default(),
         };
         let mut board = playact::Blackboard::new();
         state.write_to(&mut board);
