@@ -59,7 +59,7 @@ policy is [`hard-requirements.md` §2 and §8](../../../docs/development/hard-re
 | `src/event/channel.rs` | `crate::event::channel` | The bounded, non-blocking driver channel. |
 | `src/event/host.rs` | `crate::event::host` | The host-side adapter that runs an engine on a driver thread. |
 | `src/event/mod.rs` | `crate::event::mod` | The event-driven driver adapter: threads, channels and resync. |
-| `src/goal/arbiter.rs` | `crate::goal::arbiter` | The task arbiter: need/threat collection, urgencies, the material audit, geography-aware scouting and the every-turn integrity audit. |
+| `src/goal/arbiter.rs` | `crate::goal::arbiter` | The task arbiter: need/threat collection, urgencies (the Defense urgency sums the conjuncture per-type defense weights), the material audit, geography-aware scouting and the every-turn integrity audit. |
 | `src/goal/fold.rs` | `crate::goal::fold` | The goal-weight event fold, the `Phase` decay and the resync rebuild. |
 | `src/goal/mod.rs` | `crate::goal::mod` | The goal layer: structures, profile tables, fold and arbiter. |
 | `src/goal/profile.rs` | `crate::goal::profile` | The goal → profile tables: `Goal::of_view`, `GoalProfile::for_goal` and the difficulty-gated strategy bias. |
@@ -86,8 +86,9 @@ do not count toward HR-2.2 and get no row above:
 `src/bt/blackboard_tests.rs`, `src/bt/profile_tests.rs`,
 `src/conjuncture/conjuncture_tests.rs`, `src/conjuncture/defense_tests.rs`,
 `src/conjuncture/fold_tests.rs`, `src/conjuncture/recon_tests.rs`,
-`src/goal/arbiter_tests.rs`, `src/goal/fold_tests.rs`, `src/goal/goal_tests.rs`,
-`src/goal/profile_tests.rs`, `src/host_tests.rs`, `src/ownership_tests.rs`,
+`src/goal/arbiter_tests.rs`, `src/goal/conjuncture_tests.rs`, `src/goal/fold_tests.rs`,
+`src/goal/goal_tests.rs`, `src/goal/profile_tests.rs`, `src/host_tests.rs`,
+`src/ownership_tests.rs`,
 `src/rng_tests.rs`, `src/scripted_tests.rs`, `src/strategy/strategy_tests.rs`.
 
 ## Examples

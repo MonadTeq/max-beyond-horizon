@@ -18,8 +18,10 @@
 //! adds the **event fold** (§6, §9): the per-type threat and suspicion accumulate
 //! from the `AiVisibleEvent` journal, the `Phase` boundary decays them and resets
 //! the per-turn window, and the resync repair rebuilds from the aggregated
-//! history. The goal/strategy integration and the tick-path wiring land in later
-//! phases; nothing here runs on the driver tick path yet.
+//! history. Phase 5 adds the **goal integration** (§8.1): the goal arbiter's
+//! `Defense` urgency sums the four per-type defense weights and the task reason
+//! records the dominant type. The event-fold writer and the alarm stay off the
+//! driver tick path until the phase-6 wiring.
 //!
 //! All weights are integers, the ties are resolved by the declaration order of
 //! [`ThreatType`], and the layer consumes no RNG (§9).

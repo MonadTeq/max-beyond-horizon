@@ -15,11 +15,14 @@
 //!
 //! Everything here is pure on `&AiBlackboard` and `&WeightState`, uses integer
 //! arithmetic only and consumes no RNG. The optional weighted roll ([`roll_task`]) is
-//! the only RNG consumer and is not used by the deterministic selection. The layer is
-//! not wired into the tick path yet (phase 5): no tool in this module mutates the
-//! blackboard or emits a command.
+//! the only RNG consumer and is not used by the deterministic selection. The driver
+//! wires the goal layer into its tick path (`tick_goal`); no function in this module
+//! mutates the blackboard or emits a command. The `Defense` urgency is the sum of the
+//! conjuncture layer's per-type defense weights plus the damaged own units
+//! (`defense-conjuncture-strategy.md` §8.1), and its reason records the dominant
+//! threat type.
 
-use max_core::enums::{unit_flags, Surface, VictoryType};
+use max_core::enums::{unit_flags, Surface, UnitType, VictoryType};
 use max_core::geo::Point;
 use max_core::observer::PlayerView;
 use max_core::{base_unit_values, cargo_type_of, CargoType, ATTRIB_STORAGE};
@@ -27,6 +30,7 @@ use max_core::{base_unit_values, cargo_type_of, CargoType, ATTRIB_STORAGE};
 use crate::bt::blackboard::chebyshev;
 use crate::bt::tree::conditions;
 use crate::bt::{heuristics, AiBlackboard, ThreatEntry};
+use crate::conjuncture::{classify, defense_weights, dominant, ThreatType};
 use crate::rng::DriverRng;
 use crate::strategy::Geography;
 
@@ -370,8 +374,8 @@ fn damaged_unit_count(blackboard: &AiBlackboard) -> i32 {
     })
 }
 
-/// `P(t)` of the best visible target for the armed own units, and its cell.
-fn best_attack(blackboard: &AiBlackboard) -> (i32, Option<Point>) {
+/// `P(t)` of the best visible target for the armed own units, and its anchor.
+fn best_attack(blackboard: &AiBlackboard) -> (i32, Option<(Point, UnitType)>) {
     let Some(view) = blackboard.view() else {
         return (0, None);
     };
@@ -387,7 +391,7 @@ fn best_attack(blackboard: &AiBlackboard) -> (i32, Option<Point>) {
             let score = blackboard.action_value(unit, enemy).score;
 
             if score > best.0 {
-                best = (score, Some(enemy.grid));
+                best = (score, Some((enemy.grid, enemy.unit_type)));
             }
         }
     }
@@ -462,26 +466,44 @@ fn view_features(
     let mut urgencies = [0i32; NeedKind::COUNT];
     let mut reasons = [TaskReason::Goal; NeedKind::COUNT];
 
-    let threat_tasks = collect_threat_tasks(blackboard);
-    let defense_pressure = threat_tasks
+    // The Defense need is the sum of the four per-type countermeasure weights
+    // (threat + pressure + counter-absence), plus the damaged own units
+    // (`defense-conjuncture-strategy.md` §8.1). The 7-NeedKind table is unchanged.
+    let weights = defense_weights(
+        blackboard.threat_conjuncture(),
+        &blackboard.per_type_pressure(),
+        &blackboard.countermeasure_absent(),
+    );
+    let defense_pressure = weights
         .iter()
-        .fold(0i32, |sum, task| sum.saturating_add(task.score));
+        .fold(0i32, |sum, weight| sum.saturating_add(*weight));
     let defense = defense_pressure.saturating_add(damaged_unit_count(blackboard));
 
     urgencies[NeedKind::Defense.index()] = defense;
 
     if defense_pressure > 0 {
-        if let Some(cell) = blackboard.threat_map().nearest_enemy(blackboard.hub()) {
-            reasons[NeedKind::Defense.index()] = TaskReason::Threat { cell };
-        }
+        let cell = blackboard
+            .threat_map()
+            .nearest_enemy(blackboard.hub())
+            .unwrap_or_else(|| blackboard.hub());
+
+        reasons[NeedKind::Defense.index()] = TaskReason::Threat {
+            cell,
+            threat_type: dominant(&weights),
+        };
     }
 
-    let (attack, attack_cell) = best_attack(blackboard);
+    let (attack, attack_target) = best_attack(blackboard);
 
     urgencies[NeedKind::Attack.index()] = attack;
 
-    if let Some(cell) = attack_cell {
-        reasons[NeedKind::Attack.index()] = TaskReason::Threat { cell };
+    if let Some((cell, unit_type)) = attack_target {
+        reasons[NeedKind::Attack.index()] = TaskReason::Threat {
+            cell,
+            // Structures are not a defense threat type; their attack anchor is a
+            // ground target for the reason record.
+            threat_type: classify(unit_type).unwrap_or(ThreatType::Ground),
+        };
     }
 
     urgencies[NeedKind::Economy.index()] = economy_urgency(blackboard);

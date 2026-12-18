@@ -5,9 +5,9 @@
 //! posture lives as a typed playact slot (`Key<ThreatConjuncture>`). This module
 //! holds the read accessor, the pure per-type view projections — the anchor
 //! threat, the ring pressure and the countermeasure absence — and the event-fold
-//! writer that accumulates the posture from the journal (§6). The alarm wiring
-//! and the goal integration land in later phases; the writer is not called on the
-//! driver tick path yet.
+//! writer that accumulates the posture from the journal (§6). The goal arbiter
+//! reads the defense projection through these accessors (§8.1); the alarm wiring
+//! lands in a later phase, and the writer is not called on the driver tick path yet.
 
 use max_core::observer::{AiVisibleEvent, ViewEnemyUnit};
 
@@ -26,7 +26,8 @@ impl AiBlackboard {
 
     /// The fast per-type ring pressure at the hub, projected from the view (§8.2).
     ///
-    /// A missing view is zero pressure. Pure and not part of the tick path.
+    /// A missing view is zero pressure. Pure; the goal arbiter reads it on the
+    /// tick path (§8.1).
     pub fn per_type_pressure(&self) -> [i32; ThreatType::COUNT] {
         self.view().map_or([0i32; ThreatType::COUNT], |view| {
             crate::conjuncture::per_type_pressure(view, self.hub())
@@ -47,7 +48,7 @@ impl AiBlackboard {
     /// Which threat types have no own countermeasure unit (§5).
     ///
     /// A missing view owns nothing tracked, so every countermeasure counts as
-    /// absent. Pure and not part of the tick path.
+    /// absent. Pure; the goal arbiter reads it on the tick path (§8.1).
     pub fn countermeasure_absent(&self) -> [bool; ThreatType::COUNT] {
         self.view().map_or(
             [true; ThreatType::COUNT],
@@ -64,9 +65,9 @@ impl AiBlackboard {
     /// fold does. An own attack or loss is attributed to the nearest visible
     /// combat anchor of the current snapshot, or to the blind hit when none is
     /// visible (§6). The serial is re-stamped to the journal serial, so the anchor
-    /// names the last consumed event even after a dropped window. The layer is
-    /// not wired into the driver tick yet; this is the event-fold write path for
-    /// the later goal/strategy integration.
+    /// names the last consumed event even after a dropped window. The writer
+    /// stays off the driver tick path until the phase-6 wiring; the goal arbiter
+    /// reads the conjuncture state read-only (§8.1).
     pub fn fold_conjuncture_events(&mut self) {
         let generation = self.resync_generation();
         let repaired = *self.state(&AiBlackboardState::CONJUNCTURE_REPAIR);

@@ -21,8 +21,9 @@
 //!
 //! All arithmetic is integer and saturating, the result is clamped to
 //! `[0, DEFENSE_CAP]`, and the tie-break is the declaration order of
-//! [`ThreatType`]. The projection is pure and RNG-free; it is not wired into the
-//! driver tick path yet (§9, not before the goal integration).
+//! [`ThreatType`]. The projection is pure and RNG-free; the goal arbiter reads
+//! [`defense_weights`] on the tick path for the `Defense` urgency (§8.1), while the
+//! event-fold writer stays off the tick path until the phase-6 wiring.
 
 use max_core::enums::UnitType;
 use max_core::geo::Point;

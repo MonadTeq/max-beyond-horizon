@@ -8,6 +8,7 @@ use max_core::geo::Point;
 use max_core::observer::AiVisibleEventKind;
 
 use super::*;
+use crate::conjuncture::ThreatType;
 use crate::strategy::Strategy;
 
 /// The need declaration order is the tie-break order, and `index` is its slot.
@@ -121,7 +122,10 @@ fn goal_profile_keeps_the_base_weights_and_strategy_bias() {
 #[test]
 fn need_and_threat_tasks_carry_their_anchors() {
     let cell = Point::new(12, 34);
-    let reason = TaskReason::Threat { cell };
+    let reason = TaskReason::Threat {
+        cell,
+        threat_type: ThreatType::Ground,
+    };
     let need = NeedTask {
         kind: NeedKind::Defense,
         weight: 8,
@@ -160,10 +164,22 @@ fn task_reasons_keep_their_payloads() {
     );
     assert_eq!(
         TaskReason::Threat {
-            cell: Point::new(1, 2)
+            cell: Point::new(1, 2),
+            threat_type: ThreatType::Naval,
         },
         TaskReason::Threat {
-            cell: Point::new(1, 2)
+            cell: Point::new(1, 2),
+            threat_type: ThreatType::Naval,
+        }
+    );
+    assert_ne!(
+        TaskReason::Threat {
+            cell: Point::new(1, 2),
+            threat_type: ThreatType::Naval,
+        },
+        TaskReason::Threat {
+            cell: Point::new(1, 2),
+            threat_type: ThreatType::Air,
         }
     );
 }

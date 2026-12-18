@@ -9,6 +9,7 @@ use max_core::enums::VictoryType;
 use max_core::geo::Point;
 use max_core::observer::AiVisibleEventKind;
 
+use crate::conjuncture::ThreatType;
 use crate::strategy::Strategy;
 
 /// The driver's reading of the match victory type
@@ -185,6 +186,10 @@ pub enum TaskReason {
     Threat {
         /// The cell of the threat anchor.
         cell: Point,
+        /// The defense threat type of the anchor; for `Defense` the dominant
+        /// per-type weight of the conjuncture (`defense-conjuncture-strategy.md`
+        /// §8.1).
+        threat_type: ThreatType,
     },
 }
 

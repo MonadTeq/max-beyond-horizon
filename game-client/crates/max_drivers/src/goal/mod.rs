@@ -60,3 +60,7 @@ mod fold_tests;
 #[cfg(test)]
 #[path = "arbiter_tests.rs"]
 mod arbiter_tests;
+
+#[cfg(test)]
+#[path = "conjuncture_tests.rs"]
+mod conjuncture_tests;
