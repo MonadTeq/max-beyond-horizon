@@ -296,14 +296,17 @@ pub(crate) fn station_detached(blackboard: &AiBlackboard) -> bool {
     })
 }
 
-/// A detached own building and an Engineer that can place the next connector.
+/// A detached own building and an Engineer that can place the next connector
+/// (`TaskManageBuildings::ReconnectBuildings`, `taskmanagebuildings.cpp:2441-2519`,
+/// the built component pass).
 pub(crate) fn connector_needed(blackboard: &AiBlackboard) -> bool {
-    station_detached(blackboard)
-        && blackboard.own_builders().iter().any(|unit| {
-            heuristics::can_be_ordered(unit)
-                && !heuristics::is_building(unit)
-                && max_core::can_build(unit.unit_type, UnitType::Connector)
-        })
+    super::construction::connection_needed(blackboard)
+}
+
+/// An unconnected construction site and an Engineer that can pull the connector chain
+/// toward it while the structure is still building (`taskmanagebuildings.cpp:2454-2473`).
+pub(crate) fn advance_connector_needed(blackboard: &AiBlackboard) -> bool {
+    super::construction::advance_connection_needed(blackboard)
 }
 
 /// An own surveyor can still be ordered and there is either a resource cell not

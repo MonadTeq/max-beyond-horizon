@@ -38,8 +38,11 @@ policy is [`hard-requirements.md` §2 and §8](../../../docs/development/hard-re
 | `src/bt/tree/combat.rs` | `crate::bt::tree::combat` | Combat branches: engagement demand, approach and firing-ring movement. |
 | `src/bt/tree/conditions.rs` | `crate::bt::tree::conditions` | Condition catalogue and its evaluation against the blackboard. |
 | `src/bt/tree/construction.rs` | `crate::bt::tree::construction` | Construction branches: building sites, exits and finished work. |
+| `src/bt/tree/construction/connection.rs` | `crate::bt::tree::construction::connection` | Base connection: detached buildings and the advance connector chain toward construction sites. |
 | `src/bt/tree/economy.rs` | `crate::bt::tree::economy` | Economy branches: mining, production, upgrades, surveyors and scouts. |
+| `src/bt/tree/economy/builder_pool.rs` | `crate::bt::tree::economy::builder_pool` | Builder-pool branches: the owner's 2-constructor + 3-engineer floor and reproduction. |
 | `src/bt/tree/economy/scouting.rs` | `crate::bt::tree::economy::scouting` | Scouting helpers: the unsurveyed deposit edge, the frontier search and the scan demand. |
+| `src/bt/tree/economy/storage.rs` | `crate::bt::tree::economy::storage` | Storage branches: add a cargo-kind storage at 80% load. |
 | `src/bt/tree/endgame.rs` | `crate::bt::tree::endgame` | Finish-off branch: target choice and army concentration. |
 | `src/bt/tree/events.rs` | `crate::bt::tree::events` | Event-driven leaves: `OnEvent`/`WaitForEvent` reactions and interrupts. |
 | `src/bt/utility.rs` | `crate::bt::utility` | Playact `UtilitySelector` ranking of the tactical choices over the value function. |

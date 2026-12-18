@@ -248,17 +248,21 @@ pub fn best_mine_site_for_with(
     corners.dedup();
 
     for corner in corners {
-        if !flat_for_search(view, corner, 2, &blocked, &exits) {
+        if !flat_for_search(view, corner, 2, &blocked, &exits)
+            || blocks_factory_clearance(view, corner, 2, false)
+        {
             continue;
         }
 
-        // A mine that does not stand on a deposit mines nothing (§1.4): the 4×4 window
-        // of the candidate must carry resources the caller still wants mined. Without
-        // this the `−β·d∞` term can pull the site to the far edge of the search ring,
-        // where only an already-mined deposit is in the window.
-        let ore = kept_ore(view, corner, &keep);
+        // The oracle's site value for a mine is the deposit of its **own 2×2
+        // footprint** (`Survey_GetTotalResourcesInArea(site, 1)`,
+        // `taskmanagebuildings.cpp:596`) plus the favorable-deposit floor of
+        // `IsFavorableMiningSite` (`:648`). A mine may stand flush with a neighbour
+        // when that footprint pays: there is no adjacency bonus or clearance penalty
+        // on a mining site.
+        let ore = kept_footprint_ore(view, corner, &keep);
 
-        if ore <= 0 {
+        if ore < MINING_SITE_FLOOR {
             continue;
         }
 
@@ -339,16 +343,20 @@ pub fn build_site_score_with_weights(
 /// the "grow the complex" practice of §1.4 — and keeps the corner with the highest
 /// [`build_site_score`]; ties resolve by distance to the hub, then the cell order.
 ///
+/// `unit_type` selects the footprint and the factory clearance rule: a factory keeps
+/// one free cell around it, the other structures may stand flush (owner task
+/// 2026-12-18, rules 1-2 of `economy-placement-rules.md`).
+///
 /// `ignore` — the builder of the site (see [`unit_blocks`]).
 pub fn best_build_site(
     view: &PlayerView,
     threat: &ThreatMap,
-    size: i16,
+    unit_type: UnitType,
     ignore: Option<UnitId>,
 ) -> Option<Point> {
     let mut field = ValueField::default();
 
-    best_build_site_with(view, threat, size, ignore, &mut field)
+    best_build_site_with(view, threat, unit_type, ignore, &mut field)
 }
 
 /// Whether the cell-ordered set `cells` contains `cell`.
@@ -367,11 +375,13 @@ fn sorted_contains(cells: &[Point], cell: Point) -> bool {
 pub fn best_build_site_with(
     view: &PlayerView,
     threat: &ThreatMap,
-    size: i16,
+    unit_type: UnitType,
     ignore: Option<UnitId>,
     field: &mut ValueField,
 ) -> Option<Point> {
     let weights = field.weights;
+    let size = unit_footprint(unit_type);
+    let placing_factory = is_factory(unit_type);
     let anchors: Vec<Point> = view
         .own_units
         .iter()
@@ -407,7 +417,9 @@ pub fn best_build_site_with(
     corners.dedup();
 
     for corner in corners {
-        if !flat_for_search(view, corner, size, &blocked, &exits) {
+        if !flat_for_search(view, corner, size, &blocked, &exits)
+            || blocks_factory_clearance(view, corner, size, placing_factory)
+        {
             continue;
         }
 
@@ -487,12 +499,14 @@ pub fn site_still_usable(
     site: Point,
     ignore: Option<UnitId>,
 ) -> bool {
-    if !flat_site(view, site, unit_footprint(unit_type), ignore) {
+    if !flat_site(view, site, unit_footprint(unit_type), ignore)
+        || blocks_factory_clearance_for_type(view, unit_type, site)
+    {
         return false;
     }
 
     if unit_type == UnitType::MiningStation {
-        return ore_window(view, site) > 0;
+        return is_favorable_mining_site(view, site);
     }
 
     true
@@ -668,7 +682,13 @@ pub fn is_producer(unit: &ViewUnit) -> bool {
     is_factory(unit.unit_type)
 }
 
-/// The cheapest observation of "an own mine already covers this resource cell".
+/// Whether an own mine's **own footprint** contains this resource cell.
+///
+/// A mine draws only from its 2×2 footprint (`SetInitialMining` /
+/// `Survey_GetResourcesInArea(grid, 1)`), so a resource cell in the 4×4 planning
+/// window but outside the footprint stays available for a new mine. That is what lets
+/// a second mine stand flush with the first when its own square pays (owner task
+/// 2026-12-18, rule 1 of `economy-placement-rules.md`).
 pub fn mine_covers(mine: &ViewUnit, resource: Point) -> bool {
-    window_4x4(mine.grid).contains(&resource)
+    footprint_cells(mine.grid, footprint(mine.unit_type).max(1)).contains(&resource)
 }

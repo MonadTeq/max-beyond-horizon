@@ -4,10 +4,14 @@
 
 use super::*;
 
+mod builder_pool;
 mod scouting;
+mod storage;
 
+pub(crate) use self::builder_pool::builder_pool_branches;
 use self::scouting::reconnaissance_scan_orders;
 pub use self::scouting::{scout_resources_leaf, survey_resource_leaf};
+pub(crate) use self::storage::storage_branches;
 
 // ---------------------------------------------------------------------------
 // Training baseline (cycles 1–2): the basic practices of `scripted-ai-training.md`

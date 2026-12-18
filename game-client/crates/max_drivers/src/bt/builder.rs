@@ -24,12 +24,14 @@ use super::events::{
 };
 use super::profile::StrategyProfile;
 use super::tree::{
-    advance_on_enemy_leaf, allocate_mining_leaf, attack_nearest_enemy_leaf, base_connection_branch,
-    build_building_leaf, buy_upgrade_leaf, clear_factory_exits_leaf, conditions, end_turn_leaf,
+    advance_connection_branch, advance_on_enemy_leaf, allocate_mining_leaf,
+    attack_nearest_enemy_leaf, base_connection_branch, build_building_leaf, builder_pool_branches,
+    buy_upgrade_leaf, clear_factory_exits_leaf, conditions, end_turn_leaf,
     engage_priority_target_leaf, event_reaction_leaf, finish_off_leaf, guard_leaf,
     produce_unit_leaf, profile_factory_branches, release_finished_work_leaf,
     release_stale_attacks_leaf, retreat_by_rings_leaf, retreat_from_threat_leaf,
-    scout_nearest_resource_leaf, scout_resources_leaf, survey_resource_leaf, UnitRole,
+    scout_nearest_resource_leaf, scout_resources_leaf, storage_branches, survey_resource_leaf,
+    UnitRole,
 };
 
 /// The demo strategy: threat response, engagement, scouting, hold (§4.6.8).
@@ -337,6 +339,12 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
     //     `TaskConnectionAssistant` does the same (`ReconnectBuildings`).
     branches.push(base_connection_branch());
 
+    // 4d. Owner task 2026-12-18 (rule 5): keep at least two constructors and three
+    //     engineers alive. The oracle reproduces builders reactively through
+    //     `RequestBuilder`; the owner's explicit floor is raised here before the
+    //     combat/economy production so a lost builder is replaced first.
+    branches.extend(builder_pool_branches());
+
     // 5. Eco: keep the extraction split right on the mines that already stand.
     branches.push(guard_leaf(
         "MineNeedsAllocation",
@@ -351,6 +359,11 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
         move |blackboard| conditions::mines_below(blackboard, profile.mines),
         build_building_leaf(UnitType::MiningStation),
     ));
+
+    // 6a. Owner task 2026-12-18 (rule 4): add the storage of a cargo kind when its
+    //     complex load reaches 80% and the slot mines (or is raising a mine for) that
+    //     kind. The oracle's `TaskManageBuildings::EndTurn` uses the same shape at 75%.
+    branches.extend(storage_branches());
 
     // 6b. Cycle 5: with gold ore in reach, raise the **GoldRefinery** that turns it
     //     into the team's credit balance (the `COMMTWR` of §1.1, +5 credits per turn).
@@ -456,6 +469,12 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
             build_building_leaf(*structure),
         ));
     }
+
+    // 11b. Owner task 2026-12-18 (rule 3): an Engineer pulls the connector chain toward
+    //      a still-building structure before it finishes. The built-component pass
+    //      (4c) keeps its earlier priority; this advance pass runs once the defence
+    //      lines have been placed.
+    branches.push(advance_connection_branch());
 
     // 12. Reconnaissance: the surveyor marks the resources no mine covers yet.
     branches.push(guard_leaf(

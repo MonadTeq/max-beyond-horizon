@@ -129,6 +129,28 @@ fn spawn(universe: &mut GameUniverse, unit_type: UnitType, team: TeamId, cell: P
         .unwrap_or_else(|| panic!("spawn {unit_type:?} for {team:?} at {cell:?}"))
 }
 
+/// Spawns the owner's minimum builder pool (2 constructors + 3 engineers) away from the
+/// base so a focused test can isolate the factory production branch.
+fn spawn_builder_pool(universe: &mut GameUniverse) {
+    for (index, unit_type) in [
+        UnitType::Constructor,
+        UnitType::Constructor,
+        UnitType::Engineer,
+        UnitType::Engineer,
+        UnitType::Engineer,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        spawn(
+            universe,
+            unit_type,
+            TeamId::RED,
+            Point::new(44 + index as i16, 44),
+        );
+    }
+}
+
 /// A blackboard of the dev full-observation projection of one slot.
 fn blackboard_of(universe: &GameUniverse, slot: TeamId) -> AiBlackboard {
     let view = PlayerView::observe(universe.snapshot(), slot, Visibility::Full)
@@ -982,6 +1004,8 @@ fn the_missiles_profile_factory_queues_the_missile_crawler() {
         .expect("the missile plant joins the complex of the dumps");
     universe.update_resources_total(TeamId::RED, complex);
 
+    spawn_builder_pool(&mut universe);
+
     let (orders, _) = tick_strategy(&universe, profile);
     let decoded = decode(&orders);
     let queue = decoded
@@ -1043,6 +1067,10 @@ fn an_idle_factory_queues_a_unit() {
         .expect("the plant joins the complex of the dumps");
 
     universe.update_resources_total(TeamId::RED, complex);
+
+    // The builder pool is already at the owner's floor: this test isolates the normal
+    // combat production branch of the factory.
+    spawn_builder_pool(&mut universe);
 
     let (orders, _) = tick_training(&universe);
     let decoded = decode(&orders);
@@ -1132,7 +1160,10 @@ fn a_building_site_never_covers_a_factory_exit_ring() {
         TeamId::RED,
         Point::new(20, 20),
     );
-    put_resource(&mut universe, Point::new(21, 21), 20, ResourceKind::Raw);
+    // (23,20) is just outside the one-cell ring of the plant at (20,20); (22,21) is
+    // inside that ring and must stay unbuildable.
+    put_resource(&mut universe, Point::new(23, 20), 20, ResourceKind::Raw);
+    put_resource(&mut universe, Point::new(22, 21), 20, ResourceKind::Raw);
     put_resource(&mut universe, Point::new(30, 30), 20, ResourceKind::Raw);
 
     let blackboard = blackboard_of(&universe, TeamId::RED);
@@ -1148,20 +1179,38 @@ fn a_building_site_never_covers_a_factory_exit_ring() {
         "the flat-site predicate must reject a footprint over the factory exit cell"
     );
     assert!(
-        !heuristics::blocks_factory_exit(view, Point::new(22, 20), 2),
-        "the rest of the exit ring stays buildable (keeps the base connected)"
+        heuristics::blocks_factory_clearance(view, Point::new(22, 20), 2, false),
+        "a site in the factory's one-cell ring is not allowed"
+    );
+    assert!(
+        !heuristics::blocks_factory_exit(view, Point::new(24, 20), 2),
+        "a site beyond the ring keeps the base connected"
     );
 
-    let inside =
-        heuristics::best_mine_site_for(view, &threat, |cell| *cell == Point::new(21, 21), None)
-            .expect("the deposit still has an anchor outside the exit cell");
     assert!(
-        !heuristics::blocks_factory_exit(view, inside, 2),
-        "a mine next to the ring must not cover the factory exit cell: {inside:?}"
+        heuristics::best_mine_site_for(view, &threat, |cell| *cell == Point::new(22, 21), None)
+            .is_none(),
+        "a deposit inside the factory's clearance ring cannot host a mine"
+    );
+
+    let outside =
+        heuristics::best_mine_site_for(view, &threat, |cell| *cell == Point::new(23, 20), None)
+            .expect("the deposit outside the ring still has a site");
+    assert!(
+        !heuristics::blocks_factory_clearance(view, outside, 2, false),
+        "a mine next to the factory must not cover its clearance ring: {outside:?}"
+    );
+    assert!(
+        !heuristics::blocks_factory_exit(view, outside, 2),
+        "a mine next to the ring must not cover the factory exit cell: {outside:?}"
     );
 
     let site = heuristics::best_mine_site_for(view, &threat, |_| true, None)
         .expect("the deposit outside the ring still has a site");
+    assert!(
+        !heuristics::blocks_factory_clearance(view, site, 2, false),
+        "the tree must never choose a site in the factory clearance ring: {site:?}"
+    );
     assert!(
         !heuristics::blocks_factory_exit(view, site, 2),
         "the tree must never choose a site over the factory exit cell: {site:?}"
@@ -3614,6 +3663,8 @@ fn the_factory_queues_the_type_its_strategy_prefers() {
         .expect("the plant joins the complex of the dumps");
 
     universe.update_resources_total(TeamId::RED, complex);
+
+    spawn_builder_pool(&mut universe);
 
     let queued = |profile: StrategyProfile| -> UnitType {
         let (orders, _) = tick_strategy(&universe, profile);
@@ -7353,7 +7404,7 @@ fn a_defensive_slot_raises_turrets_with_its_engineer() {
         SEED,
         BtDriver::training_with(profile),
         &profile.settings(),
-        12,
+        30,
         Observing::FogOfWar,
     );
 
@@ -9459,4 +9510,396 @@ fn a_real_landing_under_fog_scouts_moves_and_allocates() {
         !is_lake(tank_move.target),
         "the tank's march must aim at the shore, not at the lake cell: {tank_move:?}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Economy placement rules (owner task 2026-12-18, rules 1-5)
+// ---------------------------------------------------------------------------
+
+/// Rule 1: a mine may stand flush with an existing mine when its own 2×2 footprint
+/// pays. A deposit in the existing mine's 4×4 planning window but outside its footprint
+/// is still available; the new mine is placed adjacent, not rejected by clearance.
+#[test]
+fn a_flush_mine_is_allowed_when_its_own_footprint_pays() {
+    let mut universe = land_world();
+
+    let first = spawn(
+        &mut universe,
+        UnitType::MiningStation,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    put_resource(&mut universe, Point::new(20, 20), 20, ResourceKind::Fuel);
+    put_resource(&mut universe, Point::new(22, 21), 20, ResourceKind::Fuel);
+
+    // The first mine's allocation is already the policy's split (fuel-only footprint).
+    {
+        let unit = universe.unit_mut(first).expect("first mine");
+        unit.total_mining = 4;
+        unit.raw_mining = 0;
+        unit.fuel_mining = 4;
+        unit.gold_mining = 0;
+    }
+
+    let constructor = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+
+    // Sanity of the rule: the resource is inside the 4×4 planning window but outside
+    // the mine's own footprint, so a footprint-based coverage keeps it available.
+    let view = PlayerView::observe(universe.snapshot(), TeamId::RED, Visibility::Full)
+        .expect("dev full view");
+    let first_view = view
+        .own_units
+        .iter()
+        .find(|unit| unit.id == first.0)
+        .expect("the mine is in the view");
+    let deposit = Point::new(22, 21);
+    assert!(
+        heuristics::window_4x4(Point::new(20, 20)).contains(&deposit),
+        "the deposit lies in the old 4×4 planning window"
+    );
+    assert!(
+        !heuristics::mine_covers(first_view, deposit),
+        "the deposit is outside the mine's own footprint"
+    );
+
+    let site = walk_to_the_site_and_build(&mut universe, constructor, UnitType::MiningStation);
+
+    let old_cells = heuristics::footprint_cells(Point::new(20, 20), 2);
+    let new_cells = heuristics::footprint_cells(site, 2);
+
+    assert!(
+        new_cells.contains(&deposit),
+        "the new mine's own footprint pays for the deposit: {site:?}"
+    );
+    assert!(
+        !new_cells.iter().any(|cell| old_cells.contains(cell)),
+        "the new mine must not overlap the existing mine: {site:?}"
+    );
+    assert!(
+        new_cells
+            .iter()
+            .any(|cell| { old_cells.iter().any(|other| chebyshev(*cell, *other) <= 1) }),
+        "the new mine stands flush with the existing one: {site:?}"
+    );
+}
+
+/// Rule 2: a factory is placed with one free cell around it; no other own structure may
+/// occupy that ring. The focused tree raises a LightVehiclePlant next to a PowerStation
+/// and the chosen site keeps the whole ring clear of the existing building.
+#[test]
+fn a_factory_keeps_a_one_cell_clearance_ring() {
+    let mut universe = land_world();
+
+    spawn(
+        &mut universe,
+        UnitType::PowerStation,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let constructor = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(25, 20),
+    );
+
+    let site = walk_to_the_site_and_build(&mut universe, constructor, UnitType::LightVehiclePlant);
+    let view = PlayerView::observe(universe.snapshot(), TeamId::RED, Visibility::Full)
+        .expect("dev full view");
+    let ring = heuristics::footprint_ring(site, 2);
+
+    let structures: Vec<_> = view
+        .own_units
+        .iter()
+        .filter(|unit| {
+            unit.hits > 0
+                && unit.flags & max_core::enums::unit_flags::STATIONARY != 0
+                && unit.unit_type != UnitType::Connector
+        })
+        .collect();
+
+    assert!(!structures.is_empty());
+
+    for unit in structures {
+        let cells = heuristics::footprint_cells(
+            unit.grid,
+            heuristics::unit_footprint(unit.unit_type).max(1),
+        );
+
+        assert!(
+            ring.iter().all(|cell| !cells.contains(cell)),
+            "the factory ring must stay free of {} at {:?}: site={site:?}",
+            unit.unit_type as u8,
+            unit.grid
+        );
+    }
+
+    assert!(
+        !heuristics::blocks_factory_clearance_for_type(&view, UnitType::LightVehiclePlant, site),
+        "the tree picked a factory site that does not honour the clearance rule: {site:?}"
+    );
+}
+
+/// Rule 3: an Engineer pulls connectors toward a structure that is still being built.
+/// The Constructor is raising a detached Habitat; the Engineer starts the connector
+/// chain next to the connected PowerStation while the site is still running.
+#[test]
+fn an_engineer_connects_a_structure_that_is_still_building() {
+    let mut universe = land_world();
+
+    spawn(
+        &mut universe,
+        UnitType::PowerStation,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let constructor = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(30, 30),
+    );
+    {
+        let unit = universe.unit_mut(constructor).expect("constructor");
+        unit.build_list = vec![UnitType::Habitat];
+        unit.build_time = 3;
+        unit.orders = UnitOrder::Build;
+        unit.state = UnitOrderState::BuildInProgress;
+    }
+    // The builder's order data carries the site anchor.
+    universe.set_order_data(
+        constructor,
+        max_core::game::OrderData {
+            move_to: Point::new(30, 30),
+            ..Default::default()
+        },
+    );
+
+    let engineer = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(22, 22),
+    );
+    universe.unit_mut(engineer).expect("engineer").storage = 60;
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+    let connector = decoded
+        .iter()
+        .find(|entry| {
+            entry.unit == engineer.0
+                && entry.order == Some(UnitOrder::Build)
+                && entry.build_list == vec![UnitType::Connector]
+        })
+        .unwrap_or_else(|| panic!("the engineer must start a connector: {decoded:?}"));
+
+    assert!(
+        chebyshev(connector.target, Point::new(20, 20)) <= 2,
+        "the connector cell touches the connected complex: {:?}",
+        connector.target
+    );
+}
+
+/// The storage building and cargo kind of a deposit.
+fn storage_for(kind: ResourceKind) -> (UnitType, max_core::CargoType) {
+    match kind {
+        ResourceKind::Raw => (UnitType::MaterialStorage, max_core::CargoType::Raw),
+        ResourceKind::Fuel => (UnitType::FuelStorage, max_core::CargoType::Fuel),
+        ResourceKind::Gold => (UnitType::GoldVault, max_core::CargoType::Gold),
+    }
+}
+
+/// Rule 4: the storage of each cargo kind is ordered once its load reaches 80% and the
+/// kind is being mined. Below the threshold no order; at 80% the Engineer raises it.
+#[test]
+fn storage_is_ordered_at_eighty_percent_load_per_cargo_kind() {
+    for kind in [ResourceKind::Raw, ResourceKind::Fuel, ResourceKind::Gold] {
+        let (storage_type, cargo) = storage_for(kind);
+        let capacity: i32 = match cargo {
+            max_core::CargoType::Raw => {
+                max_core::base_unit_values(UnitType::MaterialStorage)
+                    .get_attribute(max_core::ATTRIB_STORAGE)
+                    + max_core::base_unit_values(UnitType::MiningStation)
+                        .get_attribute(max_core::ATTRIB_STORAGE)
+            }
+            max_core::CargoType::Fuel => max_core::base_unit_values(UnitType::FuelStorage)
+                .get_attribute(max_core::ATTRIB_STORAGE),
+            max_core::CargoType::Gold => max_core::base_unit_values(UnitType::GoldVault)
+                .get_attribute(max_core::ATTRIB_STORAGE),
+            _ => unreachable!("storage kinds only"),
+        };
+        assert!(
+            capacity > 0 && capacity < 500,
+            "a realistic capacity: {capacity}"
+        );
+
+        let mut universe = land_world();
+        let storage = spawn(&mut universe, storage_type, TeamId::RED, Point::new(20, 20));
+        let mine = spawn(
+            &mut universe,
+            UnitType::MiningStation,
+            TeamId::RED,
+            Point::new(21, 20),
+        );
+        put_resource(&mut universe, Point::new(21, 20), 20, kind);
+
+        {
+            let unit = universe.unit_mut(mine).expect("mine");
+            let (total, raw, fuel, gold) = match kind {
+                ResourceKind::Raw => (16, 16, 0, 0),
+                ResourceKind::Fuel => (4, 0, 4, 0),
+                ResourceKind::Gold => (3, 0, 0, 3),
+            };
+            unit.total_mining = total;
+            unit.raw_mining = raw;
+            unit.fuel_mining = fuel;
+            unit.gold_mining = gold;
+        }
+
+        // The power station, the storage and the mine touch, so they are one connected
+        // complex: the connector branch has no detached building to chase. The Engineer
+        // is the only builder, so the factory branches cannot draw a Constructor.
+        spawn(
+            &mut universe,
+            UnitType::PowerStation,
+            TeamId::RED,
+            Point::new(18, 20),
+        );
+        let engineer = spawn(
+            &mut universe,
+            UnitType::Engineer,
+            TeamId::RED,
+            Point::new(23, 20),
+        );
+
+        let below = i16::try_from(capacity * 79 / 100).expect("cargo fits");
+        universe.unit_mut(storage).expect("storage").storage = below;
+
+        let (orders, _) = tick_training(&universe);
+        let decoded = decode(&orders);
+        assert!(
+            decoded
+                .iter()
+                .all(|entry| entry.build_list != vec![storage_type]),
+            "storage must not be ordered below 80% ({kind:?}): {decoded:?}"
+        );
+
+        let at = i16::try_from((capacity * 80 + 99) / 100).expect("cargo fits");
+        universe.unit_mut(storage).expect("storage").storage = at;
+
+        let site = walk_to_the_site_and_build_with(
+            &mut universe,
+            engineer,
+            storage_type,
+            StrategyProfile::default(),
+        );
+        assert!(
+            heuristics::in_bounds(site),
+            "the 80% load orders the storage ({kind:?}): {site:?}"
+        );
+    }
+}
+
+/// Rule 5: the factory reproduces a missing Constructor (the HeavyVehiclePlant builds
+/// it) and a missing Engineer (the LightVehiclePlant builds it). With the pool at the
+/// owner's floor the regular production branch is left alone (the existing
+/// `an_idle_factory_queues_a_unit` test).
+#[test]
+fn the_factory_reproduces_a_missing_constructor() {
+    let mut universe = land_world();
+    let plant = spawn(
+        &mut universe,
+        UnitType::HeavyVehiclePlant,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let material = spawn(
+        &mut universe,
+        UnitType::MaterialStorage,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    universe.unit_mut(material).expect("material dump").storage = 100;
+    let fuel = spawn(
+        &mut universe,
+        UnitType::FuelStorage,
+        TeamId::RED,
+        Point::new(20, 22),
+    );
+    universe.unit_mut(fuel).expect("fuel dump").storage = 100;
+
+    let complex = universe
+        .snapshot()
+        .unit(plant)
+        .and_then(|unit| unit.complex)
+        .expect("the plant joins the complex of the dumps");
+    universe.update_resources_total(TeamId::RED, complex);
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+    let build = decoded
+        .iter()
+        .find(|entry| entry.payload_p4 && !entry.build_list.is_empty())
+        .unwrap_or_else(|| panic!("the heavy plant must reproduce the constructor: {decoded:?}"));
+
+    assert_eq!(build.unit, plant.0);
+    assert_eq!(build.build_list, vec![UnitType::Constructor]);
+}
+
+#[test]
+fn the_factory_reproduces_a_missing_engineer() {
+    let mut universe = land_world();
+    let plant = spawn(
+        &mut universe,
+        UnitType::LightVehiclePlant,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let material = spawn(
+        &mut universe,
+        UnitType::MaterialStorage,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    universe.unit_mut(material).expect("material dump").storage = 100;
+    let fuel = spawn(
+        &mut universe,
+        UnitType::FuelStorage,
+        TeamId::RED,
+        Point::new(20, 22),
+    );
+    universe.unit_mut(fuel).expect("fuel dump").storage = 100;
+
+    let complex = universe
+        .snapshot()
+        .unit(plant)
+        .and_then(|unit| unit.complex)
+        .expect("the plant joins the complex of the dumps");
+    universe.update_resources_total(TeamId::RED, complex);
+
+    // The constructor floor is met; the engineer pool is empty.
+    for index in 0..2 {
+        spawn(
+            &mut universe,
+            UnitType::Constructor,
+            TeamId::RED,
+            Point::new(44 + index, 44),
+        );
+    }
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+    let build = decoded
+        .iter()
+        .find(|entry| entry.payload_p4 && !entry.build_list.is_empty())
+        .unwrap_or_else(|| panic!("the light plant must reproduce the engineer: {decoded:?}"));
+
+    assert_eq!(build.unit, plant.0);
+    assert_eq!(build.build_list, vec![UnitType::Engineer]);
 }

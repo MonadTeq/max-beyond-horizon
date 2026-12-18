@@ -353,6 +353,17 @@ pub(crate) fn base_connection_branch() -> BoxedNode<AiBlackboard> {
     )
 }
 
+/// The advance-connection branch: an Engineer pulls the connector chain toward a
+/// planned or still-running construction site before the structure finishes
+/// (owner task 2026-12-18, rule 3 of `economy-placement-rules.md`).
+pub(crate) fn advance_connection_branch() -> BoxedNode<AiBlackboard> {
+    guard_leaf(
+        "AdvanceConnectorNeeded",
+        conditions::advance_connector_needed,
+        reconnect_building_leaf(),
+    )
+}
+
 // The `tree` body is split by concern into child modules (HR-2.2); the leaves
 // are re-exported below so a strategy can be composed from the catalogue.
 mod actions;
@@ -377,6 +388,7 @@ pub use self::economy::{
     allocate_mining_leaf, buy_upgrade_leaf, produce_unit_leaf, scout_resources_leaf,
     survey_resource_leaf,
 };
+pub(crate) use self::economy::{builder_pool_branches, storage_branches};
 pub use self::endgame::finish_off_leaf;
 
 // Event-driven leaves (playact `EventKey` queues, `OnEvent`/`WaitForEvent`/`OnBroadcastEvent`).

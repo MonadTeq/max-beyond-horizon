@@ -90,6 +90,131 @@ pub fn footprint_cells(corner: Point, size: i16) -> Vec<Point> {
     cells
 }
 
+/// The perimeter cells one cell outside a `size × size` footprint at `corner`.
+///
+/// This is the clearance ring of a building: the oracle's `MarkBuildingAreas`
+/// (`taskmanagebuildings.cpp:223-243`) keeps new anchors out of the immediate ring of
+/// an existing structure, and the port keeps the same ring around a factory so a
+/// second structure cannot close its exit or hem it in.
+pub fn footprint_ring(corner: Point, size: i16) -> Vec<Point> {
+    let footprint = footprint_cells(corner, size.max(1));
+    let mut ring = Vec::new();
+
+    for dy in -1..=size.max(1) {
+        for dx in -1..=size.max(1) {
+            let cell = Point::new(corner.x.saturating_add(dx), corner.y.saturating_add(dy));
+
+            if in_bounds(cell) && !footprint.contains(&cell) {
+                ring.push(cell);
+            }
+        }
+    }
+
+    ring
+}
+
+/// Whether a candidate footprint at `corner` breaks the factory clearance rule.
+///
+/// Two directions of the rule:
+/// * **any** new structure may not stand in the one-cell ring of an existing
+///   factory (`MarkBuildingAreas` / `ClearPathways`, `taskmanagebuildings.cpp:223-243`);
+///   the factory must keep its exits and its approach free;
+/// * a **new factory** must itself have a free one-cell ring in the footprint of every
+///   other own structure, so the clearance is symmetric at placement time.
+///
+/// The other structures (mines, dumps, power) are deliberately exempt: the oracle's
+/// resource-first mining placement allows a mine flush with a neighbour when the
+/// deposit pays (`TaskManageBuildings::EvaluateSiteValue`, `:590-636`, has no
+/// neighbour bonus or penalty).
+pub fn blocks_factory_clearance(
+    view: &PlayerView,
+    corner: Point,
+    size: i16,
+    placing_factory: bool,
+) -> bool {
+    let site = footprint_cells(corner, size.max(1));
+    let structure = |unit: &ViewUnit| {
+        unit.hits > 0
+            && unit.flags & unit_flags::STATIONARY != 0
+            && unit.unit_type != UnitType::Connector
+    };
+
+    for unit in view.own_units.iter().filter(|unit| structure(unit)) {
+        if is_factory(unit.unit_type) && unit_exit_ring(unit).iter().any(|cell| site.contains(cell))
+        {
+            return true;
+        }
+    }
+
+    if !placing_factory {
+        return false;
+    }
+
+    let ring = footprint_ring(corner, size.max(1));
+
+    view.own_units
+        .iter()
+        .filter(|unit| structure(unit))
+        .any(|unit| {
+            let occupied = footprint_cells(unit.grid, footprint(unit.unit_type).max(1));
+
+            ring.iter().any(|cell| occupied.contains(cell))
+        })
+}
+
+/// [`blocks_factory_clearance`] for a unit type's footprint.
+pub fn blocks_factory_clearance_for_type(
+    view: &PlayerView,
+    unit_type: UnitType,
+    corner: Point,
+) -> bool {
+    blocks_factory_clearance(
+        view,
+        corner,
+        footprint(unit_type).max(1),
+        is_factory(unit_type),
+    )
+}
+
+/// The summed amount of every resource kind in the **own 2×2 footprint** of a mine —
+/// the oracle's `Survey_GetTotalResourcesInArea(site, 1)` (`taskmanagebuildings.cpp:596`).
+pub fn footprint_ore(view: &PlayerView, corner: Point) -> i32 {
+    let cells = footprint_cells(corner, 2);
+
+    view.map
+        .resources
+        .iter()
+        .filter(|resource| resource.amount > 0)
+        .filter(|resource| cells.contains(&Point::new(resource.x, resource.y)))
+        .map(|resource| i32::from(resource.amount))
+        .sum()
+}
+
+/// [`footprint_ore`] restricted to the resource cells the caller still wants mined.
+pub fn kept_footprint_ore(view: &PlayerView, corner: Point, keep: &impl Fn(&Point) -> bool) -> i32 {
+    let cells = footprint_cells(corner, 2);
+
+    view.map
+        .resources
+        .iter()
+        .filter(|resource| resource.amount > 0)
+        .filter_map(|resource| {
+            let cell = Point::new(resource.x, resource.y);
+
+            (cells.contains(&cell) && keep(&cell)).then_some(i32::from(resource.amount))
+        })
+        .sum()
+}
+
+/// The oracle's hard mining-site floor: `raw + gold + fuel >= 10`
+/// (`TaskManageBuildings::IsFavorableMiningSite`, `taskmanagebuildings.cpp:648`).
+pub const MINING_SITE_FLOOR: i32 = 10;
+
+/// Whether the deposit in a mine's own footprint reaches the oracle's floor.
+pub fn is_favorable_mining_site(view: &PlayerView, corner: Point) -> bool {
+    footprint_ore(view, corner) >= MINING_SITE_FLOOR
+}
+
 /// The perimeter cells one cell outside a container's footprint — its **exit ring**.
 ///
 /// The engine's factory exit (`unit_order::activation_exit_cell`, `taskactivate.cpp:106-167`)

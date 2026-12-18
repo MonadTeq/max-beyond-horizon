@@ -515,9 +515,13 @@ impl AiBlackboard {
     }
 
     /// The best building site under the active weights (a lazy value-field scan).
-    pub fn best_build_site(&mut self, size: i16, ignore: Option<UnitId>) -> Option<Point> {
+    pub fn best_build_site(
+        &mut self,
+        unit_type: UnitType,
+        ignore: Option<UnitId>,
+    ) -> Option<Point> {
         self.with_value(|view, threat, field| {
-            heuristics::best_build_site_with(view, threat, size, ignore, field)
+            heuristics::best_build_site_with(view, threat, unit_type, ignore, field)
         })
         .flatten()
     }
@@ -530,7 +534,7 @@ impl AiBlackboard {
         self.with_value(|view, threat, field| {
             let features = ValueFeatures {
                 threat: field.threat_at(threat, corner),
-                resource: heuristics::ore_window(view, corner),
+                resource: heuristics::footprint_ore(view, corner),
                 proximity: field.proximity_at(view, corner),
                 front: 0,
                 connectivity: 0,
