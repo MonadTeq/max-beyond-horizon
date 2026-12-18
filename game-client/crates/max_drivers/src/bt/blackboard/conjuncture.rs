@@ -2,11 +2,14 @@
 //! (`docs/ai/defense-conjuncture-strategy.md` §2.2, D3).
 //!
 //! Split from `blackboard.rs` under HR-2.2; behavior-neutral. The momentary threat
-//! posture lives as a typed playact slot (`Key<ThreatConjuncture>`). This phase
-//! adds the pure per-type view projections — the anchor threat, the ring pressure
-//! and the countermeasure absence — next to the read accessor. The event fold, the
-//! alarm wiring and the goal integration land in later phases and stay off the
-//! tick path until then.
+//! posture lives as a typed playact slot (`Key<ThreatConjuncture>`). This module
+//! holds the read accessor, the pure per-type view projections — the anchor
+//! threat, the ring pressure and the countermeasure absence — and the event-fold
+//! writer that accumulates the posture from the journal (§6). The alarm wiring
+//! and the goal integration land in later phases; the writer is not called on the
+//! driver tick path yet.
+
+use max_core::observer::{AiVisibleEvent, ViewEnemyUnit};
 
 use crate::conjuncture::{ThreatConjuncture, ThreatType};
 
@@ -51,11 +54,83 @@ impl AiBlackboard {
             crate::conjuncture::countermeasure_absent,
         )
     }
+
+    /// Folds the journal events observed since the last folded serial into the
+    /// threat posture (§6, §9).
+    ///
+    /// A resync generation not yet repaired rebuilds the posture from the
+    /// aggregated history and the retained journal tail; otherwise the events
+    /// after the serial anchor are folded in journal order, exactly as the goal
+    /// fold does. An own attack or loss is attributed to the nearest visible
+    /// combat anchor of the current snapshot, or to the blind hit when none is
+    /// visible (§6). The serial is re-stamped to the journal serial, so the anchor
+    /// names the last consumed event even after a dropped window. The layer is
+    /// not wired into the driver tick yet; this is the event-fold write path for
+    /// the later goal/strategy integration.
+    pub fn fold_conjuncture_events(&mut self) {
+        let generation = self.resync_generation();
+        let repaired = *self.state(&AiBlackboardState::CONJUNCTURE_REPAIR);
+
+        if generation != repaired {
+            self.rebuild_conjuncture_state();
+            *self.state_mut(&AiBlackboardState::CONJUNCTURE_REPAIR) = generation;
+
+            return;
+        }
+
+        let serial = self.threat_conjuncture().serial;
+        let events = self.events_since(serial);
+        let empty: &[ViewEnemyUnit] = &[];
+        let visible = self
+            .view()
+            .map_or(empty, |view| view.visible_units.as_slice());
+        let mut state = *self.threat_conjuncture();
+
+        for event in &events {
+            let attacker = match event {
+                AiVisibleEvent::UnitAttacked {
+                    unit_type, grid, ..
+                }
+                | AiVisibleEvent::UnitDestroyed {
+                    unit_type, grid, ..
+                } => crate::conjuncture::infer_attacker(*grid, *unit_type, visible),
+                _ => None,
+            };
+
+            crate::conjuncture::apply_event_attributed(&mut state, event, attacker);
+        }
+
+        state.serial = self.journal_serial();
+        self.board.set(&AiBlackboardState::CONJUNCTURE, state);
+    }
+
+    /// Rebuilds the threat posture after a resync from the aggregated history and
+    /// the retained journal tail (§6, §9 item 4).
+    fn rebuild_conjuncture_state(&mut self) {
+        let tail: Vec<AiVisibleEvent> = self.journal().iter().cloned().collect();
+        let last_decay_turn = self.threat_conjuncture().last_decay_turn;
+        let turn = self
+            .view()
+            .map_or(last_decay_turn, |view| view.phase.turn_counter);
+        let state = crate::conjuncture::rebuild_from_history(
+            ThreatConjuncture::default(),
+            self.history(),
+            &tail,
+            self.journal_serial(),
+            turn,
+        );
+
+        self.board.set(&AiBlackboardState::CONJUNCTURE, state);
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use max_core::enums::UnitType;
+    use max_core::geo::Point;
+    use max_core::observer::AiVisibleEvent;
     use max_core::team::TeamId;
+    use max_core::unit::UnitId;
 
     use crate::conjuncture::{ThreatConjuncture, ThreatType};
     use crate::rng::DriverRng;
@@ -140,5 +215,49 @@ mod tests {
 
         assert_eq!(blackboard, clone);
         assert!(debug.contains("conjuncture"));
+    }
+
+    fn enemy_spotted(unit_type: UnitType) -> AiVisibleEvent {
+        AiVisibleEvent::EnemySpotted {
+            seq: 1,
+            unit: UnitId(1),
+            unit_type,
+            team: TeamId::GREEN,
+            grid: Point::new(2, 3),
+            hits: Some(10),
+            order: None,
+        }
+    }
+
+    /// The fold writer accumulates the journal into the threat posture slot and
+    /// re-stamps the serial; a second pass over the same journal is a no-op.
+    #[test]
+    fn the_fold_writer_accumulates_the_threat_posture() {
+        let mut blackboard = board();
+
+        blackboard.push_event(enemy_spotted(UnitType::Tank));
+        blackboard.push_event(AiVisibleEvent::Sabotage {
+            seq: 1,
+            unit: UnitId(1),
+            unit_type: UnitType::Tank,
+            captured: false,
+            turns: 1,
+        });
+        blackboard.fold_conjuncture_events();
+
+        let state = *blackboard.threat_conjuncture();
+
+        assert_eq!(state.threat, [0, 0, 2, 4]);
+        assert_eq!(state.suspicion, [0, 0, 1, 1]);
+        assert_eq!(state.serial, 2);
+        assert_eq!(blackboard.journal_serial(), 2);
+
+        blackboard.fold_conjuncture_events();
+
+        assert_eq!(
+            blackboard.threat_conjuncture(),
+            &state,
+            "a second pass over the same journal folds no event twice"
+        );
     }
 }

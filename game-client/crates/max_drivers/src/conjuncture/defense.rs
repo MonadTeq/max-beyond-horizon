@@ -10,8 +10,8 @@
 //!                      : 0)
 //! ```
 //!
-//! * `threat(T)` is the slow per-type anchor weight (the future `ThreatMemory`
-//!   anchors; the view fallback sums the visible anchors of the type).
+//! * `threat(T)` is the slow per-type weight of the event fold (§6); the view
+//!   fallback [`per_type_threat`] sums the visible anchors of the type.
 //! * `pressure(T)` is the fast per-type ring pressure at the hub (the future
 //!   `ThreatMemory` target; the view fallback classifies the visible units).
 //! * `countermeasure_absent(T)` is `true` when the slot owns **none** of the

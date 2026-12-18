@@ -20,9 +20,11 @@ use crate::goal::WeightState;
 use crate::rng::DriverRng;
 use crate::DriverSignal;
 
+use super::goal::GoalState;
+use super::strategy_state::StrategyState;
 use super::{
-    AiBlackboard, EnemyCensusEntry, GoalState, SeenEnemy, StrategyState, ThreatMap, ValueField,
-    ValueWeights,
+    AiBlackboard, EnemyCensusEntry, SeenEnemy, ThreatMap, ValueField, ValueWeights,
+    JOURNAL_CAPACITY,
 };
 
 /// Every field of the driver state as a typed playact slot.
@@ -135,6 +137,47 @@ pub(super) struct AiBlackboardState {
     /// The conjuncture layer's momentary threat posture
     /// (`docs/ai/defense-conjuncture-strategy.md` §2.2).
     pub(super) conjuncture: ThreatConjuncture,
+    /// The resync generation whose conjuncture history repair is already folded
+    /// into the posture (the `GoalState::resync_generation` analog, §6).
+    pub(super) conjuncture_repair: u64,
+}
+
+impl AiBlackboardState {
+    /// Builds the complete schema with the initial driver state.
+    pub(super) fn new(slot: TeamId, rng: DriverRng, history_window_ticks: u32) -> Self {
+        Self {
+            slot,
+            view: None,
+            journal: VecDeque::with_capacity(JOURNAL_CAPACITY),
+            history: ViewHistory::new(history_window_ticks),
+            resynced: false,
+            resync_generation: 0,
+            lost_events: 0,
+            operations: 0,
+            signal: None,
+            budget_exhausted: false,
+            seq: 0,
+            phase: ViewPhaseKind::MatchStart,
+            turn_counter: 0,
+            issued: BTreeMap::new(),
+            construction_sites: BTreeMap::new(),
+            upgrade_issued: false,
+            seen: BTreeMap::new(),
+            enemy_census: Vec::new(),
+            journal_serial: 0,
+            strategy: StrategyState::default(),
+            scouted: vec![false; max_core::MAP_TILES],
+            surveyed: vec![false; max_core::MAP_TILES],
+            threat_map: ThreatMap::default(),
+            rng,
+            value_weights: ValueWeights::default(),
+            value_field: ValueField::default(),
+            weight_state: WeightState::default(),
+            goal: GoalState::default(),
+            conjuncture: Default::default(),
+            conjuncture_repair: 0,
+        }
+    }
 }
 
 impl PartialEq for AiBlackboard {

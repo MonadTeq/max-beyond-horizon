@@ -14,8 +14,11 @@
 //! reconnaissance** (§4): the per-type probe weight and the anchor → suspicion →
 //! frontier target selection over the profile's searchers and search surface.
 //! Phase 3 adds the **per-type defense weights** (§5): the threat anchors, the
-//! ring pressure, the counter-absence term and the integer weight sum. The event
-//! fold, the goal/strategy integration and the tick-path wiring land in later
+//! ring pressure, the counter-absence term and the integer weight sum. Phase 4
+//! adds the **event fold** (§6, §9): the per-type threat and suspicion accumulate
+//! from the `AiVisibleEvent` journal, the `Phase` boundary decays them and resets
+//! the per-turn window, and the resync repair rebuilds from the aggregated
+//! history. The goal/strategy integration and the tick-path wiring land in later
 //! phases; nothing here runs on the driver tick path yet.
 //!
 //! All weights are integers, the ties are resolved by the declaration order of
@@ -23,6 +26,7 @@
 
 mod classify;
 mod defense;
+mod fold;
 mod profile;
 mod recon;
 mod settings;
@@ -34,6 +38,13 @@ pub use defense::{
     defense_weights, defense_weights_from_view, defense_weights_of, dominant, per_type_pressure,
     per_type_pressure_from_units, per_type_threat, per_type_threat_from_units, COUNTER_ABSENT_GAIN,
     DEFENSE_CAP,
+};
+pub use fold::{
+    apply_event, apply_event_attributed, event_delta, event_delta_attributed, fold_events,
+    fold_journal, infer_attacker, rebuild_conjuncture, rebuild_from_history, ThreatDelta,
+    ATTACKED_WEIGHT, BLIND_HIT_WEIGHT, CONTACT_WEIGHT, DESTROYED_WEIGHT, MINE_WEIGHT,
+    SABOTAGE_WEIGHT, SUSPICION_CAP, SUSPICION_DECAY_STEP, SUSPICION_GAIN, THREAT_CAP,
+    THREAT_DECAY_STEP, VISIBLE_WEIGHT,
 };
 pub use profile::{SearchDomain, ThreatProfile, THREAT_PROFILES};
 pub use recon::{
@@ -62,3 +73,7 @@ mod recon_tests;
 #[cfg(test)]
 #[path = "defense_tests.rs"]
 mod defense_tests;
+
+#[cfg(test)]
+#[path = "fold_tests.rs"]
+mod fold_tests;

@@ -4,8 +4,8 @@
 //! The four threat types, the event-folded threat state, the recon probe and the
 //! defense countermeasure records, and the alarm signal. Everything is owned
 //! driver data: integers only, no `serde`, no RNG, outside the snapshot and the
-//! CRC (§9). The fold, the per-type projection and the alarm wiring land in later
-//! phases; this phase ships the structures and the pure classification only.
+//! CRC (§9). The event fold lives in [`super::fold`]; the per-type projection is
+//! in [`super::defense`], and the alarm wiring lands in a later phase.
 
 use max_core::enums::UnitType;
 use max_core::geo::Point;

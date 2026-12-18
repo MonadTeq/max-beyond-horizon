@@ -26,7 +26,6 @@ use max_core::team::TeamId;
 use max_core::unit::UnitId;
 use playact::{CommandBuffer, Key};
 
-use crate::goal::WeightState;
 use crate::rng::DriverRng;
 
 /// How many events the journal keeps (older ones fall out; the aggregates in the view's
@@ -53,9 +52,7 @@ pub use self::census::EnemyCensusEntry;
 pub use self::strategy_state::STRATEGY_LOG_CAPACITY;
 pub use self::value::{TargetFeatures, TargetScore, ValueFeatures, ValueField, ValueWeights};
 
-use self::goal::GoalState;
 use self::state::AiBlackboardState;
-use self::strategy_state::StrategyState;
 
 /// Cells around an enemy that the driver considers threatened.
 pub const DEFAULT_THREAT_RADIUS: i16 = 3;
@@ -321,37 +318,7 @@ impl AiBlackboard {
 
     /// A blackboard of `slot` with the driver's own generator.
     pub fn new(slot: TeamId, rng: DriverRng, history_window_ticks: u32) -> Self {
-        let state = AiBlackboardState {
-            slot,
-            view: None,
-            journal: VecDeque::with_capacity(JOURNAL_CAPACITY),
-            history: ViewHistory::new(history_window_ticks),
-            resynced: false,
-            resync_generation: 0,
-            lost_events: 0,
-            operations: 0,
-            signal: None,
-            budget_exhausted: false,
-            seq: 0,
-            phase: ViewPhaseKind::MatchStart,
-            turn_counter: 0,
-            issued: BTreeMap::new(),
-            construction_sites: BTreeMap::new(),
-            upgrade_issued: false,
-            seen: BTreeMap::new(),
-            enemy_census: Vec::new(),
-            journal_serial: 0,
-            strategy: StrategyState::default(),
-            scouted: vec![false; max_core::MAP_TILES],
-            surveyed: vec![false; max_core::MAP_TILES],
-            threat_map: ThreatMap::default(),
-            rng,
-            value_weights: ValueWeights::default(),
-            value_field: ValueField::default(),
-            weight_state: WeightState::default(),
-            goal: GoalState::default(),
-            conjuncture: Default::default(),
-        };
+        let state = AiBlackboardState::new(slot, rng, history_window_ticks);
         let mut board = playact::Blackboard::new();
         state.write_to(&mut board);
 
