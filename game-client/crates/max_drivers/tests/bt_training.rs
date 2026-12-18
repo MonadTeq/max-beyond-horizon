@@ -1469,6 +1469,42 @@ fn a_group_engages_a_target_it_can_kill() {
     let _ = enemy;
 }
 
+/// A unit in the middle of its shot (`ORDER_FIRE`/`ATTACK_BEGINNING`) keeps the
+/// order: re-tasking it would cancel the engine's live attack and leave the target
+/// pinned after the attack id is gone (`pin_count`), so the closing turn can never
+/// end (the repeated AI-vs-AI observation hung on exactly this at turn 14).
+#[test]
+fn a_firing_unit_is_not_retasked() {
+    let mut universe = land_world();
+
+    let tank = spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    spawn(
+        &mut universe,
+        UnitType::Tank,
+        TeamId::GREEN,
+        Point::new(25, 20),
+    );
+    {
+        let unit = universe.unit_mut(tank).expect("tank");
+        unit.orders = UnitOrder::Fire;
+        unit.state = UnitOrderState::AttackBeginning;
+    }
+
+    let (orders, _) = tick_training(&universe);
+    let decoded = decode(&orders);
+    assert!(
+        decoded
+            .iter()
+            .all(|entry| entry.unit != tank.0 || entry.order.is_none()),
+        "the firing unit must not receive a new order: {decoded:?}"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Target type: the anti-air battery shoots only aircraft
 // ---------------------------------------------------------------------------

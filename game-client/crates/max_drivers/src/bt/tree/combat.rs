@@ -41,12 +41,16 @@ pub(super) fn within_weapon_reach(
 /// moment the tree sees a target it can shoot — a search route has no value once an enemy
 /// is in reach, and the order machine keeps the old route until a new packet arrives.
 /// A unit that is already `MoveToAttack`/`MoveToUnit` keeps its order (re-packetting a
-/// running attack would reset it every tick).
+/// running attack would reset it every tick). An in-flight shot (`Fire`) keeps it too:
+/// cancelling the order would drop the live attack pin while the target stays pinned.
 pub(super) fn can_be_redirected(unit: &ViewUnit) -> bool {
     unit.hits > 0
         && unit.flags & unit_flags::STATIONARY == 0
         && !unit.in_transit
-        && !matches!(unit.orders, UnitOrder::MoveToAttack | UnitOrder::MoveToUnit)
+        && !matches!(
+            unit.orders,
+            UnitOrder::MoveToAttack | UnitOrder::MoveToUnit | UnitOrder::Fire
+        )
 }
 
 /// [`engage_priority_target_leaf`] and [`can_engage_leaf`]: the engagement the
