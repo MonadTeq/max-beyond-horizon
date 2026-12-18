@@ -28,11 +28,14 @@
 //! `App`/`Screen`/`UiContext` as `main.rs` and runs the same game loop,
 //! so the script exercises the real player path, not workaround calls.
 
+mod ai_observe;
+mod ai_report;
 pub mod png;
 pub mod recorder;
 pub mod runner;
 pub mod saves;
 pub mod script;
+pub(crate) mod trace;
 
 pub use png::{compare, FrameDiff, Image};
 pub use recorder::{RecordContext, Recorder, DEFAULT_PAUSE_CAP};

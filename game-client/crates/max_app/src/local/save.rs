@@ -248,6 +248,7 @@ impl LocalSave {
                 team_gold: [None; LOCAL_TEAM_COUNT],
                 team_upgrades: std::array::from_fn(|_| None),
                 team_gold_spent: [None; LOCAL_TEAM_COUNT],
+                qa_all_ai: false,
             },
             phase,
             active_team,

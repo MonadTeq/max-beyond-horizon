@@ -249,6 +249,26 @@ fn a_computer_slot_with_the_scripted_demo_validates() {
 }
 
 #[test]
+fn the_qa_all_ai_setup_validates_without_a_human() {
+    let mut setup = LocalSetup::default();
+    setup.team_types = [
+        TeamKind::Computer,
+        TeamKind::Computer,
+        TeamKind::None,
+        TeamKind::None,
+    ];
+    setup.assign_bt_tree_drivers();
+
+    let error = setup
+        .validate()
+        .expect_err("a human slot is required by default");
+    assert!(error.contains("human"), "got {error}");
+
+    setup.qa_all_ai = true;
+    assert_eq!(setup.validate(), Ok(()));
+}
+
+#[test]
 fn the_installation_log_lists_the_drivers() {
     let setup = setup_with_driver(1);
     let line = installation_log_line(&setup).expect("drivers are configured");

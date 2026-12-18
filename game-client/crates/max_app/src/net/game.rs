@@ -139,6 +139,7 @@ impl App<NetworkDispatcher> {
                 .filter(|&team| kinds[team] != TeamKind::Computer && kinds[team] != TeamKind::None)
                 .map(|team| TeamId(team as u8))
                 .collect(),
+            no_humans: false,
             start_gold: settings.ini_start_gold.max(0) as u32,
             // The start phases (`net::landing`) produced one deployment per human
             // team; without them the shared generator keeps the standard loadout.

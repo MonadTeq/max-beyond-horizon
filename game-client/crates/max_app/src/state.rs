@@ -65,6 +65,7 @@ impl<D: Dispatcher> App<D> {
             net_turn_timer: None,
             match_team_names: std::array::from_fn(|_| String::new()),
             driver_host: max_drivers::DriverHost::new(),
+            qa_driver_trace: None,
             slot_providers: None,
             build_menu: None,
             build_site: None,
@@ -358,6 +359,14 @@ impl<D: Dispatcher> App<D> {
     /// How many commands were applied successfully.
     pub fn applied_commands(&self) -> u64 {
         self.applied_commands
+    }
+    /// Enables the QA driver trace for the current match (QA all-AI observation only).
+    pub(crate) fn enable_qa_driver_trace(&mut self) {
+        self.qa_driver_trace = Some(crate::qa::trace::DriverTrace::default());
+    }
+    /// The QA driver trace, if enabled.
+    pub(crate) fn qa_driver_trace(&self) -> Option<&crate::qa::trace::DriverTrace> {
+        self.qa_driver_trace.as_ref()
     }
     /// Loads game data from the [`AppConfig`] paths.
     ///

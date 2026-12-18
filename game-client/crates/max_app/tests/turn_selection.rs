@@ -73,6 +73,7 @@ fn setup(team_types: [TeamKind; 4], hot_seat: bool) -> LocalSetup {
         team_gold: [None; 4],
         team_upgrades: std::array::from_fn(|_| None),
         team_gold_spent: [None; 4],
+        qa_all_ai: false,
     }
 }
 

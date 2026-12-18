@@ -127,6 +127,10 @@ telemetry = [
 winres = "0.1"
 
 [dev-dependencies]
+# QA all-AI GUI observation (`qa/scripts/ai-vs-ai-gui.qa`): the dev
+# "sees everything" projection (`Visibility::Full`, gate G5). Dev-only, like the
+# same entry in max_drivers: a normal build of the client does not carry the mode.
+max_core = { path = "../max_core", features = ["dev-unfair-observer"] }
 # Boundary mock of the slot/wiring seams (Ar4/D7,
 # docs/qa/test-infrastructure-design.md §6.2): dev-only, never in a production
 # path.

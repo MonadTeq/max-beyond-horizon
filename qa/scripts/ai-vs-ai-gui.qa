@@ -1,0 +1,193 @@
+# ai-vs-ai-gui.qa - QA all-AI observation with real in-game frames.
+#
+# Goal (owner task 2026-12-18): play 100 turns of AI against AI with no fog of
+# war, take honest GUI frames and team base crops, and write a per-turn
+# Markdown log plus the final built/produced/loss analysis.
+#
+# Slots: RED and GREEN are both Computer slots led by the reference
+# `plugin.bt-tree` driver (SlotDriver::External); there is no human slot. The QA
+# command `ai_only on` allows that setup (`LocalSetup::validate` normally
+# requires at least one human). `nofow on` turns the debug all-visible
+# presentation on; the QA all-AI lane installs both drivers with the unfair
+# full-observation manifest (`Visibility::Full`) and turns the simulation's
+# `AiState::all_visible` on as well.
+#
+# Run from the repository root:
+#
+#   game-client/target/debug/examples/qa_run qa/scripts/ai-vs-ai-gui.qa \
+#       qa/out/ai-vs-ai-gui-2026-12-18 --max-frames 500000
+#
+# Outputs in the target directory:
+#   frames/tNNN.png       - full 640x480 GUI frames (turn 1, every 5 turns, events)
+#   bases/tNNN-<team>.png - cropped base area of each team at the same turns
+#   frames/tNNN-event.png - key-event frames (build/attack/building loss)
+#   log.md                - per-turn action log linked to the frames
+#   summary.txt           - final per-team analysis and driver statistics
+#
+# The match is deterministic: the QA runner pins seed 0 and installs the
+# drivers inline.
+assert screen=MainMenu
+menu new_game
+assert screen=Options
+click 267 112          # Turn Timers: No Limit
+click 500 100          # Play Mode: Turn Based
+click 477 332          # Victory Condition: Duration Medium (200 turns)
+setup done
+assert screen=Planet
+click 248 245          # Planet slot 3: The Cooler (SNOW_4)
+setup done
+assert screen=Players
+players 0 computer
+players 1 computer
+players 2 none
+players 3 none
+ai_only on
+setup done
+assert screen=InGame
+assert turn=1
+
+# Both AI slots, full visibility, real frames.
+nofow on
+# QA fixture: the default start has only a mine and a power generator, no factory.
+# The default survival rule marks a team Lost once it has no attack power, no
+# production infrastructure and no construction infrastructure; GREEN reached that
+# state at turn 16 in the discovery run (the constructors and engineers were lost).
+# One QA-spawned Light Vehicle Plant per side keeps a production building at the
+# base, so the observation reaches the requested 100 turns. The plants are created
+# before the observation baseline (the first snapshot) and are therefore not part
+# of the built/produced/loss lists; `spawn at ... enemy ...` places GREEN's plant.
+spawn at 36 38 LightVehiclePlant
+spawn at 73 68 enemy LightVehiclePlant
+center team RED
+snapshot t001
+
+# --- Turns 1..4 -> snapshot at the start of turn 5 -------------------------
+ai_rounds 4
+assert turn=5
+center team RED
+snapshot t005
+
+# --- Turns 5..9 -> snapshot at turn 10 -------------------------------------
+ai_rounds 5
+assert turn=10
+center team GREEN
+snapshot t010
+
+# --- Turns 10..14 -> snapshot at turn 15 -----------------------------------
+ai_rounds 5
+assert turn=15
+center team RED
+snapshot t015
+
+# --- Turns 15..19 -> snapshot at turn 20 -----------------------------------
+ai_rounds 5
+assert turn=20
+center team GREEN
+snapshot t020
+
+# --- Turns 20..24 -> snapshot at turn 25 -----------------------------------
+ai_rounds 5
+assert turn=25
+center team RED
+snapshot t025
+
+# --- Turns 25..29 -> snapshot at turn 30 -----------------------------------
+ai_rounds 5
+assert turn=30
+center team GREEN
+snapshot t030
+
+# --- Turns 30..34 -> snapshot at turn 35 -----------------------------------
+ai_rounds 5
+assert turn=35
+center team RED
+snapshot t035
+
+# --- Turns 35..39 -> snapshot at turn 40 -----------------------------------
+ai_rounds 5
+assert turn=40
+center team GREEN
+snapshot t040
+
+# --- Turns 40..44 -> snapshot at turn 45 -----------------------------------
+ai_rounds 5
+assert turn=45
+center team RED
+snapshot t045
+
+# --- Turns 45..49 -> snapshot at turn 50 -----------------------------------
+ai_rounds 5
+assert turn=50
+center team GREEN
+snapshot t050
+
+# --- Turns 50..54 -> snapshot at turn 55 -----------------------------------
+ai_rounds 5
+assert turn=55
+center team RED
+snapshot t055
+
+# --- Turns 55..59 -> snapshot at turn 60 -----------------------------------
+ai_rounds 5
+assert turn=60
+center team GREEN
+snapshot t060
+
+# --- Turns 60..64 -> snapshot at turn 65 -----------------------------------
+ai_rounds 5
+assert turn=65
+center team RED
+snapshot t065
+
+# --- Turns 65..69 -> snapshot at turn 70 -----------------------------------
+ai_rounds 5
+assert turn=70
+center team GREEN
+snapshot t070
+
+# --- Turns 70..74 -> snapshot at turn 75 -----------------------------------
+ai_rounds 5
+assert turn=75
+center team RED
+snapshot t075
+
+# --- Turns 75..79 -> snapshot at turn 80 -----------------------------------
+ai_rounds 5
+assert turn=80
+center team GREEN
+snapshot t080
+
+# --- Turns 80..84 -> snapshot at turn 85 -----------------------------------
+ai_rounds 5
+assert turn=85
+center team RED
+snapshot t085
+
+# --- Turns 85..89 -> snapshot at turn 90 -----------------------------------
+ai_rounds 5
+assert turn=90
+center team GREEN
+snapshot t090
+
+# --- Turns 90..94 -> snapshot at turn 95 -----------------------------------
+ai_rounds 5
+assert turn=95
+center team RED
+snapshot t095
+
+# --- Turns 95..99 -> snapshot at turn 100 ----------------------------------
+ai_rounds 5
+assert turn=100
+center team GREEN
+snapshot t100
+
+# --- Turn 100: the final round -> final state at turn 101 ------------------
+ai_rounds 1
+assert turn=101
+assert screen=InGame
+center team RED
+snapshot t101-end
+
+# Write log.md and summary.txt from the recorded rounds and driver trace.
+ai_report
+exit

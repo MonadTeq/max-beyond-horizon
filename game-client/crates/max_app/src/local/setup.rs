@@ -94,6 +94,13 @@ pub struct LocalSetup {
         LOCAL_TEAM_COUNT],
     /// The team's `stats_gold_spent_on_upgrades` (`CargoMenu::CommitUpgradeChanges`).
     pub team_gold_spent: [Option<u32>; LOCAL_TEAM_COUNT],
+    /// QA-only: allow a match with **no human slots** (an all-AI observation match).
+    ///
+    /// The Players screen never sets this flag; the QA driver sets it with `ai_only on`
+    /// after placing `Computer` slots. Every participating slot must then be a
+    /// computer slot with an external driver. It is match configuration, not part of
+    /// the snapshot/CRC or the V70 save.
+    pub qa_all_ai: bool,
 }
 
 impl Default for LocalSetup {
@@ -129,6 +136,7 @@ impl Default for LocalSetup {
             team_gold: [None; LOCAL_TEAM_COUNT],
             team_upgrades: std::array::from_fn(|_| None),
             team_gold_spent: [None; LOCAL_TEAM_COUNT],
+            qa_all_ai: false,
         }
     }
 }
@@ -301,6 +309,18 @@ impl LocalSetup {
         }
 
         if humans == 0 {
+            // QA all-AI match (`ai_only on`): every playing slot is a computer slot
+            // with an external driver. The UI never offers this setup.
+            let all_computers = self.playing_teams().iter().all(|team| {
+                self.team_types
+                    .get(usize::from(team.0))
+                    .is_some_and(|kind| *kind == TeamKind::Computer)
+            });
+
+            if self.qa_all_ai && all_computers {
+                return Ok(());
+            }
+
             return Err("There must be at least one human player.".to_string());
         }
 
@@ -382,6 +402,9 @@ impl LocalSetup {
             teams,
             player_team: human,
             human_teams: self.human_teams(),
+            // Without this flag an empty `human_teams` falls back to the legacy
+            // `player_team` typing, which would make RED a human slot.
+            no_humans: self.qa_all_ai,
             start_gold: self.start_gold,
             clans: self.team_clans,
             deployments,

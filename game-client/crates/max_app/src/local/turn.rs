@@ -94,21 +94,14 @@ impl App {
         universe.set_turn_counter(1);
         // `new_game` sets `Player` only for the first team; in hot-seat there are
         // several humans (`GameManager_InitGame`: each team's type from the settings).
-        for team in setup.human_teams() {
-            if let Some(info) = universe.team_mut(team) {
-                info.team_type = TeamKind::Player;
-            }
-        }
-        if let Some(info) = universe.team_mut(human) {
-            info.team_type = TeamKind::Player;
-        }
+        driver::apply_start_team_types(universe, &setup);
         for index in 0..LOCAL_TEAM_COUNT {
             if let Some(info) = universe.team_mut(TeamId(index as u8)) {
                 info.team_clan = setup.team_clans[index];
             }
         }
         universe.ai_mut().settings.opponent = setup.opponent;
-        universe.ai_mut().all_visible = false;
+        driver::apply_all_ai_visibility(universe, &setup);
 
         // M-AI (F1): install the slot drivers before the first turn starts. A slot
         // without a driver (or with a refused one) keeps `SlotDriver::Builtin`, so a

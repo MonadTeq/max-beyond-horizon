@@ -130,6 +130,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         team_gold: [None; 4],
         team_upgrades: std::array::from_fn(|_| None),
         team_gold_spent: [None; 4],
+        qa_all_ai: false,
     };
 
     app.start_local_game(&setup)?;
@@ -301,6 +302,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         team_gold: [None; 4],
         team_upgrades: std::array::from_fn(|_| None),
         team_gold_spent: [None; 4],
+        qa_all_ai: false,
     };
 
     app.start_local_game(&hs_setup)?;

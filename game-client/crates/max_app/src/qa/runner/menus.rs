@@ -731,6 +731,32 @@ impl QaRunner {
         }
     }
 
+    /// `ai_only on|off` — QA-only: allow a match with no human slots.
+    ///
+    /// The Players screen has no such control; the command sets the QA flag of the
+    /// setup form after the slots are placed. `setup done` then validates the match
+    /// as an all-AI match and skips the human start phases.
+    pub(crate) fn ai_only(&mut self, enabled: bool) -> Result<Flow, String> {
+        if self.setup_screen() != Some(SetupScreen::Players) {
+            return Err(format!(
+                "ai_only: the Players screen is required, now {}",
+                self.screen_label()
+            ));
+        }
+
+        let Screen::LocalSetup(form) = &mut self.screen else {
+            return Err("ai_only: the setup form closed".to_string());
+        };
+
+        form.setup.qa_all_ai = enabled;
+        self.detail = Some(format!(
+            "all-AI QA match: {}",
+            if enabled { "on" } else { "off" }
+        ));
+
+        Ok(Flow::Continue)
+    }
+
     /// `builtin_ai SLOT` — QA-only: put the built-in AI back on a `Computer` slot.
     ///
     /// The setup screen no longer offers a driver choice (every AI slot is

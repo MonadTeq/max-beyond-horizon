@@ -39,6 +39,10 @@ fn resolve_clan(clan: TeamClan, rng: &mut Randomizer) -> TeamClan {
 /// An empty `human_teams` keeps the legacy `player_team`-only typing for callers
 /// that predate the field (`NewGameConfig::human_teams`).
 pub(crate) fn is_human_team(config: &NewGameConfig, team: TeamId) -> bool {
+    if config.no_humans {
+        return false;
+    }
+
     if config.human_teams.is_empty() {
         team == config.player_team
     } else {

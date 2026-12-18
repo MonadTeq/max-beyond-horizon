@@ -4,6 +4,43 @@
 
 use super::*;
 
+/// Marks the human team slots and applies the QA all-AI team typing.
+///
+/// In a normal match `new_game` sets `Player` only for the first team; in hot-seat
+/// there are several humans (`GameManager_InitGame`: each team's type from the
+/// settings). The QA all-AI lane has no human slot: `player_team` is then only the
+/// UI's local reference team and must keep its `Computer` type.
+pub(super) fn apply_start_team_types<D: max_core::universe::Dispatcher>(
+    universe: &mut max_core::universe::GameUniverse<D>,
+    setup: &LocalSetup,
+) {
+    for team in setup.human_teams() {
+        if let Some(info) = universe.team_mut(team) {
+            info.team_type = TeamKind::Player;
+        }
+    }
+
+    if let Some(human_team) = setup.human_team() {
+        if let Some(info) = universe.team_mut(human_team) {
+            info.team_type = TeamKind::Player;
+        }
+    }
+}
+
+/// Applies the QA all-AI simulation-side visibility switch.
+///
+/// The simulation-side visibility must agree with the full-observation driver
+/// projections (`Visibility::Full`, `dev-unfair-observer`).
+pub(super) fn apply_all_ai_visibility<D: max_core::universe::Dispatcher>(
+    universe: &mut max_core::universe::GameUniverse<D>,
+    setup: &LocalSetup,
+) {
+    universe.ai_mut().all_visible = setup.qa_all_ai;
+    if setup.qa_all_ai {
+        universe.update_visibility_status(false);
+    }
+}
+
 /// G3 of `build-strategy-oracle.md` §4: forces the starting posture of every
 /// `bt-tree` slot so the pre-landing `RollTeamMissionSupplies` roll
 /// (`aiplayer.cpp:1305-1645`) buys that posture's units and upgrades. The driver's
@@ -36,8 +73,10 @@ pub(crate) fn force_bt_tree_starting_strategies(
 
         // The driver host refuses a second driver with the same manifest id
         // (`DriverHost::install`), so only the first `bt-tree` slot is led by the
-        // driver and gets its posture; a refused slot stays the built-in AI.
-        if !first_bt_tree {
+        // driver in a normal match and gets its posture; a refused slot stays the
+        // built-in AI. The QA all-AI lane gives every slot a unique manifest id, so
+        // every slot gets the same starting posture.
+        if !setup.qa_all_ai && !first_bt_tree {
             continue;
         }
         first_bt_tree = false;

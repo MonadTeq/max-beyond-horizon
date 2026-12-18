@@ -321,6 +321,11 @@ pub struct App<D: Dispatcher = LocalDispatcher> {
     /// state: it never enters the snapshot/CRC (N2) and is rebuilt from
     /// `LocalSetup::team_drivers` on every match start.
     pub(crate) driver_host: max_drivers::DriverHost,
+    /// QA all-AI observation: the accepted driver commands of the current match.
+    ///
+    /// `None` in every normal match; the QA runner enables it at match start. Not
+    /// part of the snapshot/CRC.
+    pub(crate) qa_driver_trace: Option<crate::qa::trace::DriverTrace>,
     /// The `llm` section of `settings.jsonc` (`ai-plugin-design.md` §6.3, N11).
     ///
     /// Match configuration, not simulation state: an `llm.<model>` slot id is

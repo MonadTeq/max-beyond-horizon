@@ -173,7 +173,9 @@ where
             continue;
         };
 
-        let driver = if crate::llm::is_llm_driver(&id) {
+        let driver = if setup.qa_all_ai && id.as_str() == BT_DRIVER_ID {
+            qa_full_visibility_driver(team, thread_mode)
+        } else if crate::llm::is_llm_driver(&id) {
             let Some(providers) = providers else {
                 report.push((
                     team,
@@ -248,6 +250,39 @@ where
     report
 }
 
+/// QA all-AI: a training-tree driver with a slot-unique manifest id and the dev
+/// full-observation manifest.
+///
+/// Two `bt-tree` slots cannot share the shipped manifest id — the host refuses the
+/// duplicate — and the fair manifest would keep both drivers on the fog-of-war
+/// projection. The all-AI observation lane pins `Visibility::Full` for both drivers
+/// with the unfair [`max_drivers::training_manifest`] and derives the id from the
+/// slot, so both slots install. The engine itself is the same training tree.
+fn qa_full_visibility_driver(
+    team: TeamId,
+    thread_mode: max_drivers::ThreadMode,
+) -> Box<dyn PlayerDriver> {
+    let mut manifest = max_drivers::training_manifest();
+    manifest.id = format!(
+        "{BT_DRIVER_ID}.{}",
+        crate::hud::team_name(team).to_ascii_lowercase()
+    );
+
+    let mut settings = max_drivers::EventDriverSettings::default();
+    if thread_mode == max_drivers::ThreadMode::Inline {
+        settings = settings.inline();
+    }
+    // The QA observation runs the engine inline in a debug build with the full world
+    // in view; a full tick can exceed the 250 ms production watchdog. A generous
+    // window keeps the observation deterministic (no spurious built-in fallback).
+    settings = settings.with_watchdog(std::time::Duration::from_secs(10));
+
+    Box::new(
+        max_drivers::EventDriverHost::new(max_drivers::BtDriver::training(), manifest)
+            .with_settings(settings),
+    )
+}
+
 /// One frame of a driver-led turn: what the application has to do with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DriverTurnStep {
@@ -296,6 +331,53 @@ where
     };
 
     let report = app.driver_host.poll_turn(team, &view, universe.snapshot());
+
+    // QA all-AI observation: record the accepted commands and the driver's diagnostic
+    // lines with their turn/slot before they enter the ordinary command channel.
+    if app.qa_driver_trace.is_some() {
+        let turn = app.state_ref().turn_counter();
+        let fallback = matches!(
+            report.outcome,
+            DriverTurnOutcome::FallbackTurn | DriverTurnOutcome::FallbackMatch
+        );
+        let failure = if fallback {
+            match app.driver_host.status(team) {
+                Some(max_drivers::DriverStatus::Failed { message }) => Some(message),
+                _ => None,
+            }
+        } else {
+            None
+        };
+
+        if let Some(trace) = app.qa_driver_trace.as_mut() {
+            for command in &report.orders {
+                trace.orders.push(crate::qa::trace::DriverOrder {
+                    turn,
+                    team,
+                    command: command.clone(),
+                });
+            }
+
+            for line in &report.strategy_log {
+                trace.notes.push(crate::qa::trace::DriverNote {
+                    turn,
+                    team,
+                    text: line.clone(),
+                });
+            }
+
+            if fallback {
+                trace.notes.push(crate::qa::trace::DriverNote {
+                    turn,
+                    team,
+                    text: match failure {
+                        Some(message) => format!("driver fallback to the built-in AI: {message}"),
+                        None => "driver fallback to the built-in AI".to_string(),
+                    },
+                });
+            }
+        }
+    }
 
     // The driver's orders enter the very queue a menu click fills: the same channel,
     // the same `flush_orders` → `apply_now` path (hybrid light, §9.5).

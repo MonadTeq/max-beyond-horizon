@@ -326,6 +326,19 @@ pub enum Command {
         /// Team slot `0..=3`.
         slot: u8,
     },
+    /// `ai_only on|off` — QA-only: allow a match with no human slots (all-AI
+    /// observation). Must be set on the `Players` screen before `setup done`.
+    AiOnly(bool),
+    /// `ai_rounds N` — run N full rounds of an all-AI match (both slots are led by
+    /// external drivers) to the next round boundary. Fails on a game end or on a
+    /// round that does not close within the frame limit.
+    AiRounds(u32),
+    /// `snapshot NAME` — a full GUI frame (`frames/NAME.png`) plus the base crops of
+    /// every playing team (`bases/NAME-<team>.png`), recorded in the observation log.
+    Snapshot(String),
+    /// `ai_report` — write `log.md` and `summary.txt` of the recorded all-AI rounds
+    /// into the output directory.
+    AiReport,
     /// `select X Y` — a left click at a frame point + selection check.
     Select(i32, i32),
     /// `select unit N` — a left click on the N-th mobile player unit.

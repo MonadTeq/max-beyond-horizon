@@ -143,6 +143,7 @@ fn setup() -> LocalSetup {
         team_upgrades: std::array::from_fn(|_| None),
         team_gold_spent: [None; max_app::LOCAL_TEAM_COUNT],
         team_drivers: std::array::from_fn(|_| None),
+        qa_all_ai: false,
     };
 
     setup.team_types[0] = TeamKind::Player;

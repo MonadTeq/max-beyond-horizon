@@ -56,6 +56,7 @@ use crate::{App, AppConfig, AppMode};
 mod expect;
 mod menus;
 mod model;
+mod observe;
 mod run;
 mod spawn;
 mod unitops;
@@ -228,6 +229,8 @@ pub struct QaRunner {
     /// memory) and the driver action the story screen returns to.
     active_mission: Option<max_assets::MissionDescriptor>,
     story_next: Option<StoryContinuation>,
+    /// QA all-AI observation of the running match (`ai_only on`).
+    ai_observation: Option<crate::qa::ai_observe::AiObservation>,
 }
 
 impl QaRunner {

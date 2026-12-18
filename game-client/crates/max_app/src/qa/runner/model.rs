@@ -78,6 +78,7 @@ impl QaRunner {
             burst_serial: 0,
             active_mission: None,
             story_next: None,
+            ai_observation: None,
         })
     }
     /// Application (for tests and diagnostics).
@@ -125,9 +126,18 @@ impl QaRunner {
     pub(crate) fn start_local(&mut self, setup: Box<LocalSetup>) -> Result<Flow, String> {
         let mut setup = setup;
         setup.seed = 0;
+        let all_ai = setup.qa_all_ai;
         self.app
             .start_local_game(&setup)
             .map_err(|error| format!("start_local_game: {error}"))?;
+
+        if all_ai {
+            // The driver trace starts before the first round so no early order is
+            // lost. The observation baseline is created lazily by the first
+            // `snapshot`/`ai_rounds`, after any QA fixture spawns.
+            self.app.enable_qa_driver_trace();
+        }
+
         self.screen = Screen::InSession {
             request: SessionRequest { endpoint: None },
         };
@@ -525,6 +535,23 @@ impl QaRunner {
         Ok(Flow::Continue)
     }
     pub(crate) fn shot(&mut self, name: &str) -> Result<Flow, String> {
+        let image = self.render_image()?;
+        let path = self.config.out_dir.join(format!("{name}.png"));
+
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| format!("shot: каталог {}: {error}", parent.display()))?;
+        }
+
+        png::write(&path, &image)?;
+
+        self.shots.push(path.clone());
+        self.detail = Some(format!("{}", path.display()));
+
+        Ok(Flow::Continue)
+    }
+    /// Renders the current screen into a frame image (the same path as `shot`).
+    pub(crate) fn render_image(&mut self) -> Result<Image, String> {
         self.prepare();
         self.screen
             .render(&mut self.buffer, self.ctx.view(Some(&self.app)));
@@ -539,14 +566,7 @@ impl QaRunner {
             ));
         }
 
-        let image = Image::from_rgba(width, height, self.buffer.pixels());
-        let path = self.config.out_dir.join(format!("{name}.png"));
-        png::write(&path, &image)?;
-
-        self.shots.push(path.clone());
-        self.detail = Some(format!("{}", path.display()));
-
-        Ok(Flow::Continue)
+        Ok(Image::from_rgba(width, height, self.buffer.pixels()))
     }
     /// `burst NAME N` / `burst N` — N consecutive animation frames **inside the
     /// current simulation tick**.

@@ -119,6 +119,16 @@ pub(crate) fn parse_command(source: &str) -> Result<Command, String> {
         "setup" => Ok(Command::Setup(parse_setup(rest)?)),
         "players" => parse_players(rest),
         "builtin_ai" | "builtin-ai" => parse_builtin_ai(rest),
+        "ai_only" | "ai-only" => parse_ai_only(rest),
+        "ai_rounds" | "ai-rounds" => Ok(Command::AiRounds(parse_count(rest, "ai_rounds")?)),
+        "snapshot" => Ok(Command::Snapshot(parse_name(rest, "snapshot")?)),
+        "ai_report" | "ai-report" => {
+            if rest.is_empty() {
+                Ok(Command::AiReport)
+            } else {
+                Err(format!("ai_report takes no arguments: «{rest}»"))
+            }
+        }
         "select" => parse_select(rest),
         "move" => parse_move(rest),
         "hover" => parse_hover(rest),
@@ -201,6 +211,15 @@ fn parse_enemy_target(name: &str) -> Result<(String, Option<u8>, bool), String> 
     }
 
     Ok((words.join(" "), team, near_viewport))
+}
+
+/// `ai_only on|off` — QA-only: allow an all-AI match.
+fn parse_ai_only(rest: &str) -> Result<Command, String> {
+    match rest.trim().to_ascii_lowercase().as_str() {
+        "on" | "yes" | "true" | "1" => Ok(Command::AiOnly(true)),
+        "off" | "no" | "false" | "0" => Ok(Command::AiOnly(false)),
+        other => Err(format!("ai_only: expected «on» or «off», got «{other}»")),
+    }
 }
 
 /// `save_v70 FILE` (the QA output directory) or `save_v70 --recipe FILE`

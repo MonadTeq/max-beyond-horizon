@@ -268,6 +268,13 @@ fn high_level_commands_are_parsed() {
     );
     assert_eq!(one("builtin_ai 1"), Command::BuiltinAi { slot: 1 });
     assert_eq!(one("builtin-ai 3"), Command::BuiltinAi { slot: 3 });
+    assert_eq!(one("ai_only on"), Command::AiOnly(true));
+    assert_eq!(one("ai-only off"), Command::AiOnly(false));
+    assert!(parse_script("ai_only maybe\n").is_err());
+    assert_eq!(one("ai_rounds 5"), Command::AiRounds(5));
+    assert_eq!(one("snapshot t005"), Command::Snapshot("t005".to_string()));
+    assert_eq!(one("ai_report"), Command::AiReport);
+    assert!(parse_script("ai_report extra\n").is_err());
     assert_eq!(one("select 404 242"), Command::Select(404, 242));
     assert_eq!(one("select unit 2"), Command::SelectUnit(2));
     assert_eq!(one("move 468 306"), Command::Move(468, 306));

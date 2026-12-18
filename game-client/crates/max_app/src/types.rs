@@ -339,6 +339,10 @@ pub struct NewGameConfig {
     /// (`analysis/glow-clan-landing.md` §3, QA-CRC45-HOST-1). A caller that leaves it
     /// empty keeps the former `player_team`-only typing.
     pub human_teams: Vec<TeamId>,
+    /// QA-only: the match has **no human slots**; every participating slot is a
+    /// computer (an all-AI observation match). Overrides the legacy fallback that
+    /// types `player_team` as a human team when `human_teams` is empty.
+    pub no_humans: bool,
     /// `start_gold` — the starting deposit (`settings.cpp:118`, 150).
     ///
     /// It is spendable only in the start phases (`CargoMenu`/AI loadout): the
@@ -390,6 +394,7 @@ impl NewGameConfig {
             clans: [TeamClan::Random; PLAYER_TEAM_COUNT],
             player_team: TeamId::RED,
             human_teams: vec![TeamId::RED],
+            no_humans: false,
             start_gold: max_core::deploy::DEFAULT_START_GOLD,
             deployments: Vec::new(),
             opponent: max_core::enums::Opponent::Apprentice as u8,
