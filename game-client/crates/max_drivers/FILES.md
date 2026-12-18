@@ -18,7 +18,7 @@ policy is [`hard-requirements.md` §2 and §8](../../../docs/development/hard-re
 |---|---|---|
 | `src/bt/blackboard.rs` | `crate::bt::blackboard` | The driver's blackboard (`W`): observation, event journal, resync history, threat map and driver memory on typed playact slots. |
 | `src/bt/blackboard/census.rs` | `crate::bt::blackboard::census` | The visible enemy census of the blackboard for the strategic layer. |
-| `src/bt/blackboard/conjuncture.rs` | `crate::bt::blackboard::conjuncture` | The conjuncture layer's blackboard state: the threat posture slot and its read accessor. |
+| `src/bt/blackboard/conjuncture.rs` | `crate::bt::blackboard::conjuncture` | The conjuncture layer's blackboard state: the threat posture slot, its read accessor and the per-type view projections. |
 | `src/bt/blackboard/goal.rs` | `crate::bt::blackboard::goal` | The goal layer's blackboard state: weight block, current/last task, fold and resync repair. |
 | `src/bt/blackboard/state.rs` | `crate::bt::blackboard::state` | The typed playact key schema of the driver's owned state. |
 | `src/bt/blackboard/strategy_state.rs` | `crate::bt::blackboard::strategy_state` | The strategic layer's blackboard state: directive, last decision, anchors and HUD log. |
@@ -48,7 +48,8 @@ policy is [`hard-requirements.md` §2 and §8](../../../docs/development/hard-re
 | `src/bt/tree/events.rs` | `crate::bt::tree::events` | Event-driven leaves: `OnEvent`/`WaitForEvent` reactions and interrupts. |
 | `src/bt/utility.rs` | `crate::bt::utility` | Playact `UtilitySelector` ranking of the tactical choices over the value function. |
 | `src/conjuncture/classify.rs` | `crate::conjuncture::classify` | The enemy unit-type → threat-type mapping: stealth pair, air, sea, ground, turrets and mines. |
-| `src/conjuncture/mod.rs` | `crate::conjuncture::mod` | The conjuncture layer: threat types, per-type profiles, proactive recon and the alarm structures. |
+| `src/conjuncture/defense.rs` | `crate::conjuncture::defense` | The per-type defense weights: the threat anchors, the ring pressure, the counter-absence term and the dominant type. |
+| `src/conjuncture/mod.rs` | `crate::conjuncture::mod` | The conjuncture layer: threat types, per-type profiles, proactive recon, defense weights and the alarm structures. |
 | `src/conjuncture/profile.rs` | `crate::conjuncture::profile` | The static per-type threat profiles: searchers, search surface and countermeasures. |
 | `src/conjuncture/recon.rs` | `crate::conjuncture::recon` | The proactive reconnaissance: probe weight and the anchor → suspicion → frontier target selection. |
 | `src/conjuncture/settings.rs` | `crate::conjuncture::settings` | The conjuncture tunables: alarm thresholds and the alarm defense bias. |
@@ -82,7 +83,8 @@ Unit tests live in `src/` next to the code and are included with
 do not count toward HR-2.2 and get no row above:
 
 `src/bt/blackboard_tests.rs`, `src/bt/profile_tests.rs`,
-`src/conjuncture/conjuncture_tests.rs`, `src/conjuncture/recon_tests.rs`,
+`src/conjuncture/conjuncture_tests.rs`, `src/conjuncture/defense_tests.rs`,
+`src/conjuncture/recon_tests.rs`,
 `src/goal/arbiter_tests.rs`, `src/goal/fold_tests.rs`, `src/goal/goal_tests.rs`,
 `src/goal/profile_tests.rs`, `src/host_tests.rs`, `src/ownership_tests.rs`,
 `src/rng_tests.rs`, `src/scripted_tests.rs`, `src/strategy/strategy_tests.rs`.

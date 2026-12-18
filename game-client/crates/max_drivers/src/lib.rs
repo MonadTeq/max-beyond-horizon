@@ -93,13 +93,16 @@ pub use bt::{
     STRATEGY_LOG_CAPACITY,
 };
 pub use conjuncture::{
-    choose_recon_domain, classify, proactive_recon_probes, recon_anchor_score, recon_probes,
-    recon_suspicion_score, recon_weight, recon_weight_of, recon_weights, select_recon_probe,
-    AlarmLevel, AlarmSignal, AlarmTrigger, ConjunctureSettings, DefenseCountermeasure, ReconAnchor,
-    ReconDomain, ReconKnowledge, ReconProbe, SearchDomain, ThreatConjuncture, ThreatProfile,
-    ThreatType, ALARM_COOLDOWN_TURNS, ALARM_FORCE, ALARM_MIN_TYPES, ALARM_TOTAL, ALARM_TURN_DELTA,
-    ALARM_TYPE_WEIGHT, CONJUNCTURE_DEFENSE_BIAS, RECON_ANCHOR_GAIN, RECON_BASE, RECON_CAP,
-    RECON_DOMAIN_GAIN, RECON_SUSPICION_GAIN, RECON_THREAT_GAIN, THREAT_PROFILES,
+    choose_recon_domain, classify, countermeasure_absent, countermeasure_absent_of, defense_weight,
+    defense_weight_of, defense_weights, defense_weights_from_view, defense_weights_of, dominant,
+    per_type_pressure, per_type_pressure_from_units, per_type_threat, per_type_threat_from_units,
+    proactive_recon_probes, recon_anchor_score, recon_probes, recon_suspicion_score, recon_weight,
+    recon_weight_of, recon_weights, select_recon_probe, AlarmLevel, AlarmSignal, AlarmTrigger,
+    ConjunctureSettings, DefenseCountermeasure, ReconAnchor, ReconDomain, ReconKnowledge,
+    ReconProbe, SearchDomain, ThreatConjuncture, ThreatProfile, ThreatType, ALARM_COOLDOWN_TURNS,
+    ALARM_FORCE, ALARM_MIN_TYPES, ALARM_TOTAL, ALARM_TURN_DELTA, ALARM_TYPE_WEIGHT,
+    CONJUNCTURE_DEFENSE_BIAS, COUNTER_ABSENT_GAIN, DEFENSE_CAP, RECON_ANCHOR_GAIN, RECON_BASE,
+    RECON_CAP, RECON_DOMAIN_GAIN, RECON_SUSPICION_GAIN, RECON_THREAT_GAIN, THREAT_PROFILES,
 };
 pub use driver::{
     DriverConfig, DriverError, DriverId, DriverPhase, DriverReport, DriverSignal, DriverStatus,

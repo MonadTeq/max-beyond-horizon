@@ -3,11 +3,12 @@
 //!
 //! Split from `blackboard.rs` under HR-2.2; behavior-neutral. The momentary threat
 //! posture lives as a typed playact slot (`Key<ThreatConjuncture>`). This phase
-//! ships the slot and its read accessor only: the event fold, the per-type
-//! projection and the alarm wiring land in later phases and stay off the tick path
-//! until then.
+//! adds the pure per-type view projections — the anchor threat, the ring pressure
+//! and the countermeasure absence — next to the read accessor. The event fold, the
+//! alarm wiring and the goal integration land in later phases and stay off the
+//! tick path until then.
 
-use crate::conjuncture::ThreatConjuncture;
+use crate::conjuncture::{ThreatConjuncture, ThreatType};
 
 use super::{AiBlackboard, AiBlackboardState};
 
@@ -18,6 +19,37 @@ impl AiBlackboard {
     /// phase) the slot is the zeroed default.
     pub fn threat_conjuncture(&self) -> &ThreatConjuncture {
         self.state(&AiBlackboardState::CONJUNCTURE)
+    }
+
+    /// The fast per-type ring pressure at the hub, projected from the view (§8.2).
+    ///
+    /// A missing view is zero pressure. Pure and not part of the tick path.
+    pub fn per_type_pressure(&self) -> [i32; ThreatType::COUNT] {
+        self.view().map_or([0i32; ThreatType::COUNT], |view| {
+            crate::conjuncture::per_type_pressure(view, self.hub())
+        })
+    }
+
+    /// The slow per-type anchor weight, projected from the visible anchors (§5).
+    ///
+    /// This is the view fallback of the future `ThreatMemory` anchors; a missing
+    /// view is zero threat. Pure and not part of the tick path.
+    pub fn per_type_threat(&self) -> [i32; ThreatType::COUNT] {
+        self.view().map_or(
+            [0i32; ThreatType::COUNT],
+            crate::conjuncture::per_type_threat,
+        )
+    }
+
+    /// Which threat types have no own countermeasure unit (§5).
+    ///
+    /// A missing view owns nothing tracked, so every countermeasure counts as
+    /// absent. Pure and not part of the tick path.
+    pub fn countermeasure_absent(&self) -> [bool; ThreatType::COUNT] {
+        self.view().map_or(
+            [true; ThreatType::COUNT],
+            crate::conjuncture::countermeasure_absent,
+        )
     }
 }
 
@@ -48,6 +80,29 @@ mod tests {
             [0; ThreatType::COUNT]
         );
         assert!(blackboard.threat_conjuncture().alarm.is_none());
+    }
+
+    /// A blackboard without a view has no projected threat, no pressure and no
+    /// countermeasure in sight, so every type counts as un-countered.
+    #[test]
+    fn a_fresh_blackboard_projects_no_threat_and_no_countermeasure() {
+        let blackboard = board();
+
+        assert_eq!(
+            blackboard.per_type_pressure(),
+            [0; ThreatType::COUNT],
+            "no view means no ring pressure"
+        );
+        assert_eq!(
+            blackboard.per_type_threat(),
+            [0; ThreatType::COUNT],
+            "no view means no anchor threat"
+        );
+        assert_eq!(
+            blackboard.countermeasure_absent(),
+            [true; ThreatType::COUNT],
+            "no view means no own countermeasure in sight"
+        );
     }
 
     /// The accessor reads the typed slot the schema generates.

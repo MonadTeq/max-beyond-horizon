@@ -12,21 +12,29 @@
 //! records, the alarm signal, the per-type [`ThreatProfile`] table, the pure
 //! [`classify`] mapping and [`ConjunctureSettings`]. Phase 2 adds the **proactive
 //! reconnaissance** (§4): the per-type probe weight and the anchor → suspicion →
-//! frontier target selection over the profile's searchers and search surface. The
-//! event fold, the per-type projection, the goal/strategy integration and the
-//! tick-path wiring land in later phases; nothing here runs on the driver tick
-//! path yet.
+//! frontier target selection over the profile's searchers and search surface.
+//! Phase 3 adds the **per-type defense weights** (§5): the threat anchors, the
+//! ring pressure, the counter-absence term and the integer weight sum. The event
+//! fold, the goal/strategy integration and the tick-path wiring land in later
+//! phases; nothing here runs on the driver tick path yet.
 //!
 //! All weights are integers, the ties are resolved by the declaration order of
 //! [`ThreatType`], and the layer consumes no RNG (§9).
 
 mod classify;
+mod defense;
 mod profile;
 mod recon;
 mod settings;
 mod types;
 
 pub use classify::classify;
+pub use defense::{
+    countermeasure_absent, countermeasure_absent_of, defense_weight, defense_weight_of,
+    defense_weights, defense_weights_from_view, defense_weights_of, dominant, per_type_pressure,
+    per_type_pressure_from_units, per_type_threat, per_type_threat_from_units, COUNTER_ABSENT_GAIN,
+    DEFENSE_CAP,
+};
 pub use profile::{SearchDomain, ThreatProfile, THREAT_PROFILES};
 pub use recon::{
     choose_recon_domain, proactive_recon_probes, recon_anchor_score, recon_probes,
@@ -50,3 +58,7 @@ mod tests;
 #[cfg(test)]
 #[path = "recon_tests.rs"]
 mod recon_tests;
+
+#[cfg(test)]
+#[path = "defense_tests.rs"]
+mod defense_tests;
