@@ -668,3 +668,85 @@ and the goldens are unchanged.
   busy factory at the floor, which is why the second Engineer is queued at all.
   This interaction should be resolved with the harness owner (the External slot
   is documented as running no built-in AI, yet its task layer still plans).
+
+## 10. Follow-up — construction acceleration (owner task 2026-12-19)
+
+- **Role:** Developer (DeepSeek v4 Flash).
+- **Task:** implement the owner's construction acceleration
+  (`docs/analysis/construction-acceleration.md`): the AI builds faster when the
+  complex material profit is high or the raw stock is large, the builder takes
+  the raw and builds accelerated; then repeat the same 100-turn observation.
+- **Run:** `cargo test -p max_drivers --test ai_vs_ai_observation -- --ignored
+  --nocapture` from `game-client/`, seed `20261217`, 100 rounds, Average,
+  full-visibility reference tree. The control is the same harness on the
+  preceding HEAD (no acceleration change).
+
+### 10.1 Changes
+
+- **Built-in AI (`max_core`).** `complex_raw_profit` sums the complex stationary
+  members' net raw production (`victory/production.rs`). The
+  `TaskCreateBuilding` and `TaskCreateUnit` rate decisions use the shared
+  `production::construction_acceleration_rate` ladder (stock 2× `> 100` — the
+  oracle factory anchor; stock 4× `> 200`; profit 2× `≥ 10`, 4× `≥ 20` raw
+  per turn) with the oracle 2× triggers and the opponent/reserve guards; the
+  mobile builder's fetch and `TaskGetMaterials` demand are computed at the
+  chosen rate.
+- **Reference tree (`max_drivers`).** `bt::tree::acceleration` implements the
+  same ladder from the observation (complex raw stock + builder cargo; powered
+  mines' `raw_mining × difficulty / 4`), including the reserve guard. The
+  mobile builder fetch/top-up and every factory build order (`economy`,
+  `defense`, `builder_pool`) use the chosen rate. The match difficulty reaches
+  the tree through the blackboard `opponent` field written by `BtDriver::tick`.
+- **Tests.** `production_tests` — stock acceleration, profit acceleration,
+  deficit at 1×, factory ladder; `bt_training` —
+  `a_builder_accelerates_on_a_large_complex_stock` (4×),
+  `a_builder_keeps_the_normal_rate_without_surplus` (1×). The construction test
+  helper provisions a full cargo (the previous 1× provision no longer covers
+  the accelerated fetch).
+
+### 10.2 Re-run result (accelerated) against the control
+
+| Item | Control (HEAD) | Accelerated |
+|---|---|---|
+| Rounds played | 100 / 100, turn 101, no early game over | 100 / 100, turn 101, no early game over |
+| Driver order stats RED / GREEN | accepted 135 / 127, rejected 0 / 0 | accepted 122 / 122, rejected 0 / 0 |
+| Timeouts / fallbacks / failures | 0 / 0 / 0 (both) | 0 / 0 / 0 (both) |
+| Final units RED / GREEN | 17 / 16 | 15 / 15 |
+| Structures at turns 1 / 10 / 20 / 40 / 60 / 80 / 100 (RED) | 8 / 8 / 10 / 12 / 12 / 12 / 12 | 8 / 8 / 10 / 10 / 10 / 10 / 10 |
+| Structures at turns 1 / 10 / 20 / 40 / 60 / 80 / 100 (GREEN) | 8 / 8 / 10 / 10 / 11 / 11 / 11 | 8 / 8 / 10 / 10 / 10 / 10 / 10 |
+
+Build spawns (`events.txt`):
+
+| Team | Building | Control turn | Accelerated turn |
+|---|---|---|---|
+| RED | Expansion `MiningStation` at (30,26) | 18 | **12** |
+| GREEN | Expansion `MiningStation` at (70,66) | 18 | **12** |
+| RED | `Depot` at (21,24) | 20 | 20 |
+| GREEN | `Depot` at (57,66) | 18 | 18 |
+| RED | `Habitat` at (28,25) | 29 | — |
+| RED | `EcoSphere` at (26,24) | 40 | — |
+| GREEN | `AirUnitsPlant` at (55,59) | 44 | — |
+
+### 10.3 What the run shows
+
+- **The builder accelerates.** Both expansion mines finish on turn 12 instead
+  of turn 18: the constructor starts the 12-turn mine at 2× (the oracle
+  mining-station trigger and the stock step both select it; the base complex
+  holds 100 raw and the Constructor carries 60, so the basis is 160 > 100; the
+  net raw profit of the single mine is 5 per turn, below the 10 profit anchor).
+  The construction spends 6 turns × 8 raw = 48 raw instead of 12 × 2 = 24.
+- **The 4× step is not reached in this fixture.** The stock basis is below 200
+  and the profit below 20. The 4× and profit branches are pinned by the focused
+  tests above.
+- **The superlinear cost starves the later plans.** With the mine consuming 48
+  raw instead of 24, the base has no raw left for the later Habitat /
+  EcoSphere / AirUnitsPlant plans once the two factories have consumed the
+  stock; the accelerated run ends with 15 / 15 units and 10 structures per side
+  instead of 17 / 16 and 12 / 11. The oracle reserve heuristic
+  (`TaskManager_NeedToReserveRawMaterials`) does not hold raw back while the
+  stock is above its threshold and the factories are merely planned. This is
+  the expected trade-off of the owner's "spend raw to build faster" rule and a
+  policy threshold question for the owner, not an order or engine defect.
+- **Determinism and stability.** No rejected orders, no timeouts, no fallbacks,
+  no failures; the harness gate passes on all 100 rounds. The observation
+  artifacts are the rebuilt `qa/out/ai-vs-ai-observation-2026-12-17/` set.

@@ -123,16 +123,10 @@ pub(crate) fn create_unit_wait_for_materials(
     *op_state = create_unit_state::BUILDING;
 
     // `TaskCreateUnit::WaitForMaterials` (`taskcreateunit.cpp:322-323`): the
-    // rate decision reads the **builder's complex** stock (`materials.raw`),
-    // not the team's.
-    let build_rate = if builder_complex_raw_materials(ctx.world, header.team, builder).unwrap_or(0)
-        > 100
-        && ctx.world.ai.settings.opponent >= crate::enums::Opponent::Average as u8
-    {
-        2
-    } else {
-        1
-    };
+    // rate decision reads the **builder's complex** stock (`materials.raw`), not
+    // the team's, with the owner's profit-or-stock ladder
+    // (`docs/analysis/construction-acceleration.md` §3.2) covering 4× too.
+    let build_rate = create_unit_build_rate(ctx.world, header.team, builder, unit_type);
 
     // `builder->move_to_grid = 0; BuildOrder();`
     if let Some(mut unit) = ctx.unit(builder) {

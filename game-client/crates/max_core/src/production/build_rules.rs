@@ -208,6 +208,43 @@ pub fn is_builder(unit_type: UnitType) -> bool {
 }
 
 // ---------------------------------------------------------------------------
+// AI construction acceleration policy (owner decision, non-oracle)
+// ---------------------------------------------------------------------------
+
+/// Owner-policy threshold: complex net raw profit per turn from which the AI
+/// starts building at 2×.
+pub const ACCELERATION_PROFIT_2X: i32 = 10;
+/// Owner-policy threshold: complex net raw profit per turn from which the AI
+/// starts building at 4×.
+pub const ACCELERATION_PROFIT_4X: i32 = 20;
+/// Owner-policy threshold: complex raw stock above which the AI builds at 2×.
+///
+/// Reuses the oracle factory anchor `materials.raw > 100`
+/// (`taskcreateunit.cpp:322-328`).
+pub const ACCELERATION_STOCK_2X: i32 = 100;
+/// Owner-policy threshold: complex raw stock above which the AI builds at 4×.
+pub const ACCELERATION_STOCK_4X: i32 = 200;
+
+/// The AI construction-acceleration ladder (`docs/analysis/construction-acceleration.md`
+/// §3.2): 4× when the complex net raw profit per turn is high or the raw stock is
+/// large, 2× on the lower step, otherwise 1×.
+///
+/// This is a deliberate, owner-requested deviation from the oracle: the oracle
+/// never picks 4× and has no profit trigger. Both the built-in AI and the
+/// reference tree use this single ladder; the callers apply the oracle guards
+/// (`opponent >= Average`, the raw reserve where the oracle has one) and clamp
+/// the result by `max_possible_build_rate` / the complex's ability to pay.
+pub fn construction_acceleration_rate(profit_raw: i32, stock_raw: i32) -> u16 {
+    if profit_raw >= ACCELERATION_PROFIT_4X || stock_raw > ACCELERATION_STOCK_4X {
+        4
+    } else if profit_raw >= ACCELERATION_PROFIT_2X || stock_raw > ACCELERATION_STOCK_2X {
+        2
+    } else {
+        1
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Cost and time
 // ---------------------------------------------------------------------------
 

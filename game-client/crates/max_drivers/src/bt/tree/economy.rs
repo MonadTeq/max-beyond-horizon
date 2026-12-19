@@ -344,10 +344,13 @@ pub(super) fn produce_unit(
         }
 
         // The factory pays from its complex; the head of the queue sets the timer.
+        // The owner's acceleration ladder picks 1×/2×/4× from the complex stock
+        // and net raw profit (`docs/analysis/construction-acceleration.md` §3.2).
+        let build_rate = super::acceleration::factory_rate(blackboard, &factory, unit_type);
         let mut source = OrderSource::from_view(&factory);
         source.build_list = vec![unit_type];
         source.build_time = heuristics::turns(unit_type).clamp(1, 255) as u8;
-        source.build_rate = 1;
+        source.build_rate = build_rate;
         source.repeat_build = false;
         source.move_to = factory.grid;
 

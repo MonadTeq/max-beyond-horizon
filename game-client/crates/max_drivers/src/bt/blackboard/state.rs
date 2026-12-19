@@ -39,6 +39,10 @@ use super::{
 pub(super) struct AiBlackboardState {
     /// The slot the driver leads.
     pub(super) slot: TeamId,
+    /// The match difficulty class (`Opponent`), written by the driver from its
+    /// configuration; it gates AI construction acceleration like the built-in AI
+    /// (`opponent >= Average`).
+    pub(super) opponent: u8,
     /// The last accepted snapshot (the only window into the simulation).
     pub(super) view: Option<PlayerView>,
     /// The events received since the last snapshot.
@@ -147,6 +151,7 @@ impl AiBlackboardState {
     pub(super) fn new(slot: TeamId, rng: DriverRng, history_window_ticks: u32) -> Self {
         Self {
             slot,
+            opponent: max_core::enums::Opponent::Average as u8,
             view: None,
             journal: VecDeque::with_capacity(JOURNAL_CAPACITY),
             history: ViewHistory::new(history_window_ticks),

@@ -468,8 +468,13 @@ fn walk_or_build(
     // has no complex of its own (`TransferMenu_GetUnitCargoInfo`). The check sits in
     // this shared tail so both `build_building` and `reconnect_building` (`CNCT_4W`)
     // carry it, exactly like the oracle's single `CheckMaterials` step.
+    // The owner's construction acceleration (`docs/analysis/construction-acceleration.md`
+    // §3): the rate is chosen from the complex profit/stock and the mobile
+    // builder fetches the raw that rate consumes.
+    let build_rate = super::acceleration::mobile_builder_rate(blackboard, builder, unit_type);
+
     if builder.flags & (unit_flags::MOBILE_LAND_UNIT | unit_flags::MOBILE_SEA_UNIT) != 0 {
-        match supply_builder(blackboard, outbox, builder, unit_type) {
+        match supply_builder(blackboard, outbox, builder, unit_type, build_rate) {
             // The builder carries enough raw: order the construction.
             SupplyCheck::Ready => {}
             // A transfer is in flight: hold the branch and let the engine deliver it
@@ -485,7 +490,7 @@ fn walk_or_build(
     let mut source = OrderSource::from_view(builder);
     source.build_list = vec![unit_type];
     source.build_time = heuristics::turns(unit_type).clamp(1, 255) as u8;
-    source.build_rate = 1;
+    source.build_rate = build_rate;
     source.repeat_build = false;
     source.move_to = site;
 
@@ -544,21 +549,14 @@ fn supply_builder(
     outbox: &mut Outbox,
     builder: &ViewUnit,
     unit_type: UnitType,
+    build_rate: u16,
 ) -> SupplyCheck {
-    let demand = heuristics::turns(unit_type)
-        * max_core::victory::cargo_raw_consumption_rate(builder.unit_type, 1);
+    // The fetch is computed at the rate the construction will start at
+    // (`docs/analysis/construction-acceleration.md` §3.3); the per-turn cargo cap
+    // still trims the tail (`construction_demand`).
+    let demand = super::acceleration::construction_demand(builder, unit_type, build_rate);
 
     supply_builder_to(blackboard, outbox, builder, demand)
-}
-
-/// The amount an active construction still has to pay: the remaining
-/// `build_time` turns at the builder's 1× raw rate. C++ pays in debt and still
-/// completes; the port pauses (`build_paused`) instead, so the driver has to
-/// top the builder up for the **whole remaining** work — `TaskGetMaterials` on
-/// the running task, not only at `BeginBuilding`.
-fn active_build_demand(builder: &ViewUnit) -> i32 {
-    i32::from(builder.build_time)
-        * max_core::victory::cargo_raw_consumption_rate(builder.unit_type, 1)
 }
 
 /// Whether an own builder is in the middle of a construction whose warehouse no
@@ -568,7 +566,7 @@ pub(crate) fn active_builder_needs_materials(blackboard: &AiBlackboard) -> bool 
         heuristics::is_building(builder)
             && builder.state != UnitOrderState::UnitReady
             && !builder.build_list.is_empty()
-            && i32::from(builder.storage) < active_build_demand(builder)
+            && i32::from(builder.storage) < super::acceleration::remaining_demand(builder)
     })
 }
 
@@ -590,13 +588,13 @@ fn supply_active_builders(blackboard: &mut AiBlackboard, outbox: &mut Outbox) ->
             heuristics::is_building(builder)
                 && builder.state != UnitOrderState::UnitReady
                 && !builder.build_list.is_empty()
-                && i32::from(builder.storage) < active_build_demand(builder)
+                && i32::from(builder.storage) < super::acceleration::remaining_demand(builder)
         })
         .cloned()
         .collect();
 
     for builder in builders {
-        let demand = active_build_demand(&builder);
+        let demand = super::acceleration::remaining_demand(&builder);
 
         match supply_builder_to(blackboard, outbox, &builder, demand) {
             SupplyCheck::Waiting => return Status::Success,

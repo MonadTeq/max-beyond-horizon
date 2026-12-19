@@ -186,6 +186,7 @@ struct Decoded {
     order: Option<UnitOrder>,
     target: Point,
     build_list: Vec<UnitType>,
+    build_rate: u16,
     mining: Option<(u8, u8, u8, u8)>,
     payload_p4: bool,
     payload_p5: bool,
@@ -216,6 +217,7 @@ fn decode(commands: &[Command]) -> Vec<Decoded> {
                 entry.order = Some(p4.p3.p2.p1.order);
                 entry.target = p4.p3.move_to;
                 entry.build_list = p4.build_list.clone();
+                entry.build_rate = p4.build_rate;
                 entry.payload_p4 = true;
             }
             OrderPayload::P5(p5) => {
@@ -452,16 +454,44 @@ fn walk_to_the_site_and_build_with(
     unit_type: UnitType,
     profile: StrategyProfile,
 ) -> Point {
-    let size = heuristics::unit_footprint(unit_type);
-    // These tests exercise the walk and the build order, not the material fetch:
-    // provision the builder like a landed constructor (the tree otherwise issues the
-    // oracle's `TaskGetMaterials` transfer first when its cargo is short).
+    provision_builder(universe, builder);
+    follow_tree_to_build(universe, builder, unit_type, profile).0
+}
+
+/// [`walk_to_the_site_and_build_with`] returning the `build_rate` of the issued
+/// construction order too.
+fn walk_to_the_site_and_build_rate(
+    universe: &mut GameUniverse,
+    builder: UnitId,
+    unit_type: UnitType,
+    profile: StrategyProfile,
+) -> (Point, u16) {
+    provision_builder(universe, builder);
+    follow_tree_to_build(universe, builder, unit_type, profile)
+}
+
+/// Provisions the builder like a landed constructor: these tests exercise the walk
+/// and the build order, not the material fetch (the tree otherwise issues the
+/// oracle's `TaskGetMaterials` transfer first when its cargo is short). A full
+/// cargo also covers the accelerated demand the owner's ladder may choose.
+fn provision_builder(universe: &mut GameUniverse, builder: UnitId) {
     let builder_info = universe.snapshot().unit(builder).expect("builder");
-    let demand = heuristics::turns(unit_type)
-        * max_core::victory::cargo_raw_consumption_rate(builder_info.unit_type, 1);
-    if i32::from(builder_info.storage) < demand {
-        universe.unit_mut(builder).expect("builder").storage = demand as i16;
+    let capacity =
+        max_core::base_unit_values(builder_info.unit_type).get_attribute(max_core::ATTRIB_STORAGE);
+    if i32::from(builder_info.storage) < capacity {
+        universe.unit_mut(builder).expect("builder").storage = capacity as i16;
     }
+}
+
+/// Follows the tree's `Move` orders of `builder` and returns the construction site
+/// and the `build_rate` of the issued construction order.
+fn follow_tree_to_build(
+    universe: &mut GameUniverse,
+    builder: UnitId,
+    unit_type: UnitType,
+    profile: StrategyProfile,
+) -> (Point, u16) {
+    let size = heuristics::unit_footprint(unit_type);
     let mut grid = universe.snapshot().unit(builder).expect("builder").grid;
     // One driver and one blackboard for the whole walk: the construction intent (the
     // committed site) lives in the blackboard across turns.
@@ -497,7 +527,7 @@ fn walk_to_the_site_and_build_with(
                         "a construction site must cover its builder: site={:?} builder={grid:?}",
                         entry.target
                     );
-                    return entry.target;
+                    return (entry.target, entry.build_rate);
                 }
                 Some(UnitOrder::Move) => {
                     grid = entry.target;
@@ -562,6 +592,86 @@ fn a_constructor_builds_a_mine_next_to_ore() {
         heuristics::ore_window(&view, site) >= 20,
         "the site window must contain the deposit, window={}, site={site:?}",
         heuristics::ore_window(&view, site)
+    );
+}
+
+/// Owner construction acceleration (`docs/analysis/construction-acceleration.md`
+/// §3.2) in the reference tree: a complex flush with raw pushes the mobile
+/// builder from 2× (the oracle's mining-station trigger) to 4×.
+#[test]
+fn a_builder_accelerates_on_a_large_complex_stock() {
+    let mut universe = land_world();
+    let constructor = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    put_resource(&mut universe, Point::new(30, 30), 20, ResourceKind::Raw);
+
+    let dump = spawn(
+        &mut universe,
+        UnitType::MaterialStorage,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    universe.unit_mut(dump).expect("material dump").storage = 250;
+
+    let (site, rate) = walk_to_the_site_and_build_rate(
+        &mut universe,
+        constructor,
+        UnitType::MiningStation,
+        StrategyProfile::default(),
+    );
+
+    assert!(
+        heuristics::in_bounds(site),
+        "the mine site is real: {site:?}"
+    );
+    assert_eq!(
+        rate, 4,
+        "complex stock 250 + full cargo 60 is above the 4× anchor"
+    );
+}
+
+/// Owner construction acceleration: without a flush complex (the constructor
+/// carries only the 1× demand and the team holds no raw back) the reference tree
+/// keeps the normal 1× rate.
+#[test]
+fn a_builder_keeps_the_normal_rate_without_surplus() {
+    let mut universe = land_world();
+    let constructor = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+
+    // A mine already covers the only deposit; the constructor carries exactly the
+    // 1× LightVehiclePlant demand (10 turns × 2 raw) and there is no raw storage.
+    put_resource(&mut universe, Point::new(31, 31), 20, ResourceKind::Raw);
+    spawn(
+        &mut universe,
+        UnitType::MiningStation,
+        TeamId::RED,
+        Point::new(30, 30),
+    );
+    universe.unit_mut(constructor).expect("constructor").storage = 20;
+
+    let (site, rate) = follow_tree_to_build(
+        &mut universe,
+        constructor,
+        UnitType::LightVehiclePlant,
+        StrategyProfile::default(),
+    );
+
+    assert!(
+        heuristics::in_bounds(site),
+        "the plant site is real: {site:?}"
+    );
+    assert_eq!(
+        rate, 1,
+        "no profit and no stock surplus keeps the normal rate"
     );
 }
 

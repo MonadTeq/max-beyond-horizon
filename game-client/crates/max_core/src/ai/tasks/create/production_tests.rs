@@ -102,6 +102,141 @@ fn a_factory_without_its_own_materials_does_not_start_the_order() {
     );
 }
 
+/// A powered mine next to `site` with `raw_mining` raw points per turn. The mine
+/// joins the complex of an adjacent building, so its raw becomes the complex
+/// profit (`complex_raw_profit`).
+fn raw_mine(state: &mut GameState, site: Point, raw_mining: u8) -> UnitId {
+    let id = state
+        .spawn_unit(UnitType::MiningStation, TeamId::RED, site, 0)
+        .expect("MiningStation");
+    let unit = state.unit_mut(id).expect("MiningStation");
+    unit.orders = UnitOrder::PowerOn;
+    unit.state = UnitOrderState::ExecutingOrder;
+    unit.total_mining = raw_mining;
+    unit.raw_mining = raw_mining;
+
+    id
+}
+
+fn constructor(state: &mut GameState, site: Point, storage: i16) -> UnitId {
+    let id = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, site, 0)
+        .expect("Constructor");
+    state.unit_mut(id).expect("Constructor").storage = storage;
+
+    id
+}
+
+/// Owner acceleration (§3.2): the builder's complex is flush (raw stock above the
+/// 4× anchor), so the construction starts at 4× and the fetch is computed at
+/// that rate — a cargo that would cover the 1× demand is not enough.
+#[test]
+fn a_builder_accelerates_on_a_large_complex_stock() {
+    let mut state = computer_state();
+    let _ = raw_dump(&mut state, Point::new(12, 10), 250);
+    let builder = constructor(&mut state, Point::new(10, 10), 30);
+
+    let rate = create_building_build_rate(&state, TeamId::RED, builder, UnitType::PowerStation);
+    assert_eq!(rate, 4, "stock 280 (complex 250 + cargo 30) > 200 → 4×");
+
+    let info = state.unit(builder).expect("builder");
+    let demand = construction_demand(&state, info, UnitType::PowerStation, rate);
+    assert_eq!(demand, 56, "12 turns at 4× from a full 60 cargo");
+    assert!(
+        !check_materials(&state, TeamId::RED, UnitType::PowerStation, builder),
+        "30 raw covers the 1× demand (24) but not the 4× fetch (56)"
+    );
+
+    state.unit_mut(builder).expect("builder").storage = 56;
+    assert!(
+        check_materials(&state, TeamId::RED, UnitType::PowerStation, builder),
+        "the accelerated fetch target is enough"
+    );
+}
+
+/// Owner acceleration (§3.2): a high material profit of the complex triggers 4×
+/// even when the stock itself is below the stock anchors.
+#[test]
+fn a_builder_accelerates_on_a_high_complex_profit() {
+    let mut state = computer_state();
+    let dump = raw_dump(&mut state, Point::new(12, 10), 20);
+    let mine = raw_mine(&mut state, Point::new(13, 10), 30);
+    assert_eq!(
+        complex_of(&state, dump),
+        complex_of(&state, mine),
+        "the mine joins the dump's complex"
+    );
+    let builder = constructor(&mut state, Point::new(10, 10), 24);
+
+    assert_eq!(
+        create_building_build_rate(&state, TeamId::RED, builder, UnitType::PowerStation),
+        4,
+        "profit 30 raw/turn ≥ 20 → 4×, stock 44 is below the stock anchors"
+    );
+}
+
+/// Deficit: low stock, no profit, no oracle trigger → the normal 1× build and
+/// the normal 1× fetch demand.
+#[test]
+fn a_builder_stays_at_the_normal_rate_without_surplus() {
+    let mut state = computer_state();
+    let _ = raw_dump(&mut state, Point::new(12, 10), 20);
+    let builder = constructor(&mut state, Point::new(10, 10), 24);
+
+    assert_eq!(
+        create_building_build_rate(&state, TeamId::RED, builder, UnitType::PowerStation),
+        1,
+        "stock 44 and profit 0 do not trigger the ladder"
+    );
+
+    let info = state.unit(builder).expect("builder");
+    assert_eq!(
+        construction_demand(&state, info, UnitType::PowerStation, 1),
+        24,
+        "12 turns at 1×"
+    );
+    assert!(
+        check_materials(&state, TeamId::RED, UnitType::PowerStation, builder),
+        "the normal 1× demand is on hand"
+    );
+}
+
+/// Factory acceleration (§3.2): the complex stock ladder reaches 4× and the
+/// profit branch triggers with a small stock; a plain complex stays at 1×.
+#[test]
+fn the_factory_rate_follows_the_profit_or_stock_ladder() {
+    let mut state = computer_state();
+    let _base = raw_dump(&mut state, Point::new(10, 10), 30);
+    let plant = factory(&mut state, Point::new(40, 40));
+    let local = raw_dump(&mut state, Point::new(42, 40), 250);
+
+    assert_eq!(
+        create_unit_build_rate(&state, TeamId::RED, plant, UnitType::Engineer),
+        4,
+        "250 raw in the factory complex → 4×"
+    );
+
+    state.unit_mut(local).expect("dump").storage = 50;
+    assert_eq!(
+        create_unit_build_rate(&state, TeamId::RED, plant, UnitType::Engineer),
+        1,
+        "50 raw, no profit → the normal rate"
+    );
+
+    // A connected mine with a high raw yield: profit triggers 4× with a low stock.
+    let mine = raw_mine(&mut state, Point::new(43, 40), 30);
+    assert_eq!(
+        complex_of(&state, plant),
+        complex_of(&state, mine),
+        "the mine joins the factory complex"
+    );
+    assert_eq!(
+        create_unit_build_rate(&state, TeamId::RED, plant, UnitType::Engineer),
+        4,
+        "profit 30 raw/turn ≥ 20 and stock 50 + profit 30 covers the 36 raw turn"
+    );
+}
+
 /// The wait is a real pause: the order is not started while the factory complex
 /// is empty, and it starts (with the C++ rate) as soon as materials arrive.
 #[test]

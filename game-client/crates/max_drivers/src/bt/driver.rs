@@ -251,6 +251,10 @@ impl DriverEngine for BtDriver {
 
     fn tick(&mut self, blackboard: &mut AiBlackboard) -> EngineOutput {
         blackboard.begin_tick();
+        // The match difficulty class gates construction acceleration, as in the
+        // built-in AI (`opponent >= Average`, `docs/analysis/construction-acceleration.md`
+        // §3.2).
+        blackboard.set_opponent(u8::from(self.strategy.opponent));
 
         // Phase 6: the conjuncture fold accumulates the per-type threat from the journal
         // before the strategic layer reads the alarm (`defense-conjuncture-strategy.md`

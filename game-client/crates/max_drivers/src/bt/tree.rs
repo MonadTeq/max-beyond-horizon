@@ -366,6 +366,7 @@ pub(crate) fn advance_connection_branch() -> BoxedNode<AiBlackboard> {
 
 // The `tree` body is split by concern into child modules (HR-2.2); the leaves
 // are re-exported below so a strategy can be composed from the catalogue.
+mod acceleration;
 mod actions;
 mod combat;
 pub(crate) mod conditions;

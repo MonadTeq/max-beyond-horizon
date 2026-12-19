@@ -96,7 +96,12 @@ assert turn=3
 # scenario's window, so turn 3 has 29 units (26 + 3). The same count is
 # written to the save and restored by `load`; the property is that the load
 # loses none of the recorded units, not an old absolute count.
-assert units=29
+# Re-baseline 2026-12-19 (construction acceleration,
+# docs/analysis/construction-acceleration.md): the built-in AI builds at
+# 2x/4x when the complex material profit or raw stock is high and fetches the
+# demand at the chosen rate, so the same turn-3 window has 31 units
+# (29 + 2 accelerated production). The property is unchanged.
+assert units=31
 shot after-load
 
 # --- Quick save/load в последний слот (S1.3) -----------------------------
@@ -105,11 +110,11 @@ shot after-load
 key alt_s
 key ENTER
 assert turn=3
-assert units=29
+assert units=31
 key alt_l
 key ENTER
 assert screen=InGame
-assert units=29
+assert units=31
 
 # --- Партия после загрузки продолжает играться ---------------------------
 end_turn
@@ -118,12 +123,12 @@ assert turn>=3
 
 # The save/load round trip did not break the turn cycle. The next AI turn may
 # start a construction site (the tape, cones and ground cover are units in this
-# count), so the roster can grow past the 29 units restored by the load: the
+# count), so the roster can grow past the 31 units restored by the load: the
 # check is that the match keeps advancing, not the old absolute count.
 # Re-baseline 2026-12-16 (radar need marking): the built-in AI no longer spends
 # its opening on an unconditional RADAR and strikes one turn earlier; one RED
 # unit falls in the next AI turn, so the total roster is 28 here. No unit is
-# lost by the load itself: the `assert units=29` after `load` still holds.
+# lost by the load itself: the `assert units=31` after `load` still holds.
 assert units>=28
 
 # --- Выход в главное меню (Quit, `MNUBTN3U` at 243,438) -------------------

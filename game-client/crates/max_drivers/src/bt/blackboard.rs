@@ -325,6 +325,16 @@ impl AiBlackboard {
         Self { board }
     }
 
+    /// The match difficulty class, set by the driver from its configuration.
+    pub fn opponent(&self) -> u8 {
+        *self.state(&AiBlackboardState::OPPONENT)
+    }
+
+    /// Records the match difficulty class (see [`Self::opponent`]).
+    pub fn set_opponent(&mut self, opponent: u8) {
+        self.board.set(&AiBlackboardState::OPPONENT, opponent);
+    }
+
     /// The slot the driver leads.
     pub fn slot(&self) -> TeamId {
         *self.state(&AiBlackboardState::SLOT)

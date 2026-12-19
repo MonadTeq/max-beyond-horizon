@@ -2623,3 +2623,86 @@ difference, not this change.
 passed, 29 skipped (3 timing-sensitive retries); `cargo fmt --check`, the
 workspace `cargo clippy` gate and the repository locks green for the changed
 files.
+
+## 2026-12-19 — construction acceleration: profit-or-stock ladder and fetch at the chosen rate
+
+**Task.** The owner asked the AI to build faster (fewer turns) when the
+building complex's material profit is high or its raw stock is large, with the
+builder taking the raw and building accelerated
+(`docs/analysis/construction-acceleration.md`).
+
+**Changes.**
+
+- **Shared policy.** `production::construction_acceleration_rate`
+  (`production/build_rules.rs`) is the owner's ladder: 4× when net raw profit
+  per turn is `≥ 20` or the raw stock is `> 200`, 2× when profit is `≥ 10` or
+  stock is `> 100` (the oracle factory anchor `materials.raw > 100`), otherwise
+  1×. The thresholds are owner policy, not oracle values.
+- **Built-in AI.** `production::complex_raw_profit` (`production/complex_cargo.rs`,
+  split from `construction_site.rs` under HR-2.2) sums
+  `cargo_get_net_production_for_total(...).raw` over the complex stationary
+  members. `create_building_build_rate` and `create_unit_build_rate` keep the
+  oracle 2× triggers and guards (`opponent ≥ Average`; the raw reserve for the
+  new ladder), add the ladder, and clamp by `max_possible_build_rate` / the
+  complex's ability to pay the accelerated turn. A mobile builder without a
+  complex uses the complex of the nearest raw-material building — the fetch
+  pool. `check_materials` and `create_building_request_materials` fetch the
+  demand of the chosen rate (`construction_demand`, the whole cascade from a
+  full cargo); the request passes the whole demand to `TaskGetMaterials` as the
+  oracle does, not the missing amount (the task completes at
+  `storage ≥ materials_needed` and transfers `materials_needed - storage`, so
+  the old partial-cargo request dropped the fetch immediately and never
+  fetched the accelerated amount).
+- **Reference tree.** `bt::tree::acceleration` implements the same ladder from
+  the observation: stock is the stationary raw-cargo complex members' storage
+  plus the builder's cargo; profit is the powered mines' `raw_mining ×
+  difficulty / 4` (Average 4, Master 5, God 6); the reserve guard mirrors
+  `TaskManager_NeedToReserveRawMaterials`. The mobile builder fetch and active
+  top-up use the demand at the chosen/current rate; the factory build orders in
+  `economy`, `defense` and `builder_pool` set the ladder rate. The difficulty
+  reaches the tree through the blackboard `opponent` field written by
+  `BtDriver::tick`.
+
+**Tests.** `ai::tasks::create::production::tests`:
+`a_builder_accelerates_on_a_large_complex_stock`,
+`a_builder_accelerates_on_a_high_complex_profit`,
+`a_builder_stays_at_the_normal_rate_without_surplus`,
+`the_factory_rate_follows_the_profit_or_stock_ladder`.
+`bt_training`: `a_builder_accelerates_on_a_large_complex_stock` (4×),
+`a_builder_keeps_the_normal_rate_without_surplus` (1×). The construction test
+helper now provisions a full cargo (the 1× provision no longer covers the
+accelerated fetch).
+
+**CRC.** Only the `production` row of `phase5_ai_determinism` moved, and only
+its AI state digest: `0xEBA4` → `0x302A`; `state_checksum` `0xE04B` and
+`replay_digest_crc` `0x4E66` are unchanged. Triage: at the pin round the
+LightVehiclePlant plan has the constructor on 12 raw against a 20 raw 1×
+demand. The old request passed the missing 8 to `TaskGetMaterials`, whose
+completion test is `storage ≥ materials_needed`, so the task removed itself
+(nothing in the snapshot); the whole-demand request (task 50,
+`materials_needed = 20`) is live. No unit moved or changed orders. The other
+five rows, the phase-4 CRC pins and the goldens are unchanged.
+
+**Observation.** The repeated 100-turn AI-vs-AI run (same seed `20261217`,
+Average) finishes both expansion mines on turn 12 instead of turn 18; the
+constructor material basis is 100 complex raw + 60 cargo = 160 (above the 2×
+stock anchor, below the 4× one) and its mine produces 5 raw/turn (below the 10
+profit anchor), so the ladder's stock step and the oracle mining-station
+trigger both select 2× (the 4× step and the profit branch are pinned by the
+focused tests). The 2× mine consumes 48 raw instead of 24, so the later
+Habitat/EcoSphere/AirUnitsPlant plans starve and the run ends with fewer
+structures and units than the control (RED 15 / GREEN 15 versus 17 / 16). The
+full result and the policy trade-off are in
+`docs/qa/ai-vs-ai-observation-2026-12-17.md` §10.
+
+**Gates.** `RUST_MIN_STACK=16777216 cargo nextest run --profile ci` — 4167
+tests: 4167 passed (one pre-existing p2p gate flaked and passed on its retry),
+29 skipped; `cargo fmt --all -- --check` and the workspace `cargo clippy` gate
+green. The repository locks (comments language, UTF-8/BOM, test placement, file
+sizes, unsafe justification, saves manifest, render and insta policies) are
+green for the changed files; the whole-tree scan on this local checkout only
+flags the git-ignored `build/cargo-home` third-party sources and `qa/out`
+artifacts, which are not part of the tree. QA: all 26 stage-3 `.qa` scenarios
+pass; `qa/scripts/save-load.qa` is re-baselined from 29 to 31 units at turn 3
+for the accelerated AI production (the save/load property is unchanged). All
+20 golden pairs report **0 drift**.

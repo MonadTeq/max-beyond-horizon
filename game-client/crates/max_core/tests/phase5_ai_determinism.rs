@@ -122,7 +122,21 @@ const STRATEGY_CRCS: (u16, u16, u16) = (0x3A4C, 0x6E4A, 0xFF91);
 /// 12-round snapshot therefore completes the mine on the new anchor and the
 /// constructor route moves. `0x8F04/0xF473/0xE386` →
 /// `0xE04B/0x4E66/0xEBA4`.
-const PRODUCTION_CRCS: (u16, u16, u16) = (0xE04B, 0x4E66, 0xEBA4);
+///
+/// Repinned (2026-12-19, construction acceleration — the fetch at the chosen
+/// rate, `docs/analysis/construction-acceleration.md` §3.3): the unit
+/// simulation is unchanged (`state_checksum` `0xE04B` and `replay_digest_crc`
+/// `0x4E66` stay; the mine completes on the same turn). The AI state digest
+/// moves `0xEBA4` → `0x302A`: at the pin round the LightVehiclePlant plan
+/// (task 47) has the constructor on 12 raw from the finished mine, while its
+/// 1× demand is 20. The old request passed the **missing** amount (8) to
+/// `TaskGetMaterials`, whose completion test is `storage >= materials_needed`,
+/// so the task dropped itself immediately; the port now passes the whole
+/// demand of the chosen rate as the oracle does
+/// (`TaskGetMaterials(this, *builder, resource_demand)`), so the fetch task
+/// (task 50, `materials_needed = 20`) is live in the snapshot. No unit moved
+/// or changed its orders.
+const PRODUCTION_CRCS: (u16, u16, u16) = (0xE04B, 0x4E66, 0x302A);
 /// Pinned digests of the factory scenario (A.1/A.3: spotted enemy tank → heavy
 /// plant orders a tank, 4 rounds).
 ///

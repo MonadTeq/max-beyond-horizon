@@ -152,24 +152,11 @@ pub(crate) fn create_building_begin(
         return;
     }
 
-    let build_rate = if ctx.world.ai.settings.opponent >= crate::enums::Opponent::Average as u8
-        && (*unit_type == UnitType::MiningStation
-            || (ctx
-                .world
-                .unit(unit)
-                .map(|info| {
-                    let storage = info
-                        .base_values
-                        .get_attribute(crate::unit_values::ATTRIB_STORAGE);
-                    i32::from(info.storage) >= storage - 2
-                })
-                .unwrap_or(false)
-                && !need_to_reserve_raw_materials(ctx.world, header.team)))
-    {
-        2
-    } else {
-        1
-    };
+    // The oracle's 2× trigger plus the owner's profit-or-stock ladder
+    // (`docs/analysis/construction-acceleration.md` §3.2): the builder takes the
+    // raw the chosen rate needs and builds accelerated while the complex is
+    // flush or its material profit is high.
+    let build_rate = create_building_build_rate(ctx.world, header.team, unit, *unit_type);
 
     ctx.build_order(unit, *unit_type, *site, build_rate);
 
@@ -208,11 +195,16 @@ pub(crate) fn create_building_request_materials(
         return;
     };
 
-    let demand = turns_to_build(ctx.world, header.team, unit_type)
-        * cargo_raw_consumption_rate(builder_info.unit_type, 1);
-    let missing = demand - i32::from(builder_info.storage);
+    // The fetch follows the rate the construction will start at
+    // (`docs/analysis/construction-acceleration.md` §3.3). `TaskGetMaterials`
+    // compares the requestor's cargo with `materials_needed` and transfers
+    // `materials_needed - storage` (`misc/supply.rs`), so it takes the **whole**
+    // demand of the chosen rate, as in the oracle
+    // (`TaskGetMaterials(this, *builder, resource_demand)`).
+    let rate = create_building_build_rate(ctx.world, header.team, builder, unit_type);
+    let demand = construction_demand(ctx.world, &builder_info, unit_type, rate);
 
-    if missing <= 0 {
+    if i32::from(builder_info.storage) >= demand {
         return;
     }
 
@@ -223,7 +215,7 @@ pub(crate) fn create_building_request_materials(
     };
     let child = TaskKind::GetMaterials {
         resource,
-        materials_needed: missing.min(i32::from(u16::MAX)) as u16,
+        materials_needed: demand.min(i32::from(u16::MAX)) as u16,
     };
 
     ctx.append_task(header.team, Some(header.id), priority, child);
