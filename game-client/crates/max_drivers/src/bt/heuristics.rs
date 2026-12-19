@@ -42,10 +42,15 @@ pub use super::blackboard::{TargetFeatures, TargetScore, ValueFeatures, ValueFie
 // The `heuristics` body is split by concern into private child
 // modules (HR-2.2); their items are re-exported below, so the
 // `crate::bt::heuristics::*` paths are unchanged.
+mod defense;
 mod geometry;
 mod scoring;
 
 // Re-exports of the moved items keep the crate paths unchanged.
+pub use self::defense::best_defense_site;
+pub use self::defense::best_defense_site_with;
+pub use self::defense::is_defense_structure;
+pub use self::defense::DEFENSE_SITE_VALUE;
 pub use self::geometry::blocks_factory_clearance;
 pub use self::geometry::blocks_factory_clearance_for_type;
 pub use self::geometry::blocks_factory_exit;

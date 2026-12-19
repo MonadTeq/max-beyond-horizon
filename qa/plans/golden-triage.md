@@ -1951,4 +1951,61 @@ triage:** disabling only that handler restores the old digest and length, so it
 is the sole cause (the triage is also at the pin in `max_app/tests/app.rs`).
 The six `phase5_ai_determinism` scenarios did not move and were not re-pinned.
 
+## 2026-12-19 — defense order pipeline: defense sites, builder assignment, building under a connector
+
+**Diagnosis.** The QA scenarios with a computer slot run the inline BT driver, and
+the required `TaskManageBuildings::FindDefenseSite` port replaces the generic
+`E_build` site score for the four stationary weapons. The BT AI therefore raises
+its defensive structures on the building fire-coverage ring (`MarkDefenseSites` /
+`ClearDefenseSites`) instead of the old connectivity/distance site. In
+`research-help.qa` the Ground threat is active (weights `[0, 0, 5, 0]`) and the
+defense `UtilitySelector` builds the turret line through the new search; the map
+window and the minimap show the new/moved AI structures. In `production.qa` the
+same defense branch moves the AI scout to `(27, 22)`, the old `Habitat` footprint
+cell; the script moves the `Habitat` to `(27, 23)` (it still touches the material
+storage at `(28, 22)` orthogonally), so the base frames after the spawn change too.
+These are the intended AI-defense behavior changes, not a renderer, UI or save
+format regression.
+
+**A/B triage.** Reverting only the BT defense-site changes (the four `max_drivers`
+files: `heuristics/defense.rs` wiring, `heuristics.rs`, `blackboard/value.rs`,
+`tree/construction.rs`) makes `research-help.qa` pass against the old goldens with
+its old 10 frames. Reverting only the builder-assignment changes (`obtain_units.rs`,
+`queries.rs`, `task.rs`, `task_manager/turn.rs`, `task_manager/creation.rs`) or the
+built-in defense-site wiring leaves the drift unchanged. The two QA scenarios are
+the only CI scenarios that keep the BT AI on screen; `ai-turn`, `sp-tb`,
+`combat-tb` and the other 16 golden sets stay frame-identical.
+
+**Re-pinned frames** (old golden -> new frame, threshold `Δ>30`, ratio 1 %):
+
+| Frame | Changed pixels |
+|---|---:|
+| `production/build-done.png` | 22258 px (7.245 %) |
+| `production/factory-unit-label-blink.png` | 16743 px (5.450 %) |
+| `production/factory-unit-launched.png` | 16732 px (5.447 %) |
+| `production/factory-unit-ready.png` | 16733 px (5.447 %) |
+| `production/factory-work-a.png` | 16921 px (5.508 %) |
+| `production/factory-work-b.png` | 16921 px (5.508 %) |
+| `production/production-done.png` | 16733 px (5.447 %) |
+| `research-help/help-game.png` | 3564 px (1.160 %) |
+| `research-help/help-game-keys.png` | 3564 px (1.160 %) |
+| `research-help/research-plan.png` | 4028 px (1.311 %) |
+
+Only these ten frames are re-pinned; every other golden PNG is restored to its
+previous bytes. The sub-threshold diffs (`players.png` 205 px, the help windows
+1684 px) are the pre-existing environment deltas and stay under the gate.
+
+**QA scripts.** `production.qa` moves the `Habitat` spawn from `(26, 22)` to
+`(27, 23)` because the AI scout now occupies `(27, 22)`; `save-load.qa` updates
+the built-in AI turn-3 roster from 29 to 32 units (one-shot builder search and the
+committed builder slot; the save/load property is unchanged). Both scripts use the
+built-in AI policy of their scenario (`builtin_ai 1` in `save-load.qa`); the BT
+golden scenarios use the inline reference tree.
+
+**Verification.** All 26 stage-3 QA scenarios pass with the new code (`production`,
+`research-help` and `save-load` re-run after the script adjustments); all 20 CI
+`qa_golden_check` sets pass with **0 drift frames** after the ten re-pins. The
+CRC pins and the oracle trees are handled by the companion `max_core` / `max_app`
+triage; no oracle file changed.
+
 

@@ -460,6 +460,13 @@ impl<'a> ProductionManager<'a> {
             }
         }
 
+        // A friendly connector on the footprint is a build surface
+        // (`Access_IsAccessible`, `access.cpp:216-224`) and the building replaces it
+        // (`UnitsManager_BuildNext`, `units_manager.cpp:3813-3817`).
+        if !factory {
+            crate::production::remove_connectors_on_footprint(self.state, team, unit_type, cell);
+        }
+
         let Some(spawned) = self.state.spawn_unit(unit_type, team, cell, 0) else {
             return ProductionEvent {
                 builder: id,

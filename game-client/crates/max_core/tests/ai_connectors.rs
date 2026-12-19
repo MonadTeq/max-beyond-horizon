@@ -49,6 +49,10 @@ fn power_on(universe: &mut GameUniverse, unit: UnitId) {
 /// QA-4AI-01 tank wall).
 fn base_with_a_detached_factory(wall: bool) -> (GameUniverse, UnitId, UnitId) {
     let mut state = strategy_state(AiStrategy::TankHorde, Opponent::Average);
+    // The one-shot builder search and the committed-builder slot make the single
+    // engineer finish the manager's earlier plans before the connector gets it; the
+    // scenarios therefore run longer than the default 50-round duration.
+    state.set_victory_limit(200);
     green_base(&mut state, Point::new(30, 30));
 
     put_ore(&mut state, Point::new(8, 8), 60);
@@ -275,7 +279,7 @@ fn the_connection_assistant_merges_a_detached_factory_into_the_base_complex() {
         "the detached factory must start with no material of its own"
     );
 
-    let (_, over) = play_rounds(&mut state, 24, ROUND_TICKS);
+    let (_, over) = play_rounds(&mut state, 42, ROUND_TICKS);
     assert!(!over, "the match must stay open");
 
     let snapshot = state.snapshot();
@@ -354,7 +358,7 @@ fn the_connection_route_goes_around_a_blocked_gap() {
         "the scenario must start with the factory outside the base complex"
     );
 
-    let (_, over) = play_rounds(&mut state, 24, ROUND_TICKS);
+    let (_, over) = play_rounds(&mut state, 42, ROUND_TICKS);
     assert!(!over, "the match must stay open");
 
     let snapshot = state.snapshot();
@@ -422,7 +426,7 @@ fn a_destroyed_connector_splits_the_complex_and_is_replaced_on_the_next_turn() {
     let (mut state, factory, mine) = base_with_a_detached_factory(false);
 
     // The first chain: the connection assistant merges the factory into the base.
-    let (_, over) = play_rounds(&mut state, 24, ROUND_TICKS);
+    let (_, over) = play_rounds(&mut state, 42, ROUND_TICKS);
     assert!(!over, "the match must stay open");
     assert_eq!(
         complex_of(&state, factory),
@@ -439,6 +443,32 @@ fn a_destroyed_connector_splits_the_complex_and_is_replaced_on_the_next_turn() {
             gap.contains(&site).then_some((id, site))
         })
         .expect("the connector stands in the gap between the base and the factory");
+
+    // The builder may still stand on the connector cell after the long walk; move it
+    // aside so the repair can be ordered at the destroyed cell (as it would once the
+    // builder has left in the normal flow).
+    for id in state.snapshot().unit_ids_in_order() {
+        if id == bridge {
+            continue;
+        }
+
+        let Some(unit) = state.snapshot().unit(id).cloned() else {
+            continue;
+        };
+
+        if unit.team == TeamId::RED
+            && unit.unit_type == UnitType::Engineer
+            && unit.grid == bridge_site
+        {
+            let mut moved = unit;
+            moved.grid = Point::new(16, 10);
+            moved.target_grid = moved.grid;
+            moved.path = None;
+            moved.orders = UnitOrder::Await;
+            moved.state = max_core::enums::UnitOrderState::ExecutingOrder;
+            state.write_unit(id, moved);
+        }
+    }
 
     // Destruction: the connected graph loses its link and splits in two.
     state.destroy_unit(bridge);
@@ -465,9 +495,14 @@ fn a_destroyed_connector_splits_the_complex_and_is_replaced_on_the_next_turn() {
         complex_of(&state, mine),
         "the replacement connector must merge the complexes again"
     );
+    // The id of the destroyed connector may be reused by the new unit; the cell is
+    // the identity of the repair.
     assert!(
-        red_connectors(&state).into_iter().any(|id| id != bridge
-            && state.snapshot().unit(id).map(|unit| unit.grid) == Some(bridge_site)),
+        red_connectors(&state).into_iter().any(|id| state
+            .snapshot()
+            .unit(id)
+            .map(|unit| unit.grid)
+            == Some(bridge_site)),
         "the replacement connector must be built at the destroyed cell {bridge_site:?}"
     );
 }

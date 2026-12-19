@@ -89,7 +89,15 @@ use support::phase5::{
 /// packet 45 checksum, the replay digest and the AI state digest all move:
 /// `0x3A4C/0x6E4A/0xFF91` → `0xA52F/0x9A38/0xB2F6`. The scenario remains
 /// deterministic (the two-run check stays green).
-const STRATEGY_CRCS: (u16, u16, u16) = (0xA52F, 0x9A38, 0xB2F6);
+///
+/// Repinned (2026-12-19, builder assignment — `obtain_units.rs` one-shot search,
+/// `TaskCreateBuilding` non-transferable builder slot; `docs/analysis/
+/// defense-order-pipeline.md` §2): the builder no longer re-steals a committed
+/// builder on every end turn, so the construction order changes and the replay
+/// digest moves with the simulation. Triage: packet 45 `state_checksum` stays
+/// `0xA52F` (same units at the pin round); `0x6DF9/0x39FC` is the replay/snapshot
+/// of the corrected builder schedule.
+const STRATEGY_CRCS: (u16, u16, u16) = (0xA52F, 0x6DF9, 0x39FC);
 /// Pinned digests of the production scenario (A.3: base + first buildings, 12
 /// rounds).
 ///
@@ -152,7 +160,13 @@ const STRATEGY_CRCS: (u16, u16, u16) = (0xA52F, 0x9A38, 0xB2F6);
 /// `> 100` factory/mine 2× cuts, so the mine and the plant/factory timeline stay
 /// at 1× and the 12-round state differs:
 /// `0xE04B/0x4E66/0x302A` → `0x1093/0x3C01/0xA995`.
-const PRODUCTION_CRCS: (u16, u16, u16) = (0x1093, 0x3C01, 0xA995);
+///
+/// Repinned (2026-12-19, builder assignment — see [`STRATEGY_CRCS`]): the one-shot
+/// builder search changes which plan receives the constructor and when, so the
+/// simulation at the pin round differs (the replay digest moves). Triage: packet 45
+/// `state_checksum` stays `0x1093`; the changed construction timeline explains
+/// `0x6102/0xDC56`.
+const PRODUCTION_CRCS: (u16, u16, u16) = (0x1093, 0x6102, 0xDC56);
 /// Pinned digests of the factory scenario (A.1/A.3: spotted enemy tank → heavy
 /// plant orders a tank, 4 rounds).
 ///
@@ -226,7 +240,11 @@ const PRODUCTION_CRCS: (u16, u16, u16) = (0x1093, 0x3C01, 0xA995);
 /// and one Engineer task (the base owns none). The AI task lists and the factory's
 /// production timeline move; the packet 45 checksum stays `0x0A68`:
 /// `0x47C1/0x5C3E` → `0x1919/0x6CD2`.
-const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0x1919, 0x6CD2);
+/// Repinned (2026-12-19, builder assignment — see [`STRATEGY_CRCS`]): the AI task
+/// list (obtain requests, one-shot builder search) changes the snapshot digest;
+/// the unit simulation does not move (`state_checksum`/`replay_digest_crc` stay
+/// `0x0A68/0x1919`): `0x6CD2` → `0x339C`.
+const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0x1919, 0x339C);
 /// Pinned digests of the combat scenario (A.4: spotted facility attacked, 6
 /// rounds).
 ///
@@ -291,7 +309,10 @@ const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0x1919, 0x6CD2);
 /// the base's 500-raw stock no longer gets the removed oracle 2× factory/mine
 /// triggers, so the construction timeline the combat scenario embeds moves all
 /// three digests: `0xC14B/0x61A2/0xD690` → `0x5E28/0x607F/0x9FA5`.
-const COMBAT_CRCS: (u16, u16, u16) = (0x5E28, 0x607F, 0x9FA5);
+/// Repinned (2026-12-19, builder assignment — see [`STRATEGY_CRCS`]): only the AI
+/// state digest moves again (`state_checksum`/`replay_digest_crc` stay
+/// `0x5E28/0x607F`): `0x9FA5` → `0x0DA6`.
+const COMBAT_CRCS: (u16, u16, u16) = (0x5E28, 0x607F, 0x0DA6);
 /// Pinned digests of the research scenario (A.5: upgrades + powered centre, 4
 /// rounds).
 ///
@@ -321,7 +342,10 @@ const COMBAT_CRCS: (u16, u16, u16) = (0x5E28, 0x607F, 0x9FA5);
 /// LVP/Habitat/HeavyVehiclePlant sites to (13,12)/(15,12)/(17,16); the pre-placed
 /// research mine stays at (14,14). The packet 45 checksum stays `0x3936`;
 /// `0xE7DE/0x0E9A` → `0xCC98/0x652C`.
-const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xCC98, 0x652C);
+/// Repinned (2026-12-19, builder assignment — see [`STRATEGY_CRCS`]): only the AI
+/// state digest moves (`state_checksum`/`replay_digest_crc` stay
+/// `0x3936/0xCC98`): `0x652C` → `0x4A09`.
+const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xCC98, 0x4A09);
 /// Pinned digests of the reconnaissance scenario (A.6: scout exploring, 8
 /// rounds).
 ///
@@ -366,7 +390,10 @@ const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xCC98, 0x652C);
 /// the 500-raw base no longer accelerates its mine/plant construction, which
 /// shifts the scout's budget edge and the embedded AI task state:
 /// `0xC61F/0xFE71/0x9B35` → `0x1BE3/0x6CC1/0x7096`.
-const RECON_CRCS: (u16, u16, u16) = (0x1BE3, 0x6CC1, 0x7096);
+/// Repinned (2026-12-19, builder assignment — see [`STRATEGY_CRCS`]): only the AI
+/// state digest moves (`state_checksum`/`replay_digest_crc` stay
+/// `0x1BE3/0x6CC1`): `0x7096` → `0x8061`.
+const RECON_CRCS: (u16, u16, u16) = (0x1BE3, 0x6CC1, 0x8061);
 
 /// A.2: clan `AyersHand` resolves to `Missiles`; the base plays six rounds.
 fn strategy_scenario() -> GameUniverse {

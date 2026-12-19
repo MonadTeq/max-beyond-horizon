@@ -35,7 +35,7 @@ pub(super) fn area_units(world: &GameState, team: TeamId) -> Vec<UnitId> {
 /// are the port's only durable record of that footprint once the plan task is
 /// finished or re-pinned on load. Without this the map admitted a second site
 /// overlapping a laid one (`docs/analysis/site-placement-classification.md` §3).
-pub(super) fn occupancy_units(world: &GameState, team: TeamId) -> Vec<UnitId> {
+pub(crate) fn occupancy_units(world: &GameState, team: TeamId) -> Vec<UnitId> {
     structural_units(world, team, false, true)
 }
 

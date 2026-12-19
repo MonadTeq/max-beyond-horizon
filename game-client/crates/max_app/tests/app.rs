@@ -93,12 +93,20 @@ fn simulation_visual(app: &App, id: max_core::UnitId) -> (f32, f32) {
 /// (`0x408A`/`0x317D`); the snapshot digest moves `0x5670` → `0x9B4D`, length
 /// 790035 → 790089 bytes. A/B triage: disabling only the `AssistMove::BeginTurn`
 /// handler restores the previous digest and length, so the pool is the sole cause.
-const SAVE1_FIVE_TICK_STATE_DIGEST: u16 = 0x9B4D;
+///
+/// Re-pinned (2026-12-19, builder assignment — `docs/analysis/
+/// defense-order-pipeline.md` §2): the one-shot `TaskObtainUnits` search, the
+/// committed `TaskCreateBuilding` builder slot and the factory `RequestUnits`
+/// change the AI task bookkeeping after the load. The unit simulation is
+/// unchanged — packet-45 checksum `0x408A`, replay CRC `0x317D`, units `312` and
+/// turn `1` stay — only the AI state digest and the snapshot length (the task
+/// list) move: `0x9B4D` → `0x0719`, `790089` → `790039` bytes.
+const SAVE1_FIVE_TICK_STATE_DIGEST: u16 = 0x0719;
 const SAVE1_FIVE_TICK_STATE_CHECKSUM: u16 = 0x408A;
 const SAVE1_FIVE_TICK_REPLAY_CRC: u16 = 0x317D;
 const SAVE1_FIVE_TICK_UNITS: usize = 312;
 const SAVE1_FIVE_TICK_TURN: i32 = 1;
-const SAVE1_FIVE_TICK_SNAPSHOT_LEN: usize = 790_089;
+const SAVE1_FIVE_TICK_SNAPSHOT_LEN: usize = 790_039;
 
 fn fixture_save_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/save1_v70.cam")

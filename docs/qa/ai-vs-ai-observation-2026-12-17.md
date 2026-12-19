@@ -971,3 +971,71 @@ the focused unit and integration tests above.
   tree; the remaining local-run violations come from the ignored
   `build/cargo-home` and `qa/out` artifacts.
 - **Oracles:** untouched (`origins/` has no diff).
+
+## 14. Follow-up — defense order pipeline: defense sites, builder assignment and building under a connector (2026-12-19)
+
+- **Role:** Developer (DeepSeek v4 Flash).
+- **Task:** fix the three defects of `docs/analysis/defense-order-pipeline.md`
+  (§1 defense placement, §2 one-shot builder search, §3 building under a connector).
+- **Harness:** the same `ai_vs_ai_observation` harness as §1 (`plugin.bt-tree` on
+  both slots, full visibility, seed `20261217`, 100 rounds).
+- **Run:** 100 / 100 rounds, turn counter 101, game over before the window: no;
+  final units RED 22 / GREEN 15; driver stats RED accepted **1685** / GREEN **131**,
+  rejected 0 / 0, timeouts 0 / 0, fallbacks 0 / 0, failures 0 / 0. A second run
+  produced byte-identical artifacts (all output files; SHA-256 compared).
+
+### 14.1 What changed
+
+The BT defense search is now the port of `TaskManageBuildings::FindDefenseSite`
+(`MarkDefenseSites` / `ClearDefenseSites`): consecutive turrets take the free
+building-ring cell with the highest fire-coverage mark instead of the generic
+`E_build` score. Under the active Ground threat the first countermeasure structure
+appears — RED `GunTurret` id 46 at `(24,25)` on turn 16 — and the follow-up turrets
+spread on the ring; the old run had no countermeasure spawns.
+
+The reference run at HEAD (`§13`) produced RED 18 / GREEN 15 with accepted
+**216 / 129**. A/B triage: reverting only the BT defense-site changes restores the
+§13 roster and order counts, so the difference is the intended defense placement,
+not the built-in `max_core` changes (which this external-driver harness does not
+drive).
+
+### 14.2 Side observation (follow-up, not part of the three fixes)
+
+The RED accepted-order count is dominated by a material-transfer loop: `Engineer`
+29 (building a `Connector` at `(27,25)`) and `Constructor` 32 issue `Transfer` to
+each other's cells `(27,25)` / `(20,23)` on every poll of a turn. This is the BT
+tree's existing material-supply path (`supply_builder` / `supply_active_builders`),
+exposed by the new Connector/turret construction; the observation still meets its
+gate (no rejected orders, timeouts, fallbacks or failures). Flagged for a
+dedicated follow-up; no part of this task changes it.
+
+### 14.3 Gates
+
+- **nextest ci:** `RUST_MIN_STACK=16777216 cargo nextest run --profile ci` — 4195
+  passed, 29 skipped.
+- **CRC:** the six `phase5_ai_determinism` scenarios were re-pinned with triage in
+  the test constants: packet-45 `state_checksum` is unchanged in all six;
+  `replay_digest_crc` moved only in `strategy` and `production` (the corrected
+  builder assignment moves a construction order in the simulation); the AI
+  `state_digest` moved in all six (the task list and obtain requests differ). The
+  `max_app` SAVE1.CAM five-tick pin moved only the AI-state digest and snapshot
+  length (`0x9B4D` → `0x0719`, 790089 → 790039 bytes; packet 45 `0x408A` and
+  replay `0x317D` stay) — the one-shot builder search/committed slot changes the
+  task bookkeeping after the load. The triage is recorded at the pins. A/B: the
+  packet-45 checksum and replay digest are identical with the connector change
+  reverted, so the connector gate is not the CRC cause.
+- **Golden:** all 26 stage-3 QA scenarios pass; all 20 CI `qa_golden_check` sets
+  pass with **0 drift frames** after re-pinning the ten frames the BT defense
+  placement affects (`production` 7, `research-help` 3), with the QA-only
+  `production.qa` Habitat move off the AI scout cell and the `save-load.qa`
+  built-in roster count 29 → 32. A/B: reverting only the BT defense-site changes
+  restores the old goldens; see `qa/plans/golden-triage.md` 2026-12-19.
+- **fmt/clippy:** `cargo fmt --check` green; the workspace clippy gate green with
+  the existing allowlist.
+- **Locks:** `check_comments_language`, `check_file_sizes`,
+  `check_test_placement`, `check_insta_policy`, `check_render_readonly`,
+  `check_render_boundary` (+ self-test), `check_unsafe_justification` and
+  `check_saves_manifest` (+ self-test) green for the source tree; the remaining
+  `check_utf8_bom` violations come from the ignored `qa/out` artifacts, not from
+  this change.
+- **Oracles:** untouched (`origins/` has no diff).

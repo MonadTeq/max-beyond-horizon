@@ -2907,3 +2907,103 @@ fn factories_are_stationary_units() {
         assert_ne!(flags & unit_flags::BUILDING, 0, "{factory:?}");
     }
 }
+
+/// A friendly connector under a building site does not block the spawn: the
+/// building replaces it (`Access_IsAccessible`, `access.cpp:216-224`;
+/// `UnitsManager_BuildNext`, `units_manager.cpp:3813-3817`).
+#[test]
+fn a_building_replaces_an_own_connector_under_its_footprint() {
+    let mut state = state_with_gold(100);
+    let constructor = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
+        .expect("constructor");
+    state.unit_mut(constructor).expect("constructor").storage = 100;
+
+    let mut manager = state.production_manager(TeamId::RED);
+    manager
+        .enqueue(constructor, UnitType::GoldRefinery)
+        .expect("queue");
+    let report = manager.commit(constructor).expect("site");
+    drop(manager);
+
+    let site = report.site;
+    let connector = state
+        .spawn_unit(UnitType::Connector, TeamId::RED, site, 0)
+        .expect("own connector");
+    stand_on_site(&mut state, constructor, site);
+
+    for _ in 0..40 {
+        production_turn(&mut state);
+    }
+
+    let snapshot = state.snapshot();
+    let built = snapshot
+        .unit_ids_in_order()
+        .into_iter()
+        .filter_map(|id| snapshot.unit(id))
+        .any(|unit| {
+            unit.team == TeamId::RED
+                && unit.unit_type == UnitType::GoldRefinery
+                && unit.grid == site
+        });
+    assert!(built, "the building must appear on the connector cell");
+    assert!(
+        !snapshot.units_at(site).iter().any(|id| snapshot
+            .unit(*id)
+            .is_some_and(|unit| unit.unit_type == UnitType::Connector)),
+        "the own connector must be removed when the building spawns"
+    );
+    let _ = connector;
+}
+
+/// A foreign connector still blocks the same placement (`access.cpp:216-224`):
+/// the fix is the ownership check, not "ignore every connector".
+#[test]
+fn a_foreign_connector_blocks_the_building_placement() {
+    let mut state = state_with_gold(100);
+    let constructor = state
+        .spawn_unit(UnitType::Constructor, TeamId::RED, Point::new(10, 10), 0)
+        .expect("constructor");
+    state.unit_mut(constructor).expect("constructor").storage = 100;
+
+    let mut manager = state.production_manager(TeamId::RED);
+    manager
+        .enqueue(constructor, UnitType::GoldRefinery)
+        .expect("queue");
+    let report = manager.commit(constructor).expect("site");
+    drop(manager);
+
+    let site = report.site;
+    let connector = state
+        .spawn_unit(UnitType::Connector, TeamId::GREEN, site, 0)
+        .expect("enemy connector");
+    stand_on_site(&mut state, constructor, site);
+
+    for _ in 0..40 {
+        production_turn(&mut state);
+    }
+
+    let snapshot = state.snapshot();
+    let built = snapshot
+        .unit_ids_in_order()
+        .into_iter()
+        .filter_map(|id| snapshot.unit(id))
+        .any(|unit| {
+            unit.team == TeamId::RED
+                && unit.unit_type == UnitType::GoldRefinery
+                && unit.grid == site
+        });
+    assert!(
+        !built,
+        "a foreign connector must keep the building placement refused"
+    );
+    assert!(
+        snapshot.units_at(site).iter().any(|id| snapshot
+            .unit(*id)
+            .is_some_and(
+                |unit| unit.unit_type == UnitType::Connector && unit.team == TeamId::GREEN
+            )),
+        "the foreign connector must not be removed by the refused spawn"
+    );
+    let _ = connector;
+}

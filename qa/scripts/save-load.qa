@@ -103,7 +103,10 @@ assert turn=3
 # thresholds (profit >= 20 / stock > 200), so the built-in AI builds at 1x in
 # this turn-3 window and the same 29 units are written to the save and restored
 # by `load`. The property is unchanged.
-assert units=29
+# Re-baseline 2026-12-19 (defense-order-pipeline: one-shot builder search and
+# the committed builder slot): the built-in AI's turn-3 roster grows from 29 to
+# 32 units; the save records and the load restores that same roster.
+assert units=32
 shot after-load
 
 # --- Quick save/load в последний слот (S1.3) -----------------------------
@@ -112,11 +115,11 @@ shot after-load
 key alt_s
 key ENTER
 assert turn=3
-assert units=29
+assert units=32
 key alt_l
 key ENTER
 assert screen=InGame
-assert units=29
+assert units=32
 
 # --- Партия после загрузки продолжает играться ---------------------------
 end_turn
@@ -125,12 +128,12 @@ assert turn>=3
 
 # The save/load round trip did not break the turn cycle. The next AI turn may
 # start a construction site (the tape, cones and ground cover are units in this
-# count), so the roster can grow past the 29 units restored by the load: the
+# count), so the roster can grow past the 32 units restored by the load: the
 # check is that the match keeps advancing, not the old absolute count.
 # Re-baseline 2026-12-16 (radar need marking): the built-in AI no longer spends
 # its opening on an unconditional RADAR and strikes one turn earlier; one RED
 # unit falls in the next AI turn, so the total roster is 28 here. No unit is
-# lost by the load itself: the `assert units=29` after `load` still holds.
+# lost by the load itself: the `assert units=32` after `load` still holds.
 assert units>=28
 
 # --- Выход в главное меню (Quit, `MNUBTN3U` at 243,438) -------------------

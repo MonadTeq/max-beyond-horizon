@@ -88,7 +88,7 @@ pub(crate) struct AreaMap {
 }
 
 impl AreaMap {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             cells: vec![AREA_FREE; crate::geo::MAP_TILES],
         }
@@ -107,7 +107,7 @@ impl AreaMap {
         self.cells[site.index()]
     }
 
-    fn set(&mut self, site: Point, value: u16) {
+    pub(crate) fn set(&mut self, site: Point, value: u16) {
         if site.x >= 0
             && site.y >= 0
             && site.x < crate::geo::MAP_WIDTH
@@ -119,7 +119,7 @@ impl AreaMap {
 
     /// `TaskManageBuildings::FillMap` (`:128-140`) — the rectangle is
     /// `[ulx, lrx) × [uly, lry)`, clamped to the map.
-    fn fill(&mut self, ulx: i32, uly: i32, lrx: i32, lry: i32, value: u16) {
+    pub(crate) fn fill(&mut self, ulx: i32, uly: i32, lrx: i32, lry: i32, value: u16) {
         let ulx = ulx.max(0);
         let uly = uly.max(0);
         let lrx = lrx.min(i32::from(crate::geo::MAP_WIDTH));
@@ -426,7 +426,11 @@ fn mark_building_areas(
 /// the team's stationary structures are obstacles (`AREA_BUILT_IN`); minefields,
 /// rubble and the damage-potential map are not ported (the port's site validation
 /// checks the live cells directly).
-fn clear_building_areas(map: &mut AreaMap, world: &GameState, units: &[crate::unit::UnitId]) {
+pub(crate) fn clear_building_areas(
+    map: &mut AreaMap,
+    world: &GameState,
+    units: &[crate::unit::UnitId],
+) {
     for unit_id in units {
         let Some(unit) = world.unit(*unit_id) else {
             continue;
@@ -731,7 +735,7 @@ fn fill_built_in_component(map: &mut AreaMap, seed: Point, value: u16) -> Rect {
 /// `TaskManageBuildings::LimitBlockSize` (`taskmanagebuildings.cpp:546-588`): every
 /// connected built-in block gets a unique marker (`>= 10`, the value the
 /// `IsSafeSite` ring walk looks for) and its surrounding blocked band is limited.
-fn limit_block_size(map: &mut AreaMap, unit_size: i32) {
+pub(crate) fn limit_block_size(map: &mut AreaMap, unit_size: i32) {
     let mut blocks = vec![Block::default(); crate::geo::MAP_TILES];
     let mut marker = AREA_BLOCKED;
 

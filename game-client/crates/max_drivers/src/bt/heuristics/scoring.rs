@@ -115,7 +115,7 @@ pub fn best_mine_site_for(
 /// Precomputed once per site search: `unit_blocks` rebuilds this list for every
 /// candidate corner, which made a full-visibility late-game search exceed the driver's
 /// watchdog window.
-fn blocked_unit_cells(view: &PlayerView, ignore: Option<UnitId>) -> Vec<Point> {
+pub(super) fn blocked_unit_cells(view: &PlayerView, ignore: Option<UnitId>) -> Vec<Point> {
     let mut cells: Vec<Point> = Vec::new();
 
     for unit in &view.own_units {
@@ -164,7 +164,7 @@ fn own_building_cells(view: &PlayerView) -> Vec<Point> {
 }
 
 /// The cells of every own factory's first exit (`blocks_factory_exit`).
-fn own_exit_cells(view: &PlayerView) -> Vec<Point> {
+pub(super) fn own_exit_cells(view: &PlayerView) -> Vec<Point> {
     view.own_units
         .iter()
         .filter(|unit| unit.hits > 0 && unit.flags & unit_flags::STATIONARY != 0)
@@ -174,7 +174,7 @@ fn own_exit_cells(view: &PlayerView) -> Vec<Point> {
 }
 
 /// `flat_site` against precomputed blockers: in bounds, land, free, no factory exit.
-fn flat_for_search(
+pub(super) fn flat_for_search(
     view: &PlayerView,
     corner: Point,
     size: i16,

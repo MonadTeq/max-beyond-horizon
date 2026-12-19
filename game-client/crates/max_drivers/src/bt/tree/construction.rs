@@ -361,6 +361,7 @@ pub(super) fn build_building(
     };
 
     let builder_id = UnitId(builder.id);
+    let defense_site = heuristics::is_defense_structure(unit_type);
 
     let mines: Vec<ViewUnit> = blackboard.own_mines().into_iter().cloned().collect();
     let keep_cell = |cell: &Point| {
@@ -372,27 +373,38 @@ pub(super) fn build_building(
     // `GameManager_PathBuild` confirmation is exactly such an anchor. It is taken only
     // when it is also a good site — the building then still stands next to the base
     // (`near_own_building`) or, for a mine, over the ore (`site_still_usable`).
-    let covering: Vec<Point> = {
-        let Some(view) = blackboard.view() else {
-            return Status::Failure;
+    // The oracle's defense site is chosen for fire coverage only
+    // (`FindDefenseSite`); the builder's own cell does not get the covering-site
+    // shortcut that the economy buildings use.
+    let covering = if defense_site {
+        None
+    } else {
+        let covering: Vec<Point> = {
+            let Some(view) = blackboard.view() else {
+                return Status::Failure;
+            };
+
+            heuristics::covering_sites(builder.grid, unit_type)
+                .into_iter()
+                .filter(|site| {
+                    heuristics::site_still_usable(view, unit_type, *site, Some(builder_id))
+                })
+                .filter(|site| {
+                    unit_type == UnitType::MiningStation
+                        || heuristics::near_own_building(view, *site)
+                })
+                .filter(|site| {
+                    unit_type != UnitType::MiningStation
+                        || heuristics::kept_footprint_ore(view, *site, &keep_cell)
+                            >= heuristics::MINING_SITE_FLOOR
+                })
+                .collect()
         };
 
-        heuristics::covering_sites(builder.grid, unit_type)
+        covering
             .into_iter()
-            .filter(|site| heuristics::site_still_usable(view, unit_type, *site, Some(builder_id)))
-            .filter(|site| {
-                unit_type == UnitType::MiningStation || heuristics::near_own_building(view, *site)
-            })
-            .filter(|site| {
-                unit_type != UnitType::MiningStation
-                    || heuristics::kept_footprint_ore(view, *site, &keep_cell)
-                        >= heuristics::MINING_SITE_FLOOR
-            })
-            .collect()
+            .max_by_key(|site| blackboard.site_score(unit_type, *site))
     };
-    let covering = covering
-        .into_iter()
-        .max_by_key(|site| blackboard.site_score(unit_type, *site));
 
     // A builder already walking to a committed site keeps that target. The site
     // score carries the Chebyshev distance to the team hub (`E_mine`/`E_build`), and
@@ -419,7 +431,9 @@ pub(super) fn build_building(
     };
 
     if site.is_none() {
-        site = if unit_type == UnitType::MiningStation {
+        site = if defense_site {
+            blackboard.best_defense_site(unit_type, Some(builder_id))
+        } else if unit_type == UnitType::MiningStation {
             blackboard.best_mine_site_for(keep_cell, Some(builder_id))
         } else {
             blackboard.best_build_site(unit_type, Some(builder_id))

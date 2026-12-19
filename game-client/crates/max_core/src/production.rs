@@ -189,6 +189,7 @@ pub use self::site_geometry::footprint;
 pub(crate) use self::site_geometry::footprints_overlap;
 pub(crate) use self::site_geometry::initial_build_site;
 pub(crate) use self::site_geometry::is_site_accessible_ignoring;
+pub(crate) use self::site_geometry::remove_connectors_on_footprint;
 pub use self::site_geometry::site_anchor_for_cursor;
 pub use self::site_geometry::site_covers;
 pub use self::site_geometry::site_covers_builder;

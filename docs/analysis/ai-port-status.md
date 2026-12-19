@@ -489,15 +489,29 @@ different seed path" stays open: the tests pin only the equality for one seed.
 
 | Scenario | Turns | `state_checksum` | `replay_digest_crc` | `state_digest` (snapshot) |
 |---|---|---|---|---|
-| `strategy` (A.2: the AyersHand clan → MISSILES) | 6 | `0x5D62` | `0x9A54` | `0xA229` |
-| `production` (A.3: a bare base, building) | 12 | `0x8F04` | `0xF473` | `0xE386` |
-| `factory` (A.1/A.3: a spotted tank → LANDPLT orders TANK) | 4 | `0x0A68` | `0x008D` | `0xDFC0` |
-| `combat` (A.4: a spotted TRAINHAL, assault) | 6 | `0xAFAE` | `0xA790` | `0x91D6` |
-| `research` (A.5: upgrades + a powered center) | 4 | `0x3936` | `0xE7DE` | `0x0E9A` |
-| `recon` (A.6: a scout) | 8 | `0x2301` | `0x1088` | `0xF498` |
+| `strategy` (A.2: the AyersHand clan → MISSILES) | 6 | `0xA52F` | `0x6DF9` | `0x39FC` |
+| `production` (A.3: a bare base, building) | 12 | `0x1093` | `0x6102` | `0xDC56` |
+| `factory` (A.1/A.3: a spotted tank → LANDPLT orders TANK) | 4 | `0x0A68` | `0x1919` | `0x339C` |
+| `combat` (A.4: a spotted TRAINHAL, assault) | 6 | `0x5E28` | `0x607F` | `0x0DA6` |
+| `research` (A.5: upgrades + a powered center) | 4 | `0x3936` | `0xCC98` | `0x4A09` |
+| `recon` (A.6: a scout) | 8 | `0x1BE3` | `0x6CC1` | `0x8061` |
 
 When the AI changes, update the table here; the values are pinned by the
 `*_CRCS` constants in `phase5_ai_determinism.rs`.
+
+**2026-12-19, the defense/builder/connector re-pin (`docs/analysis/
+defense-order-pipeline.md`):** the builder assignment changes — one-shot
+`TaskObtainUnits` search, a `TaskCreateBuilding` with a set `builder` slot is not
+transferable, `RequestUnits` for a factory — and the defense-site search moves
+turret sites to the building ring. Triage: `state_checksum` (packet 45) is
+unchanged in all six scenarios (the unit subset at the pin round is the same);
+`replay_digest_crc` changed only in `strategy` and `production`, where the
+corrected builder assignment moves a construction order in the simulation; the AI
+`state_digest` changed in all six because the task list and obtain requests
+differ. The connector-under-building gate (`site_is_free`/`site_is_free_except`
+exempt an own connector, removed at spawn) does not change any of the six pins
+(isolated: the six digests are identical with that change reverted). The values
+were re-pinned accordingly; no oracle was modified and no golden frame changed.
 
 **2026-11-27, the pixel movement re-pin (the "jerky movement" defect):** the
 simulation now runs in **pixels** at the budget tempo: the `UnitInfo::Move` port

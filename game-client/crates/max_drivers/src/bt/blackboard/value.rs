@@ -565,6 +565,27 @@ impl AiBlackboard {
         .unwrap_or(0)
     }
 
+    /// The best defense site under the active observation
+    /// (`TaskManageBuildings::FindDefenseSite`). The committed construction plans
+    /// of the current turn join the standing buildings and turrets, so the next
+    /// turret spreads away from the one still being raised.
+    pub fn best_defense_site(
+        &mut self,
+        unit_type: UnitType,
+        ignore: Option<UnitId>,
+    ) -> Option<Point> {
+        let planned: Vec<(UnitType, Point)> = self
+            .state(&AiBlackboardState::CONSTRUCTION_SITES)
+            .values()
+            .copied()
+            .collect();
+
+        self.with_value(|view, _threat, _field| {
+            heuristics::best_defense_site_with(view, unit_type, ignore, &planned)
+        })
+        .flatten()
+    }
+
     /// The value score of one site — the mining weighting for a `MiningStation`,
     /// the building weighting otherwise.
     pub fn site_score(&mut self, unit_type: UnitType, site: Point) -> i32 {

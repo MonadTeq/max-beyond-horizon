@@ -262,9 +262,25 @@ impl TaskManager {
                 continue;
             }
 
-            if obtain_units_task
-                .map(|_best| request.compare_priority(world, task_priority) < 0)
-                .unwrap_or(true)
+            // A request whose `CreateBuilding` parent already holds a builder would
+            // drop the unit (`create_building_add_unit`, "Already have builder."):
+            // skip it so the unit is offered to the next request.
+            let parent_has_builder = request.parent.is_some_and(|parent| {
+                self.task(parent).is_some_and(|task| {
+                    matches!(
+                        &task.kind,
+                        TaskKind::CreateBuilding {
+                            builder: Some(_),
+                            ..
+                        }
+                    )
+                })
+            });
+
+            if !parent_has_builder
+                && obtain_units_task
+                    .map(|_best| request.compare_priority(world, task_priority) < 0)
+                    .unwrap_or(true)
                 && request.kind.count_instances_of_unit_type(info.unit_type) > 0
                 && request.kind.is_needed_kind(world)
             {

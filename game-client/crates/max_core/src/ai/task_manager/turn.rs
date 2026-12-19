@@ -44,7 +44,7 @@ impl TaskManager {
 
         let mut schedule = Vec::new();
         for task in &self.tasks {
-            if task.team == team && task.is_end_turn_needed() {
+            if task.team == team && task.is_end_turn_needed_with(self) {
                 schedule.push(task.id);
             }
         }

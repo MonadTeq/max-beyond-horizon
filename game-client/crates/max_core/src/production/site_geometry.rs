@@ -32,6 +32,28 @@ pub(crate) fn platform_is_build_surface(
         && crate::access::unit_type_land_type(unit_type) != crate::access::SURFACE_TYPE_WATER
 }
 
+/// Whether an own connector under a building footprint is a build surface for
+/// `unit_type` — the `CNCT_4W` case of `Access_IsAccessible` (`access.cpp:216-224`).
+///
+/// A friendly connector does not block a stationary building; the building replaces
+/// it when it spawns (`UnitsManager_BuildNext`, `units_manager.cpp:3813-3817`). A
+/// **foreign** connector stays an obstacle, so the ownership check is the exemption
+/// and connectors are never ignored wholesale. `CNCT_4W` itself, and the ground
+/// cover that can share a connector cell (`WTRPLTFM`/`BRIDGE`/`ROAD`), are not
+/// mounted on the connector.
+pub(crate) fn connector_is_build_surface(
+    team: TeamId,
+    unit_type: UnitType,
+    other: &UnitInfo,
+) -> bool {
+    other.unit_type == UnitType::Connector
+        && other.team == team
+        && !matches!(
+            unit_type,
+            UnitType::Connector | UnitType::WaterPlatform | UnitType::Bridge | UnitType::Road
+        )
+}
+
 /// Site for a building/unit: all cells are inside the map, free and passable.
 pub(crate) fn site_is_free(
     state: &GameState,
@@ -49,9 +71,10 @@ pub(crate) fn site_is_free(
             }
 
             if state.units_at(cell).iter().any(|id| {
-                state
-                    .unit(*id)
-                    .is_some_and(|unit| !platform_is_build_surface(team, unit_type, unit))
+                state.unit(*id).is_some_and(|unit| {
+                    !platform_is_build_surface(team, unit_type, unit)
+                        && !connector_is_build_surface(team, unit_type, unit)
+                })
             }) {
                 return false;
             }
@@ -377,9 +400,10 @@ pub(crate) fn site_is_free_except(
 
             if state.units_at(cell).iter().any(|id| {
                 !allowed.contains(id)
-                    && state
-                        .unit(*id)
-                        .is_some_and(|unit| !platform_is_build_surface(team, unit_type, unit))
+                    && state.unit(*id).is_some_and(|unit| {
+                        !platform_is_build_surface(team, unit_type, unit)
+                            && !connector_is_build_surface(team, unit_type, unit)
+                    })
             }) {
                 return false;
             }
@@ -387,6 +411,37 @@ pub(crate) fn site_is_free_except(
     }
 
     true
+}
+
+/// Removes the friendly connectors on the footprint of a building that is about to
+/// spawn (`UnitsManager_BuildNext`, `units_manager.cpp:3813-3817`).
+///
+/// A friendly connector under a building footprint is a build surface
+/// (`Access_IsAccessible`, `access.cpp:216-224`) and the building replaces it. Only
+/// cells that actually carry an own connector are touched, so the site tape and cones
+/// on the other footprint cells stay until the builder leaves the site.
+pub(crate) fn remove_connectors_on_footprint(
+    state: &mut GameState,
+    team: TeamId,
+    unit_type: UnitType,
+    site: Point,
+) {
+    let size = footprint(unit_type);
+
+    for dy in 0..size {
+        for dx in 0..size {
+            let cell = Point::new(site.x + dx, site.y + dy);
+            let has_connector = state.units_at(cell).iter().any(|unit_id| {
+                state
+                    .unit(*unit_id)
+                    .is_some_and(|unit| unit.team == team && unit.unit_type == UnitType::Connector)
+            });
+
+            if has_connector {
+                crate::access::destroy_utilities(state, cell, false, false, true, false);
+            }
+        }
+    }
 }
 
 /// Whether the deploy tail may lay a construction site on `site`: the footprint
@@ -630,5 +685,74 @@ mod tests {
             Point::new(20, 20),
             &[]
         ));
+    }
+
+    /// A friendly connector under a building footprint is a build surface
+    /// (`Access_IsAccessible`, `access.cpp:216-224`); a foreign connector stays an
+    /// obstacle. The building replaces the connector when it spawns.
+    #[test]
+    fn an_own_connector_is_a_building_surface_but_a_foreign_one_blocks() {
+        let mut state = crate::game::GameState::new();
+        let own = state
+            .spawn_unit(UnitType::Connector, TeamId::RED, Point::new(11, 11), 0)
+            .expect("own connector");
+        let enemy = state
+            .spawn_unit(UnitType::Connector, TeamId::GREEN, Point::new(20, 20), 0)
+            .expect("enemy connector");
+
+        assert!(
+            connector_is_build_surface(
+                TeamId::RED,
+                UnitType::GoldRefinery,
+                state.unit(own).expect("own connector")
+            ),
+            "an own connector does not block a stationary building"
+        );
+        assert!(
+            !connector_is_build_surface(
+                TeamId::RED,
+                UnitType::GoldRefinery,
+                state.unit(enemy).expect("enemy connector")
+            ),
+            "a foreign connector stays an obstacle"
+        );
+        assert!(
+            !connector_is_build_surface(
+                TeamId::RED,
+                UnitType::Connector,
+                state.unit(own).expect("own connector")
+            ),
+            "a connector is not mounted on another connector"
+        );
+
+        let site = Point::new(10, 10);
+        assert!(
+            site_is_free_except(&state, TeamId::RED, UnitType::GoldRefinery, site, &[]),
+            "an own connector on the 2x2 footprint is allowed"
+        );
+        assert!(
+            site_is_free(&state, TeamId::RED, UnitType::GoldRefinery, site, 2),
+            "the fresh-site gate treats an own connector as a build surface"
+        );
+        assert!(
+            !site_is_free_except(
+                &state,
+                TeamId::RED,
+                UnitType::GoldRefinery,
+                Point::new(20, 20),
+                &[]
+            ),
+            "a foreign connector blocks the footprint"
+        );
+        assert!(
+            !site_is_free(
+                &state,
+                TeamId::RED,
+                UnitType::GoldRefinery,
+                Point::new(20, 20),
+                2
+            ),
+            "the fresh-site gate keeps the foreign connector an obstacle"
+        );
     }
 }

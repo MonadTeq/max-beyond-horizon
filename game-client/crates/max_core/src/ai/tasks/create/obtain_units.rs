@@ -121,16 +121,16 @@ pub(crate) fn find_unit(
     }
 }
 
-/// `TaskObtainUnits::EndTurn` — find ready units and order the missing ones.
+/// `TaskObtainUnits::EndTurn` (`taskobtainunits.cpp:234-288`) — find ready units
+/// and order the missing ones.
 ///
-/// Difference from C++ (`taskobtainunits.cpp:225`): the search for a ready unit
-/// is repeated on every `EndTurn` until the request is satisfied. In C++ the search
-/// is performed once at `Init`, because `TaskManageBuildings` appears
-/// only when buildings exist and does not compete with reconnaissance for the single
-/// builder; in max_core the construction manager is created even for a "bare" base,
-/// so the single `CONSTRCT` would otherwise stay in `TaskSurvey` and the build request
-/// would never be fulfilled. The rest of the structure (`RequestUnits`,
-/// `IsValidCandidate`, `FindUnit`, iteration order) — as in C++.
+/// The builder search is **one-shot**: it runs only while `init` is set and clears
+/// `init` afterwards, exactly as the oracle's `if (init)` guard. A request whose
+/// initial search found no free unit therefore falls back to `RequestUnits` (a
+/// factory `TaskCreateUnit`) instead of re-running `FindUnit` every turn; a unit
+/// offered later arrives through `AddUnit` (`TaskManager::FindTaskForUnit`). This
+/// removes the per-turn re-steal that cancelled an already-committed builder's
+/// order and made two engineers alternate between starting and abandoning a build.
 pub(crate) fn obtain_units_end_turn(
     kind: &mut TaskKind,
     ctx: &mut TaskCtx<'_>,
@@ -157,16 +157,16 @@ pub(crate) fn obtain_units_end_turn(
         units.clear();
     }
 
-    {
+    if *init {
+        // `TaskObtainUnits::GetPriority` — the parent's priority.
+        let request_priority = header
+            .parent
+            .and_then(|parent| ctx.tm.task(parent).map(|task| task.get_priority(ctx.world)))
+            .unwrap_or(TASK_PRIORITY_MOVE);
+
         let mut index = units.len() as isize - 1;
         while index >= 0 {
             let unit_type = units[index as usize];
-
-            // `TaskObtainUnits::GetPriority` — the parent's priority.
-            let request_priority = header
-                .parent
-                .and_then(|parent| ctx.tm.task(parent).map(|task| task.get_priority(ctx.world)))
-                .unwrap_or(TASK_PRIORITY_MOVE);
 
             if let Some(unit_id) = find_unit(
                 ctx.tm,
@@ -194,9 +194,7 @@ pub(crate) fn obtain_units_end_turn(
 
             index -= 1;
         }
-    }
 
-    if *init {
         let mut requested = Vec::new();
         for unit_type in units.iter() {
             let stationary = !unit_type.is_mobile();
@@ -216,14 +214,6 @@ pub(crate) fn obtain_units_end_turn(
         }
 
         *init = false;
-    }
-
-    // Repeat the unit search at the next end of turn (see the note to the
-    // function): in C++ this is done by `TaskObtainUnits::EndTurn` on the schedule
-    // `TaskManager::EndTurn`; here — by itself, because the manager receives
-    // `EndTurn` only on the AI end-of-turn event.
-    if !units.is_empty() {
-        ctx.remind_turn_end(header.id, true);
     }
 
     if units.is_empty() {
@@ -297,3 +287,7 @@ pub fn obtain_units(kind: &TaskKind) -> Option<(&[UnitType], Point)> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "obtain_units_tests.rs"]
+mod tests;

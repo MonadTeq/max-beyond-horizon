@@ -253,7 +253,7 @@ fn the_ground_threat_raises_a_gun_turret_with_the_engineer() {
     universe.unit_mut(engineer).expect("engineer").storage = 100;
     spawn(
         &mut universe,
-        UnitType::PowerGenerator,
+        UnitType::PowerStation,
         TeamId::RED,
         Point::new(18, 20),
     );
@@ -300,7 +300,7 @@ fn the_naval_threat_raises_a_gun_turret_with_the_engineer() {
     universe.unit_mut(engineer).expect("engineer").storage = 100;
     spawn(
         &mut universe,
-        UnitType::PowerGenerator,
+        UnitType::PowerStation,
         TeamId::RED,
         Point::new(18, 10),
     );
@@ -342,7 +342,7 @@ fn equal_air_and_ground_weights_dispatch_the_air_countermeasure() {
     universe.unit_mut(engineer).expect("engineer").storage = 100;
     spawn(
         &mut universe,
-        UnitType::PowerGenerator,
+        UnitType::PowerStation,
         TeamId::RED,
         Point::new(18, 20),
     );

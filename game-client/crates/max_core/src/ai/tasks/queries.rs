@@ -245,6 +245,15 @@ impl TaskKind {
             Self::Transport {
                 unit_transporter, ..
             } => unit_transporter.map(|id| id != unit.id).unwrap_or(true),
+            // A `TaskCreateBuilding` holds its single `builder` slot
+            // (`taskcreatebuilding.cpp:588-602`): once the slot is set — and the plan
+            // has not started building yet — the builder is not transferable. This is
+            // the structural twin of the oracle's `HasCommittedToSite`
+            // (`taskcreatebuilding.cpp:1458-1475`): a later `TaskObtainUnits` of equal
+            // or higher priority must not take a committed builder.
+            Self::CreateBuilding {
+                builder, op_state, ..
+            } if builder.is_some() && *op_state < create_building_state::BUILDING => false,
             _ => match task.parent {
                 Some(parent) => match world.ai.task_manager.task(parent) {
                     Some(parent_task) => {
@@ -290,7 +299,11 @@ impl TaskKind {
                         && tasks.is_empty())
             }
             Self::CreateUnit { .. } => true,
-            Self::ObtainUnits { .. } => true,
+            // `TaskObtainUnits::IsEndTurnNeeded` (`taskobtainunits.cpp:293`): only
+            // the initial search, an empty request or a lost parent needs an
+            // end-of-turn pass; the parent-not-needed case is handled in
+            // `Task::is_end_turn_needed_with`.
+            Self::ObtainUnits { init, units, .. } => *init || units.is_empty(),
             // `TaskTransport::IsEndTurnNeeded` (`tasktransport.cpp:494`).
             Self::Transport {
                 unit_transporter, ..

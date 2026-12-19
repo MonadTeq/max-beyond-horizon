@@ -257,6 +257,12 @@ pub(crate) fn radar_assistant_begin_turn(
 }
 
 /// `TaskDefenseAssistant` — a defensive turret.
+///
+/// The per-turn trigger of `TaskDefenseAssistant::BeginTurn`
+/// (`taskdefenseassistant.cpp:42-54`) stays unwired in the built-in AI: the site
+/// search (`FindDefenseSite`) is ported and used by the manager's reserve plans
+/// and by the BT driver; the trigger would queue a defense plan on every turn in a
+/// base without a free builder.
 pub(crate) fn defense_assistant_begin_turn(
     kind: &mut TaskKind,
     ctx: &mut TaskCtx<'_>,
@@ -276,7 +282,6 @@ pub(crate) fn defense_assistant_begin_turn(
         return;
     }
 
-    // `FindDefenseSite` requires the `AccessMap` defense-site marking (P7).
     let _ = (unit_type, TASK_PRIORITY_BUILDING_DEFENSE);
 }
 

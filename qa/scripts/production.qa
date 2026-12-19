@@ -341,9 +341,12 @@ select type Training Hall
 # `HABITAT` (+3 рабочих) не хватает рабочих. Ставим их вплотную к цеху:
 # `POWGEN` (27,20) примыкает к западной грани 2×2, `FDUMP` (26,20) — к
 # генератору, `HABITAT` 2×2 (26,22) — к складу/генератору.
+# Re-baseline 2026-12-19 (BT defense-site placement): the AI's scout now stands
+# at (27,22), inside the old footprint; the Habitat moves one row south and still
+# joins the complex orthogonally through its north side at (28,22).
 spawn at 27 20 Power Generator
 spawn at 26 20 Fuel Storage
-spawn at 26 22 Habitat
+spawn at 27 23 Habitat
 # `complex fuel N` — QA-only `Complex::Transfer(0,N,0)`: запас топлива в
 # котле выделенного комплекса (как `complex raw`, но для `FDUMP`).
 complex fuel 40

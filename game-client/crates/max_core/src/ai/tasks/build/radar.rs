@@ -495,7 +495,7 @@ pub(crate) fn find_site_for_radar(
 /// `FindSiteForRadar`, `taskmanagebuildings.cpp:2760-2762`), every other type
 /// uses the generic site search.
 pub(crate) fn find_site_for_task(
-    ctx: &TaskCtx<'_>,
+    ctx: &mut TaskCtx<'_>,
     team: TeamId,
     unit_type: UnitType,
     origin: Point,
@@ -522,6 +522,22 @@ pub(crate) fn find_site_for_task(
             let site_base = manager_site(&manager_kind)?;
 
             return find_site_for_radar(&manager_kind, ctx, team, Some(task), site_base);
+        }
+    }
+
+    if is_defense_structure(unit_type) {
+        if let Some(manager_id) = manager {
+            let manager_kind = ctx
+                .tm
+                .task(manager_id)
+                .map(|manager| manager.kind.clone())?;
+            let priority = ctx
+                .tm
+                .task(task)
+                .map(|current| current.get_priority(ctx.world))
+                .unwrap_or(crate::ai::task::TASK_PRIORITY_BUILDING_DEFENSE);
+
+            return find_defense_site(&manager_kind, ctx, team, unit_type, Some(task), priority, 5);
         }
     }
 

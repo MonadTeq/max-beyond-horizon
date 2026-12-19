@@ -757,9 +757,10 @@ fn walk_to_the_site_and_build_rate_under_threat(
 #[test]
 fn a_ground_threat_accelerates_the_gun_turret() {
     let mut universe = land_world();
+    // A BUILDING-flagged anchor: `MarkDefenseSites` rings buildings and radar only.
     let _base = spawn(
         &mut universe,
-        UnitType::MaterialStorage,
+        UnitType::PowerStation,
         TeamId::RED,
         Point::new(22, 20),
     );
@@ -792,9 +793,10 @@ fn a_ground_threat_accelerates_the_gun_turret() {
 #[test]
 fn an_air_threat_accelerates_the_anti_air() {
     let mut universe = land_world();
+    // A BUILDING-flagged anchor: `MarkDefenseSites` rings buildings and radar only.
     let _base = spawn(
         &mut universe,
-        UnitType::MaterialStorage,
+        UnitType::PowerStation,
         TeamId::RED,
         Point::new(22, 20),
     );
@@ -10953,5 +10955,128 @@ fn an_active_builder_is_supplied_and_its_construction_completes() {
     assert!(
         !builder.build_paused,
         "the active construction must not stay paused for materials"
+    );
+}
+
+/// Chebyshev distance from `site` to a footprint rectangle (0 inside it).
+fn defense_ring_distance(site: Point, corner: Point, size: i16) -> i32 {
+    let dx = (i32::from(corner.x) - i32::from(site.x))
+        .max(i32::from(site.x) - i32::from(corner.x + size - 1))
+        .max(0);
+    let dy = (i32::from(corner.y) - i32::from(site.y))
+        .max(i32::from(site.y) - i32::from(corner.y + size - 1))
+        .max(0);
+
+    dx.max(dy)
+}
+
+/// Whether `cell` is inside a turret's fire range (`ZoneWalker` radius).
+fn within_defense_range(cell: Point, turret: Point, range: i32) -> bool {
+    let dx = i32::from(cell.x) - i32::from(turret.x);
+    let dy = i32::from(cell.y) - i32::from(turret.y);
+
+    dx * dx + dy * dy <= range * range
+}
+
+/// `ClearDefenseSites`: consecutive turrets around one mine spread to uncovered
+/// arcs of the building ring instead of sharing an anchor.
+#[test]
+fn defense_sites_spread_evenly_around_a_mine() {
+    let mut universe = land_world();
+    let mine = Point::new(20, 20);
+    spawn(&mut universe, UnitType::MiningStation, TeamId::RED, mine);
+    let first = Point::new(20, 29);
+    spawn(&mut universe, UnitType::GunTurret, TeamId::RED, first);
+    let range =
+        max_core::base_unit_values(UnitType::GunTurret).get_attribute(max_core::ATTRIB_RANGE);
+
+    let view = PlayerView::observe(universe.snapshot(), TeamId::RED, Visibility::Full)
+        .expect("the dev full observation is available in this build");
+    let site = heuristics::best_defense_site(&view, UnitType::GunTurret, None)
+        .expect("a free defense site around the mine");
+    assert!(
+        (1..=2).contains(&defense_ring_distance(site, mine, 2)),
+        "the first turret lands on the mine ring, not to {site:?}"
+    );
+    assert!(
+        !within_defense_range(site, first, range),
+        "the first turret picks an arc outside the standing turret's range"
+    );
+
+    spawn(&mut universe, UnitType::GunTurret, TeamId::RED, site);
+    let view = PlayerView::observe(universe.snapshot(), TeamId::RED, Visibility::Full)
+        .expect("the dev full observation is available in this build");
+    let second = heuristics::best_defense_site(&view, UnitType::GunTurret, None)
+        .expect("a second free defense site");
+
+    assert_ne!(first, site);
+    assert_ne!(site, second);
+    assert!(
+        (1..=2).contains(&defense_ring_distance(second, mine, 2)),
+        "the second turret stays on the mine ring, not to {second:?}"
+    );
+    assert!(
+        !within_defense_range(second, first, range) && !within_defense_range(second, site, range),
+        "the second turret must not overlap either standing turret's fire range"
+    );
+}
+
+/// Owner priority deviation: the mine ring outranks the factory ring.
+#[test]
+fn a_mine_ring_outranks_a_factory_ring() {
+    let mut universe = land_world();
+    let factory = Point::new(10, 10);
+    let mine = Point::new(30, 30);
+    spawn(
+        &mut universe,
+        UnitType::LightVehiclePlant,
+        TeamId::RED,
+        factory,
+    );
+    spawn(&mut universe, UnitType::MiningStation, TeamId::RED, mine);
+
+    let view = PlayerView::observe(universe.snapshot(), TeamId::RED, Visibility::Full)
+        .expect("the dev full observation is available in this build");
+    let site =
+        heuristics::best_defense_site(&view, UnitType::GunTurret, None).expect("a defense site");
+
+    assert!(
+        (1..=2).contains(&defense_ring_distance(site, mine, 2)),
+        "the mine ring wins, not the factory ring: {site:?}"
+    );
+    assert!(
+        defense_ring_distance(site, factory, 2) > 2,
+        "the chosen cell is not on the factory ring"
+    );
+}
+
+/// Owner priority deviation: in a Score game the ecosphere ring joins the mine
+/// tier and outranks a factory ring.
+#[test]
+fn a_score_game_ecosphere_ring_outranks_a_factory_ring() {
+    let mut universe = land_world();
+    universe.set_victory_type(VictoryType::Score);
+    let factory = Point::new(10, 10);
+    let ecosphere = Point::new(30, 30);
+    spawn(
+        &mut universe,
+        UnitType::LightVehiclePlant,
+        TeamId::RED,
+        factory,
+    );
+    spawn(&mut universe, UnitType::EcoSphere, TeamId::RED, ecosphere);
+
+    let view = PlayerView::observe(universe.snapshot(), TeamId::RED, Visibility::Full)
+        .expect("the dev full observation is available in this build");
+    let site =
+        heuristics::best_defense_site(&view, UnitType::GunTurret, None).expect("a defense site");
+
+    assert!(
+        (1..=2).contains(&defense_ring_distance(site, ecosphere, 2)),
+        "in a Score game the ecosphere ring wins: {site:?}"
+    );
+    assert!(
+        defense_ring_distance(site, factory, 2) > 2,
+        "the chosen cell is not on the factory ring"
     );
 }

@@ -178,9 +178,12 @@ pub(crate) fn manage_create_building(
     }
 
     // `TaskManageBuildings::CreateBuilding` (`taskmanagebuildings.cpp:2397`):
-    // a radar uses `FindSiteForRadar`, every other type the generic site search.
+    // a radar uses `FindSiteForRadar`, the four stationary weapons use
+    // `FindDefenseSite`, every other type the generic site search.
     let site = if unit_type == UnitType::Radar {
         super::find_site_for_radar(kind, ctx, team, None, site_base)?
+    } else if super::is_defense_structure(unit_type) {
+        super::find_defense_site(kind, ctx, team, unit_type, None, priority, 5)?
     } else {
         // The site skips the footprints of the base's other plans
         // (`TaskManageBuildings::ClearPlannedBuildings`, `taskmanagebuildings.cpp:352`)

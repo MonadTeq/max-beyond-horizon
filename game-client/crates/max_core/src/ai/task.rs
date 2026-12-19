@@ -415,6 +415,30 @@ impl Task {
         self.kind.is_end_turn_needed_kind()
     }
 
+    /// `Task::IsEndTurnNeeded()` with the manager available — the parent-dependent
+    /// cases of `TaskObtainUnits::IsEndTurnNeeded` (`taskobtainunits.cpp:293`):
+    /// the initial search, an empty request, a missing parent or a parent that is no
+    /// longer needed. After the one-shot search an outstanding request waits for a
+    /// unit handover and needs no per-turn re-search.
+    pub(crate) fn is_end_turn_needed_with(
+        &self,
+        manager: &super::task_manager::TaskManager,
+    ) -> bool {
+        match &self.kind {
+            TaskKind::ObtainUnits { init, units, .. } => {
+                *init
+                    || units.is_empty()
+                    || self.parent.is_none()
+                    || self
+                        .parent
+                        .and_then(|parent| manager.task(parent))
+                        .map(|task| !task.is_needed(manager))
+                        .unwrap_or(true)
+            }
+            _ => self.is_end_turn_needed(),
+        }
+    }
+
     /// `Task::IsThinking()` — `false` by default.
     #[allow(dead_code)] // Oracle trace: reached only from TaskManager::AreTasksThinking.
     pub(crate) fn is_thinking(&self, world: &GameState) -> bool {

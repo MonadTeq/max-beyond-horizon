@@ -55,8 +55,8 @@ mod create_building_work;
 mod create_unit;
 mod obtain_units;
 mod production;
-mod site_marking;
-mod site_units;
+pub(crate) mod site_marking;
+pub(crate) mod site_units;
 
 pub(crate) use self::activate::activate_run;
 pub(crate) use self::create_building_plan::active_build_footprints;
@@ -65,6 +65,8 @@ pub(crate) use self::create_building_plan::create_building_end_turn;
 pub(crate) use self::create_building_plan::create_building_execute;
 pub(crate) use self::create_building_plan::planned_build_footprints;
 pub(crate) use self::create_building_site::find_build_site_for_task;
+pub(crate) use self::create_building_site::is_safe_site;
+pub(crate) use self::create_building_site::is_valid_building_site;
 pub(crate) use self::create_building_work::create_building_abort;
 pub(crate) use self::create_building_work::create_building_activate;
 pub(crate) use self::create_building_work::create_building_begin;
@@ -296,6 +298,25 @@ pub fn add_unit(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader, 
             };
 
             if count_instances(units, unit_info.unit_type) > 0 {
+                // `TaskCreateBuilding::AddUnit` (`taskcreatebuilding.cpp:588-602`):
+                // a parent whose `builder` slot is already set ignores a second
+                // builder ("Already have builder."). Do not drain the request for an
+                // ignored handover — keep the requirement so the unit can be offered
+                // to the next request.
+                if let Some(parent) = header.parent {
+                    if ctx.tm.task(parent).is_some_and(|task| {
+                        matches!(
+                            &task.kind,
+                            TaskKind::CreateBuilding {
+                                builder: Some(_),
+                                ..
+                            }
+                        )
+                    }) {
+                        return;
+                    }
+                }
+
                 if let Some(index) = units
                     .iter()
                     .position(|candidate| *candidate == unit_info.unit_type)
