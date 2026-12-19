@@ -2706,3 +2706,57 @@ artifacts, which are not part of the tree. QA: all 26 stage-3 `.qa` scenarios
 pass; `qa/scripts/save-load.qa` is re-baselined from 29 to 31 units at turn 3
 for the accelerated AI production (the save/load property is unchanged). All
 20 golden pairs report **0 drift**.
+
+## 2026-12-19 — acceleration thresholds raised; critical-threat countermeasures
+
+**Task.** The owner restricted construction acceleration to a real material
+surplus or a critical threat, raised the 2×/4× thresholds so the base keeps its
+raw for later plans, and asked for the conjuncture countermeasures to be built
+faster under an active threat (`docs/analysis/construction-acceleration.md` §5).
+
+**Changes.**
+
+- **Thresholds.** Shared ladder: 2× at profit `≥ 20` or stock `> 200`, 4× at
+  profit `≥ 40` or stock `> 300` (was `≥ 10`/`> 100` and `≥ 20`/`> 200`). The
+  oracle's unconditional 2× triggers (a mining station, a near-full builder
+  cargo, a factory complex above 100 raw) are removed from both AI rate
+  decisions; the difficulty gate, raw-reserve guard and affordability clamps
+  stay.
+- **Critical threat (reference tree).** `bt::tree::acceleration` reads the
+  defense conjuncture: a type is critical when the current alarm names it or it
+  is the `dominant_threat()` at or above the alarm's per-type weight
+  (`ALARM_TYPE_WEIGHT = 8`). Its countermeasure is built at least at 2× without
+  a surplus: `GunTurret` (Ground/Naval), `AntiAir` (Air),
+  `TrainingHall`/`Infantry`/`Infiltrator` (Infiltration). A low dominant weight
+  (a merely spotted enemy) does not turn routine defense into an emergency,
+  which also keeps the QA golden scenarios stable. The built-in AI has no
+  conjuncture state; its decision uses the raised surplus ladder only.
+- **QA baseline.** `qa/scripts/save-load.qa` returns to **29** units at turn 3
+  (the earlier 31 came from the removed acceleration); the save/load property
+  and both reload counts are pinned there.
+
+**Tests.** `max_core::ai::tasks::create::production::tests`: raised stock and
+profit 4× cases, the 1× ladder, the removed `MiningStation` and `> 100` oracle
+triggers, and 120 raw staying 1×. `bt_training`: the 4× stock and 1× control
+cases plus four critical-threat countermeasure cases (`GunTurret`, `AntiAir`,
+`TrainingHall`, `Infantry`). The timing-based AI tests moved their round
+budgets inside the default 50-round duration; the build-chain test uses the
+support block as its continued-planning proof. CRC pins changed as triaged in
+§5.5 of `construction-acceleration.md`.
+
+**Observation.** Same 100-turn run, seed `20261217`, Average: both expansion
+mines finish on turn 18; RED raises the Habitat on turn 29 and the EcoSphere on
+turn 40, GREEN starts the support block with the AirUnitsPlant on turn 44; the
+match ends with 17/16 units and 12/11 structures (above the 15/15 and 10/10 of
+the accelerated §4 run). Low-weight dominant threats do not fire the
+critical-threat acceleration, so the QA golden frames stay stable. No rejected
+orders, timeouts, fallbacks or failures
+(`docs/qa/ai-vs-ai-observation-2026-12-17.md` §11).
+
+**Gates.** `RUST_MIN_STACK=16777216 cargo nextest run --profile ci` (the
+Windows stack size for the HD fallback test): 4171 tests passed, 29 skipped;
+`cargo fmt --all -- --check` and the workspace `cargo clippy` gate green;
+changed-file locks (comments, UTF-8/BOM/mojibake, test placement, file sizes)
+green; the QA scenario bank passes (including the `production` spawn-cell
+timing and `save-load` 29-unit baseline), and all 20 golden pairs report
+**0 drift**.

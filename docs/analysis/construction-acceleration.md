@@ -340,3 +340,128 @@ and units than the unaccelerated control (RED 15 / GREEN 15 versus 17 / 16).
 This is the superlinear raw cost of the oracle mechanic; the reserve heuristic
 did not hold raw back because the stock was above its threshold. The detailed
 run is in `docs/qa/ai-vs-ai-observation-2026-12-17.md` §10.
+
+---
+
+## 5. Raised thresholds and critical-threat countermeasures — 2026-12-19
+
+The owner restricted acceleration to **overabundance or a critical threat**. The
+first ladder accelerated on a merely comfortable stock (the base's 160 raw was
+enough for the 2× mine) and, through the oracle triggers, even without any
+surplus; the extra raw then starved the Habitat/EcoSphere plans. The new policy
+removes the unconditional triggers and raises both ends of the ladder.
+
+### 5.1 New thresholds (owner policy, not oracle values)
+
+| Rate | Complex net raw profit per turn | Complex raw stock |
+|---|---|---|
+| 4× | `≥ 40` | `> 300` |
+| 2× | `≥ 20` | `> 200` |
+| 1× | below both | below both |
+
+The constants live in `production/build_rules.rs`
+(`ACCELERATION_PROFIT_2X/4X`, `ACCELERATION_STOCK_2X/4X`); the shared
+`construction_acceleration_rate` ladder keeps the OR of the two surplus
+dimensions, exactly as in §3.2, with the raised values. The stock basis is the
+stationary raw members of the complex plus the builder's own cargo; the profit
+is the complex net raw production.
+
+### 5.2 Only surplus or threat
+
+The oracle's unconditional 2× triggers are **removed** from the AI rate
+decisions: a `MiningStation` is no longer 2× by type, a near-full builder cargo
+is no longer 2× by itself, and a factory complex above `100` raw is no longer
+2× by itself. All three are covered by the raised ladder only when the complex
+really is in surplus. The callers keep the difficulty gate (`opponent ≥
+Average`), the oracle raw-reserve guard, and the `max_possible_build_rate` /
+complex-affordability clamps.
+
+### 5.3 Critical-threat trigger (reference tree)
+
+The reference tree reads the defense conjuncture (`max_drivers`), which owns the
+`ThreatConjuncture`, the per-type defense weights and the alarm. A threat type
+`T` is **critical** when either:
+
+- `dominant_threat()` is `Some(T)` **and** its defense weight reaches the
+  conjuncture's per-type alarm weight (`ALARM_TYPE_WEIGHT = 8`), or
+- the `AlarmSignal` recorded for the **current turn** names `T`
+  (`ThreatConjuncture.alarm`; a stale alarm is not active).
+
+The weight floor is deliberate: a merely spotted enemy yields a low dominant
+weight, and accelerating every countermeasure on such a suspicion would change
+the routine defense pacing (and the QA golden scenarios). The conjuncture's
+alarm fires at the same per-type weight, so "critical" has one meaning in both
+branches.
+
+The countermeasure construction a critical threat accelerates is the owner's
+mapping:
+
+| Active threat | Accelerated construction |
+|---|---|
+| Ground | `GunTurret` (built by an Engineer) |
+| Naval | `GunTurret` (built by an Engineer) |
+| Air | `AntiAir` (built by an Engineer) |
+| Infiltration | `TrainingHall` (Constructor), `Infantry` / `Infiltrator` (TrainingHall factory) |
+
+At an active threat the rate is **at least 2×**, without a material surplus
+(`with_critical_threat` in `production/build_rules.rs`; the constant
+`COUNTERMEASURE_THREAT_RATE = 2`). It overrides the reserve guard: a critical
+threat needs the countermeasure now, and the fetch is computed at the chosen
+rate (`supply_builder` / `construction_demand`). A real surplus still selects
+4× through §5.1. The affordability clamp remains: a factory that cannot pay the
+2× turn falls back to 1×.
+
+The built-in AI (`max_core`) has no conjuncture state (it is the driver layer's
+data), so its rate decision uses the raised surplus ladder only; its
+defense-reserve planning is unchanged by this task. The reference tree is the
+layer that integrates the threat trigger.
+
+### 5.4 Tests
+
+- `max_core::ai::tasks::create::production::tests`:
+  `a_builder_accelerates_on_a_large_complex_stock` (4×),
+  `a_builder_accelerates_on_a_high_complex_profit` (4×),
+  `a_builder_stays_at_the_normal_rate_without_surplus` (1×, including the
+  removed `MiningStation` trigger),
+  `the_factory_rate_follows_the_profit_or_stock_ladder` (4×/1×/1×/4×, including
+  the removed `> 100` anchor) and `wait_for_materials_pauses_and_resumes_the_order`
+  (120 raw stays 1×).
+- `max_drivers::bt_training`: `a_builder_accelerates_on_a_large_complex_stock`
+  (4×), `a_builder_keeps_the_normal_rate_without_surplus` (1×),
+  `a_ground_threat_accelerates_the_gun_turret` (2×),
+  `an_air_threat_accelerates_the_anti_air` (2×),
+  `an_infiltration_threat_accelerates_the_training_hall` (2×) and
+  `an_infiltration_threat_accelerates_infantry_production` (2×).
+- The timing-based behavioral tests moved their round budgets inside the
+  default 50-round duration: the 1× construction pacing needs 36 rounds for the
+  habitat plan to leave the task list, 48 rounds for the fetch to be observed,
+  and 18 rounds for the mine (`phase5_ai_production`). The build-chain test now
+  uses the support block (AirUnitsPlant/Habitat) as its continued-planning
+  proof; a second mine no longer completes inside the scenario window.
+- `qa/scripts/save-load.qa`: the built-in AI's turn-3 roster returned from the
+  accelerated 31 units to the normal **29** (the removed conditional triggers);
+  the save/load property and the reloaded count stay pinned at 29.
+
+### 5.5 CRC triage
+
+`phase5_ai_determinism`: the strategy, production, combat and recon rows
+re-pinned; the factory and research rows did not move. All four rows changed
+all three digests because the 500-raw scenario base no longer receives the
+removed oracle 2× triggers and its mine/plant construction stays at 1×; the
+builder routes and the AI timelines move with it. New pins:
+strategy `0xA52F/0x9A38/0xB2F6`, production `0x1093/0x3C01/0xA995`, combat
+`0x5E28/0x607F/0x9FA5`, recon `0x1BE3/0x6CC1/0x7096`. The production behavior
+test now pins the mine **under construction at 1×** (`build_time = 4` at round
+12) instead of a completed mine. The two-run determinism and the six-row
+distinctness checks stay green; the golden frames are unchanged (0 drift).
+
+### 5.6 Observation re-run
+
+Same 100-turn harness, seed `20261217`, Average, full-visibility reference tree
+(`docs/qa/ai-vs-ai-observation-2026-12-17.md` §11): both expansion mines finish
+on turn 18, RED raises the Habitat on turn 29 and the EcoSphere on turn 40, and
+GREEN starts the support block with the AirUnitsPlant on turn 44; the match ends
+with 17/16 units and 12/11 structures (versus 15/15 units and 10/10 structures
+on the accelerated §4 run). Low-weight dominant threats do not trigger the
+critical-threat acceleration, so the QA golden frames stay unchanged. Zero
+rejected orders, timeouts, fallbacks or failures.

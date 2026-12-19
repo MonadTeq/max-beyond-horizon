@@ -167,14 +167,14 @@ pub(crate) fn construction_demand(
 }
 
 /// `TaskCreateBuilding::BeginBuilding` rate decision with the owner's ladder
-/// (§3.2): the oracle's 2× triggers (a mining station, or a cargo within 2 of
-/// the cap with no raw reserve) are kept, and the profit/stock ladder can raise
-/// the rate to 2×/4×.
+/// (§3.2, §5): the profit/stock ladder picks 1×/2×/4×, and the oracle's
+/// unconditional 2× triggers (a mining station, a cargo within 2 of the cap)
+/// are removed — acceleration needs a material surplus.
 ///
-/// Guards: the opponent must be at least Average (as in the oracle) and the new
+/// Guards: the opponent must be at least Average (as in the oracle) and the
 /// ladder requires that the team does not need to hold raw back
-/// (`need_to_reserve_raw_materials`). The oracle's own triggers keep their
-/// original reserve rule (the mining station never checked it).
+/// (`need_to_reserve_raw_materials`). The critical-threat acceleration lives in
+/// the reference tree, the layer that owns the conjuncture state.
 pub(crate) fn create_building_build_rate(
     world: &crate::game::GameState,
     team: TeamId,
@@ -195,26 +195,22 @@ pub(crate) fn create_building_build_rate(
         .get_attribute(crate::unit_values::ATTRIB_STORAGE);
     let reserve = need_to_reserve_raw_materials(world, team);
     let (stock, profit) = acceleration_raw_basis(world, team, builder);
-    let ladder = if reserve {
+    let chosen = if reserve {
         1
     } else {
         crate::production::construction_acceleration_rate(profit, stock)
     };
-    let own_near_full = i32::from(info.storage) >= capacity - 2;
-    let oracle_trigger = unit_type == UnitType::MiningStation || (own_near_full && !reserve);
-    let chosen = ladder.max(if oracle_trigger { 2 } else { 1 });
     let max_rate = crate::production::max_possible_build_rate(info.unit_type, turns, capacity);
 
     chosen.min(max_rate.max(1) as u16).max(1)
 }
 
 /// `TaskCreateUnit::WaitForMaterials` rate decision with the owner's ladder
-/// (§3.2): the factory's complex stock and net raw profit pick 1×/2×/4×.
+/// (§3.2, §5): the factory's complex stock and net raw profit pick 1×/2×/4×.
 ///
-/// The oracle's `materials.raw > 100 → 2×` trigger is the 2× stock step; the
-/// ladder adds the 4× step and the profit branch. The new steps require the
-/// opponent to be at least Average and no raw reserve; the oracle's 2× trigger
-/// keeps its original guards.
+/// The oracle's unconditional `materials.raw > 100 → 2×` trigger is removed: the
+/// 2× step now needs the raised stock or profit threshold. The ladder requires
+/// the opponent to be at least Average and no raw reserve.
 pub(crate) fn create_unit_build_rate(
     world: &crate::game::GameState,
     team: TeamId,
@@ -241,14 +237,10 @@ pub(crate) fn create_unit_build_rate(
     } else {
         crate::production::construction_acceleration_rate(profit, stock)
     };
-    let oracle_trigger = stock > crate::production::ACCELERATION_STOCK_2X;
     let turns = turns_to_build(world, team, unit_type);
     let max_rate =
         crate::production::max_possible_build_rate(info.unit_type, turns, i32::from(i16::MAX));
-    let mut chosen = ladder
-        .max(if oracle_trigger { 2 } else { 1 })
-        .min(max_rate.max(1) as u16)
-        .max(1);
+    let mut chosen = ladder.min(max_rate.max(1) as u16).max(1);
 
     // A factory pays from the complex every turn: do not start a rate the
     // complex cannot pay for even with this turn's net production.

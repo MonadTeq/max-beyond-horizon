@@ -213,27 +213,40 @@ pub fn is_builder(unit_type: UnitType) -> bool {
 
 /// Owner-policy threshold: complex net raw profit per turn from which the AI
 /// starts building at 2×.
-pub const ACCELERATION_PROFIT_2X: i32 = 10;
+///
+/// Raised above the first acceleration cut (`10`): acceleration is reserved for a
+/// real surplus so the raw stays available for the later base plans
+/// (`docs/analysis/construction-acceleration.md` §5).
+pub const ACCELERATION_PROFIT_2X: i32 = 20;
 /// Owner-policy threshold: complex net raw profit per turn from which the AI
 /// starts building at 4×.
-pub const ACCELERATION_PROFIT_4X: i32 = 20;
+pub const ACCELERATION_PROFIT_4X: i32 = 40;
 /// Owner-policy threshold: complex raw stock above which the AI builds at 2×.
 ///
-/// Reuses the oracle factory anchor `materials.raw > 100`
-/// (`taskcreateunit.cpp:322-328`).
-pub const ACCELERATION_STOCK_2X: i32 = 100;
+/// Raised above the oracle factory anchor `materials.raw > 100`
+/// (`taskcreateunit.cpp:322-328`) so the base does not spend its reserve on a
+/// merely comfortable stock (`docs/analysis/construction-acceleration.md` §5).
+pub const ACCELERATION_STOCK_2X: i32 = 200;
 /// Owner-policy threshold: complex raw stock above which the AI builds at 4×.
-pub const ACCELERATION_STOCK_4X: i32 = 200;
+pub const ACCELERATION_STOCK_4X: i32 = 300;
+/// Owner policy: the rate a countermeasure is built at under a critical threat —
+/// the "need the gun/AA now" level, even without a material surplus
+/// (`docs/analysis/construction-acceleration.md` §5).
+pub const COUNTERMEASURE_THREAT_RATE: u16 = 2;
 
 /// The AI construction-acceleration ladder (`docs/analysis/construction-acceleration.md`
-/// §3.2): 4× when the complex net raw profit per turn is high or the raw stock is
-/// large, 2× on the lower step, otherwise 1×.
+/// §3.2, §5): 4× when the complex net raw profit per turn is high or the raw
+/// stock is large, 2× on the lower step, otherwise 1×.
 ///
 /// This is a deliberate, owner-requested deviation from the oracle: the oracle
 /// never picks 4× and has no profit trigger. Both the built-in AI and the
-/// reference tree use this single ladder; the callers apply the oracle guards
+/// reference tree use this single ladder; the callers apply the guards
 /// (`opponent >= Average`, the raw reserve where the oracle has one) and clamp
 /// the result by `max_possible_build_rate` / the complex's ability to pay.
+///
+/// The oracle's unconditional triggers (a mining station, a near-full own cargo,
+/// a factory complex above `100`) are deliberately **not** part of this ladder:
+/// the owner restricted acceleration to a material surplus or a critical threat.
 pub fn construction_acceleration_rate(profit_raw: i32, stock_raw: i32) -> u16 {
     if profit_raw >= ACCELERATION_PROFIT_4X || stock_raw > ACCELERATION_STOCK_4X {
         4
@@ -241,6 +254,19 @@ pub fn construction_acceleration_rate(profit_raw: i32, stock_raw: i32) -> u16 {
         2
     } else {
         1
+    }
+}
+
+/// Raises an overabundance-ladder rate to the countermeasure level under a
+/// critical threat (`docs/analysis/construction-acceleration.md` §5).
+///
+/// The threat is an independent acceleration source: it needs no material
+/// surplus. A surplus still selects 4× when its own thresholds are met.
+pub fn with_critical_threat(rate: u16, critical_threat: bool) -> u16 {
+    if critical_threat {
+        rate.max(COUNTERMEASURE_THREAT_RATE)
+    } else {
+        rate
     }
 }
 

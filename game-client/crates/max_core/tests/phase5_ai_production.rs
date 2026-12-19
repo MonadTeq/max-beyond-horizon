@@ -80,7 +80,7 @@ fn ai_builds_a_mining_station_from_scratch() {
 
     let mut observation = AiObservation::default();
     let (_, over) =
-        play_rounds_observed(&mut state, 14, ROUND_TICKS, TeamId::RED, &mut observation);
+        play_rounds_observed(&mut state, 18, ROUND_TICKS, TeamId::RED, &mut observation);
 
     assert!(
         observation.saw_constructor_build_order,

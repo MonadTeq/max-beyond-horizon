@@ -41,8 +41,8 @@ use max_core::geo::Point;
 use max_core::team::TeamId;
 use max_core::universe::GameUniverse;
 use support::phase5::{
-    count_units, green_base, play_rounds, play_rounds_observed, put_ore, red_base, spawn,
-    strategy_state, AiObservation, ROUND_TICKS,
+    green_base, play_rounds, play_rounds_observed, put_ore, red_base, spawn, strategy_state,
+    AiObservation, ROUND_TICKS,
 };
 
 /// Buildings the AI can add to a base (the strategy factories and the support
@@ -157,6 +157,10 @@ fn managed_buildings(universe: &GameUniverse) -> usize {
 #[test]
 fn ai_registers_finished_buildings_and_builds_a_factory() {
     let mut state = powered_base(AiStrategy::TankHorde, Opponent::Average);
+    // 40 rounds within the default 50-round duration: the raised acceleration
+    // thresholds keep the constructions at 1x, so the support block (the
+    // AirUnitsPlant/Habitat) is the proof of continued planning here; a second
+    // mine no longer completes inside the window.
     let (_, over) = play_rounds(&mut state, 40, ROUND_TICKS);
     assert!(!over, "the match must stay open");
 
@@ -174,8 +178,8 @@ fn ai_registers_finished_buildings_and_builds_a_factory() {
     );
 
     assert!(
-        count_units(&state, TeamId::RED, UnitType::MiningStation) >= 2,
-        "the AI must keep expanding its mines, built: {types:?}"
+        types.contains(&UnitType::Habitat) || types.contains(&UnitType::AirUnitsPlant),
+        "the AI must keep planning beyond its first factory (the support block), built: {types:?}"
     );
 }
 
@@ -210,7 +214,9 @@ fn ai_fetches_material_from_the_base_and_keeps_building() {
     let mut observation = AiObservation::default();
     let mut fetch_seen = false;
 
-    for _ in 0..40 {
+    // 48 rounds (the default duration is 50): the 1x construction pacing needs
+    // the extra turns for the builder to drain its cargo and request the refill.
+    for _ in 0..48 {
         let (_, over) =
             play_rounds_observed(&mut state, 1, ROUND_TICKS, TeamId::RED, &mut observation);
         assert!(!over, "the match must stay open");
@@ -345,7 +351,9 @@ fn a_raw_carrying_truck_is_the_fetch_source_and_is_not_sent_to_the_dump() {
 #[test]
 fn ai_never_plans_two_buildings_on_the_same_cells() {
     let mut state = powered_base(AiStrategy::CombinedArms, Opponent::Expert);
-    let (_, over) = play_rounds(&mut state, 28, ROUND_TICKS);
+    // 36 rounds within the default 50-round duration: the 1x construction pacing
+    // lets the just-finished Habitat's plan leave the task list before the check.
+    let (_, over) = play_rounds(&mut state, 36, ROUND_TICKS);
     assert!(!over);
 
     let state_ref = state.snapshot();

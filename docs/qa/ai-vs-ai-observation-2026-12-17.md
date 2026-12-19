@@ -750,3 +750,70 @@ Build spawns (`events.txt`):
 - **Determinism and stability.** No rejected orders, no timeouts, no fallbacks,
   no failures; the harness gate passes on all 100 rounds. The observation
   artifacts are the rebuilt `qa/out/ai-vs-ai-observation-2026-12-17/` set.
+
+## 11. Follow-up — raised acceleration thresholds and critical-threat countermeasures (2026-12-19)
+
+- **Role:** Developer (DeepSeek v4 Flash).
+- **Task:** raise the construction-acceleration thresholds so acceleration needs
+  a real surplus, restrict acceleration to surplus or a critical threat, and
+  accelerate the conjuncture countermeasures under an active threat
+  (`docs/analysis/construction-acceleration.md` §5).
+- **Run:** `cargo test -p max_drivers --test ai_vs_ai_observation -- --ignored
+  --nocapture` from `game-client/`, seed `20261217`, 100 rounds, Average,
+  full-visibility reference tree.
+
+### 11.1 Changes
+
+- **Thresholds.** The shared ladder is now 2× at net raw profit `≥ 20` or stock
+  `> 200`, and 4× at `≥ 40` or `> 300` (was `≥ 10`/`> 100` and `≥ 20`/`> 200`).
+  The oracle's unconditional 2× triggers (a mining station, a near-full cargo,
+  a factory complex above 100 raw) are removed; acceleration is selected only
+  on surplus or a critical threat.
+- **Critical threat (reference tree).** A type is critical when the conjuncture
+  `dominant_threat()` reaches the per-type alarm weight
+  (`ALARM_TYPE_WEIGHT = 8`) or the current-turn `AlarmSignal` names it. Its
+  countermeasure is built at least at 2× even without a surplus: `GunTurret` for
+  Ground/Naval, `AntiAir` for Air, and `TrainingHall`/`Infantry`/`Infiltrator`
+  for Infiltration. The fetch follows the chosen rate.
+
+### 11.2 Re-run result
+
+| Item | Result |
+|---|---|
+| Rounds played | **100 / 100**, turn counter 101, game over early: no |
+| Driver stats RED / GREEN | 100 / 100 turns, accepted 135 / 127, rejected 0 / 0, timeouts 0 / 0, fallbacks 0 / 0, failures 0 / 0 |
+| Final units RED / GREEN | **17 / 16** |
+| Structures at turns 1 / 20 / 40 / 60 / 80 / 100 (RED) | 8 / 10 / 12 / 12 / 12 / 12 |
+| Structures at turns 1 / 20 / 40 / 60 / 80 / 100 (GREEN) | 8 / 10 / 10 / 11 / 11 / 11 |
+
+Build spawns (`events.txt`): both expansion mines finish on **turn 18**
+(`MiningStation` at (30,26) / (70,66)); GREEN finishes the `Depot` on turn 18 and
+RED on turn 20; **RED** raises the **Habitat** on **turn 29** and the
+**EcoSphere** on **turn 40**; GREEN starts the support block with the
+`AirUnitsPlant` on turn 44 but does not reach the Habitat/EcoSphere inside the
+100-turn window.
+
+### 11.3 What the run shows
+
+- **The late plans are realized again on the red side.** The §10 accelerated
+  run ended with 15 / 15 units and 10 / 10 structures after the 2× mine consumed
+  48 raw and starved the base's later plans. At 1× the expansion mine consumes 24
+  raw and RED keeps enough for the Habitat/EcoSphere/Depot support block; final
+  counts are 17 / 16 units and 12 / 11 structures, above the §10 accelerated
+  15 / 15 and 10 / 10 and matching the pre-acceleration control's red late
+  plans. GREEN reaches the `AirUnitsPlant` only in this window (the same
+  support-block ceiling as the control, which had no green Habitat/EcoSphere).
+- **Acceleration is reserved for a surplus or a threat.** The base complex's
+  100 raw plus the Constructor's 60 cargo (basis 160) and its 5 raw/turn profit
+  are below the raised 2× thresholds, so the expansion mine starts at 1×
+  (12 turns). No idle 2×/4× mine or factory acceleration occurs in this fixture;
+  the 4× and critical-threat branches are pinned by the focused tests.
+- **The critical threshold keeps routine defense out of the emergency rule.**
+  The conjuncture's low-weight dominant threats (a spotted enemy, defense
+  weight 1–6) do not accelerate countermeasures; only a dominant type at the
+  alarm's per-type weight (`ALARM_TYPE_WEIGHT = 8`) or a current alarm does. No
+  countermeasure spawns in this fixture, so the 100-turn frame set stays
+  golden-stable.
+- **Determinism and stability.** No rejected orders, no timeouts, no fallbacks,
+  no failures; the harness gate passes all 100 rounds. The observation artifacts
+  are the rebuilt `qa/out/ai-vs-ai-observation-2026-12-17/` set.

@@ -179,6 +179,25 @@ fn tick_strategy(
     (output.orders, output.signal)
 }
 
+/// [`tick_strategy`] with conjuncture events pushed into the journal before the
+/// decision (the active threat of a countermeasure acceleration test).
+fn tick_strategy_events(
+    universe: &GameUniverse,
+    profile: StrategyProfile,
+    events: &[AiVisibleEvent],
+) -> (Vec<Command>, Option<DriverSignal>) {
+    let mut blackboard = blackboard_of(universe, TeamId::RED);
+
+    for event in events {
+        blackboard.push_event(event.clone());
+    }
+
+    let mut driver = BtDriver::training_with(profile);
+    let output = driver.tick(&mut blackboard);
+
+    (output.orders, output.signal)
+}
+
 /// The packet-08 orders of a batch as `(unit, P4 build queue, P5 split, order, target)`.
 #[derive(Debug, Clone, Default)]
 struct Decoded {
@@ -491,12 +510,28 @@ fn follow_tree_to_build(
     unit_type: UnitType,
     profile: StrategyProfile,
 ) -> (Point, u16) {
+    follow_tree_to_build_events(universe, builder, unit_type, profile, &[])
+}
+
+/// [`follow_tree_to_build`] with conjuncture events pushed into the journal before
+/// the first decision: the active threat a countermeasure acceleration test needs.
+fn follow_tree_to_build_events(
+    universe: &mut GameUniverse,
+    builder: UnitId,
+    unit_type: UnitType,
+    profile: StrategyProfile,
+    events: &[AiVisibleEvent],
+) -> (Point, u16) {
     let size = heuristics::unit_footprint(unit_type);
     let mut grid = universe.snapshot().unit(builder).expect("builder").grid;
     // One driver and one blackboard for the whole walk: the construction intent (the
     // committed site) lives in the blackboard across turns.
     let mut blackboard = AiBlackboard::new(TeamId::RED, DriverRng::from_seed(7), 32);
     let mut driver = BtDriver::training_with(profile);
+
+    for event in events {
+        blackboard.push_event(event.clone());
+    }
 
     for step in 0..24u64 {
         let view = PlayerView::observe(universe.snapshot(), TeamId::RED, Visibility::Full)
@@ -672,6 +707,218 @@ fn a_builder_keeps_the_normal_rate_without_surplus() {
     assert_eq!(
         rate, 1,
         "no profit and no stock surplus keeps the normal rate"
+    );
+}
+
+/// A visible-enemy journal event for the conjuncture fold (the threat types of
+/// the defense layer): `Tank` is Ground, `Fighter` is Air, `Infantry` is
+/// Infiltration.
+fn spotted_enemy(unit_type: UnitType) -> AiVisibleEvent {
+    AiVisibleEvent::EnemySpotted {
+        seq: 1,
+        unit: UnitId(9000),
+        unit_type,
+        team: TeamId::GREEN,
+        grid: Point::new(40, 40),
+        hits: Some(10),
+        order: None,
+    }
+}
+
+/// The events that bring a type to the conjuncture's critical weight: each
+/// `EnemySpotted` adds `VISIBLE_WEIGHT` to the fold, so four of them reach the
+/// per-type alarm weight (`ALARM_TYPE_WEIGHT = 8`) whether or not the slot
+/// already owns a countermeasure (the counter-absence term can then be zero).
+fn critical_threat_events(unit_type: UnitType) -> [AiVisibleEvent; 4] {
+    [
+        spotted_enemy(unit_type),
+        spotted_enemy(unit_type),
+        spotted_enemy(unit_type),
+        spotted_enemy(unit_type),
+    ]
+}
+
+/// [`walk_to_the_site_and_build_rate`] under a conjuncture event: the event is
+/// fed into the journal before the first decision.
+fn walk_to_the_site_and_build_rate_under_threat(
+    universe: &mut GameUniverse,
+    builder: UnitId,
+    unit_type: UnitType,
+    profile: StrategyProfile,
+    events: &[AiVisibleEvent],
+) -> (Point, u16) {
+    provision_builder(universe, builder);
+    follow_tree_to_build_events(universe, builder, unit_type, profile, events)
+}
+
+/// Owner construction acceleration under a critical threat
+/// (`docs/analysis/construction-acceleration.md` §5): a Ground threat builds the
+/// `GunTurret` countermeasure at 2× even with no material surplus.
+#[test]
+fn a_ground_threat_accelerates_the_gun_turret() {
+    let mut universe = land_world();
+    let _base = spawn(
+        &mut universe,
+        UnitType::MaterialStorage,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    let engineer = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+
+    let (site, rate) = walk_to_the_site_and_build_rate_under_threat(
+        &mut universe,
+        engineer,
+        UnitType::GunTurret,
+        StrategyProfile::default(),
+        &critical_threat_events(UnitType::Tank),
+    );
+
+    assert!(
+        heuristics::in_bounds(site),
+        "the gun site is real: {site:?}"
+    );
+    assert_eq!(
+        rate, 2,
+        "an active Ground threat lifts the GunTurret to 2× without surplus"
+    );
+}
+
+/// A critical Air threat builds the `AntiAir` countermeasure at 2×.
+#[test]
+fn an_air_threat_accelerates_the_anti_air() {
+    let mut universe = land_world();
+    let _base = spawn(
+        &mut universe,
+        UnitType::MaterialStorage,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    let engineer = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+
+    let (site, rate) = walk_to_the_site_and_build_rate_under_threat(
+        &mut universe,
+        engineer,
+        UnitType::AntiAir,
+        StrategyProfile::default(),
+        &critical_threat_events(UnitType::Fighter),
+    );
+
+    assert!(heuristics::in_bounds(site), "the AA site is real: {site:?}");
+    assert_eq!(
+        rate, 2,
+        "an active Air threat lifts the AntiAir to 2× without surplus"
+    );
+}
+
+/// A critical Infiltration threat builds the `TrainingHall` countermeasure at 2×.
+#[test]
+fn an_infiltration_threat_accelerates_the_training_hall() {
+    let mut universe = land_world();
+    let _base = spawn(
+        &mut universe,
+        UnitType::MaterialStorage,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    // The TrainingHall is a Constructor-built structure (BUILDABLE).
+    let constructor = spawn(
+        &mut universe,
+        UnitType::Constructor,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+
+    let (site, rate) = walk_to_the_site_and_build_rate_under_threat(
+        &mut universe,
+        constructor,
+        UnitType::TrainingHall,
+        StrategyProfile::default(),
+        &critical_threat_events(UnitType::Infantry),
+    );
+
+    assert!(
+        heuristics::in_bounds(site),
+        "the training-hall site is real: {site:?}"
+    );
+    assert_eq!(
+        rate, 2,
+        "an active Infiltration threat lifts the TrainingHall to 2× without surplus"
+    );
+}
+
+/// An active Infiltration threat accelerates the factory countermeasure unit:
+/// `Infantry` is queued by the `TrainingHall` at 2× even without a material
+/// surplus (the owner's "TrainingHall/Infantry for Infiltration" rule).
+#[test]
+fn an_infiltration_threat_accelerates_infantry_production() {
+    let mut universe = land_world();
+    let hall = spawn(
+        &mut universe,
+        UnitType::TrainingHall,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    let material = spawn(
+        &mut universe,
+        UnitType::MaterialStorage,
+        TeamId::RED,
+        Point::new(22, 20),
+    );
+    universe.unit_mut(material).expect("material dump").storage = 100;
+    let fuel = spawn(
+        &mut universe,
+        UnitType::FuelStorage,
+        TeamId::RED,
+        Point::new(20, 22),
+    );
+    universe.unit_mut(fuel).expect("fuel dump").storage = 100;
+
+    // Already owning an Infiltrator makes the reserve pick the Infantry (fewer
+    // owned copies), so the pin names the infantry countermeasure explicitly.
+    let _own_infiltrator = spawn(
+        &mut universe,
+        UnitType::Infiltrator,
+        TeamId::RED,
+        Point::new(30, 30),
+    );
+
+    let complex = universe
+        .snapshot()
+        .unit(hall)
+        .and_then(|unit| unit.complex)
+        .expect("the training hall joins the dumps' complex");
+    universe.update_resources_total(TeamId::RED, complex);
+
+    let (orders, _) = tick_strategy_events(
+        &universe,
+        StrategyProfile::default(),
+        &critical_threat_events(UnitType::Infantry),
+    );
+    let decoded = decode(&orders);
+    let build = decoded
+        .iter()
+        .find(|entry| entry.unit == hall.0 && entry.payload_p4 && !entry.build_list.is_empty())
+        .unwrap_or_else(|| panic!("the training hall must queue a unit: {decoded:?}"));
+
+    assert_eq!(build.order, Some(UnitOrder::Build));
+    assert_eq!(
+        build.build_list,
+        vec![UnitType::Infantry],
+        "the reserve picks the infantry countermeasure"
+    );
+    assert_eq!(
+        build.build_rate, 2,
+        "an active Infiltration threat lifts the Infantry production to 2×"
     );
 }
 

@@ -4,17 +4,20 @@
 //! The owner's policy: a builder (mobile constructor/engineer or factory) starts
 //! the construction at 2×/4× when its complex material profit per turn is high
 //! or its raw stock is large, and the mobile builder fetches the raw the chosen
-//! rate consumes. The core ladder and thresholds live in
+//! rate consumes. A critical threat from the defense conjuncture raises the
+//! corresponding countermeasure to at least 2× without a material surplus. The
+//! core ladder and thresholds live in
 //! [`max_core::production::construction_acceleration_rate`]; this module reads
 //! the same basis from the driver's observation (the view, never the
 //! simulation's AI state).
 
 use super::*;
 
+use crate::conjuncture::{ThreatType, ALARM_TYPE_WEIGHT};
 use max_core::ai::tasks::create::{cargo_type_of as ai_cargo_type_of, CargoType as AiCargoType};
 use max_core::enums::Opponent;
 use max_core::production::{
-    construction_acceleration_rate, max_possible_build_rate, ACCELERATION_STOCK_2X,
+    construction_acceleration_rate, max_possible_build_rate, with_critical_threat,
 };
 use max_core::victory::{
     cargo_raw_consumption_rate, cargo_type_of as victory_cargo_type_of, CargoType,
@@ -199,10 +202,74 @@ fn material_basis(blackboard: &AiBlackboard, builder: &ViewUnit) -> (i32, i32) {
     )
 }
 
+/// The threat types whose countermeasure construction is accelerated when the
+/// conjuncture marks the type as a critical threat (`docs/analysis/construction-acceleration.md`
+/// §5, owner policy): `GunTurret` answers Ground and Naval, `AntiAir` answers
+/// Air, and `TrainingHall`/`Infantry`/`Infiltrator` answer Infiltration.
+fn countermeasure_threats(unit_type: UnitType) -> &'static [ThreatType] {
+    match unit_type {
+        UnitType::GunTurret => &[ThreatType::Ground, ThreatType::Naval],
+        UnitType::AntiAir => &[ThreatType::Air],
+        UnitType::TrainingHall | UnitType::Infantry | UnitType::Infiltrator => {
+            &[ThreatType::Infiltration]
+        }
+        _ => &[],
+    }
+}
+
+/// Whether a recorded alarm of this turn names `threat_type`.
+///
+/// The posture keeps the last consumed alarm for the log and the rate limit;
+/// only the alarm of the current turn is an active signal, so a stale record
+/// does not accelerate construction forever.
+fn alarm_names_current_threat(blackboard: &AiBlackboard, threat_type: ThreatType) -> bool {
+    let state = blackboard.threat_conjuncture();
+    let Some(alarm) = state.alarm else {
+        return false;
+    };
+    let turn = blackboard
+        .view()
+        .map_or(alarm.turn, |view| view.phase.turn_counter);
+
+    alarm.turn == turn && alarm.types.contains(&Some(threat_type))
+}
+
+/// The defense-weight floor of a dominant critical threat: the conjuncture's
+/// per-type alarm weight. A low dominant weight (a merely spotted enemy) stays
+/// routine; the alarm fires at the same weight for a multi-type jump.
+const CRITICAL_DEFENSE_WEIGHT: i32 = ALARM_TYPE_WEIGHT;
+
+/// Whether the conjuncture marks `threat_type` as a **critical** threat: the
+/// current alarm names the type, or the type is the dominant defense weight at
+/// or above [`CRITICAL_DEFENSE_WEIGHT`].
+///
+/// The weight floor matters: a merely spotted enemy gives a low dominant weight
+/// and must not turn every construction of a turret into an emergency; the
+/// conjuncture's alarm fires at the per-type weight, so the two conditions agree
+/// on what "critical" means.
+fn threat_is_critical(blackboard: &AiBlackboard, threat_type: ThreatType) -> bool {
+    let weights = blackboard.defense_weights();
+    let dominant = blackboard.dominant_threat();
+
+    (dominant == Some(threat_type) && weights[threat_type.index()] >= CRITICAL_DEFENSE_WEIGHT)
+        || alarm_names_current_threat(blackboard, threat_type)
+}
+
+/// Whether the construction of `unit_type` is a critical-threat countermeasure
+/// (`GunTurret`/`AntiAir`/`TrainingHall`/`Infantry`/`Infiltrator`) for an active
+/// threat type. A critical threat is an independent acceleration source: it needs
+/// no material surplus.
+fn critical_countermeasure(blackboard: &AiBlackboard, unit_type: UnitType) -> bool {
+    countermeasure_threats(unit_type)
+        .iter()
+        .any(|threat_type| threat_is_critical(blackboard, *threat_type))
+}
+
 /// `TaskCreateBuilding::BeginBuilding` rate decision with the owner's ladder:
-/// the oracle's 2× triggers (a mining station, or a cargo within 2 of the cap
-/// with no reserve) plus the profit/stock ladder, clamped by what a full cargo
-/// can sustain.
+/// the profit/stock ladder raises the rate to 2×/4×, the critical-threat
+/// countermeasure is built at least at 2× even without a surplus, and the rate
+/// is clamped by what a full cargo can sustain. The oracle's unconditional 2×
+/// triggers (a mining station, a near-full own cargo) are removed.
 pub(crate) fn mobile_builder_rate(
     blackboard: &AiBlackboard,
     builder: &ViewUnit,
@@ -221,16 +288,16 @@ pub(crate) fn mobile_builder_rate(
     } else {
         construction_acceleration_rate(profit, stock)
     };
-    let own_near_full = i32::from(builder.storage) >= capacity - 2;
-    let oracle_trigger = unit_type == UnitType::MiningStation || (own_near_full && !reserve);
-    let chosen = ladder.max(if oracle_trigger { 2 } else { 1 });
+    let chosen = with_critical_threat(ladder, critical_countermeasure(blackboard, unit_type));
     let max_rate = max_possible_build_rate(builder.unit_type, turns, capacity);
 
     chosen.min(max_rate.max(1) as u16).max(1)
 }
 
 /// `TaskCreateUnit::WaitForMaterials` rate decision with the owner's ladder: the
-/// factory's complex stock and net raw profit pick 1×/2×/4×.
+/// factory's complex stock and net raw profit pick 1×/2×/4×; an active critical
+/// threat lifts a countermeasure unit (`Infantry`/`Infiltrator`) to at least 2×.
+/// The oracle's unconditional `> 100` raw trigger is removed.
 pub(crate) fn factory_rate(
     blackboard: &AiBlackboard,
     factory: &ViewUnit,
@@ -252,11 +319,9 @@ pub(crate) fn factory_rate(
     } else {
         construction_acceleration_rate(profit, stock)
     };
-    let oracle_trigger = stock > ACCELERATION_STOCK_2X;
     let turns = heuristics::turns(unit_type);
     let max_rate = max_possible_build_rate(factory.unit_type, turns, i32::from(i16::MAX));
-    let mut chosen = ladder
-        .max(if oracle_trigger { 2 } else { 1 })
+    let mut chosen = with_critical_threat(ladder, critical_countermeasure(blackboard, unit_type))
         .min(max_rate.max(1) as u16)
         .max(1);
 

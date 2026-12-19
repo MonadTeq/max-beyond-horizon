@@ -79,7 +79,17 @@ use support::phase5::{
 /// (10,10)) and the PowerGenerator follows to (9,10); the constructor's route and
 /// the AI state digest change with it. `0x5D62/0x9A54/0xA229` →
 /// `0x3A4C/0x6E4A/0xFF91`.
-const STRATEGY_CRCS: (u16, u16, u16) = (0x3A4C, 0x6E4A, 0xFF91);
+///
+/// Repinned (2026-12-19, acceleration thresholds raised — owner decision,
+/// `docs/analysis/construction-acceleration.md` §5): the AI starts at 1× unless
+/// the complex holds a real surplus (stock `> 200` / profit `>= 20`), and the
+/// oracle's unconditional 2× triggers (a mining station, a factory complex above
+/// `100` raw) are removed. The 500-raw scenario base no longer accelerates its
+/// mine/plant construction, so the builder route, the factory timeline, the
+/// packet 45 checksum, the replay digest and the AI state digest all move:
+/// `0x3A4C/0x6E4A/0xFF91` → `0xA52F/0x9A38/0xB2F6`. The scenario remains
+/// deterministic (the two-run check stays green).
+const STRATEGY_CRCS: (u16, u16, u16) = (0xA52F, 0x9A38, 0xB2F6);
 /// Pinned digests of the production scenario (A.3: base + first buildings, 12
 /// rounds).
 ///
@@ -136,7 +146,13 @@ const STRATEGY_CRCS: (u16, u16, u16) = (0x3A4C, 0x6E4A, 0xFF91);
 /// (`TaskGetMaterials(this, *builder, resource_demand)`), so the fetch task
 /// (task 50, `materials_needed = 20`) is live in the snapshot. No unit moved
 /// or changed its orders.
-const PRODUCTION_CRCS: (u16, u16, u16) = (0xE04B, 0x4E66, 0x302A);
+///
+/// Repinned (2026-12-19, acceleration thresholds raised — see [`STRATEGY_CRCS`]):
+/// the TankHorde base's 500-raw stock no longer triggers the removed oracle
+/// `> 100` factory/mine 2× cuts, so the mine and the plant/factory timeline stay
+/// at 1× and the 12-round state differs:
+/// `0xE04B/0x4E66/0x302A` → `0x1093/0x3C01/0xA995`.
+const PRODUCTION_CRCS: (u16, u16, u16) = (0x1093, 0x3C01, 0xA995);
 /// Pinned digests of the factory scenario (A.1/A.3: spotted enemy tank → heavy
 /// plant orders a tank, 4 rounds).
 ///
@@ -271,7 +287,11 @@ const FACTORY_CRCS: (u16, u16, u16) = (0x0A68, 0x1919, 0x6CD2);
 /// plan moves (9,9) → (10,9) and the PowerGenerator to (9,10); the constructor's
 /// route moves the packet 45 checksum and the replay digest, and the AI state
 /// digest follows the plan. `0xAFAE/0xA790/0x91D6` → `0xC14B/0x61A2/0xD690`.
-const COMBAT_CRCS: (u16, u16, u16) = (0xC14B, 0x61A2, 0xD690);
+/// Repinned (2026-12-19, acceleration thresholds raised — see [`STRATEGY_CRCS`]):
+/// the base's 500-raw stock no longer gets the removed oracle 2× factory/mine
+/// triggers, so the construction timeline the combat scenario embeds moves all
+/// three digests: `0xC14B/0x61A2/0xD690` → `0x5E28/0x607F/0x9FA5`.
+const COMBAT_CRCS: (u16, u16, u16) = (0x5E28, 0x607F, 0x9FA5);
 /// Pinned digests of the research scenario (A.5: upgrades + powered centre, 4
 /// rounds).
 ///
@@ -342,7 +362,11 @@ const RESEARCH_CRCS: (u16, u16, u16) = (0x3936, 0xCC98, 0x652C);
 /// scout's route crosses the (11,11) footprint) and the PowerGenerator to (10,12);
 /// the scout's budget edge moves the packet 45 checksum and the replay digest too —
 /// `0x2301/0x1088/0xF498` → `0xC61F/0xFE71/0x9B35`.
-const RECON_CRCS: (u16, u16, u16) = (0xC61F, 0xFE71, 0x9B35);
+/// Repinned (2026-12-19, acceleration thresholds raised — see [`STRATEGY_CRCS`]):
+/// the 500-raw base no longer accelerates its mine/plant construction, which
+/// shifts the scout's budget edge and the embedded AI task state:
+/// `0xC61F/0xFE71/0x9B35` → `0x1BE3/0x6CC1/0x7096`.
+const RECON_CRCS: (u16, u16, u16) = (0x1BE3, 0x6CC1, 0x7096);
 
 /// A.2: clan `AyersHand` resolves to `Missiles`; the base plays six rounds.
 fn strategy_scenario() -> GameUniverse {
@@ -483,7 +507,21 @@ fn strategy_scenario_is_deterministic_and_pinned() {
 #[test]
 fn production_scenario_is_deterministic_and_pinned() {
     let state = assert_deterministic("production", production_scenario, PRODUCTION_CRCS);
-    assert!(count_units(&state, TeamId::RED, UnitType::MiningStation) >= 1);
+    let snapshot = state.snapshot();
+    let building = snapshot.unit_ids_in_order().into_iter().find_map(|id| {
+        let unit = snapshot.unit(id)?;
+
+        (unit.team == TeamId::RED
+            && unit.unit_type == UnitType::Constructor
+            && unit.orders == UnitOrder::Build
+            && unit.build_list.contains(&UnitType::MiningStation))
+        .then_some(unit.build_rate)
+    });
+    assert_eq!(
+        building,
+        Some(1),
+        "the first mine is under construction at the normal 1x rate after the raised thresholds"
+    );
 }
 
 #[test]
