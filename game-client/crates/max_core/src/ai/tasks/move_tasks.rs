@@ -36,8 +36,11 @@
 //! is polled from `parent_unit`/the stored unit and the released passenger is
 //! closed by `transport_cleanup_clients`.
 //!
-//! Bridges/zones (`EventZoneCleared`) stay structural: they depend on
-//! `AccessMap`/`ZoneWalker` zone clearing (P5/P7).
+//! Delivery mode (`delivery`): the water crossing is costed as drive + bridge,
+//! air transport or sea transport and the cheapest mode is used; the bridge
+//! cells are ordered through `TaskCreateBuilding(Bridge)`. Zones
+//! (`EventZoneCleared`) stay structural: they depend on `ZoneWalker` zone
+//! clearing (P5/P7).
 
 use crate::access;
 use crate::enums::{CautionLevel, UnitOrder, UnitOrderState, UnitType};
@@ -52,6 +55,7 @@ use super::super::task::{
     TASKMOVE_RESULT_SUCCESS, TASK_PRIORITY_MOVE, TASK_TYPE_TRANSPORT,
 };
 use super::{TaskCtx, TaskKind};
+mod delivery;
 mod lifecycle;
 mod move_orders;
 mod move_turn;
@@ -151,7 +155,8 @@ mod transport_tests {
         let mut state = channel_state();
         let tank = unit_at(&mut state, UnitType::Tank, Point::new(10, 10));
 
-        let route = transport_route(&state, &tank, Point::new(32, 10)).expect("transport route");
+        let route = transport_route(&state, &state.ai.task_manager, &tank, Point::new(32, 10))
+            .expect("transport route");
 
         assert_eq!(route.pickup, Point::new(15, 10));
         assert_eq!(route.dropoff, Point::new(25, 10));
@@ -169,8 +174,13 @@ mod transport_tests {
         );
         let infantry = unit_at(&mut state, UnitType::Infantry, Point::new(10, 10));
 
-        let route =
-            transport_route(&state, &infantry, Point::new(32, 10)).expect("transport route");
+        let route = transport_route(
+            &state,
+            &state.ai.task_manager,
+            &infantry,
+            Point::new(32, 10),
+        )
+        .expect("transport route");
 
         assert_eq!(route.transporter, UnitType::ArmouredPersonnelCarrier);
     }
@@ -193,7 +203,10 @@ mod transport_tests {
 
         let tank = unit_at(&mut state, UnitType::Tank, Point::new(10, 10));
 
-        assert_eq!(transport_route(&state, &tank, Point::new(32, 10)), None);
+        assert_eq!(
+            transport_route(&state, &state.ai.task_manager, &tank, Point::new(32, 10)),
+            None
+        );
     }
 
     /// Units that can enter water themselves and aircraft never request a sea
@@ -203,7 +216,10 @@ mod transport_tests {
         let mut state = channel_state();
         let tank = unit_at(&mut state, UnitType::Tank, Point::new(10, 10));
 
-        assert_eq!(transport_route(&state, &tank, Point::new(14, 10)), None);
+        assert_eq!(
+            transport_route(&state, &state.ai.task_manager, &tank, Point::new(14, 10)),
+            None
+        );
     }
 
     /// `TaskMove::AttemptTransport`: `GetLandType() & SURFACE_TYPE_WATER`.

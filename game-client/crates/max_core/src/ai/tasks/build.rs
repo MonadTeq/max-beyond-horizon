@@ -365,6 +365,35 @@ pub fn event_unit_unloaded(
     false
 }
 
+/// Requests a factory for the delivery planner (logistics):
+/// `TaskManageBuildings::CreateBuilding` (`taskmanagebuildings.cpp:2360`).
+///
+/// The planner runs inside a task handler, where the task manager is temporarily
+/// outside `world`; the manager's census and site search therefore go through
+/// the manager task taken from `TaskCtx` rather than `AiPlayer::find_manager`.
+/// Returns the planned `TaskCreateBuilding` id, or `None` when no manager exists
+/// or the census/site refused the order.
+pub(crate) fn request_delivery_factory(
+    ctx: &mut TaskCtx<'_>,
+    team: TeamId,
+    unit_type: UnitType,
+    priority: u16,
+) -> Option<u32> {
+    let manager = ctx
+        .tm
+        .tasks()
+        .iter()
+        .filter(|task| task.team == team && matches!(task.kind, TaskKind::ManageBuildings { .. }))
+        .map(|task| task.id)
+        .min()?;
+
+    let (mut kind, header) = read_manager_kind(ctx, manager)?;
+    let child = manage_create_building(&mut kind, ctx, header, unit_type, priority);
+    write_manager_kind(ctx, manager, kind);
+
+    child
+}
+
 /// Assistant priorities (exported for `task.hpp` conformance tests).
 pub const ASSISTANT_PRIORITIES: [(u16, &str); 12] = [
     (TASK_PRIORITY_BUILDING_LOW, "MiningStation(first)"),

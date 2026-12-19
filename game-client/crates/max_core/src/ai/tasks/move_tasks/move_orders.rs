@@ -194,8 +194,30 @@ pub(crate) fn move_execute(
         && ctx.ready_to_take_orders(unit)
     {
         // `TaskMove::AttemptTransport` on a failed full path: split the trip at
-        // the water and request a transporter.
-        if let Some(route) = transport_route(ctx.world, &info, state.destination) {
+        // the water and request the cheapest delivery (transport or bridges).
+        if let Some(route) = transport_route(ctx.world, ctx.tm, &info, state.destination) {
+            if route.delivery == super::delivery::DeliveryMode::Bridge {
+                // Drive + bridge: order the bridge cells and wait for the
+                // engineer. The task re-plans every turn; once the bridge
+                // connects the shores the ordinary ground path succeeds and the
+                // unit continues to its real destination.
+                super::delivery::request_bridges(ctx, header, &route.bridge_sites);
+                return true;
+            }
+
+            if let Some(factory) = route.factory {
+                // The chosen mode needs a factory the team does not own yet:
+                // plan it through the construction manager (the oracle's
+                // `TaskObtainUnits` → `TaskCreateUnit` → `TaskCreateBuilding`
+                // chain, `taskobtainunits.cpp:295`).
+                crate::ai::tasks::build::request_delivery_factory(
+                    ctx,
+                    header.team,
+                    factory,
+                    crate::ai::task::TASK_PRIORITY_BUILDING_HEAVY_PLANT,
+                );
+            }
+
             state.final_destination = state.destination;
             state.transport_waypoint = route.pickup;
             state.passenger_destination = route.dropoff;

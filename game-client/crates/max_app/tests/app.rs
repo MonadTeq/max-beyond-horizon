@@ -83,12 +83,22 @@ fn simulation_visual(app: &App, id: max_core::UnitId) -> (f32, f32) {
 /// uncovered armed buildings. Units, turn, packet-45 checksum and
 /// replay digest stay (`0x408A`/`0x317D`); the task list grows and the snapshot
 /// digest moves `0xF576` → `0x5670`, length 789965 → 790035 bytes.
-const SAVE1_FIVE_TICK_STATE_DIGEST: u16 = 0x5670;
+///
+/// Re-pinned (2026-12-19, attack logistics — `TaskAssistMove::BeginTurn`,
+/// `taskassistmove.cpp:93-176`): the computer's first `BeginTurn` now keeps the
+/// proactive transport pool, ordering `TaskCreateUnit(AIRTRANS)`/`APC` for the
+/// SAVE1 land force. The oracle formulas are `(land_units + 10) / 20` and
+/// `(infantry + commandos + 8) / 10`; the new orders grow the task list, which is
+/// part of the AI digest. Units, turn, packet-45 checksum and replay digest stay
+/// (`0x408A`/`0x317D`); the snapshot digest moves `0x5670` → `0x9B4D`, length
+/// 790035 → 790089 bytes. A/B triage: disabling only the `AssistMove::BeginTurn`
+/// handler restores the previous digest and length, so the pool is the sole cause.
+const SAVE1_FIVE_TICK_STATE_DIGEST: u16 = 0x9B4D;
 const SAVE1_FIVE_TICK_STATE_CHECKSUM: u16 = 0x408A;
 const SAVE1_FIVE_TICK_REPLAY_CRC: u16 = 0x317D;
 const SAVE1_FIVE_TICK_UNITS: usize = 312;
 const SAVE1_FIVE_TICK_TURN: i32 = 1;
-const SAVE1_FIVE_TICK_SNAPSHOT_LEN: usize = 790_035;
+const SAVE1_FIVE_TICK_SNAPSHOT_LEN: usize = 790_089;
 
 fn fixture_save_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/save1_v70.cam")

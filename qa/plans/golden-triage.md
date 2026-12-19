@@ -1927,4 +1927,28 @@ of the CI QA list (211 frames). All 20 CI stage-3 golden sets PASS
 (`qa_golden_check`, 0 drift frames). The oracle trees and the CRC pins did not
 change.
 
+## 2026-12-19 — attack delivery logistics (bridge / air transport / sea transport)
+
+**Diagnosis.** The built-in AI now plans the water crossing with a turns + raw
+cost model (`docs/analysis/logistics-transports.md` §3): it may order
+`TaskCreateBuilding(Bridge)` cells, use an `AIRTRANS` or request the missing
+`Shipyard`/`AirUnitsPlant`, and `TaskAssistMove::BeginTurn` keeps the proactive
+`AIRTRANS`/`APC` pool. This is inside the AI task layer, not the renderer, UI or
+save format.
+
+**Result.** All 26 stage-3 QA scenarios PASS and all 20 CI `qa_golden_check`
+sets PASS with **0 drift frames**; no golden PNG was re-pinned. The built-in AI
+scenarios (`ai-turn`, `sp-tb`, `combat-tb`) and the `production`/`research-help`
+inline sets are unchanged in the frame comparison.
+
+**`SAVE1.CAM` five-tick pin.** The `max_app` demo pin moved only the AI-state
+digest and the snapshot length: `state_digest` `0x5670` → `0x9B4D`, snapshot
+790035 → 790089 bytes; the packet-45 checksum `0x408A` and the replay digest
+`0x317D` stayed, as did the unit count (312) and turn (1). The cause is the
+`TaskAssistMove::BeginTurn` pool ordering `TaskCreateUnit(AIRTRANS)`/`APC` on
+the computer's first `BeginTurn`; the task list is part of the AI digest. **A/B
+triage:** disabling only that handler restores the old digest and length, so it
+is the sole cause (the triage is also at the pin in `max_app/tests/app.rs`).
+The six `phase5_ai_determinism` scenarios did not move and were not re-pinned.
+
 

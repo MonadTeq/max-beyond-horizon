@@ -134,8 +134,11 @@ pub(crate) fn create_building_end_turn(
                 // `TaskCreateBuilding::FindBuildSite` aborts a connector whose
                 // site is no longer valid (`taskcreatebuilding.cpp:971-975`); the
                 // connector is ordered for one exact cell by the connection
-                // assistant, so it is never relocated.
-                if unit_type == UnitType::Connector {
+                // assistant, so it is never relocated. A bridge is ordered for an
+                // exact crossing cell as well (`TaskManageBuildings::BuildBridge`,
+                // `taskmanagebuildings.cpp:111`): relocating it would leave the
+                // water gap unbridged.
+                if matches!(unit_type, UnitType::Connector | UnitType::Bridge) {
                     create_building_abort(kind, ctx, header);
                     return;
                 }
@@ -415,7 +418,7 @@ pub(crate) fn create_building_execute(
                 return true;
             }
 
-            if manager.is_some() && *unit_type != UnitType::Connector {
+            if manager.is_some() && !matches!(*unit_type, UnitType::Connector | UnitType::Bridge) {
                 let planned = planned_build_footprints(ctx.tm, header.team, Some(header.id));
                 let active = active_build_footprints(ctx.tm, header.team, Some(header.id));
 

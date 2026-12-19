@@ -889,3 +889,85 @@ the `TURN_CLOSE` log shows none while raw is available.
   the source tree; the remaining local-run violations come from ignored
   `build/cargo-home` and `qa/out` artifacts, not from this change.
 - **Oracles:** untouched (`origins/` has no diff).
+
+## 13. Follow-up — logistics: cheapest delivery mode for attackers (2026-12-19)
+
+- **Role:** Developer (DeepSeek v4 Flash).
+- **Task:** implement the owner's logistics work item
+  (`docs/analysis/logistics-transports.md`): the built-in AI must plan the
+  delivery of attacking land units across water (drive + bridge, air transport
+  or sea transport), pick the cheapest mode by turns + raw materials, use the
+  transports and build the shipyards / air plants / bridges it needs.
+- **Run:** `cargo test -p max_drivers --test ai_vs_ai_observation -- --ignored
+  --nocapture` from `game-client/`, seed `20261217`, 100 rounds, Average,
+  full-visibility reference tree.
+
+### 13.1 Changes
+
+- **Delivery plan (`max_core`, `ai/tasks/move_tasks/delivery.rs`).** The water
+  crossing is costed for three modes — drive + bridge, air transport, sea
+  transport — with `score = production turns × raw consumption rate + travel
+  turns` (`production::total_cost` of the producing builder; an owned transport
+  or factory amortizes its build cost to zero). Bridge cost is the per-cell
+  `BRIDGE` raw cost plus the engineer's travel; air cost is `AIRPLT`/`AIRTRANS`
+  plus the ferry; sea cost is `SHIPYARD`/`SEATRANS` (or the light plant/APC for
+  infantry) plus the ferry. The chosen mode replaces the raw `block_count`
+  threshold of the oracle and carries the missing factory, if any.
+- **Bridges.** The bridge mode issues one `TaskCreateBuilding(Bridge)` per
+  crossing cell (deduplicated, attached to the team's construction manager when
+  one exists). `TaskCreateBuilding` keeps a bridge's exact site like a
+  connector, so the gap is not relocated.
+- **Air transport and factories.** `is_transporter_type`/`choose_transporter`
+  admit `AIRTRANS` (owned aircraft or a standing air plant; the APC is also
+  considered when the team owns a light plant). The delivery plan requests the
+  missing `Shipyard`/`AirUnitsPlant` through the construction manager
+  (`request_delivery_factory` → `TaskManageBuildings::CreateBuilding`).
+- **Proactive pool.** `TaskAssistMove::BeginTurn` ports the oracle formulas:
+  an `AIRTRANS` while `count < (land_units + 10) / 20`, an `APC` while
+  `count < (infantry + commandos + 8) / 10`.
+- **Tests.** `delivery_tests` (narrow bridge vs wide sea vs owned air; bridge
+  orders deduplicated); `tests/ai_logistics.rs` (a sea delivery plans the
+  shipyard, the assist-move pool orders an `AIRTRANS`, an attack move issues
+  bridge construction, a move without an engineer requests a sea transport).
+
+### 13.2 Re-run result
+
+| Item | Result |
+|---|---|
+| Rounds played | **100 / 100**, turn counter 101, game over early: no |
+| Driver stats RED / GREEN | 100 / 100 turns, accepted **216 / 129**, rejected 0 / 0, timeouts 0 / 0, fallbacks 0 / 0, failures 0 / 0 |
+| Final units RED / GREEN | **18 / 15** |
+
+The observation is unchanged from §12. The harness drives the reference tree
+(`plugin.bt-tree`) on both slots; this task changes the built-in AI in
+`max_core` only, so the reference-tree observation is a no-regression gate
+(100 rounds, no driver failures). The new built-in AI behavior is covered by
+the focused unit and integration tests above.
+
+### 13.3 Gates
+
+- **nextest ci:** `RUST_MIN_STACK=16777216 cargo nextest run --profile ci` (the
+  Windows stack size the HD fallback test needs): 4186 passed (1 flaky —
+  `max_app::net::p2p::tests::gate_g_split_brain_pauses_both_sides_and_resumes_after_merge`,
+  passed on the profile's retry), 29 skipped.
+- **CRC:** the six `phase5_ai_determinism` scenarios pass **without a re-pin**
+  (`strategy`, `production`, `factory`, `combat`, `research`, `recon` digests
+  unchanged); `p7` unchanged. The `max_app` SAVE1.CAM five-tick pin moved only
+  the AI-state digest and the snapshot length (`state_digest` `0x5670` → `0x9B4D`,
+  snapshot 790035 → 790089 bytes; packet-45 checksum `0x408A` and replay digest
+  `0x317D` stay): the computer's first `BeginTurn` now keeps the proactive
+  transport pool. A/B triage — disabling only the `AssistMove::BeginTurn`
+  handler restores the old digest and length, so the pool is the sole cause.
+  The triage is recorded at the pin in `max_app/tests/app.rs`.
+- **Golden:** all 26 stage-3 QA scenarios and all 20 CI `qa_golden_check` sets
+  pass with **0 drift frames**; no golden PNG was re-pinned (the built-in AI
+  scenarios `ai-turn`, `sp-tb`, `combat-tb` and the `production`/`research-help`
+  sets stay frame-identical). The triage is in `qa/plans/golden-triage.md`
+  2026-12-19.
+- **fmt/clippy:** `cargo fmt --check` green; the workspace clippy gate green with
+  the existing allowlist.
+- **Locks:** `check_file_sizes`, `check_test_placement`, `check_property_ids`,
+  `check_unsafe_justification`, `check_saves_manifest` green for the source
+  tree; the remaining local-run violations come from the ignored
+  `build/cargo-home` and `qa/out` artifacts.
+- **Oracles:** untouched (`origins/` has no diff).

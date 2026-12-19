@@ -9,7 +9,7 @@ use super::*;
 
 /// A land move split by a water gap — the data `TaskMove::TranscribeTransportPath`
 /// (`taskmove.cpp:847`) writes into `transport_waypoint`/`passenger_destination`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TransportRoute {
     /// Transporter type the passenger needs (`AttemptTransport`).
     pub transporter: UnitType,
@@ -17,6 +17,12 @@ pub(crate) struct TransportRoute {
     pub pickup: Point,
     /// `passenger_destination` — the first reachable cell behind the water.
     pub dropoff: Point,
+    /// Cheapest delivery mode (`docs/analysis/logistics-transports.md` §3.1).
+    pub delivery: super::delivery::DeliveryMode,
+    /// Water cells that need a bridge (`delivery == Bridge`).
+    pub bridge_sites: Vec<Point>,
+    /// Factory that must be planned for the transporter (`None` when owned).
+    pub factory: Option<UnitType>,
 }
 
 /// In-map check (`Access_IsInsideBounds`).
@@ -24,13 +30,12 @@ pub(crate) fn is_inside_map(site: Point) -> bool {
     site.x >= 0 && site.y >= 0 && site.x < crate::geo::MAP_WIDTH && site.y < crate::geo::MAP_HEIGHT
 }
 
-/// Types `TaskTransport` operates: `SEATRANS` and the amphibious `CLNTRANS`
-/// (`ArmouredPersonnelCarrier`). Air transport is not used by the AI transport
-/// flow (documented deviation: C++ `AttemptTransport` may pick `AIRTRANS`).
+/// Types `TaskTransport` operates: `SEATRANS`, the amphibious `CLNTRANS`
+/// (`ArmouredPersonnelCarrier`) and `AIRTRANS`.
 pub(crate) fn is_transporter_type(unit_type: UnitType) -> bool {
     matches!(
         unit_type,
-        UnitType::SeaTransport | UnitType::ArmouredPersonnelCarrier
+        UnitType::SeaTransport | UnitType::ArmouredPersonnelCarrier | UnitType::AirTransport
     )
 }
 
@@ -105,16 +110,26 @@ pub(crate) fn cell_seen_by_enemies(
 
 /// `TaskMove::AttemptTransport` transporter choice (`taskmove.cpp:370`).
 ///
-/// An infantry man/commando boards an `APC` when the team owns one and the
-/// starting cell is not watched; otherwise the sea transport is used.
+/// An infantry man/commando boards an `APC` when the team owns one or a light
+/// plant (the APC's factory) and the starting cell is not watched; otherwise an
+/// owned `AIRTRANS` (or an air plant that can build one) is preferred, and the
+/// sea transport is the fallback.
 pub(crate) fn choose_transporter(world: &crate::game::GameState, passenger: &UnitInfo) -> UnitType {
     if matches!(
         passenger.unit_type,
         UnitType::Infiltrator | UnitType::Infantry
-    ) && team_has_unit(world, passenger.team, UnitType::ArmouredPersonnelCarrier)
+    ) && (team_has_unit(world, passenger.team, UnitType::ArmouredPersonnelCarrier)
+        || team_has_unit(world, passenger.team, UnitType::LightVehiclePlant))
         && !cell_seen_by_enemies(world, passenger.team, passenger.grid)
     {
         return UnitType::ArmouredPersonnelCarrier;
+    }
+
+    if crate::ai::build_orders::is_buildable(UnitType::AirTransport)
+        && (team_has_unit(world, passenger.team, UnitType::AirTransport)
+            || team_has_unit(world, passenger.team, UnitType::AirUnitsPlant))
+    {
+        return UnitType::AirTransport;
     }
 
     UnitType::SeaTransport
@@ -125,8 +140,13 @@ pub(crate) fn choose_transporter(world: &crate::game::GameState, passenger: &Uni
 ///
 /// Returns `None` when the passenger reaches the destination on the ground
 /// (`find_ground_path` succeeds) or when no landing cell exists behind the water.
+///
+/// The route also carries the cheapest delivery mode of
+/// [`plan_delivery`](super::delivery::plan_delivery): when the bridge mode wins
+/// the caller issues bridge construction orders instead of a ferry request.
 pub(crate) fn transport_route(
     world: &crate::game::GameState,
+    manager: &crate::ai::task_manager::TaskManager,
     unit: &UnitInfo,
     destination: Point,
 ) -> Option<TransportRoute> {
@@ -135,6 +155,7 @@ pub(crate) fn transport_route(
     let mut pickup: Option<Point> = None;
     let mut dropoff: Option<Point> = None;
     let mut saw_water = false;
+    let mut crossing: Vec<Point> = Vec::new();
 
     for step in steps {
         let next = Point::new(
@@ -157,10 +178,15 @@ pub(crate) fn transport_route(
             break;
         }
 
-        if !stand
-            && access::modified_surface_type(world, next, false) & access::SURFACE_TYPE_WATER != 0
-        {
+        let is_water = !stand
+            && access::modified_surface_type(world, next, false) & access::SURFACE_TYPE_WATER != 0;
+
+        if is_water {
             saw_water = true;
+
+            if pickup.is_some() {
+                crossing.push(next);
+            }
         }
 
         position = next;
@@ -187,10 +213,32 @@ pub(crate) fn transport_route(
         return None;
     }
 
-    Some(TransportRoute {
-        transporter: choose_transporter(world, unit),
-        pickup,
-        dropoff,
+    let plan = super::delivery::plan_delivery(world, manager, unit, pickup, dropoff, &crossing);
+
+    Some(match plan {
+        Some(plan) => TransportRoute {
+            transporter: plan.transporter,
+            pickup,
+            dropoff,
+            delivery: plan.mode,
+            bridge_sites: plan.bridge_sites,
+            factory: plan.factory,
+        },
+        None => {
+            let transporter = choose_transporter(world, unit);
+            TransportRoute {
+                transporter,
+                pickup,
+                dropoff,
+                delivery: if transporter == UnitType::AirTransport {
+                    super::delivery::DeliveryMode::Air
+                } else {
+                    super::delivery::DeliveryMode::Sea
+                },
+                bridge_sites: Vec::new(),
+                factory: None,
+            }
+        }
     })
 }
 

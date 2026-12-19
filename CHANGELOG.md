@@ -18,6 +18,14 @@
 
 ### Added
 
+- **AI attack logistics: cheapest delivery mode.** A land move across water now
+  scores drive + bridge, air transport and sea transport by raw material cost
+  plus travel turns (`docs/analysis/logistics-transports.md`), builds bridges
+  through `TaskCreateBuilding(Bridge)`, plans the missing shipyard or air plant
+  through the construction manager, uses `AIRTRANS` in the ferry flow and keeps
+  a proactive `TaskAssistMove` transport pool (`AIRTRANS`/`APC`). Tests:
+  `delivery_tests` (cost model, bridge orders) and `ai_logistics` (bridge,
+  shipyard, air transport).
 - **The driver AI defends by conjuncture and raises a threat alarm.** The
   defense-conjuncture layer (`docs/ai/defense-conjuncture-strategy.md`, phases 1–6
   complete) folds the visible-event journal into four per-type threat/suspicion

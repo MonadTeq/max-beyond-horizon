@@ -25,7 +25,7 @@ simplifications**, not 1:1 with C++. The current AI is a simplified heuristic.
 | 3 | Production | closed (A.3), except the reserve | the heuristic was replaced by `PlanNextBuildJob`/`UpdateMiningNeeds`/`CheckPower`/`CheckWorkers`/`EndTurn` warehouses; unit production by weights; no `RollTeamMissionSupplies` (the starting loadout) and `TaskAttackReserve` (A.4) |
 | 4 | Combat | partially (A.4) | the assault, the reserve, the target census, `EvaluateAttackReadiness`, `AiAttack_GetTargetFlags`, attack merging and `TaskSupportAttack` ported; no `TransporterMap`/march; see below |
 | 5 | Reconnaissance | closed (A.6) | `TaskExplore` purposefully explores the map (`TaskSearchDestination`), requests scouts by types |
-| 6 | Fleet | closed (A.6) | `AttemptTransport`/`TaskTransport`: ferrying ground units by sea transport; sea reconnaissance (`FASTBOAT`/`SUBMARNE`) and `SEATRANS` requested |
+| 6 | Fleet | closed (A.6), logistics added | `AttemptTransport`/`TaskTransport`: ferrying ground units by the cheapest delivery mode (drive + bridge, air transport, sea transport); the proactive `TaskAssistMove` pool; sea reconnaissance (`FASTBOAT`/`SUBMARNE`) and `SEATRANS` requested |
 | 7 | Research/upgrades | closed (A.5) | `DetermineResearchProjects`, `ChooseUpgrade`, `UpgradeUnitType`, `ChooseInitialUpgrades` ported |
 | 8 | Determinism | not bit-for-bit | a different decision order → different moves at the same seed |
 
@@ -392,15 +392,22 @@ port).
   `transport_route` goes straight from the unit to the target, finds the last
   passable cell before the water (`transport_waypoint` — the boarding) and the
   first passable one after it (`passenger_destination` — the disembark). The
-  transport is chosen as in C++: `APC` (`CLNTRANS`) for infantry/commandos if
-  the team has it and the boarding cell is not under enemy observation;
-  otherwise `SEATRANS`.
+  delivery mode is chosen by an explicit cost model
+  (`docs/analysis/logistics-transports.md` §3): drive + bridge, air transport
+  or sea transport, scored as raw material cost plus travel turns with factory
+  ownership amortized to zero. The transport fallback keeps the C++ choice:
+  `APC` (`CLNTRANS`) for infantry/commandos if the team has it or a light plant
+  and the boarding cell is not under enemy observation; otherwise an owned
+  `AIRTRANS` (or a standing air plant); otherwise `SEATRANS`. The proactive
+  pool (`TaskAssistMove::BeginTurn`) orders `AIRTRANS` while
+  `count < (land_units + 10) / 20` and `APC` while
+  `count < (infantry + commandos + 8) / 10`.
 - **`TaskMove`**: after the boarding the unit walks to the boarding point and
   waits; the "in the hold" marker — `ORDER_IDLE` + the transport's `parent_unit`
   (there is no `EventUnitLoaded/Unloaded` event in the port). After the
   disembark `TaskMove` continues the route to the original target.
 - **`TaskTransport`** (`tasktransport.cpp`): `Init` creates a `TaskObtainUnits`
-  for the transport type (this is the `SEATRANS`/`APC` order itself), `AddUnit`
+  for the transport type (this is the `SEATRANS`/`APC`/`AIRTRANS` order itself), `AddUnit`
   accepts the transport, `ChooseNewTask` picks the nearest client, `Execute`
   leads the transport to the water at the boarding, loads the passenger
   (`ORDER_MOVE_TO_UNIT` + a one-step path, as `LoadUnit`) and to the water at
@@ -420,7 +427,6 @@ The deliberate deviations:
   candidate set and the radius order are the same);
 - no `TransporterMap`: the transport's stop point is the nearest cell passable
   for it at the boarding/disembark, not the cell found by `TransporterMap`;
-- `AIRTRANS` is not used by the ferry flow (in C++ it is preferred if built);
 - at an occupied disembark cell a neighboring free one is picked (in C++ —
   `AiPlayer::ClearZone`);
 - `FASTBOAT` was added to the `TaskExplore` requests: in C++ the constructor
@@ -2760,3 +2766,48 @@ changed-file locks (comments, UTF-8/BOM/mojibake, test placement, file sizes)
 green; the QA scenario bank passes (including the `production` spawn-cell
 timing and `save-load` 29-unit baseline), and all 20 golden pairs report
 **0 drift**.
+
+## 2026-12-19 — attack delivery logistics: drive + bridge / air transport / sea transport
+
+Implemented per [logistics-transports.md](logistics-transports.md) §3.2 items 1–4
+(the structural `TransporterMap` parity of item 5 stays open):
+
+- **Delivery cost model** (`ai/tasks/move_tasks/delivery.rs`): the water crossing
+  is costed for three modes with `score = production turns × raw consumption
+  rate + travel turns` (`production::total_cost` of the producing builder; an
+  owned transport or factory amortizes its build cost to zero). Bridge = per-cell
+  `BRIDGE` raw + engineer travel; air = `AIRPLT`/`AIRTRANS` + ferry; sea =
+  `SHIPYARD`/`SEATRANS` (or the light plant/APC for infantry) + ferry. The chosen
+  mode replaces the raw `block_count` threshold and carries the missing factory.
+- **Bridge fallback**: the bridge mode issues one `TaskCreateBuilding(Bridge)`
+  per crossing cell (deduplicated, attached to the team's construction manager
+  when one exists); `TaskCreateBuilding` keeps a bridge's exact site like a
+  connector.
+- **Air transport and factories**: `is_transporter_type`/`choose_transporter`
+  admit `AIRTRANS` (owned aircraft or a standing air plant); the APC is also
+  considered when the team owns a light plant. The plan requests the missing
+  `Shipyard`/`AirUnitsPlant` through the construction manager
+  (`build::request_delivery_factory` → `TaskManageBuildings::CreateBuilding`).
+- **Proactive pool**: `TaskAssistMove::BeginTurn` ports the oracle formulas —
+  `AIRTRANS` while `count < (land_units + 10) / 20`, `APC` while
+  `count < (infantry + commandos + 8) / 10`.
+- **Tests**: `delivery_tests` — narrow bridge vs wide sea vs owned air, the
+  missing air plant, and bridge-order deduplication; `tests/ai_logistics.rs` —
+  a sea delivery plans the shipyard, the assist-move pool orders an `AIRTRANS`,
+  an attack move issues bridge construction, a move without an engineer requests
+  a sea transport.
+- **CRC / pins**: the six `phase5_ai_determinism` scenarios pass **without a
+  re-pin**; `p7` unchanged. The `max_app` SAVE1 five-tick pin moved only the AI
+  state: `state_digest` `0x5670` → `0x9B4D`, snapshot 790035 → 790089 bytes
+  (packet-45 checksum `0x408A` and replay digest `0x317D` stay). Cause: the
+  first computer `BeginTurn` now keeps the proactive pool (orders `AIRTRANS`/`APC`);
+  A/B triage with only that handler disabled restores the old digest (recorded at
+  the pin and in `qa/plans/golden-triage.md` 2026-12-19).
+- **Observation**: same 100-round run, seed `20261217`, Average — identical to
+  §12 (`docs/qa/ai-vs-ai-observation-2026-12-17.md` §13): 100/100 rounds, final
+  units 18/15, accepted orders 216/129, no rejections/timeouts/fallbacks/failures.
+  The harness drives the reference tree, which this task does not change.
+- **Gates**: `RUST_MIN_STACK=16777216 cargo nextest run --profile ci` — 4186
+  passed (1 flaky retried) and 29 skipped; `cargo fmt --check` and the workspace
+  `cargo clippy` gate green; changed-file locks green; the 26 stage-3 QA
+  scenarios pass and all 20 CI golden sets report **0 drift** (no PNG re-pinned).

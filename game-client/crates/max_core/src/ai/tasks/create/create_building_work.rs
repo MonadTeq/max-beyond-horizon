@@ -117,7 +117,7 @@ pub(crate) fn create_building_begin(
         // just started): keep the plan and retry next turn instead of dropping the
         // connection and leaving the detached building in its own complex (S1 of
         // ai-disconnected-base-oracle.md §3.3).
-        if *unit_type == UnitType::Connector {
+        if matches!(*unit_type, UnitType::Connector | UnitType::Bridge) {
             *op_state = create_building_state::MOVING_TO_SITE;
             return;
         }

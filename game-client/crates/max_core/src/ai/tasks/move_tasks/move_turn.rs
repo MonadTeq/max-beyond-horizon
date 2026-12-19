@@ -70,7 +70,10 @@ pub fn init(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) -> b
 
             true
         }
-        TaskKind::AssistMove { .. } => true,
+        TaskKind::AssistMove { .. } => {
+            assist_move_begin_turn(kind, ctx, header);
+            true
+        }
         TaskKind::Transport { .. } => transport_init(kind, ctx, header),
         TaskKind::Dump { .. } => true,
         TaskKind::SearchDestination { .. } => true,
@@ -150,6 +153,142 @@ pub fn begin_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader
         }
         TaskKind::AssistMove { .. } | TaskKind::Dump { .. } => true,
         _ => false,
+    }
+}
+
+/// Number of the team's units of a type in the given list that are alive.
+fn team_unit_count(
+    ctx: &TaskCtx<'_>,
+    team: TeamId,
+    list: UnitListKind,
+    unit_type: UnitType,
+) -> i32 {
+    ctx.list(list)
+        .into_iter()
+        .filter(|id| {
+            ctx.unit(*id)
+                .map(|unit| unit.team == team && unit.unit_type == unit_type && unit.hits > 0)
+                .unwrap_or(false)
+        })
+        .count() as i32
+}
+
+/// Pending `TaskCreateUnit` orders of the team for a type
+/// (`TaskManager.GetTaskList` scan of `TaskAssistMove::BeginTurn`).
+fn pending_create_units(ctx: &TaskCtx<'_>, team: TeamId, unit_type: UnitType) -> i32 {
+    ctx.tm
+        .tasks()
+        .iter()
+        .filter(|task| {
+            task.team == team
+                && matches!(
+                    &task.kind,
+                    TaskKind::CreateUnit { unit_type: created, .. } if *created == unit_type
+                )
+        })
+        .count() as i32
+}
+
+/// `TaskAssistMove::BeginTurn` (`taskassistmove.cpp:93`): keeps a small pool of
+/// fast transports ready — an `AIRTRANS` while
+/// `count < (land_units + 10) / 20`, an `APC` while
+/// `count < (infantry + commandos + 8) / 10`.
+///
+/// `SEATRANS` is not proactively pooled (it is produced only when a
+/// `TaskTransport` needs one).
+fn assist_move_begin_turn(kind: &mut TaskKind, ctx: &mut TaskCtx<'_>, header: TaskHeader) {
+    let team = header.team;
+    let centre = Point::new(crate::geo::MAP_WIDTH / 2, crate::geo::MAP_HEIGHT / 2);
+    let priority = ctx.priority_of(header.id);
+
+    // `AIRTRANS`: a full transporter already in the pool suppresses the order.
+    if crate::ai::build_orders::is_buildable(UnitType::AirTransport) {
+        let mut found = false;
+
+        if let TaskKind::AssistMove { transporters } = kind {
+            found = transporters.iter().any(|id| {
+                ctx.unit(*id)
+                    .map(|unit| unit.unit_type == UnitType::AirTransport && unit.storage == 0)
+                    .unwrap_or(false)
+            });
+        }
+
+        if !found {
+            let clients = ctx
+                .list(UnitListKind::MobileLandSea)
+                .into_iter()
+                .filter(|id| {
+                    ctx.unit(*id)
+                        .map(|unit| {
+                            unit.team == team
+                                && crate::access::unit_type_flags(unit.unit_type)
+                                    & crate::enums::unit_flags::MOBILE_LAND_UNIT
+                                    != 0
+                        })
+                        .unwrap_or(false)
+                })
+                .count() as i32;
+
+            let transports =
+                team_unit_count(ctx, team, UnitListKind::MobileAir, UnitType::AirTransport)
+                    + pending_create_units(ctx, team, UnitType::AirTransport);
+
+            if transports < (clients + 10) / 20 {
+                ctx.append_task(
+                    team,
+                    Some(header.id),
+                    priority,
+                    TaskKind::create_unit(UnitType::AirTransport, centre),
+                );
+            }
+        }
+    }
+
+    // The amphibious APC for infantry and commandos.
+    if crate::ai::build_orders::is_buildable(UnitType::ArmouredPersonnelCarrier) {
+        let mut found = false;
+
+        if let TaskKind::AssistMove { transporters } = kind {
+            found = transporters.iter().any(|id| {
+                ctx.unit(*id)
+                    .map(|unit| {
+                        unit.unit_type == UnitType::ArmouredPersonnelCarrier && unit.storage == 0
+                    })
+                    .unwrap_or(false)
+            });
+        }
+
+        if !found {
+            let mut clients = 0;
+            let mut transports = 0;
+
+            for id in ctx.list(UnitListKind::MobileLandSea) {
+                let Some(unit) = ctx.unit(id) else {
+                    continue;
+                };
+
+                if unit.team != team {
+                    continue;
+                }
+
+                match unit.unit_type {
+                    UnitType::Infantry | UnitType::Infiltrator => clients += 1,
+                    UnitType::ArmouredPersonnelCarrier => transports += 1,
+                    _ => {}
+                }
+            }
+
+            transports += pending_create_units(ctx, team, UnitType::ArmouredPersonnelCarrier);
+
+            if transports < (clients + 8) / 10 {
+                ctx.append_task(
+                    team,
+                    Some(header.id),
+                    priority,
+                    TaskKind::create_unit(UnitType::ArmouredPersonnelCarrier, centre),
+                );
+            }
+        }
     }
 }
 
