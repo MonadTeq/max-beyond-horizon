@@ -27,8 +27,8 @@ use super::tree::{
     active_builder_needs_materials, advance_connection_branch, advance_on_enemy_leaf,
     allocate_mining_leaf, attack_nearest_enemy_leaf, base_connection_branch, build_building_leaf,
     builder_pool_branches, buy_upgrade_leaf, clear_factory_exits_leaf, conditions,
-    conjuncture_defense_branch, conjuncture_recon_branches, end_turn_leaf,
-    engage_priority_target_leaf, event_reaction_leaf, finish_off_leaf, guard_leaf,
+    conjuncture_defense_branch, conjuncture_recon_branches, dispatch_idle_builders_leaf,
+    end_turn_leaf, engage_priority_target_leaf, event_reaction_leaf, finish_off_leaf, guard_leaf,
     produce_unit_leaf, profile_factory_branches, release_finished_work_leaf,
     release_stale_attacks_leaf, retreat_by_rings_leaf, retreat_from_threat_leaf,
     scout_nearest_resource_leaf, scout_resources_leaf, storage_branches,
@@ -502,6 +502,13 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
     //      lines have been placed.
     branches.push(advance_connection_branch());
 
+    // 11c. Owner task 2026-12-19: an engineer or constructor left without work is
+    //      offered the next construction in priority order (the need-driven branches
+    //      above had their chance). The branch sits ahead of reconnaissance so other
+    //      requests cannot starve the idle builder for the whole turn; the complex's
+    //      materials decide whether the order can be paid for.
+    branches.push(dispatch_idle_builders_leaf(profile));
+
     // 12. Reconnaissance: the surveyor marks the resources no mine covers yet.
     branches.push(guard_leaf(
         "SurveyorIdle",
@@ -526,7 +533,7 @@ pub fn training_tree_for(profile: StrategyProfile) -> BehaviorTree<AiBlackboard>
     //      (RECON_BASE) and never substitute radar for the infiltration perimeter.
     branches.extend(conjuncture_recon_branches());
 
-    // 13. Nothing left this turn.
+    // 14. Nothing left this turn.
     branches.push(end_turn_leaf());
 
     BehaviorTree::new(with_goal_task_readonly(with_value_weights(

@@ -1013,6 +1013,51 @@ fn a_builder_continues_the_base_plan_after_the_mine() {
     );
 }
 
+/// Owner task 2026-12-19 (the autosave's idle Engineer): a builder saved in
+/// `AWAIT`/`EXECUTING_ORDER` can still carry the `path` of an earlier move. The driver
+/// used to treat any installed route as a live movement and never re-tasked the
+/// builder; the route is stale for an idle unit, so the tree must give it a
+/// construction order on every tick instead of falling through to `EndTurn`.
+#[test]
+fn an_idle_builder_with_a_stale_route_gets_a_construction_order_each_tick() {
+    let mut universe = land_world();
+
+    let material = spawn(
+        &mut universe,
+        UnitType::MaterialStorage,
+        TeamId::RED,
+        Point::new(23, 20),
+    );
+    universe.unit_mut(material).expect("material").storage = 100;
+
+    let engineer = spawn(
+        &mut universe,
+        UnitType::Engineer,
+        TeamId::RED,
+        Point::new(20, 20),
+    );
+    provision_builder(&mut universe, engineer);
+
+    {
+        let info = universe.unit_mut(engineer).expect("engineer");
+        info.orders = UnitOrder::Await;
+        info.state = UnitOrderState::ExecutingOrder;
+        info.path = Some(max_core::unit::UnitPath::Ground(
+            max_core::unit::GroundPath::default(),
+        ));
+    }
+
+    for tick in 0..2 {
+        let (orders, _) = tick_training(&universe);
+        let decoded = decode(&orders);
+
+        assert!(
+            decoded.iter().any(|entry| entry.unit == engineer.0),
+            "tick {tick}: the idle engineer with a stale route must receive an order: {decoded:?}"
+        );
+    }
+}
+
 /// Owner task 2026-12-17 (#6): a detached own building is pulled into the primary
 /// complex with `CNCT_4W` (the oracle's `TaskConnectionAssistant` →
 /// `TaskManageBuildings::ReconnectBuildings`). The Engineer walks to the connector cell

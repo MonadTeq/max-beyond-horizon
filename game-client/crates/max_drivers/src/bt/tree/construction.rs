@@ -79,10 +79,13 @@ pub fn build_building_leaf(unit_type: UnitType) -> BoxedNode<AiBlackboard> {
 // `TaskConnectionAssistant` → `TaskManageBuildings::ReconnectBuildings`, including the
 // advance connectors toward a still-running construction site.
 mod connection;
+// The idle-builder fill branch lives in its own child module (owner task 2026-12-19).
+mod idle;
 
 pub(crate) use self::connection::planned_building;
 pub use self::connection::reconnect_building_leaf;
 pub(super) use self::connection::{advance_connection_needed, connection_needed};
+pub use self::idle::dispatch_idle_builders_leaf;
 
 /// Cells of every own factory's exit ring, deduplicated and in cell order.
 ///

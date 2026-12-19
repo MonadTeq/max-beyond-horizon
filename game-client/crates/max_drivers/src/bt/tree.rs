@@ -385,8 +385,8 @@ pub use self::actions::{
 pub use self::combat::{advance_on_enemy_leaf, engage_priority_target_leaf};
 pub(crate) use self::construction::active_builder_needs_materials;
 pub use self::construction::{
-    build_building_leaf, clear_factory_exits_leaf, reconnect_building_leaf,
-    release_finished_work_leaf, supply_active_builders_leaf,
+    build_building_leaf, clear_factory_exits_leaf, dispatch_idle_builders_leaf,
+    reconnect_building_leaf, release_finished_work_leaf, supply_active_builders_leaf,
 };
 pub(crate) use self::defense::conjuncture_defense_branch;
 pub use self::economy::{

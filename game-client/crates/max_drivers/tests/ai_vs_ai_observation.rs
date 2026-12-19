@@ -386,6 +386,28 @@ fn decode(commands: &[Command]) -> Vec<Decoded> {
     decoded
 }
 
+/// How many idle builders the team has and how much raw its complexes hold.
+fn builder_evidence(universe: &GameUniverse, team: TeamId) -> (usize, i32) {
+    let state = universe.snapshot();
+    let raw: i32 = state.team_units()[usize::from(team.0)]
+        .complexes
+        .iter()
+        .map(|complex| i32::from(complex.raw.max(0)))
+        .sum();
+    let idle = state
+        .unit_ids_in_order()
+        .into_iter()
+        .filter_map(|id| state.unit(id))
+        .filter(|unit| {
+            unit.team == team
+                && matches!(unit.unit_type, UnitType::Constructor | UnitType::Engineer)
+                && matches!(unit.orders, UnitOrder::Await | UnitOrder::Sentry)
+        })
+        .count();
+
+    (idle, raw)
+}
+
 /// One team's driver-led turn, with order and stability accounting.
 fn play_driver_turn(
     universe: &mut GameUniverse,
@@ -469,6 +491,12 @@ fn play_driver_turn(
 
         universe.tick();
     }
+
+    let (idle_builders, raw) = builder_evidence(universe, team);
+    let _ = writeln!(
+        log.events,
+        "TURN_CLOSE round={round} team={team:?} polls={polls} orders={accepted} idle={idle_builders} raw={raw}"
+    );
 
     if closed {
         // Flush the last poll's orders inside the team's own turn (the

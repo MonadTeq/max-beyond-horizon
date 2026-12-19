@@ -817,3 +817,75 @@ RED on turn 20; **RED** raises the **Habitat** on **turn 29** and the
 - **Determinism and stability.** No rejected orders, no timeouts, no fallbacks,
   no failures; the harness gate passes all 100 rounds. The observation artifacts
   are the rebuilt `qa/out/ai-vs-ai-observation-2026-12-17/` set.
+
+## 12. Follow-up — empty construction frames and permanent builder occupation (2026-12-19)
+
+- **Role:** Developer (DeepSeek v4 Flash).
+- **Task:** remove the empty construction frame at `(75,65)` in the owner's
+  autosave and keep every idle engineer/constructor on a priority construction
+  order while the complex has materials. Every turn the AI also checks complex
+  integrity (pipelines to turrets/buildings), the economy balance, idle builders
+  and the need-driven order reassignment.
+- **Autosave triage.** The owner's `saves/save10.dta` (turn 89) has no live
+  tape/cone at `(74,64)`/`(75,65)`; the frame is produced during play when the
+  reference tree re-tasks a builder. The idle engineer `8281` in the same save
+  is `Await`/`ExecutingOrder` with a **stale route** (`path_end (68,66)`, 7
+  steps), so `can_be_ordered` treated it as moving and never gave it a new
+  order.
+
+### 12.1 Changes
+
+- **Orphan site cleanup (`max_core`).** `clear_orphaned_construction_sites` now
+  treats a missing, dead or other-team tape parent as an orphan and judges a
+  live site by the builder's construction order (`ORDER_BUILD`,
+  `HALT_BUILDING*`, `AWAIT_TAPE_POSITIONING`, a parented finished builder) or a
+  building on the footprint. A stale `build_list` on an idle or moving builder
+  no longer keeps the tape. The cleanup runs at every team's turn close
+  (`refresh_orders`) for every driver, not only on load or the built-in AI
+  init. The code moved to `production/construction_orphan.rs` (HR-2.2).
+- **Idle-builder dispatch (reference tree).** A new leaf
+  `DispatchIdleBuilders` runs after the need-driven construction/defense
+  branches and before reconnaissance. It resumes committed walks first, then
+  offers the next target from the fill ladder (turrets, power, storage, ports,
+  factories, support) with the head rotated by the task arbiter's current need.
+  It checks for raw stock and builder compatibility before the site search and
+  performs at most one site search per tick (the sequence rotates the candidates
+  over the following ticks).
+- **Stale-route idle units.** `heuristics::can_be_ordered` accepts an
+  `Await`/`Sentry` unit with a leftover route; a new order replaces that route.
+  This is what lets the reference tree recover the owner's idle engineer.
+- **Tests.** `build_orphan_tests` (parentless/dead-builder tape, stale queue,
+  active `AWAIT_TAPE_POSITIONING`, turn-close removal);
+  `bt_training::an_idle_builder_with_a_stale_route_gets_a_construction_order_each_tick`.
+  The observation support now logs `BUILDERS` (per round), and the harness logs
+  `TURN_CLOSE` (idle builders + complex raw at the driver's last poll).
+
+### 12.2 Re-run result
+
+| Item | Result |
+|---|---|
+| Rounds played | **100 / 100**, turn counter 101, game over early: no |
+| Driver stats RED / GREEN | 100 / 100 turns, accepted **216 / 129**, rejected 0 / 0, timeouts 0 / 0, fallbacks 0 / 0, failures 0 / 0 |
+| Final units RED / GREEN | **18 / 15** |
+| Driver turn closes with an idle builder while the complex held raw | **0 / 200** (`TURN_CLOSE` evidence) |
+| Complex raw at the turn 10/20/40/60/80/100 snapshots | 0 / 0 for both teams |
+
+Build spawns and structure counts changed against §11: the RED side now raises
+additional fill structures from the surplus (the accepted orders rise from 135
+to 216); GREEN's accepted count is 129 (127 in §11), and its complex raw reaches
+zero early. Late-turn idle builders are expected when the complexes hold no raw;
+the `TURN_CLOSE` log shows none while raw is available.
+
+### 12.3 Gates
+
+- **nextest ci:** 4176 passed (2 known flaky retries), 29 skipped; all six
+  `phase5_ai_determinism` scenarios pass (no CRC re-pin).
+- **Golden:** all 20 CI `qa_golden_check` sets pass; the 26 stage-3 QA scenarios
+  pass.
+- **fmt/clippy:** `cargo fmt --check` green; the workspace clippy gate green with
+  the existing allowlist.
+- **Locks:** `check_file_sizes`, `check_test_placement`, `check_property_ids`,
+  `check_unsafe_justification`, `check_saves_manifest` (+ self-test) green for
+  the source tree; the remaining local-run violations come from ignored
+  `build/cargo-home` and `qa/out` artifacts, not from this change.
+- **Oracles:** untouched (`origins/` has no diff).

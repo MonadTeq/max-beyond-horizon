@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use max_core::enums::{unit_flags, UnitType};
+use max_core::enums::{unit_flags, UnitOrder, UnitType};
 use max_core::geo::{Point, DIRECTION_OFFSETS};
 use max_core::team::TeamId;
 use max_core::unit::UnitId;
@@ -422,6 +422,29 @@ pub fn sample_round(
                 unit.hits,
             );
         }
+    }
+
+    // Owner task 2026-12-19: how many idle builders each slot still has while its
+    // complex holds raw material. A builder may only stand idle when the complex
+    // cannot pay for a construction; this line is the observation's evidence.
+    for team in [TeamId::RED, TeamId::GREEN] {
+        let raw: i32 = state.team_units()[usize::from(team.0)]
+            .complexes
+            .iter()
+            .map(|complex| i32::from(complex.raw.max(0)))
+            .sum();
+        let idle_builders = team_units(&state, team)
+            .into_iter()
+            .filter(|unit| {
+                matches!(unit.unit_type, UnitType::Constructor | UnitType::Engineer)
+                    && matches!(unit.orders, UnitOrder::Await | UnitOrder::Sentry)
+            })
+            .count();
+
+        let _ = writeln!(
+            log.events,
+            "BUILDERS turn={turn} round={round} team={team:?} idle={idle_builders} raw={raw}"
+        );
     }
 
     // Per-round factory status: queue, ready unit and exit cell.

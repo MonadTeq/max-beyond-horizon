@@ -292,6 +292,12 @@ impl GameState {
             return true;
         }
 
+        // Every team's turn close repairs construction residue: a builder re-tasked by
+        // any driver (the reference AI included) leaves its tape behind when the next
+        // order does not clear the site. The cleanup runs beyond the load path so no
+        // empty frame survives the turn that abandoned it (owner repro 2026-12-19).
+        crate::production::clear_orphaned_construction_sites(self, team);
+
         let complexes: Vec<crate::team::ComplexId> = self
             .team_units
             .get(team.0 as usize)

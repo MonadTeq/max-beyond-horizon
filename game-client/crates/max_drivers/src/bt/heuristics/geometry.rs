@@ -374,10 +374,16 @@ pub fn is_armed(unit: &ViewUnit) -> bool {
 /// `true` when `unit` can be given a new movement/attack order this turn.
 ///
 /// A unit that is already walking keeps its route: a second packet would reset it.
+/// An **idle** unit (`Await`/`Sentry`) with a leftover route is the exception: a route
+/// on an idle unit is stale residue (the engine normalizes the order before the
+/// driver sees it), and treating it as busy kept the reference AI from ever re-tasking
+/// the engineer of the owner's autosave. A new order replaces the stale route.
 pub fn can_be_ordered(unit: &ViewUnit) -> bool {
+    let idle = matches!(unit.orders, UnitOrder::Await | UnitOrder::Sentry);
+
     is_mobile(unit)
         && !unit.in_transit
-        && unit.path_end.is_none()
+        && (unit.path_end.is_none() || idle)
         && !matches!(
             unit.orders,
             UnitOrder::Move | UnitOrder::MoveToUnit | UnitOrder::MoveToAttack
